@@ -1,0 +1,3955 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mare Nostrum 1600</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    background: #000080;
+    border: 2px solid #808080;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="1280" height="720"></canvas>
+<script>
+"use strict";
+
+/* ==========================================================================
+   1. GAME DATA BLOCK (Edit data here without touching game logic)
+   ========================================================================== */
+
+// Fixed 256-colour VGA Cartoon/Arcade Master Palette (all drawing uses only these colours)
+const PALETTE = [
+  // 0..15: Core UI, Ink & Faction Base Colours
+  "#000000", "#000080", "#008080", "#00FFFF", "#80FFFF", "#008000", "#80FF80", "#808000",
+  "#FFFF80", "#FFFF00", "#FF8000", "#800000", "#FF0000", "#FF0080", "#FFFFFF", "#808080",
+  // 16..47: Aegean Sea, Deep Water, Turquoise Shallows & Foam Ramp
+  "#051329", "#071B3B", "#0A244D", "#0D2E61", "#103975", "#13448A", "#17509E", "#1B5CB3",
+  "#1F69C7", "#2577D8", "#2D85E4", "#3894EE", "#46A3F5", "#56B2FA", "#68C1FD", "#7CD0FF",
+  "#0A4B5C", "#0E5D70", "#137085", "#188399", "#1F97AD", "#28ABC0", "#35BFD2", "#45D2E2",
+  "#58E2EE", "#6EEFF7", "#87F6FC", "#A1FAFF", "#BAFCFA", "#CEFDFF", "#E3FEFF", "#F4FFFF",
+  // 48..79: Sandy Beaches, Warm Limestone, Parchment & Stucco Ramp
+  "#5C4320", "#6E5127", "#805F2E", "#946F37", "#A88042", "#BC914E", "#CFA35C", "#E0B46B",
+  "#EDC47B", "#F5D28C", "#FAE09E", "#FDEBB2", "#FFF3C7", "#FFF8DB", "#FFFCEE", "#FFFFF8",
+  "#5E5448", "#6E6355", "#7F7364", "#918373", "#A39584", "#B5A795", "#C7B9A8", "#D8CCBC",
+  "#E5DDD0", "#EFE8DE", "#F6F1EA", "#FAF7F2", "#D9B382", "#E6C79C", "#F2DAB8", "#FCECD4",
+  // 80..111: Lush Island Greens, Forests & Olive Hills Ramp
+  "#102818", "#163621", "#1C452B", "#235435", "#2B6440", "#34754C", "#3E8658", "#4A9866",
+  "#57AA74", "#66BC84", "#77CE94", "#89DEA6", "#9DEDC8", "#B4F7D8", "#CBFCE6", "#E3FFF2",
+  "#2E3612", "#3B4517", "#49551D", "#586623", "#67772A", "#778932", "#889B3B", "#99AD45",
+  "#AABE52", "#BACE60", "#C9DD72", "#D7EA86", "#E4F49C", "#EFFBB4", "#F7FECD", "#FCFFE6",
+  // 112..143: Ship Timbers, Wood Planks, Terracotta Roofs & Warm Earth Ramp
+  "#241106", "#301709", "#3E1F0D", "#4D2711", "#5D3016", "#6E3A1C", "#804522", "#92512A",
+  "#A55E33", "#B86C3D", "#CA7B49", "#DB8B57", "#E99C67", "#F4AE7A", "#FCC190", "#FFD4A8",
+  "#4A1208", "#5E180B", "#731E0E", "#882512", "#9E2D17", "#B4371D", "#CA4224", "#DF4F2D",
+  "#F05E38", "#F96F46", "#FE8258", "#FF966D", "#FFAA85", "#FFBE9E", "#FFD2BA", "#FFE6D6",
+  // 144..175: Faction Banners, Gold/Brass HUD Trim & Royal Accents
+  "#3D2800", "#543800", "#6E4A00", "#875D00", "#A37200", "#BF8806", "#DBA012", "#F2B822",
+  "#FFCE38", "#FFDC52", "#FFE76E", "#FFF08A", "#FFF6A8", "#FFFAC4", "#FFFDE0", "#FFFFF2",
+  "#4F000B", "#6B0010", "#8A0016", "#A8001D", "#C70626", "#E31432", "#F72843", "#FF4259",
+  "#00384D", "#004F6B", "#00688A", "#0082A8", "#069EC7", "#14BAE3", "#28D3F7", "#45E6FF",
+  // 176..215: Corsair Purples, Maniot Oranges, Sky & Sunset Tints
+  "#2B0838", "#3D0C4F", "#501266", "#65197E", "#7B2296", "#922DAE", "#A93AC4", "#C04BD9",
+  "#D55FEA", "#E775F6", "#F48EFF", "#FCA8FF", "#FFD1FF", "#FFE8FF", "#662900", "#853600",
+  "#A64500", "#C75606", "#E66812", "#FA7C22", "#FF9238", "#FFA752", "#FFBC6E", "#FFD08A",
+  "#FFE2A8", "#FFF0C4", "#1A2442", "#25335C", "#324478", "#415794", "#526BB0", "#6581CC",
+  "#7B98E3", "#93B0F5", "#ADC7FF", "#C7DAFF", "#E0EBFF", "#F2F7FF", "#FFE3CC", "#FFF1E6",
+  // 216..255: Dark Outlines, Slate, Iron, Silver & Neutral Greys
+  "#08090C", "#0E1016", "#141720", "#1B1F2B", "#222736", "#2A3042", "#333A4F", "#3D455C",
+  "#47506A", "#525C78", "#5E6987", "#6B7796", "#7985A5", "#8894B4", "#98A4C2", "#A9B4CF",
+  "#BAC4DC", "#CCD4E8", "#DEE4F2", "#F0F4FA", "#121212", "#1C1C1C", "#262626", "#303030",
+  "#3B3B3B", "#474747", "#545454", "#616161", "#6E6E6E", "#7C7C7C", "#8A8A8A", "#999999",
+  "#A8A8A8", "#B8B8B8", "#C8C8C8", "#D6D6D6", "#E3E3E3", "#EDEDED", "#F6F6F6", "#FCFCFC"
+];
+
+// Core palette aliases mapped into PALETTE[0..15]
+const CPC = {
+  BLACK:         PALETTE[0],
+  BLUE:          PALETTE[1],
+  SEA_TEAL:      PALETTE[2],
+  BRIGHT_CYAN:   PALETTE[3],
+  PASTEL_CYAN:   PALETTE[4],
+  GREEN:         PALETTE[5],
+  PASTEL_GREEN:  PALETTE[6],
+  OLIVE:         PALETTE[7],
+  PASTEL_YELLOW: PALETTE[8],
+  BRIGHT_YELLOW: PALETTE[9],
+  ORANGE:        PALETTE[10],
+  DARK_RED:      PALETTE[11],
+  BRIGHT_RED:    PALETTE[12],
+  MAGENTA:       PALETTE[13],
+  WHITE:         PALETTE[14],
+  GREY:          PALETTE[15]
+};
+
+// Bilingual UI and in-game strings (Greek default, English toggle with L)
+const STRINGS = {
+  el: {
+    TITLE: "MARE NOSTRUM 1600",
+    SUBTITLE: "ΑΙΓΑΙΟΝ ΠΕΛΑΓΟΣ - 1600 Μ.Χ.",
+    DAY: "ΗΜ",
+    GOLD: "ΧΡ",
+    FOOD: "ΤΡ",
+    CREW: "ΠΛ",
+    HULL: "ΣΚ",
+    SHIP: "ΠΛΟΙΟ",
+    SAIL: "ΠΑΝΙΑ",
+    SAIL_LEVELS: ["0%", "35%", "70%", "100%"],
+    WIND: "ΑΝΕΜΟΣ",
+    COMPASS: ["Β", "ΒΑ", "Α", "ΝΑ", "Ν", "ΝΔ", "Δ", "ΒΔ"],
+    POS_HEAD: "ΚΟΝΤΡΑ",
+    POS_CLOSE: "ΕΓΓΥΣ",
+    POS_BEAM: "ΠΛΑΓΙΟΣ",
+    POS_BROAD: "ΠΛΑΓΙΟΔΡΟΜΙΑ",
+    POS_RUN: "ΠΡΥΜΑ",
+    POS_BECALMED: "ΑΓΚΥΡΑ",
+    NEAR_PORT: "ΛΙΜΑΝΙ",
+    OWNER: "ΚΥΡΙΑΡΧΙΑ",
+    PRODUCES: "ΠΑΡΑΓΕΙ",
+    WANTS: "ΖΗΤΑ",
+    LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
+    STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
+    CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ L:ΓΛΩΣΣΑ M:ΗΧΟΣ C:ΧΑΡΤΗΣ",
+    LANG_NAME: "ΕΛΛΗΝΙΚΑ",
+    SOUND_ON: "ΗΧΟΣ:ΝΑΙ",
+    SOUND_OFF: "ΗΧΟΣ:ΟΧΙ",
+    MENU_TITLE: "ΜΕΝΟΥ ΠΛΟΙΑΡΧΟΥ",
+    MENU_RESUME: "ΣΥΝΕΧΕΙΑ ΠΛΟΥ",
+    MENU_NEW: "ΝΕΟ ΤΑΞΙΔΙ (CANDIA)",
+    MENU_LANG: "ΓΛΩΣΣΑ: ΕΛΛΗΝΙΚΑ [L]",
+    MENU_SOUND: "ΗΧΟΣ [M]",
+    ENTER_PORT_HINT: "[ENTER / E] ΕΙΣΟΔΟΣ",
+    PORT_SIZES: ["", "ΜΙΚΡΟ ΛΙΜΑΝΙ", "ΜΕΣΑΙΟ ΛΙΜΑΝΙ", "ΜΕΓΑΛΟ ΛΙΜΑΝΙ"],
+    BTN_MARKET: "ΑΓΟΡΑ",
+    BTN_SHIPYARD: "ΝΑΥΠΗΓΕΙΟ",
+    BTN_TAVERN: "ΤΑΒΕΡΝΑ",
+    BTN_LEAVE: "ΑΠΟΠΛΟΥΣ",
+    SHIPYARD_FULL: "Το σκαρί είναι ήδη σε άριστη κατάσταση (100%).",
+    SHIPYARD_REPAIRED: "Οι καραβομαραγκοί επισκεύασαν το σκαρί του πλοίου!",
+    RESULT_WIN: "ΝΙΚΗ ΣΤΗ ΝΑΥΜΑΧΙΑ!",
+    RESULT_LOSE: "ΗΤΤΑ ΣΤΗ ΝΑΥΜΑΧΙΑ!",
+    RESULT_ESCAPE: "ΔΙΑΦΥΓΗ ΑΠΟ ΤΗ ΜΑΧΗ",
+    LOOT_LINE: "ΛΑΦΥΡΑ",
+    LOSS_LINE: "ΑΠΩΛΕΙΕΣ",
+    ESCAPE_LINE: "Κανένα λάφυρο ή απώλεια.",
+    REL_VENICE: "ΣΧΕΣΗ ΜΕ ΒΕΝΕΤΙΑ",
+    BTN_CONTINUE: "ΣΥΝΕΧΕΙΑ ΠΛΟΥ",
+    BTN_BACK_PORT: "ΠΙΣΩ ΣΤΟ ΛΙΜΑΝΙ",
+    MARKET_TITLE: "ΑΓΟΡΑ ΛΙΜΑΝΙΟΥ",
+    COL_GOOD: "ΑΓΑΘΟ",
+    COL_STOCK: "ΑΠΟΘ",
+    COL_BUY: "ΑΓΟΡΑ",
+    COL_SELL: "ΠΩΛΗΣΗ",
+    COL_HELD: "ΑΜΠΑΡΙ",
+    CARGO_HELD: "ΦΟΡΤΙΟ",
+    CARGO_FREE: "ΕΛΕΥΘΕΡΟ",
+    MARKET_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER/ΚΛΙΚ:1  SHIFT:10  ESC:ΠΙΣΩ",
+    ERR_NO_GOLD: "ΔΕΝ ΦΤΑΝΕΙ Ο ΧΡΥΣΟΣ!",
+    ERR_NO_SPACE: "ΔΕΝ ΥΠΑΡΧΕΙ ΧΩΡΟΣ ΣΤΟ ΑΜΠΑΡΙ!",
+    ERR_NO_CARGO: "ΔΕΝ ΕΧΕΙΣ ΑΥΤΟ ΤΟ ΑΓΑΘΟ!",
+    ERR_NO_STOCK: "ΕΞΑΝΤΛΗΘΗΚΕ ΤΟ ΑΠΟΘΕΜΑ ΣΤΟ ΛΙΜΑΝΙ!",
+    MORALE: "ΗΘ",
+    DAILY_COST: "ΚΟΣΤΟΣ/ΗΜ",
+    LOW_MORALE_WARN: "ΤΕΛΕΙΩΣΕ Ο ΧΡΥΣΟΣ! ΤΟ ΗΘΙΚΟ ΤΟΥ ΠΛΗΡΩΜΑΤΟΣ ΠΕΦΤΕΙ!",
+    PROVISIONS: "ΠΡΟΜΗΘΕΙΕΣ (ΤΡΟΦΗ)",
+    TAVERN_PLACEHOLDER: "Η ταβέρνα είναι γεμάτη ναύτες και ιστορίες. (Σύντομα διαθέσιμη)",
+    MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
+    ENCOUNTER_TITLE: "ΠΛΟΙΟ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
+    BTN_ATTACK: "ΕΠΙΘΕΣΗ",
+    BTN_SAIL_AWAY: "ΑΠΟΜΑΚΡΥΝΣΗ",
+    ATTACK_PLACEHOLDER: "Τα κανόνια γεμίζουν για ναυμαχία! (Η μάχη έρχεται στο επόμενο βήμα)",
+    BATTLE_TITLE: "ΝΑΥΜΑΧΙΑ",
+    BATTLE_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ Q:ΑΡΙΣΤ E:ΔΕΞΙΑ ΑΚΡΗ:ΔΙΑΦΥΓΗ",
+    ENEMY_SHIP: "ΕΧΘΡΟΣ",
+    CANNONS_LABEL: "ΚΑΝΟΝΙΑ [Q/E]",
+    SIDE_WARN: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΣΕ ΑΥΤΗ ΤΗΝ ΠΛΕΥΡΑ!",
+    PORT_FLAVOUR_DEFAULT: {
+      venice: "Οχυρωμένο βενετσιάνικο λιμάνι με γαλέρες του Αγίου Μάρκου και αποθήκες εμπορίου.",
+      ottoman: "Πολυσύχναστο οθωμανικό λιμάνι με τελωνείο, παζάρι και φρουρά γενιτσάρων.",
+      maniots: "Ανεξάρτητος όρμος της Μάνης με πέτρινους πύργους και τολμηρούς ναυτικούς."
+    },
+    PORT_FLAVOUR: {
+      candia: "Πρωτεύουσα του Βασιλείου της Κρήτης, το μεγαλύτερο βενετσιάνικο φρούριο στην Ανατολή.",
+      canea: "Πλούσιο βενετσιάνικο λιμάνι της δυτικής Κρήτης, φημισμένο για το λάδι και τα κρασιά του.",
+      retimo: "Αρχοντικό λιμάνι κάτω από το βενετσιάνικο φρούριο της Φορτέτζας.",
+      sitia: "Ανατολικό αγκυροβόλιο της Κρήτης, τελευταίος σταθμός πριν τα Δωδεκάνησα.",
+      tine: "Το απόρθητο νησί της Βενετίας στις Κυκλάδες, περικυκλωμένο από οθωμανικά νερά.",
+      cerigo: "Το «μάτι της Βενετίας» στο πέρασμα ανάμεσα στην Πελοπόννησο και την Κρήτη.",
+      constantinople: "Η Αυτοκρατορική Πρωτεύουσα στον Βόσπορο, όπου καταλήγουν όλα τα πλούτη της Ανατολής.",
+      gallipoli: "Ναύσταθμος του οθωμανικού στόλου που φυλάει τα στενά του Ελλήσποντου.",
+      smyrna: "Μεγάλο εμπορικό λιμάνι της Ιωνίας όπου καταφθάνουν καραβάνια με μετάξι και βαμβάκι.",
+      scio: "Πλούσιο νησί της μαστίχας και του μεταξιού, πρόσφατα παρμένο από τους Γενουάτες.",
+      rodi: "Το πανίσχυρο πρώην κάστρο των Ιπποτών, τώρα προπύργιο του οθωμανικού στόλου.",
+      milo: "Αγαπημένο καταφύγιο κουρσάρων και πειρατών που ξεπουλούν τη λεία τους.",
+      patmos: "Ιερό νησί κάτω από το μοναστήρι του Αγίου Ιωάννη, σεβαστό από όλους τους ναυτικούς.",
+      vitylo: "Ελεύθερο λιμάνι των Μανιατών, απάτητο από ξένους κατακτητές.",
+      scarpanto: "Υπό τους Βενετούς Κορνάρο ως το 1538, όταν την κατέλαβε ο Βαρβαρόσσας. Το κύριο χωριό, το Απέρι, κρύβεται στην ενδοχώρα από τους πειρατές."
+    },
+    FACTIONS: {
+      venice: "ΒΕΝΕΤΙΑ",
+      ottoman: "ΟΘΩΜΑΝΟΙ",
+      corsairs: "ΚΟΥΡΣΑΡΟΙ",
+      malta: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ",
+      maniots: "ΜΑΝΙΑΤΕΣ"
+    },
+    GOODS: {
+      grain: "ΣΙΤΑΡΙ",
+      wine: "ΚΡΑΣΙ",
+      oil: "ΛΑΔΙ",
+      cheese: "ΤΥΡΙ",
+      silk: "ΜΕΤΑΞΙ",
+      spices: "ΜΠΑΧΑΡΙΚΑ",
+      timber: "ΞΥΛΕΙΑ",
+      cotton: "ΒΑΜΒΑΚΙ",
+      weapons: "ΟΠΛΑ",
+      pitch: "ΠΙΣΣΑ/ΡΗΤΙΝΗ",
+      honey: "ΜΕΛΙ",
+      cloth: "ΥΦΑΣΜΑ"
+    }
+  },
+  en: {
+    TITLE: "MARE NOSTRUM 1600",
+    SUBTITLE: "AEGEAN SEA - ANNO DOMINI 1600",
+    DAY: "DAY",
+    GOLD: "GLD",
+    FOOD: "FD",
+    CREW: "CRW",
+    HULL: "HULL",
+    SHIP: "SHIP",
+    SAIL: "SAIL",
+    SAIL_LEVELS: ["0%", "35%", "70%", "100%"],
+    WIND: "WIND",
+    COMPASS: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+    POS_HEAD: "IN IRONS",
+    POS_CLOSE: "CLOSE-HAULED",
+    POS_BEAM: "BEAM REACH",
+    POS_BROAD: "BROAD REACH",
+    POS_RUN: "RUNNING",
+    POS_BECALMED: "ANCHORED",
+    NEAR_PORT: "PORT",
+    OWNER: "RULED BY",
+    PRODUCES: "EXPORTS",
+    WANTS: "IMPORTS",
+    LAND_AHOY: "SHOALS AHEAD!",
+    STARVING: "OUT OF FOOD! CREW DESERTING!",
+    CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS L:LANG M:MUTE C:CHART",
+    LANG_NAME: "ENGLISH",
+    SOUND_ON: "SND:ON",
+    SOUND_OFF: "SND:OFF",
+    MENU_TITLE: "CAPTAIN MENU",
+    MENU_RESUME: "RESUME VOYAGE",
+    MENU_NEW: "NEW VOYAGE (CANDIA)",
+    MENU_LANG: "LANGUAGE: ENGLISH [L]",
+    MENU_SOUND: "SOUND [M]",
+    ENTER_PORT_HINT: "[ENTER / E] ENTER",
+    PORT_SIZES: ["", "SMALL PORT", "MEDIUM PORT", "LARGE PORT"],
+    BTN_MARKET: "MARKET",
+    BTN_SHIPYARD: "SHIPYARD",
+    BTN_TAVERN: "TAVERN",
+    BTN_LEAVE: "LEAVE",
+    SHIPYARD_FULL: "Your ship's hull is already in perfect condition (100%).",
+    SHIPYARD_REPAIRED: "The harbour shipwrights repaired your ship's hull!",
+    RESULT_WIN: "VICTORY AT SEA!",
+    RESULT_LOSE: "DEFEAT AT SEA!",
+    RESULT_ESCAPE: "ESCAPED FROM BATTLE",
+    LOOT_LINE: "CAPTURED",
+    LOSS_LINE: "LOSSES",
+    ESCAPE_LINE: "Nothing gained or lost.",
+    REL_VENICE: "VENICE RELATION",
+    BTN_CONTINUE: "CONTINUE VOYAGE",
+    BTN_BACK_PORT: "BACK TO PORT",
+    MARKET_TITLE: "HARBOUR MARKET",
+    COL_GOOD: "GOOD",
+    COL_STOCK: "STK",
+    COL_BUY: "BUY",
+    COL_SELL: "SELL",
+    COL_HELD: "HELD",
+    CARGO_HELD: "HELD",
+    CARGO_FREE: "FREE",
+    MARKET_HINT: "ARROWS:SELECT  ENTER/CLICK:1  SHIFT:10  ESC:BACK",
+    ERR_NO_GOLD: "NOT ENOUGH GOLD!",
+    ERR_NO_SPACE: "NO FREE CARGO SPACE!",
+    ERR_NO_CARGO: "NONE IN CARGO TO SELL!",
+    ERR_NO_STOCK: "PORT OUT OF STOCK!",
+    MORALE: "MOR",
+    DAILY_COST: "COST/DAY",
+    LOW_MORALE_WARN: "OUT OF GOLD! CREW MORALE IS DROPPING!",
+    PROVISIONS: "PROVISIONS (FOOD)",
+    TAVERN_PLACEHOLDER: "The tavern is full of sailors swapping tales. (Coming soon)",
+    MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
+    ENCOUNTER_TITLE: "SAIL ON THE HORIZON!",
+    BTN_ATTACK: "ATTACK",
+    BTN_SAIL_AWAY: "SAIL AWAY",
+    ATTACK_PLACEHOLDER: "Decks cleared and cannons loaded! (Sea battle coming in the next step)",
+    BATTLE_TITLE: "SEA BATTLE",
+    BATTLE_HINT: "A/D:STEER W/S:SAILS Q:LEFT E:RIGHT EDGE:ESCAPE",
+    ENEMY_SHIP: "ENEMY",
+    CANNONS_LABEL: "CANNONS [Q/E]",
+    SIDE_WARN: "ENEMY NOT ON THAT BROADSIDE!",
+    PORT_FLAVOUR_DEFAULT: {
+      venice: "A fortified Venetian harbour guarded by galleys of St. Mark and merchant warehouses.",
+      ottoman: "A busy Ottoman port with a customs house, covered bazaar, and garrison watchtower.",
+      maniots: "A fierce, independent Maniot cove ringed by stone tower-houses."
+    },
+    PORT_FLAVOUR: {
+      candia: "Capital of the Kingdom of Candia, Venice's greatest fortress and arsenal in the Levant.",
+      canea: "Prosperous Venetian harbour of western Crete, famed for fine olive oil and wine.",
+      retimo: "A noble Cretan port sheltered beneath the Venetian Fortezza citadel.",
+      sitia: "Easternmost Venetian anchorage on Crete, watching the straits toward Karpathos.",
+      tine: "Venice's unconquered island fortress in the Cyclades, defiant amid Ottoman seas.",
+      cerigo: "The 'Eye of Venice' guarding the sea lane between the Morea and Crete.",
+      constantinople: "The Imperial Capital on the Bosphorus where the wealth of East and West converges.",
+      gallipoli: "Main arsenal of the Ottoman fleet guarding the Dardanelles strait.",
+      smyrna: "Great Ionian entrepot where Anatolian caravans bring silk, spices, and cotton.",
+      scio: "Rich island of mastic gardens and silk looms, taken from Genoese rule in 1566.",
+      rodi: "Mighty walled citadel of the Knights Hospitaller, now an Ottoman naval stronghold.",
+      milo: "Notorious free-port and pirate haven where corsairs fence their captured prizes.",
+      patmos: "Island sanctuary beneath the Monastery of St. John, respected by fleets of both faiths.",
+      vitylo: "Defiant harbour of the Maniots, answering to no sultan or doge.",
+      scarpanto: "Ruled by the Venetian Cornaro family until Barbarossa took it in 1538. The main village, Aperi, hides inland from pirates."
+    },
+    FACTIONS: {
+      venice: "VENICE",
+      ottoman: "OTTOMAN EMPIRE",
+      corsairs: "CORSAIRS",
+      malta: "KNIGHTS OF MALTA",
+      maniots: "MANIOTS"
+    },
+    GOODS: {
+      grain: "GRAIN",
+      wine: "WINE",
+      oil: "OLIVE OIL",
+      cheese: "CHEESE",
+      silk: "SILK",
+      spices: "SPICES",
+      timber: "TIMBER",
+      cotton: "COTTON",
+      weapons: "WEAPONS",
+      pitch: "PITCH/RESIN",
+      honey: "HONEY",
+      cloth: "CLOTH"
+    }
+  }
+};
+
+// 5 Factions in the 1600 Aegean prototype
+const FACTIONS = {
+  venice:   { id: "venice",   color: CPC.BRIGHT_CYAN,   initialRelation: 60 },
+  ottoman:  { id: "ottoman",  color: CPC.BRIGHT_RED,    initialRelation: -40 },
+  corsairs: { id: "corsairs", color: CPC.MAGENTA,       initialRelation: -30 },
+  malta:    { id: "malta",    color: CPC.WHITE,         initialRelation: 20 },
+  maniots:  { id: "maniots",  color: CPC.ORANGE,        initialRelation: 25 }
+};
+
+// 12 Tradeable Goods (Slaves are never tradeable per project rules)
+const GOODS = {
+  grain:   { id: "grain",   name: { el: "ΣΙΤΑΡΙ",       en: "GRAIN" },       basePrice: 12 },
+  wine:    { id: "wine",    name: { el: "ΚΡΑΣΙ",        en: "WINE" },        basePrice: 20 },
+  oil:     { id: "oil",     name: { el: "ΛΑΔΙ",         en: "OLIVE OIL" },   basePrice: 24 },
+  cheese:  { id: "cheese",  name: { el: "ΤΥΡΙ",         en: "CHEESE" },      basePrice: 16 },
+  honey:   { id: "honey",   name: { el: "ΜΕΛΙ",         en: "HONEY" },       basePrice: 22 },
+  pitch:   { id: "pitch",   name: { el: "ΠΙΣΣΑ/ΡΗΤΙΝΗ", en: "PITCH/RESIN" }, basePrice: 15 },
+  timber:  { id: "timber",  name: { el: "ΞΥΛΕΙΑ",       en: "TIMBER" },      basePrice: 18 },
+  cotton:  { id: "cotton",  name: { el: "ΒΑΜΒΑΚΙ",      en: "COTTON" },      basePrice: 30 },
+  silk:    { id: "silk",    name: { el: "ΜΕΤΑΞΙ",       en: "SILK" },        basePrice: 65 },
+  spices:  { id: "spices",  name: { el: "ΜΠΑΧΑΡΙΚΑ",    en: "SPICES" },      basePrice: 80 },
+  cloth:   { id: "cloth",   name: { el: "ΥΦΑΣΜΑ",       en: "CLOTH" },       basePrice: 34 },
+  weapons: { id: "weapons", name: { el: "ΟΠΛΑ",         en: "WEAPONS" },     basePrice: 55 }
+};
+
+// Ship types data (fusta, galiot, brigantine, merchant round ship / nave, Ottoman galley)
+const SHIPS = {
+  fusta: {
+    id: "fusta",
+    name: { el: "ΦΟΥΣΤΑ", en: "FUSTA" },
+    maxSpeed: 54,
+    turnRate: 2.35,
+    maxHull: 65,
+    cannonsPerSide: 3,
+    cannons: 6,
+    maxCrew: 45,
+    cargo: 40,
+    hasOars: true
+  },
+  galiot: {
+    id: "galiot",
+    name: { el: "ΓΑΛΙΟΤΑ", en: "GALIOT" },
+    maxSpeed: 52,
+    turnRate: 2.15,
+    maxHull: 80,
+    cannonsPerSide: 4,
+    cannons: 8,
+    maxCrew: 55,
+    cargo: 50,
+    hasOars: true
+  },
+  brigantine: {
+    id: "brigantine",
+    name: { el: "ΜΠΡΙΓΑΝΤΙΝΟ", en: "BRIGANTINE" },
+    maxSpeed: 48,
+    turnRate: 2.0,
+    maxHull: 100,
+    cannonsPerSide: 5,
+    cannons: 10,
+    maxCrew: 60,
+    cargo: 60,
+    hasOars: true
+  },
+  nave: {
+    id: "nave",
+    name: { el: "ΝΑΒΑ (ΕΜΠΟΡΙΚΟ)", en: "NAVE (MERCHANT)" },
+    maxSpeed: 38,
+    turnRate: 1.35,
+    maxHull: 120,
+    cannonsPerSide: 4,
+    cannons: 8,
+    maxCrew: 50,
+    cargo: 110,
+    hasOars: false
+  },
+  galley: {
+    id: "galley",
+    name: { el: "ΟΘΩΜΑΝΙΚΗ ΓΑΛΕΡΑ", en: "OTTOMAN GALLEY" },
+    maxSpeed: 50,
+    turnRate: 1.75,
+    maxHull: 135,
+    cannonsPerSide: 7,
+    cannons: 14,
+    maxCrew: 90,
+    cargo: 70,
+    hasOars: true
+  }
+};
+const SHIP_TYPES = SHIPS;
+
+// World dimensions for the Aegean map
+const WORLD = {
+  WIDTH: 800,
+  HEIGHT: 900
+};
+
+// 31 Ports of the Aegean (c. 1600) with period names, modern Greek names, owners, and trade profiles
+const PORTS = [
+  // Venetian Crete (Kingdom of Candia)
+  { id: "candia", period: "Candia", modernEl: "Ηράκλειο", modernEn: "Heraklion", x: 346, y: 816, seaX: 346, seaY: 803, owner: "venice", size: 3, prosperity: 3, produces: ["wine", "oil", "honey"], wants: ["timber", "weapons", "grain"], garrison: 80 },
+  { id: "canea", period: "Canea", modernEl: "Χανιά", modernEn: "Chania", x: 231, y: 804, seaX: 231, seaY: 792, owner: "venice", size: 2, prosperity: 2, produces: ["oil", "cheese", "honey"], wants: ["grain", "weapons", "cloth"], garrison: 55 },
+  { id: "retimo", period: "Retimo", modernEl: "Ρέθυμνο", modernEn: "Rethymno", x: 277, y: 814, seaX: 277, seaY: 802, owner: "venice", size: 2, prosperity: 2, produces: ["wine", "cheese"], wants: ["cotton", "timber", "pitch"], garrison: 45 },
+  { id: "sitia", period: "Sitia", modernEl: "Σητεία", modernEn: "Sitia", x: 447, y: 825, seaX: 447, seaY: 812, owner: "venice", size: 1, prosperity: 1, produces: ["grain", "cheese", "honey"], wants: ["weapons", "silk", "cloth"], garrison: 30 },
+
+  // Venetian Aegean Island Fortresses
+  { id: "tine", period: "Tine", modernEl: "Τήνος", modernEn: "Tinos", x: 352, y: 520, seaX: 352, seaY: 532, owner: "venice", size: 2, prosperity: 2, produces: ["silk", "cheese"], wants: ["grain", "weapons", "pitch"], garrison: 50 },
+  { id: "cerigo", period: "Cerigo", modernEl: "Κύθηρα", modernEn: "Kythira", x: 132, y: 705, seaX: 144, seaY: 705, owner: "venice", size: 1, prosperity: 2, produces: ["oil", "wine", "honey"], wants: ["grain", "timber", "cloth"], garrison: 40 },
+
+  // Ottoman Capital & Straits
+  { id: "constantinople", period: "Constantinople", modernEl: "Κωνσταντινούπολη", modernEn: "Istanbul", x: 746, y: 52, seaX: 736, seaY: 66, owner: "ottoman", size: 3, prosperity: 3, produces: ["spices", "weapons", "cloth"], wants: ["grain", "oil", "wine", "honey"], garrison: 120 },
+  { id: "gallipoli", period: "Gallipoli", modernEl: "Καλλίπολη", modernEn: "Gelibolu", x: 506, y: 133, seaX: 515, seaY: 145, owner: "ottoman", size: 2, prosperity: 2, produces: ["weapons", "timber", "pitch"], wants: ["wine", "cheese", "oil"], garrison: 85 },
+  { id: "tenedo", period: "Tenedo", modernEl: "Τένεδος", modernEn: "Bozcaada", x: 444, y: 205, seaX: 444, seaY: 193, owner: "ottoman", size: 1, prosperity: 2, produces: ["wine"], wants: ["grain", "timber", "cloth"], garrison: 45 },
+
+  // Western Anatolia & Eastern Aegean Islands
+  { id: "smyrna", period: "Smyrna", modernEl: "Σμύρνη", modernEn: "Izmir", x: 552, y: 400, seaX: 538, seaY: 394, owner: "ottoman", size: 3, prosperity: 3, produces: ["cotton", "silk", "spices", "cloth"], wants: ["oil", "cheese", "timber"], garrison: 75 },
+  { id: "scio", period: "Scio", modernEl: "Χίος", modernEn: "Chios", x: 452, y: 407, seaX: 464, seaY: 407, owner: "ottoman", size: 3, prosperity: 3, produces: ["spices", "silk", "wine", "pitch"], wants: ["grain", "timber", "cheese"], garrison: 65 },
+  { id: "rodi", period: "Rodi", modernEl: "Ρόδος", modernEn: "Rhodes", x: 667, y: 665, seaX: 667, seaY: 651, owner: "ottoman", size: 3, prosperity: 3, produces: ["weapons", "wine", "cloth"], wants: ["grain", "cotton", "pitch"], garrison: 95 },
+  { id: "stanchio", period: "Stanchio", modernEl: "Κως", modernEn: "Kos", x: 568, y: 600, seaX: 568, seaY: 587, owner: "ottoman", size: 2, prosperity: 2, produces: ["wine", "cotton", "honey"], wants: ["timber", "weapons", "pitch"], garrison: 50 },
+  { id: "samo", period: "Samo", modernEl: "Σάμος", modernEn: "Samos", x: 535, y: 495, seaX: 535, seaY: 508, owner: "ottoman", size: 2, prosperity: 2, produces: ["wine", "timber", "pitch", "honey"], wants: ["grain", "weapons", "cloth"], garrison: 40 },
+  { id: "metelino", period: "Metelino", modernEl: "Μυτιλήνη", modernEn: "Mytilene", x: 498, y: 308, seaX: 510, seaY: 308, owner: "ottoman", size: 2, prosperity: 2, produces: ["oil", "timber", "pitch"], wants: ["spices", "silk", "cloth"], garrison: 60 },
+  { id: "stalimene", period: "Stalimene", modernEl: "Λήμνος", modernEn: "Lemnos", x: 339, y: 215, seaX: 339, seaY: 227, owner: "ottoman", size: 2, prosperity: 1, produces: ["grain", "cheese"], wants: ["wine", "weapons", "timber"], garrison: 45 },
+  { id: "patmos", period: "Patmos", modernEl: "Πάτμος", modernEn: "Patmos", x: 491, y: 543, seaX: 491, seaY: 531, owner: "ottoman", note: "monastery", size: 1, prosperity: 2, produces: ["silk", "honey"], wants: ["grain", "oil", "timber"], garrison: 20 },
+
+  // Northern & Central Greek Mainland
+  { id: "salonichi", period: "Salonichi", modernEl: "Θεσσαλονίκη", modernEn: "Thessaloniki", x: 118, y: 102, seaX: 124, seaY: 116, owner: "ottoman", size: 3, prosperity: 3, produces: ["grain", "cotton", "timber", "cloth"], wants: ["spices", "oil", "wine"], garrison: 85 },
+  { id: "cavala", period: "Cavala", modernEl: "Καβάλα", modernEn: "Kavala", x: 271, y: 62, seaX: 271, seaY: 75, owner: "ottoman", size: 2, prosperity: 2, produces: ["timber", "grain", "pitch"], wants: ["wine", "oil", "cloth"], garrison: 50 },
+  { id: "volo", period: "Volo", modernEl: "Βόλος", modernEn: "Volos", x: 118, y: 274, seaX: 120, seaY: 289, owner: "ottoman", size: 2, prosperity: 2, produces: ["grain", "timber", "honey"], wants: ["spices", "silk", "weapons"], garrison: 45 },
+  { id: "negroponte", period: "Negroponte", modernEl: "Χαλκίδα", modernEn: "Chalkida", x: 193, y: 395, seaX: 181, seaY: 398, owner: "ottoman", size: 3, prosperity: 2, produces: ["grain", "weapons", "pitch"], wants: ["silk", "spices", "cloth"], garrison: 75 },
+  { id: "porto_leone", period: "Porto Leone", modernEl: "Πειραιάς", modernEn: "Piraeus", x: 191, y: 465, seaX: 183, seaY: 477, owner: "ottoman", size: 2, prosperity: 2, produces: ["oil", "cheese", "honey"], wants: ["silk", "timber", "grain"], garrison: 50 },
+
+  // Peloponnese (Morea) & Mani
+  { id: "napoli", period: "Napoli di Romania", modernEl: "Ναύπλιο", modernEn: "Nafplio", x: 105, y: 514, seaX: 113, seaY: 528, owner: "ottoman", size: 3, prosperity: 2, produces: ["oil", "cotton", "cloth"], wants: ["weapons", "spices", "timber"], garrison: 80 },
+  { id: "malvasia", period: "Malvasia", modernEl: "Μονεμβασιά", modernEn: "Monemvasia", x: 131, y: 633, seaX: 144, seaY: 633, owner: "ottoman", size: 2, prosperity: 3, produces: ["wine", "oil"], wants: ["grain", "timber", "cloth"], garrison: 70 },
+  { id: "vitylo", period: "Vitylo", modernEl: "Οίτυλο", modernEn: "Oitylo", x: 60, y: 631, seaX: 48, seaY: 631, owner: "maniots", size: 1, prosperity: 1, produces: ["oil", "weapons", "honey"], wants: ["grain", "cotton", "cloth"], garrison: 60 },
+
+  // Cyclades Archipelago
+  { id: "nasso", period: "Nasso", modernEl: "Νάξος", modernEn: "Naxos", x: 377, y: 576, seaX: 365, seaY: 576, owner: "ottoman", size: 2, prosperity: 2, produces: ["wine", "cheese"], wants: ["timber", "cotton", "pitch"], garrison: 40 },
+  { id: "andro", period: "Andro", modernEl: "Άνδρος", modernEn: "Andros", x: 326, y: 478, seaX: 338, seaY: 478, owner: "ottoman", size: 2, prosperity: 2, produces: ["silk", "oil"], wants: ["grain", "timber", "weapons"], garrison: 35 },
+  { id: "milo", period: "Milo", modernEl: "Μήλος", modernEn: "Milos", x: 270, y: 621, seaX: 270, seaY: 610, owner: "ottoman", note: "pirate_haven", size: 1, prosperity: 2, produces: ["weapons", "wine"], wants: ["grain", "silk", "cloth"], garrison: 25 },
+  { id: "paros", period: "Paros", modernEl: "Πάρος", modernEn: "Paros", x: 325, y: 582, seaX: 313, seaY: 582, owner: "ottoman", size: 1, prosperity: 2, produces: ["wine", "cheese"], wants: ["timber", "weapons", "grain"], garrison: 30 },
+  { id: "santorini", period: "Santorini", modernEl: "Θήρα", modernEn: "Thira", x: 377, y: 667, seaX: 377, seaY: 655, owner: "ottoman", size: 1, prosperity: 2, produces: ["wine"], wants: ["grain", "timber", "oil"], garrison: 25 },
+  {
+    id: "scarpanto",
+    period: "Scarpanto",
+    modernEl: "Κάρπαθος",
+    modernEn: "Karpathos",
+    name: { en: "Scarpanto (Karpathos)", el: "Σκάρπαντο (Κάρπαθος)" },
+    x: 574,
+    y: 782,
+    seaX: 586,
+    seaY: 782,
+    owner: "ottoman",
+    size: 1,
+    prosperity: 1,
+    produces: ["pitch", "honey", "cheese", "timber"],
+    wants: ["grain", "cloth", "weapons"],
+    garrison: 20,
+    flavour: {
+      en: "Ruled by the Venetian Cornaro family until Barbarossa took it in 1538. The main village, Aperi, hides inland from pirates.",
+      el: "Υπό τους Βενετούς Κορνάρο ως το 1538, όταν την κατέλαβε ο Βαρβαρόσσας. Το κύριο χωριό, το Απέρι, κρύβεται στην ενδοχώρα από τους πειρατές."
+    }
+  }
+];
+
+// Aegean Coastlines and Islands as simple polygons in world coordinates (800x900)
+const MAP_POLYGONS = [
+  // Crete
+  {
+    name: "Crete",
+    points: [
+      [208, 796], [231, 804], [252, 801], [262, 811], [277, 814],
+      [315, 808], [346, 816], [382, 814], [408, 824], [422, 815],
+      [447, 825], [464, 819], [460, 839], [412, 847], [350, 850],
+      [295, 842], [245, 838], [208, 828]
+    ]
+  },
+  // Peloponnese (Morea)
+  {
+    name: "Peloponnese",
+    points: [
+      [10, 465], [132, 478], [145, 492], [164, 520], [156, 536],
+      [132, 524], [105, 514], [98, 526], [118, 575], [131, 633],
+      [130, 664], [118, 668], [104, 620], [82, 622], [84, 676],
+      [72, 678], [60, 631], [55, 608], [42, 608], [38, 644],
+      [22, 646], [10, 635]
+    ]
+  },
+  // Attica & Boeotia
+  {
+    name: "Attica",
+    points: [
+      [10, 340], [110, 340], [136, 372], [156, 395], [170, 422],
+      [216, 442], [224, 466], [218, 495], [205, 495], [191, 465],
+      [162, 462], [132, 478], [10, 465]
+    ]
+  },
+  // Euboea (Negroponte)
+  {
+    name: "Euboea",
+    points: [
+      [148, 336], [176, 334], [218, 382], [262, 434], [274, 456],
+      [256, 466], [230, 435], [193, 395], [176, 375], [152, 355]
+    ]
+  },
+  // Thessaly & Macedonia (including Chalkidiki)
+  {
+    name: "Macedonia",
+    points: [
+      [10, 50], [225, 50], [225, 92], [236, 128], [242, 156],
+      [230, 158], [214, 126], [198, 134], [204, 166], [192, 168],
+      [182, 138], [165, 144], [172, 174], [156, 174], [145, 138],
+      [135, 108], [118, 102], [98, 128], [98, 185], [116, 235],
+      [145, 265], [142, 290], [130, 286], [118, 274], [105, 288],
+      [115, 315], [110, 340], [10, 340]
+    ]
+  },
+  // Thrace, Gallipoli & European Bosphorus
+  {
+    name: "Thrace",
+    points: [
+      [225, 10], [765, 10], [746, 52], [685, 58], [610, 72],
+      [550, 96], [506, 133], [462, 172], [454, 164], [485, 128],
+      [465, 112], [410, 88], [340, 75], [271, 62], [225, 92]
+    ]
+  },
+  // North-West Anatolia (Marmara, Troy, Mysia)
+  {
+    name: "AnatoliaNorth",
+    points: [
+      [772, 66], [790, 66], [790, 390], [552, 390], [525, 372],
+      [538, 335], [550, 295], [538, 255], [488, 245], [468, 240],
+      [468, 200], [482, 190], [528, 152], [568, 120], [625, 115],
+      [705, 95]
+    ]
+  },
+  // West & South-West Anatolia (Ionia, Caria, Lycia)
+  {
+    name: "AnatoliaSouth",
+    points: [
+      [552, 390], [790, 390], [790, 680], [720, 650], [670, 635],
+      [595, 615], [625, 595], [585, 582], [598, 560], [585, 520],
+      [565, 488], [578, 452], [515, 442], [486, 428], [488, 392],
+      [512, 388], [518, 412], [545, 408], [552, 400]
+    ]
+  },
+  // Cerigo (Kythira)
+  { name: "Cerigo", points: [[118, 696], [130, 696], [132, 705], [128, 715], [116, 708]] },
+  // Cyclades Islands
+  { name: "Andro", points: [[304, 456], [316, 452], [332, 474], [326, 478], [320, 484], [308, 468]] },
+  { name: "Tine", points: [[338, 504], [356, 506], [358, 518], [352, 520], [340, 518]] },
+  { name: "Milo", points: [[258, 622], [270, 621], [278, 622], [280, 635], [260, 635]] },
+  { name: "Paros", points: [[325, 574], [340, 574], [342, 590], [325, 590], [325, 582]] },
+  { name: "Nasso", points: [[377, 566], [396, 564], [398, 592], [378, 592], [377, 576]] },
+  { name: "Santorini", points: [[368, 667], [377, 667], [386, 667], [388, 681], [370, 681]] },
+  // Additional Cyclades & Saronic islands for authentic geography
+  { name: "Kea", points: [[252, 492], [262, 492], [262, 506], [252, 506]] },
+  { name: "Kythnos", points: [[262, 526], [272, 526], [272, 540], [262, 540]] },
+  { name: "Serifos", points: [[268, 562], [278, 562], [278, 572], [268, 572]] },
+  { name: "Sifnos", points: [[284, 588], [294, 588], [294, 600], [284, 600]] },
+  { name: "Ios", points: [[358, 624], [370, 624], [370, 636], [358, 636]] },
+  { name: "Amorgos", points: [[418, 598], [438, 592], [440, 602], [420, 608]] },
+  // North & East Aegean Islands
+  { name: "Stalimene", points: [[322, 194], [352, 192], [356, 214], [339, 215], [324, 214]] },
+  { name: "Tenedo", points: [[434, 205], [444, 205], [452, 205], [452, 216], [434, 216]] },
+  { name: "Metelino", points: [[448, 286], [486, 282], [498, 308], [490, 322], [456, 318], [444, 302]] },
+  { name: "Scio", points: [[432, 388], [451, 388], [452, 407], [451, 424], [434, 426]] },
+  { name: "Samo", points: [[512, 480], [546, 480], [548, 495], [535, 495], [514, 495]] },
+  { name: "Ikaria", points: [[470, 492], [496, 486], [498, 498], [472, 502]] },
+  // Dodecanese
+  { name: "Patmos", points: [[483, 543], [491, 543], [499, 543], [499, 556], [483, 556]] },
+  { name: "Stanchio", points: [[542, 602], [568, 600], [575, 600], [576, 610], [544, 614]] },
+  { name: "Rodi", points: [[642, 688], [667, 665], [678, 672], [662, 706], [644, 712]] },
+  { name: "Karpathos", points: [[562, 742], [570, 742], [573, 764], [574, 782], [568, 796], [559, 795], [557, 776], [559, 756]] },
+  { name: "Kasos", points: [[534, 800], [546, 797], [548, 806], [535, 809]] },
+  // Northern Sporades & Thracian Islands
+  { name: "Thasos", points: [[274, 92], [294, 92], [294, 110], [274, 110]] },
+  { name: "Samothrace", points: [[374, 116], [394, 116], [394, 130], [374, 130]] },
+  { name: "Imbros", points: [[404, 156], [426, 154], [426, 168], [404, 168]] },
+  { name: "Skyros", points: [[278, 326], [296, 326], [298, 346], [280, 346]] }
+];
+
+/* ==========================================================================
+   2. SYSTEM SANS-SERIF TEXT RENDERER (Greek & Latin, Bold Cartoon Outlines)
+   ========================================================================== */
+
+const UI_FONT_FAMILY = '"DejaVu Sans", "Noto Sans", "Liberation Sans", Arial, sans-serif';
+
+function setFont(ctx, sizePx = 7, bold = true) {
+  ctx.font = `${bold ? "bold " : ""}${sizePx}px ${UI_FONT_FAMILY}`;
+  ctx.textBaseline = "top";
+}
+
+function measureTextWidth(ctx, text, sizePx = 7) {
+  setFont(ctx, sizePx, true);
+  if (typeof ctx.measureText === "function") {
+    const m = ctx.measureText(String(text));
+    if (m && typeof m.width === "number") return m.width;
+  }
+  return String(text).length * (sizePx * 0.62);
+}
+
+function drawText(ctx, text, x, y, color = PALETTE[14], outlineColor = PALETTE[216], sizePx = 6.5) {
+  const str = String(text);
+  setFont(ctx, sizePx, true);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  if (outlineColor) {
+    ctx.strokeStyle = outlineColor;
+    ctx.lineWidth = Math.max(1.6, sizePx * 0.32);
+    ctx.strokeText(str, x, y);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+/* ==========================================================================
+   3. WEB AUDIO ARCADE SOUND EFFECTS (M to Mute)
+   ========================================================================== */
+
+let audioCtx = null;
+
+function playToneSequence(notes, waveType = "triangle") {
+  if (state.muted) return;
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    const now = audioCtx.currentTime;
+    let offset = 0;
+    for (let i = 0; i < notes.length; i++) {
+      const [freq, dur, vol = 0.06, type = waveType] = notes[i];
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + offset);
+      gain.gain.setValueAtTime(vol, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + dur);
+      offset += dur * 0.85;
+    }
+  } catch (e) {
+    // Ignore audio errors on restricted policies
+  }
+}
+
+function playBeep(freq = 440, duration = 0.06, freq2 = 0) {
+  if (freq2 > 0) {
+    playToneSequence([
+      [freq, duration * 0.55, 0.06, "triangle"],
+      [freq2, duration * 0.65, 0.06, "triangle"]
+    ]);
+  } else {
+    playToneSequence([[freq, duration, 0.06, "triangle"]]);
+  }
+}
+
+function playArcadeSound(effect, level = 1) {
+  if (effect === "sailUp") {
+    const base = 300 + level * 70;
+    playToneSequence([
+      [base, 0.045, 0.06, "triangle"],
+      [base * 1.25, 0.065, 0.07, "triangle"]
+    ]);
+  } else if (effect === "sailDown") {
+    const base = 320 + level * 70;
+    playToneSequence([
+      [base * 1.2, 0.045, 0.06, "triangle"],
+      [base * 0.9, 0.065, 0.06, "triangle"]
+    ]);
+  } else if (effect === "portArrive") {
+    playToneSequence([
+      [523.25, 0.07, 0.07, "triangle"],
+      [659.25, 0.07, 0.07, "triangle"],
+      [783.99, 0.12, 0.08, "triangle"]
+    ]);
+  } else if (effect === "warning") {
+    playToneSequence([
+      [220, 0.08, 0.07, "sawtooth"],
+      [165, 0.11, 0.07, "sawtooth"]
+    ]);
+  } else if (effect === "cannonShot") {
+    playToneSequence([
+      [155, 0.045, 0.09, "sawtooth"],
+      [98,  0.065, 0.08, "square"],
+      [65,  0.09,  0.07, "triangle"]
+    ]);
+  } else if (effect === "cannonHit") {
+    playToneSequence([
+      [240, 0.04, 0.09, "sawtooth"],
+      [130, 0.07, 0.08, "square"]
+    ]);
+  } else if (effect === "cannonSplash") {
+    playToneSequence([
+      [360, 0.035, 0.05, "sine"],
+      [250, 0.055, 0.04, "triangle"]
+    ]);
+  }
+}
+
+/* ==========================================================================
+   4. STORAGE, LANGUAGE & GAME STATE
+   ========================================================================== */
+
+function loadPref(key, fallback) {
+  try {
+    const val = localStorage.getItem(key);
+    return val !== null ? val : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function savePref(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch (e) {
+    // Ignore offline storage restriction if any
+  }
+}
+
+const candiaPort = PORTS[0];
+
+const state = {
+  lang: loadPref("mn1600_lang", "el") === "en" ? "en" : "el",
+  muted: loadPref("mn1600_mute", "0") === "1",
+  screen: "MAP", // "MAP" or "MENU"
+  menuIndex: 0,
+  chartMode: false,
+
+  // Calendar & resources
+  day: 1,
+  dayProgress: 0,
+  gold: 200,
+  food: 60,
+  crew: 30,
+  morale: 100,
+
+  // Player ship starting at Candia harbor entrance
+  ship: {
+    type: "brigantine",
+    hull: SHIPS.brigantine.maxHull,
+    maxHull: SHIPS.brigantine.maxHull,
+    x: candiaPort.seaX,
+    y: candiaPort.seaY,
+    angle: -Math.PI / 2, // Facing North into the Aegean
+    sailLevel: 0,        // 0..3 (0%, 35%, 70%, 100%)
+    speed: 0,
+    pointOfSailKey: "POS_BECALMED",
+    landWarningTimer: 0,
+    starveWarningTimer: 0,
+    moraleWarningTimer: 0
+  },
+
+  // Dynamic wind state
+  wind: {
+    angle: -Math.PI * 0.25, // Blowing toward NE initially
+    targetAngle: -Math.PI * 0.25,
+    strength: 0.78,         // 0.35 .. 1.0
+    targetStrength: 0.78,
+    driftTimer: 0
+  },
+
+  // Camera center in world coordinates
+  camera: {
+    x: candiaPort.seaX,
+    y: candiaPort.seaY
+  },
+
+  // Currently approached port (within arrival radius)
+  nearPort: candiaPort,
+  lastNearPortId: candiaPort.id,
+  currentPort: null,
+  portBtnIndex: 0,
+  portNoticeKey: "",
+  cargo: Object.create(null),
+  markets: Object.create(null),
+  marketRow: 0,
+  marketAction: "BUY", // "BUY" or "SELL"
+  marketMsgKey: "",
+  aiShips: [],
+  relations: Object.create(null),
+  encounterShip: null,
+  encounterBtnIndex: 0,
+  encounterNoticeKey: "",
+  battle: null,
+  battleResult: null,
+  debugPortIndex: 0
+};
+
+function initRelations() {
+  const fKeys = Object.keys(FACTIONS);
+  for (let i = 0; i < fKeys.length; i++) {
+    const k = fKeys[i];
+    state.relations[k] = FACTIONS[k].initialRelation || 0;
+  }
+}
+
+function initCargo() {
+  const keys = Object.keys(GOODS);
+  for (let i = 0; i < keys.length; i++) {
+    state.cargo[keys[i]] = 0;
+  }
+}
+
+function initMarkets() {
+  const goodKeys = Object.keys(GOODS);
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const portMarket = Object.create(null);
+    for (let j = 0; j < goodKeys.length; j++) {
+      const gId = goodKeys[j];
+      let normalStock = 12 + p.size * 6;
+      if (p.produces && p.produces.includes(gId)) {
+        normalStock = 24 + p.size * 10;
+      } else if (p.wants && p.wants.includes(gId)) {
+        normalStock = 6 + p.size * 3;
+      }
+      portMarket[gId] = {
+        stock: normalStock,
+        normalStock: normalStock,
+        priceDelta: 0
+      };
+    }
+    state.markets[p.id] = portMarket;
+  }
+}
+
+function getPortMarketEntry(port, goodId) {
+  const pId = typeof port === "string" ? port : port.id;
+  if (!state.markets[pId]) initMarkets();
+  return state.markets[pId] ? state.markets[pId][goodId] : null;
+}
+
+function recoverMarketsDaily() {
+  const goodKeys = Object.keys(GOODS);
+  for (let i = 0; i < PORTS.length; i++) {
+    const pMarket = state.markets[PORTS[i].id];
+    if (!pMarket) continue;
+    for (let j = 0; j < goodKeys.length; j++) {
+      const entry = pMarket[goodKeys[j]];
+      if (!entry) continue;
+      // Decay price change back toward 0
+      entry.priceDelta *= 0.82;
+      if (Math.abs(entry.priceDelta) < 0.004) entry.priceDelta = 0;
+      // Drift stock back toward normalStock
+      if (entry.stock < entry.normalStock) {
+        entry.stock = Math.min(entry.normalStock, entry.stock + Math.max(1, Math.ceil((entry.normalStock - entry.stock) * 0.2)));
+      } else if (entry.stock > entry.normalStock) {
+        entry.stock = Math.max(entry.normalStock, entry.stock - Math.max(1, Math.ceil((entry.stock - entry.normalStock) * 0.2)));
+      }
+    }
+  }
+}
+
+let nextAiShipId = 1;
+
+function chooseRegionalFactionAndType(originPort) {
+  const nearMani = originPort.id === "vitylo" || Math.hypot(originPort.x - 60, originPort.y - 631) < 110;
+  const r = Math.random();
+  let faction = "ottoman";
+  let type = "nave";
+
+  if (nearMani) {
+    // Near Mani: more Maniots
+    if (r < 0.65) {
+      faction = "maniots";
+      type = Math.random() < 0.55 ? "fusta" : "galiot";
+    } else if (r < 0.85) {
+      faction = "venice";
+      type = "nave";
+    } else {
+      faction = "corsairs";
+      type = "fusta";
+    }
+  } else if (originPort.owner === "ottoman") {
+    // Near Ottoman ports: more Ottoman ships (galleys and merchants)
+    if (r < 0.62) {
+      faction = "ottoman";
+      type = Math.random() < 0.5 ? "galley" : (Math.random() < 0.65 ? "nave" : "brigantine");
+    } else if (r < 0.80) {
+      faction = "corsairs";
+      type = Math.random() < 0.5 ? "fusta" : "galiot";
+    } else if (r < 0.90) {
+      faction = "malta";
+      type = "brigantine";
+    } else {
+      faction = "venice";
+      type = "nave";
+    }
+  } else {
+    // Near Venetian ports
+    if (r < 0.48) {
+      faction = "venice";
+      type = Math.random() < 0.6 ? "nave" : "brigantine";
+    } else if (r < 0.70) {
+      faction = "ottoman";
+      type = Math.random() < 0.5 ? "galley" : "nave";
+    } else if (r < 0.86) {
+      faction = "corsairs";
+      type = "fusta";
+    } else {
+      faction = "malta";
+      type = Math.random() < 0.5 ? "galiot" : "brigantine";
+    }
+  }
+  return { faction, type };
+}
+
+function createAiShip(originPort, destPort) {
+  const { faction, type } = chooseRegionalFactionAndType(originPort);
+  const spec = SHIPS[type] || SHIPS.nave;
+  const goodKeys = Object.keys(GOODS);
+  const cargoGood = (originPort.produces && originPort.produces[0]) || goodKeys[Math.floor(Math.random() * goodKeys.length)];
+  const angle = Math.atan2(destPort.seaY - originPort.seaY, destPort.seaX - originPort.seaX);
+
+  return {
+    id: nextAiShipId++,
+    faction,
+    type,
+    isMerchant: type === "nave",
+    x: originPort.seaX,
+    y: originPort.seaY,
+    angle,
+    speed: spec.maxSpeed * 0.55,
+    hull: spec.maxHull,
+    maxHull: spec.maxHull,
+    crew: Math.round(spec.maxCrew * (0.75 + Math.random() * 0.25)),
+    gold: 40 + Math.floor(Math.random() * 110),
+    cargoGood,
+    cargoQty: 8 + Math.floor(Math.random() * 16),
+    targetPortId: destPort.id,
+    targetX: destPort.seaX,
+    targetY: destPort.seaY,
+    cooldown: 0
+  };
+}
+
+function pickRandomDestPort(excludePortId) {
+  let candidates = PORTS.filter((p) => p.id !== excludePortId);
+  if (!candidates.length) candidates = PORTS;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function initAiShips() {
+  state.aiShips = [];
+  // Seed initial ships across different regions (Ottoman, Venetian, Maniot waters)
+  const seedPortIndices = [1, 4, 6, 9, 10, 11, 17, 22, 24, 25];
+  for (let i = 0; i < seedPortIndices.length; i++) {
+    const origin = PORTS[seedPortIndices[i] % PORTS.length];
+    const dest = pickRandomDestPort(origin.id);
+    const ship = createAiShip(origin, dest);
+    // Start slightly out to sea from Candia so the player isn't immediately interrupted at spawn
+    if (Math.hypot(ship.x - candiaPort.seaX, ship.y - candiaPort.seaY) < 35) {
+      ship.y -= 45;
+    }
+    state.aiShips.push(ship);
+  }
+}
+
+function openEncounterScreen(aiShip) {
+  state.encounterShip = aiShip;
+  state.screen = "ENCOUNTER";
+  state.encounterBtnIndex = 0;
+  state.encounterNoticeKey = "";
+  clearHeldKeys();
+  playBeep(523, 0.07, 659);
+}
+
+function adjustRelation(factionId, delta) {
+  if (typeof state.relations[factionId] !== "number") {
+    state.relations[factionId] = (FACTIONS[factionId] && FACTIONS[factionId].initialRelation) || 0;
+  }
+  state.relations[factionId] = Math.max(-100, Math.min(100, state.relations[factionId] + delta));
+}
+
+function startSeaBattle(aiShip) {
+  const target = aiShip || state.encounterShip || state.aiShips[0];
+  if (!target) return;
+  const eSpec = SHIPS[target.type] || SHIPS.nave;
+
+  // Faction relations change on attacking:
+  // Attacking Ottomans or corsairs pleases Venice; attacking Venetian or neutral merchants angers Venice.
+  let veniceDelta = 0;
+  if (target.faction === "ottoman" || target.faction === "corsairs") {
+    veniceDelta = 8;
+    adjustRelation("venice", veniceDelta);
+    adjustRelation(target.faction, -12);
+  } else if (target.faction === "venice") {
+    veniceDelta = -18;
+    adjustRelation("venice", veniceDelta);
+  } else {
+    veniceDelta = target.isMerchant ? -12 : -8;
+    adjustRelation("venice", veniceDelta);
+    adjustRelation(target.faction, -14);
+  }
+
+  state.battle = {
+    veniceDelta,
+    player: {
+      x: 104,
+      y: 118,
+      angle: -Math.PI / 2,
+      sailLevel: 2,
+      speed: 0,
+      reloadTimer: 0,
+      reloadDuration: 2.4
+    },
+    enemy: {
+      ref: target,
+      faction: target.faction,
+      type: target.type,
+      isMerchant: Boolean(target.isMerchant),
+      hull: target.hull,
+      maxHull: target.maxHull,
+      crew: target.crew,
+      maxCrew: eSpec.maxCrew,
+      x: 216,
+      y: 86,
+      angle: Math.PI / 2,
+      sailLevel: 2,
+      speed: 0,
+      reloadTimer: 0.9,
+      reloadDuration: 2.8,
+      aiMode: "ALONGSIDE"
+    },
+    cannonballs: [],
+    effects: [],
+    sideWarningTimer: 0
+  };
+  state.screen = "BATTLE";
+  clearHeldKeys();
+  playBeep(523, 0.06, 784);
+}
+
+function resolveSeaBattle(outcome) {
+  const b = state.battle;
+  if (!b) return;
+  const ref = b.enemy.ref;
+  const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
+
+  const summary = {
+    outcome, // "WIN", "LOSE", "ESCAPE"
+    enemyType: b.enemy.type,
+    enemyFaction: b.enemy.faction,
+    veniceDelta: b.veniceDelta || 0,
+    goldDelta: 0,
+    cargoGood: (ref && ref.cargoGood) || "wine",
+    cargoDelta: 0,
+    crewDelta: 0
+  };
+
+  if (outcome === "WIN") {
+    const lootGold = Math.max(18, Math.round(((ref && ref.gold) || 60) * 0.8));
+    const freeSpace = getFreeCargoSpace();
+    const rawCargo = Math.max(2, Math.round(((ref && ref.cargoQty) || 10) * 0.7));
+    const lootQty = Math.min(freeSpace, rawCargo);
+    const maxJoin = Math.max(0, pSpec.maxCrew - state.crew);
+    const joinedCrew = Math.min(maxJoin, 1 + Math.floor(Math.random() * 4));
+
+    state.gold += lootGold;
+    if (lootQty > 0) {
+      state.cargo[summary.cargoGood] = (state.cargo[summary.cargoGood] || 0) + lootQty;
+    }
+    state.crew += joinedCrew;
+
+    summary.goldDelta = lootGold;
+    summary.cargoDelta = lootQty;
+    summary.crewDelta = joinedCrew;
+
+    // Replace defeated AI ship at a distant random port
+    if (ref) {
+      const respawnOrigin = pickRandomDestPort(candiaPort.id);
+      const respawnDest = pickRandomDestPort(respawnOrigin.id);
+      const replacement = createAiShip(respawnOrigin, respawnDest);
+      replacement.cooldown = 8.0;
+      const idx = state.aiShips.indexOf(ref);
+      if (idx >= 0) state.aiShips[idx] = replacement;
+    }
+    playArcadeSound("portArrive");
+  } else if (outcome === "LOSE") {
+    const lostGold = Math.floor(state.gold * 0.35);
+    state.gold = Math.max(0, state.gold - lostGold);
+
+    let totalLostCargo = 0;
+    const gKeys = Object.keys(GOODS);
+    for (let i = 0; i < gKeys.length; i++) {
+      const k = gKeys[i];
+      const held = state.cargo[k] || 0;
+      if (held > 0) {
+        const drop = Math.max(1, Math.floor(held * 0.4));
+        state.cargo[k] = Math.max(0, held - drop);
+        totalLostCargo += drop;
+      }
+    }
+
+    const oldCrew = state.crew;
+    state.crew = Math.max(6, Math.round(state.crew * 0.7));
+    state.ship.hull = Math.max(15, Math.round(state.ship.maxHull * 0.22));
+
+    summary.goldDelta = -lostGold;
+    summary.cargoDelta = -totalLostCargo;
+    summary.crewDelta = state.crew - oldCrew;
+
+    if (ref) {
+      ref.cooldown = 9.0;
+      ref.hull = Math.max(20, b.enemy.hull);
+      ref.crew = Math.max(10, b.enemy.crew);
+    }
+    playArcadeSound("warning");
+  } else {
+    // ESCAPE: nothing gained or lost
+    if (ref) {
+      ref.cooldown = 7.0;
+      ref.hull = b.enemy.hull;
+      ref.crew = b.enemy.crew;
+    }
+    playBeep(440, 0.06, 330);
+  }
+
+  state.battleResult = summary;
+  state.battle = null;
+  state.encounterShip = null;
+  state.screen = "BATTLE_RESULT";
+  clearHeldKeys();
+}
+
+function escapeSeaBattle() {
+  resolveSeaBattle("ESCAPE");
+}
+
+// Check if target is roughly on shooter's broadside (side: -1 = left/port Q, +1 = right/starboard E)
+function isTargetOnBroadside(shooter, target, side, maxRange = 145) {
+  const dx = target.x - shooter.x;
+  const dy = target.y - shooter.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2 || dist > maxRange) return false;
+  const sideAngle = shooter.angle + side * (Math.PI / 2);
+  const nx = Math.cos(sideAngle);
+  const ny = Math.sin(sideAngle);
+  const dot = (dx / dist) * nx + (dy / dist) * ny;
+  return dot >= 0.25;
+}
+
+function fireBroadside(isPlayer, side) {
+  const b = state.battle;
+  if (!b) return false;
+  const shooter = isPlayer ? b.player : b.enemy;
+  const target = isPlayer ? b.enemy : b.player;
+  const spec = SHIPS[isPlayer ? state.ship.type : b.enemy.type] || SHIPS.brigantine;
+
+  if (shooter.reloadTimer > 0) return false;
+
+  if (!isTargetOnBroadside(shooter, target, side, isPlayer ? 150 : 115)) {
+    if (isPlayer) {
+      b.sideWarningTimer = 1.2;
+      playArcadeSound("warning");
+    }
+    return false;
+  }
+
+  shooter.reloadTimer = shooter.reloadDuration;
+  const sideAngle = shooter.angle + side * (Math.PI / 2);
+  const aimToTarget = Math.atan2(target.y - shooter.y, target.x - shooter.x);
+  const clampedSteer = Math.max(-0.42, Math.min(0.42, normalizeAngle(aimToTarget - sideAngle)));
+  const fireAngle = sideAngle + clampedSteer * 0.75;
+
+  const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
+  const ballSpeed = 105;
+
+  for (let i = 0; i < volleyCount; i++) {
+    const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * 3.2;
+    const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * 4.5;
+    const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * 4.5;
+    const spread = (i - (volleyCount - 1) * 0.5) * 0.055;
+
+    b.cannonballs.push({
+      fromPlayer: isPlayer,
+      x: sx,
+      y: sy,
+      vx: Math.cos(fireAngle + spread) * ballSpeed,
+      vy: Math.sin(fireAngle + spread) * ballSpeed,
+      traveled: 0,
+      maxRange: 108,
+      hullDmg: Math.max(3, Math.round(3 + spec.cannonsPerSide * 0.6)),
+      crewDmg: 1
+    });
+
+    b.effects.push({
+      type: "smoke",
+      x: sx,
+      y: sy,
+      age: 0,
+      duration: 0.35
+    });
+  }
+
+  playArcadeSound("cannonShot");
+  return true;
+}
+
+function escapeSeaBattle() {
+  if (state.battle && state.battle.enemy && state.battle.enemy.ref) {
+    state.battle.enemy.ref.cooldown = 7.0;
+    state.battle.enemy.ref.hull = state.battle.enemy.hull;
+    state.battle.enemy.ref.crew = state.battle.enemy.crew;
+  }
+  state.battle = null;
+  state.encounterShip = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.06, 330);
+}
+
+function activateEncounterButton(idx) {
+  state.encounterBtnIndex = idx;
+  if (idx === 0) {
+    startSeaBattle(state.encounterShip);
+  } else if (idx === 1) {
+    if (state.encounterShip) {
+      state.encounterShip.cooldown = 6.0;
+    }
+    state.encounterShip = null;
+    state.encounterNoticeKey = "";
+    state.screen = "MAP";
+    clearHeldKeys();
+    playBeep(440, 0.05, 330);
+  }
+}
+
+initCargo();
+initMarkets();
+initRelations();
+initAiShips();
+
+function t(key) {
+  return STRINGS[state.lang][key];
+}
+
+function getPortDisplayName(port, includeBoth = false) {
+  if (port.name && port.name[state.lang]) {
+    return port.name[state.lang];
+  }
+  if (includeBoth) {
+    return state.lang === "el"
+      ? `${port.period} / ${port.modernEl}`
+      : `${port.period} / ${port.modernEl} (${port.modernEn})`;
+  }
+  return state.lang === "el"
+    ? `${port.period} / ${port.modernEl}`
+    : `${port.period} / ${port.modernEn}`;
+}
+
+function getShipTypeName(typeId) {
+  const spec = SHIPS[typeId] || SHIPS.brigantine;
+  return (spec.name && spec.name[state.lang]) || spec.id;
+}
+
+function getGoodName(good) {
+  const gObj = typeof good === "string" ? GOODS[good] : good;
+  if (!gObj) return String(good);
+  return (gObj.name && gObj.name[state.lang]) || t("GOODS")[gObj.id] || gObj.id;
+}
+
+// Compute price of a good at a given port: basePrice x produces/wants modifier x small random daily variation
+function getPrice(port, good) {
+  const pObj = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
+  const gId = typeof good === "string" ? good : good.id;
+  const gObj = GOODS[gId];
+  if (!pObj || !gObj) return 10;
+
+  let modifier = 1.0;
+  if (pObj.produces && pObj.produces.includes(gId)) {
+    modifier = 0.65; // Produced locally (cheap)
+  } else if (pObj.wants && pObj.wants.includes(gId)) {
+    modifier = 1.45; // Wanted locally (expensive)
+  }
+
+  // Deterministic pseudo-random daily variation (-7% to +7%) per (port, good, day)
+  let hash = (state.day * 2654435761) & 0xffffffff;
+  const keyStr = pObj.id + ":" + gId;
+  for (let i = 0; i < keyStr.length; i++) {
+    hash = ((hash ^ keyStr.charCodeAt(i)) * 16777619) & 0xffffffff;
+  }
+  const unit = ((hash >>> 0) % 1000) / 1000; // 0..1
+  const dailyVariation = 0.93 + unit * 0.14;
+
+  const entry = getPortMarketEntry(pObj, gId);
+  const supplyFactor = entry ? Math.max(0.55, Math.min(1.85, 1.0 + entry.priceDelta)) : 1.0;
+
+  return Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor));
+}
+
+function getPortFlavourText(port) {
+  if (port.flavour && port.flavour[state.lang]) {
+    return port.flavour[state.lang];
+  }
+  const map = t("PORT_FLAVOUR");
+  if (map && map[port.id]) {
+    return map[port.id];
+  }
+  const defMap = t("PORT_FLAVOUR_DEFAULT");
+  return (defMap && defMap[port.owner]) || "";
+}
+
+function openPortScreen(port) {
+  state.currentPort = port;
+  state.screen = "PORT";
+  state.portBtnIndex = 0;
+  state.portNoticeKey = "";
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+}
+
+function getDailyWageCost() {
+  return Math.max(1, Math.round(state.crew / 10));
+}
+
+function getDailyFoodRations() {
+  return Math.max(1, Math.round(state.crew / 15));
+}
+
+function getDailyFoodGoldCost() {
+  return state.food >= getDailyFoodRations()
+    ? Math.max(1, Math.round(state.crew / 30))
+    : getDailyFoodRations() * 2;
+}
+
+function getDailyTotalGoldCost() {
+  return getDailyWageCost() + getDailyFoodGoldCost();
+}
+
+function getProvisionsPrice(port) {
+  const p = port || state.currentPort || state.nearPort || candiaPort;
+  return Math.max(2, Math.round(getBuyPrice(p, "grain") * 0.25));
+}
+
+function buyProvisions(requestedQty = 1) {
+  const port = state.currentPort || state.nearPort || candiaPort;
+  const price = getProvisionsPrice(port);
+  if (state.gold < price) {
+    state.marketMsgKey = "ERR_NO_GOLD";
+    playArcadeSound("warning");
+    return false;
+  }
+  const maxAffordable = Math.floor(state.gold / price);
+  const qty = Math.max(1, Math.min(requestedQty, maxAffordable));
+  state.gold -= price * qty;
+  state.food += qty;
+  state.marketMsgKey = "";
+  playBeep(660, 0.05, 880);
+  return true;
+}
+
+function getBuyPrice(port, good) {
+  return getPrice(port, good);
+}
+
+function getSellPrice(port, good) {
+  // Preserve the spread at low prices instead of rounding it away.
+  return Math.max(1, Math.floor(getPrice(port, good) * 0.9));
+}
+
+function getCargoCapacity() {
+  const spec = SHIP_TYPES[state.ship.type];
+  return spec ? spec.cargo : 60;
+}
+
+function getCargoUsed() {
+  let sum = 0;
+  const keys = Object.keys(GOODS);
+  for (let i = 0; i < keys.length; i++) {
+    sum += state.cargo[keys[i]] || 0;
+  }
+  return sum;
+}
+
+function getFreeCargoSpace() {
+  return Math.max(0, getCargoCapacity() - getCargoUsed());
+}
+
+function tradeGood(goodId, action, requestedQty = 1) {
+  const port = state.currentPort || state.nearPort || candiaPort;
+  if (!GOODS[goodId]) return false;
+  const entry = getPortMarketEntry(port, goodId);
+
+  if (action === "BUY") {
+    if (entry && entry.stock <= 0) {
+      state.marketMsgKey = "ERR_NO_STOCK";
+      playArcadeSound("warning");
+      return false;
+    }
+    if (getFreeCargoSpace() <= 0) {
+      state.marketMsgKey = "ERR_NO_SPACE";
+      playArcadeSound("warning");
+      return false;
+    }
+    const firstPrice = getBuyPrice(port, goodId);
+    if (state.gold < firstPrice) {
+      state.marketMsgKey = "ERR_NO_GOLD";
+      playArcadeSound("warning");
+      return false;
+    }
+
+    let bought = 0;
+    for (let u = 0; u < requestedQty; u++) {
+      if (getFreeCargoSpace() <= 0) break;
+      if (entry && entry.stock <= 0) break;
+      const price = getBuyPrice(port, goodId);
+      if (state.gold < price) break;
+      state.gold -= price;
+      state.cargo[goodId] = (state.cargo[goodId] || 0) + 1;
+      if (entry) {
+        entry.stock = Math.max(0, entry.stock - 1);
+        entry.priceDelta = Math.min(0.85, entry.priceDelta + 0.035);
+      }
+      bought++;
+    }
+    if (bought > 0) {
+      state.marketMsgKey = "";
+      playBeep(660, 0.05, 880);
+      return true;
+    }
+    return false;
+  } else {
+    const held = state.cargo[goodId] || 0;
+    if (held <= 0) {
+      state.marketMsgKey = "ERR_NO_CARGO";
+      playArcadeSound("warning");
+      return false;
+    }
+    let sold = 0;
+    for (let u = 0; u < requestedQty; u++) {
+      if ((state.cargo[goodId] || 0) <= 0) break;
+      const price = getSellPrice(port, goodId);
+      state.cargo[goodId]--;
+      state.gold += price;
+      if (entry) {
+        entry.stock++;
+        entry.priceDelta = Math.max(-0.45, entry.priceDelta - 0.035);
+      }
+      sold++;
+    }
+    if (sold > 0) {
+      state.marketMsgKey = "";
+      playBeep(784, 0.05, 987);
+      return true;
+    }
+    return false;
+  }
+}
+
+function repairHullAtShipyard() {
+  const missing = state.ship.maxHull - state.ship.hull;
+  if (missing <= 0) {
+    state.portNoticeKey = "SHIPYARD_FULL";
+    playBeep(440, 0.05);
+    return false;
+  }
+  const costPerPoint = 1;
+  if (state.gold < costPerPoint) {
+    state.portNoticeKey = "ERR_NO_GOLD";
+    playArcadeSound("warning");
+    return false;
+  }
+  const points = Math.min(missing, Math.floor(state.gold / costPerPoint));
+  state.gold -= points * costPerPoint;
+  state.ship.hull += points;
+  state.portNoticeKey = "SHIPYARD_REPAIRED";
+  playBeep(587, 0.06, 880);
+  return true;
+}
+
+function openMarketScreen() {
+  state.screen = "MARKET";
+  state.marketRow = 0;
+  state.marketAction = "BUY";
+  state.marketMsgKey = "";
+  playBeep(587, 0.06, 784);
+}
+
+function activatePortButton(idx) {
+  state.portBtnIndex = idx;
+  if (idx === 0) {
+    openMarketScreen();
+  } else if (idx === 1) {
+    repairHullAtShipyard();
+  } else if (idx === 2) {
+    state.portNoticeKey = "TAVERN_PLACEHOLDER";
+    playBeep(523, 0.06, 659);
+  } else if (idx === 3) {
+    state.screen = "MAP";
+    state.portNoticeKey = "";
+    clearHeldKeys();
+    playBeep(440, 0.06, 330);
+  }
+}
+
+function resetNewGame() {
+  initCargo();
+  initMarkets();
+  initRelations();
+  initAiShips();
+  state.encounterShip = null;
+  state.encounterNoticeKey = "";
+  state.battle = null;
+  state.battleResult = null;
+  state.day = 1;
+  state.dayProgress = 0;
+  state.gold = 200;
+  state.food = 60;
+  state.crew = 30;
+  state.morale = 100;
+  state.ship.type = "brigantine";
+  state.ship.hull = SHIPS.brigantine.maxHull;
+  state.ship.maxHull = SHIPS.brigantine.maxHull;
+  state.ship.x = candiaPort.seaX;
+  state.ship.y = candiaPort.seaY;
+  state.ship.angle = -Math.PI / 2;
+  state.ship.sailLevel = 0;
+  state.ship.speed = 0;
+  state.ship.pointOfSailKey = "POS_BECALMED";
+  state.ship.landWarningTimer = 0;
+  state.ship.starveWarningTimer = 0;
+  state.ship.moraleWarningTimer = 0;
+  state.camera.x = candiaPort.seaX;
+  state.camera.y = candiaPort.seaY;
+  state.chartMode = false;
+  state.nearPort = candiaPort;
+  state.lastNearPortId = candiaPort.id;
+  state.screen = "MAP";
+}
+
+function toggleLanguage() {
+  state.lang = state.lang === "el" ? "en" : "el";
+  savePref("mn1600_lang", state.lang);
+  document.documentElement.lang = state.lang;
+  playBeep(660, 0.06, 880);
+}
+
+function toggleMute() {
+  state.muted = !state.muted;
+  savePref("mn1600_mute", state.muted ? "1" : "0");
+  if (!state.muted) playBeep(523, 0.06, 659);
+}
+
+/* ==========================================================================
+   5. GEOMETRY & COLLISION DETECTION (LAND POLYGONS)
+   ========================================================================== */
+
+function pointInPolygon(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1];
+    const xj = pts[j][0], yj = pts[j][1];
+    const intersect = ((yi > py) !== (yj > py)) &&
+      (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-7) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function isPointOnLand(x, y) {
+  if (x < 12 || x > WORLD.WIDTH - 12 || y < 12 || y > WORLD.HEIGHT - 12) {
+    return true;
+  }
+  for (let i = 0; i < MAP_POLYGONS.length; i++) {
+    if (pointInPolygon(x, y, MAP_POLYGONS[i].points)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isHullOnLand(x, y) {
+  const r = 2.6;
+  return (
+    isPointOnLand(x, y) ||
+    isPointOnLand(x + r, y) ||
+    isPointOnLand(x - r, y) ||
+    isPointOnLand(x, y + r) ||
+    isPointOnLand(x, y - r)
+  );
+}
+
+/* ==========================================================================
+   6. INPUT HANDLING
+   ========================================================================== */
+
+const keys = Object.create(null);
+
+window.addEventListener("keydown", (e) => {
+  const code = e.code;
+  const k = e.key.toLowerCase();
+  keys[code] = true;
+
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+    e.preventDefault();
+  }
+
+  // Require a fresh confirmation press across screens and for each trade.
+  if (e.repeat && (code === "Enter" || code === "Space")) return;
+
+  // Language toggle (L)
+  if (code === "KeyL" || k === "l" || k === "λ") {
+    toggleLanguage();
+    return;
+  }
+
+  // Mute toggle (M)
+  if (code === "KeyM" || k === "m" || k === "μ") {
+    toggleMute();
+    return;
+  }
+
+  // Captain / Title Menu toggle (Escape)
+  if (code === "Escape") {
+    if (state.screen === "BATTLE_RESULT") {
+      state.battleResult = null;
+      state.screen = "MAP";
+      playBeep(440, 0.05);
+      return;
+    }
+  if (state.screen === "BATTLE_RESULT") {
+    if (code === "Enter" || code === "Space") {
+      state.battleResult = null;
+      state.screen = "MAP";
+      clearHeldKeys();
+      playBeep(523, 0.05, 659);
+    }
+    return;
+  }
+
+  if (state.screen === "BATTLE") {
+      escapeSeaBattle();
+      return;
+    }
+    if (state.screen === "ENCOUNTER") {
+      activateEncounterButton(1); // Sail away
+      return;
+    }
+    if (state.screen === "MARKET") {
+      state.screen = "PORT";
+      state.marketMsgKey = "";
+      playBeep(440, 0.05);
+      return;
+    }
+    if (state.screen === "PORT") {
+      state.screen = "MAP";
+      state.portNoticeKey = "";
+      playBeep(440, 0.05);
+      return;
+    }
+    state.screen = state.screen === "MENU" ? "MAP" : "MENU";
+    playBeep(440, 0.05);
+    return;
+  }
+
+  if (state.screen === "BATTLE") {
+    if (code === "KeyW" || code === "ArrowUp") {
+      if (state.battle && state.battle.player.sailLevel < 3) {
+        state.battle.player.sailLevel++;
+        playArcadeSound("sailUp", state.battle.player.sailLevel);
+      }
+    } else if (code === "KeyS" || code === "ArrowDown") {
+      if (state.battle && state.battle.player.sailLevel > 0) {
+        state.battle.player.sailLevel--;
+        playArcadeSound("sailDown", state.battle.player.sailLevel);
+      }
+    } else if (code === "KeyQ" || k === "q" || k === ";") {
+      fireBroadside(true, -1); // Fire left (port) broadside
+    } else if (code === "KeyE" || k === "e" || k === "ε") {
+      fireBroadside(true, 1);  // Fire right (starboard) broadside
+    }
+    return;
+  }
+
+  if (state.screen === "ENCOUNTER") {
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW" ||
+        code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.encounterBtnIndex = (state.encounterBtnIndex + 1) % 2;
+      playBeep(480, 0.04);
+    } else if (code === "Enter" || code === "Space") {
+      activateEncounterButton(state.encounterBtnIndex);
+    }
+    return;
+  }
+
+  if (state.screen === "MARKET") {
+    const goodList = Object.keys(GOODS);
+    const provisionsRow = goodList.length;
+    const backRow = goodList.length + 1;
+    const totalRows = goodList.length + 2; // 12 goods + Provisions + Back button
+    if (code === "ArrowUp" || code === "KeyW") {
+      state.marketRow = (state.marketRow + totalRows - 1) % totalRows;
+      state.marketMsgKey = "";
+      playBeep(480, 0.03);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      state.marketRow = (state.marketRow + 1) % totalRows;
+      state.marketMsgKey = "";
+      playBeep(420, 0.03);
+    } else if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowRight" || code === "KeyD") {
+      state.marketAction = state.marketAction === "BUY" ? "SELL" : "BUY";
+      playBeep(520, 0.03);
+    } else if (code === "Enter" || code === "Space") {
+      if (state.marketRow === backRow) {
+        state.screen = "PORT";
+        state.marketMsgKey = "";
+        playBeep(440, 0.05);
+      } else if (state.marketRow === provisionsRow) {
+        const qty = e.shiftKey ? 10 : 1;
+        buyProvisions(qty);
+      } else {
+        const gId = goodList[state.marketRow];
+        const qty = e.shiftKey ? 10 : 1;
+        tradeGood(gId, state.marketAction, qty);
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "PORT") {
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      state.portBtnIndex = (state.portBtnIndex + 3) % 4;
+      playBeep(480, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.portBtnIndex = (state.portBtnIndex + 1) % 4;
+      playBeep(480, 0.04);
+    } else if (code === "Enter" || code === "Space") {
+      activatePortButton(state.portBtnIndex);
+    }
+    return;
+  }
+
+  if (state.screen === "MENU") {
+    if (code === "ArrowUp" || code === "KeyW") {
+      state.menuIndex = (state.menuIndex + 3) % 4;
+      playBeep(480, 0.04);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      state.menuIndex = (state.menuIndex + 1) % 4;
+      playBeep(380, 0.04);
+    } else if (code === "Enter" || code === "Space") {
+      if (state.menuIndex === 0) {
+        state.screen = "MAP";
+        playBeep(587, 0.06);
+      } else if (state.menuIndex === 1) {
+        resetNewGame();
+        playBeep(523, 0.08, 784);
+      } else if (state.menuIndex === 2) {
+        toggleLanguage();
+      } else if (state.menuIndex === 3) {
+        toggleMute();
+      }
+    }
+    return;
+  }
+
+  // Enter port when near a port and pressing Enter or E
+  if ((code === "Enter" || code === "KeyE" || k === "e" || k === "ε") && state.nearPort) {
+    openPortScreen(state.nearPort);
+    return;
+  }
+
+  // Toggle Free Chart Camera Scroll mode (C)
+  if (code === "KeyC" || k === "c" || k === "ψ") {
+    state.chartMode = !state.chartMode;
+    if (!state.chartMode) {
+      state.camera.x = state.ship.x;
+      state.camera.y = state.ship.y;
+    }
+    playBeep(state.chartMode ? 600 : 450, 0.05);
+    return;
+  }
+
+  // Sail controls (W / S or ArrowUp / ArrowDown when not in chart scroll mode)
+  const shiftScroll = e.shiftKey || state.chartMode;
+  if (!shiftScroll && (code === "KeyW" || code === "ArrowUp")) {
+    if (state.ship.sailLevel < 3) {
+      state.ship.sailLevel++;
+      playArcadeSound("sailUp", state.ship.sailLevel);
+    }
+  } else if (!shiftScroll && (code === "KeyS" || code === "ArrowDown")) {
+    if (state.ship.sailLevel > 0) {
+      state.ship.sailLevel--;
+      playArcadeSound("sailDown", state.ship.sailLevel);
+    }
+  }
+
+  // Debug keys (only active when URL ends in #debug)
+  if (window.location.hash === "#debug") {
+    if (code === "KeyG") {
+      state.gold += 1000;
+      playBeep(880, 0.06);
+    } else if (code === "KeyP") {
+      state.debugPortIndex = (state.debugPortIndex + 1) % PORTS.length;
+      const p = PORTS[state.debugPortIndex];
+      state.ship.x = p.seaX;
+      state.ship.y = p.seaY;
+      state.camera.x = p.seaX;
+      state.camera.y = p.seaY;
+      playBeep(740, 0.06);
+    } else if (code === "KeyF") {
+      if (state.aiShips.length > 0) {
+        openEncounterScreen(state.aiShips[0]);
+      }
+    }
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+
+// Keyup may be lost when focus leaves the window or the tab is hidden.
+function clearHeldKeys() {
+  for (const code of Object.keys(keys)) delete keys[code];
+}
+
+window.addEventListener("blur", clearHeldKeys);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clearHeldKeys();
+});
+
+/* ==========================================================================
+   7. SAILING, WIND, CAMERA & TIME SIMULATION
+   ========================================================================== */
+
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function updateAiShips(dt) {
+  for (let i = 0; i < state.aiShips.length; i++) {
+    const ai = state.aiShips[i];
+    if (ai.cooldown > 0) {
+      ai.cooldown = Math.max(0, ai.cooldown - dt);
+    }
+
+    const spec = SHIPS[ai.type] || SHIPS.nave;
+    const dx = ai.targetX - ai.x;
+    const dy = ai.targetY - ai.y;
+    const distToTarget = Math.hypot(dx, dy);
+
+    if (distToTarget < 12) {
+      const nextPort = pickRandomDestPort(ai.targetPortId);
+      ai.targetPortId = nextPort.id;
+      ai.targetX = nextPort.seaX;
+      ai.targetY = nextPort.seaY;
+    }
+
+    const desiredAngle = Math.atan2(ai.targetY - ai.y, ai.targetX - ai.x);
+    const diff = normalizeAngle(desiredAngle - ai.angle);
+    ai.angle = normalizeAngle(ai.angle + Math.sign(diff) * Math.min(Math.abs(diff), spec.turnRate * dt));
+
+    const windEff = computeWindEfficiency(ai.angle, state.wind.angle).factor;
+    const eff = spec.hasOars ? Math.max(0.28, windEff) : Math.max(0.18, windEff);
+    ai.speed = spec.maxSpeed * 0.55 * eff;
+
+    const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
+    const ny = ai.y + Math.sin(ai.angle) * ai.speed * dt;
+
+    if (!isHullOnLand(nx, ny)) {
+      ai.x = nx;
+      ai.y = ny;
+    } else {
+      // Turn away from coast and pick a fresh destination port
+      ai.angle = normalizeAngle(ai.angle + Math.PI * 0.65);
+      const altPort = pickRandomDestPort(ai.targetPortId);
+      ai.targetPortId = altPort.id;
+      ai.targetX = altPort.seaX;
+      ai.targetY = altPort.seaY;
+    }
+
+    // Trigger encounter panel when player gets close while sailing
+    if (state.screen === "MAP" && state.ship.sailLevel > 0 && ai.cooldown <= 0) {
+      const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
+      if (distToPlayer < 13) {
+        openEncounterScreen(ai);
+        return;
+      }
+    }
+  }
+}
+function computeWindEfficiency(shipAngle, windToAngle) {
+  // windToAngle is direction wind blows TOWARD.
+  // windFromAngle = windToAngle + PI.
+  // Angle off the headwind: 0 = straight into wind, PI = running with wind.
+  const angleFromHeadwind = Math.abs(normalizeAngle(shipAngle - (windToAngle + Math.PI)));
+  const deg = angleFromHeadwind * (180 / Math.PI);
+
+  if (deg < 35) {
+    // Head-on into the wind (In irons): almost no forward speed
+    return { factor: 0.06 + (deg / 35) * 0.12, key: "POS_HEAD" };
+  } else if (deg < 70) {
+    // Close-hauled: slow speed
+    const t = (deg - 35) / 35;
+    return { factor: 0.22 + t * 0.36, key: "POS_CLOSE" };
+  } else if (deg < 105) {
+    // Beam reach: fast
+    const t = (deg - 70) / 35;
+    return { factor: 0.58 + t * 0.30, key: "POS_BEAM" };
+  } else if (deg < 150) {
+    // Broad reach: fastest point of sail!
+    const peak = 1 - Math.abs(deg - 125) / 35;
+    return { factor: 0.90 + Math.max(0, peak) * 0.15, key: "POS_BROAD" };
+  } else {
+    // Running before the wind: good speed, slightly slower than broad reach
+    return { factor: 0.78, key: "POS_RUN" };
+  }
+}
+
+function updateBattleSimulation(dt) {
+  const b = state.battle;
+  if (!b) return;
+
+  // Drift wind gently during battle
+  state.wind.driftTimer += dt;
+  if (state.wind.driftTimer > 4.5) {
+    state.wind.driftTimer = 0;
+    state.wind.targetAngle += (Math.random() - 0.5) * 0.45;
+  }
+  const wDiff = normalizeAngle(state.wind.targetAngle - state.wind.angle);
+  state.wind.angle = normalizeAngle(state.wind.angle + wDiff * dt * 0.25);
+
+  const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
+  const eSpec = SHIPS[b.enemy.type] || SHIPS.nave;
+  const sailFractions = [0, 0.35, 0.70, 1.0];
+
+  // 1. Player ship turning & wind/oar propulsion
+  let turnInput = 0;
+  if (keys["ArrowLeft"] || keys["KeyA"]) turnInput -= 1;
+  if (keys["ArrowRight"] || keys["KeyD"]) turnInput += 1;
+  if (turnInput !== 0) {
+    const turnFactor = (b.player.sailLevel === 0 && !pSpec.hasOars) ? 0.65 : 1.0;
+    b.player.angle = normalizeAngle(b.player.angle + turnInput * pSpec.turnRate * turnFactor * dt);
+  }
+
+  const pWind = computeWindEfficiency(b.player.angle, state.wind.angle).factor;
+  const pSailFrac = sailFractions[b.player.sailLevel];
+  const pOarBoost = pSpec.hasOars ? (b.player.sailLevel > 0 ? 0.26 : 0) : 0;
+  const pEff = Math.max(pOarBoost, pSailFrac * pWind);
+  const pTargetSpeed = pSpec.maxSpeed * 0.52 * pEff * state.wind.strength;
+  b.player.speed += (pTargetSpeed - b.player.speed) * Math.min(1, dt * 4);
+
+  b.player.x += Math.cos(b.player.angle) * b.player.speed * dt;
+  b.player.y += Math.sin(b.player.angle) * b.player.speed * dt;
+
+  // 2. Enemy AI: get alongside if stronger, run away downwind if weaker
+  const playerStrength = state.ship.hull + state.crew * 1.2 + pSpec.cannonsPerSide * 8;
+  const enemyStrength = b.enemy.hull + b.enemy.crew * 1.2 + eSpec.cannonsPerSide * 8;
+  const isStronger = !b.enemy.isMerchant && enemyStrength >= playerStrength * 0.75;
+
+  let desiredAngle = b.enemy.angle;
+  if (isStronger) {
+    b.enemy.aiMode = "ALONGSIDE";
+    // Target a point 32px abeam of the player ship to line up broadsides
+    const sideSign = ((b.enemy.x - b.player.x) * (-Math.sin(b.player.angle)) + (b.enemy.y - b.player.y) * Math.cos(b.player.angle)) >= 0 ? 1 : -1;
+    const goalX = b.player.x - Math.sin(b.player.angle) * 32 * sideSign;
+    const goalY = b.player.y + Math.cos(b.player.angle) * 32 * sideSign;
+    const distToGoal = Math.hypot(goalX - b.enemy.x, goalY - b.enemy.y);
+    if (distToGoal > 16) {
+      desiredAngle = Math.atan2(goalY - b.enemy.y, goalX - b.enemy.x);
+    } else {
+      desiredAngle = b.player.angle;
+    }
+    b.enemy.sailLevel = distToGoal > 24 ? 3 : 2;
+  } else {
+    b.enemy.aiMode = "FLEE";
+    // Run away downwind (blended with vector away from player)
+    const awayAngle = Math.atan2(b.enemy.y - b.player.y, b.enemy.x - b.player.x);
+    const diffToDownwind = normalizeAngle(state.wind.angle - awayAngle);
+    desiredAngle = normalizeAngle(awayAngle + diffToDownwind * 0.65);
+    b.enemy.sailLevel = 3;
+  }
+
+  const eAngleDiff = normalizeAngle(desiredAngle - b.enemy.angle);
+  b.enemy.angle = normalizeAngle(b.enemy.angle + Math.sign(eAngleDiff) * Math.min(Math.abs(eAngleDiff), eSpec.turnRate * 0.9 * dt));
+
+  const eWind = computeWindEfficiency(b.enemy.angle, state.wind.angle).factor;
+  const eSailFrac = sailFractions[b.enemy.sailLevel];
+  const eOarBoost = eSpec.hasOars ? 0.28 : 0;
+  const eEff = Math.max(eOarBoost, eSailFrac * eWind);
+  const eTargetSpeed = eSpec.maxSpeed * 0.48 * eEff * state.wind.strength;
+  b.enemy.speed += (eTargetSpeed - b.enemy.speed) * Math.min(1, dt * 4);
+
+  b.enemy.x += Math.cos(b.enemy.angle) * b.enemy.speed * dt;
+  b.enemy.y += Math.sin(b.enemy.angle) * b.enemy.speed * dt;
+
+  // 3. Reload timers & Enemy broadside firing AI
+  if (b.player.reloadTimer > 0) {
+    b.player.reloadTimer = Math.max(0, b.player.reloadTimer - dt);
+  }
+  if (b.enemy.reloadTimer > 0) {
+    b.enemy.reloadTimer = Math.max(0, b.enemy.reloadTimer - dt);
+  }
+  if (b.sideWarningTimer > 0) {
+    b.sideWarningTimer = Math.max(0, b.sideWarningTimer - dt);
+  }
+
+  if (b.enemy.reloadTimer <= 0) {
+    if (isTargetOnBroadside(b.enemy, b.player, -1, 108)) {
+      fireBroadside(false, -1);
+    } else if (isTargetOnBroadside(b.enemy, b.player, 1, 108)) {
+      fireBroadside(false, 1);
+    }
+  }
+
+  // 4. Update flying cannonballs, hits, and splashes
+  for (let i = b.cannonballs.length - 1; i >= 0; i--) {
+    const cb = b.cannonballs[i];
+    const stepX = cb.vx * dt;
+    const stepY = cb.vy * dt;
+    cb.x += stepX;
+    cb.y += stepY;
+    cb.traveled += Math.hypot(stepX, stepY);
+
+    const target = cb.fromPlayer ? b.enemy : b.player;
+    const hitDist = Math.hypot(cb.x - target.x, cb.y - target.y);
+
+    if (hitDist < 8.5) {
+      if (cb.fromPlayer) {
+        b.enemy.hull = Math.max(0, b.enemy.hull - cb.hullDmg);
+        if (b.enemy.crew > 1 && Math.random() < 0.55) {
+          b.enemy.crew = Math.max(1, b.enemy.crew - cb.crewDmg);
+        }
+      } else {
+        state.ship.hull = Math.max(0, state.ship.hull - cb.hullDmg);
+        if (state.crew > 5 && Math.random() < 0.50) {
+          state.crew = Math.max(5, state.crew - cb.crewDmg);
+        }
+      }
+      b.effects.push({ type: "hit", x: cb.x, y: cb.y, age: 0, duration: 0.42 });
+      playArcadeSound("cannonHit");
+      b.cannonballs.splice(i, 1);
+      continue;
+    }
+
+    if (cb.traveled >= cb.maxRange) {
+      b.effects.push({ type: "splash", x: cb.x, y: cb.y, age: 0, duration: 0.45 });
+      playArcadeSound("cannonSplash");
+      b.cannonballs.splice(i, 1);
+    }
+  }
+
+  // 5. Update visual effects (smoke, splash, hit)
+  for (let i = b.effects.length - 1; i >= 0; i--) {
+    b.effects[i].age += dt;
+    if (b.effects[i].age >= b.effects[i].duration) {
+      b.effects.splice(i, 1);
+    }
+  }
+
+  // 6. Check battle ending conditions: low hull/crew, ships touching (boarding), or screen edge escape
+  const eLowHull = Math.max(10, Math.round(b.enemy.maxHull * 0.15));
+  const eLowCrew = Math.max(4, Math.round(b.enemy.maxCrew * 0.18));
+  const pLowHull = Math.max(10, Math.round(state.ship.maxHull * 0.15));
+
+  if (b.enemy.hull <= eLowHull || b.enemy.crew <= eLowCrew) {
+    resolveSeaBattle("WIN");
+    return;
+  }
+  if (state.ship.hull <= pLowHull || state.crew < 6) {
+    resolveSeaBattle("LOSE");
+    return;
+  }
+
+  const shipDist = Math.hypot(b.player.x - b.enemy.x, b.player.y - b.enemy.y);
+  if (shipDist < 12.5) {
+    const pBoard = state.crew * 1.35 + state.ship.hull * 0.4;
+    const eBoard = b.enemy.crew * 1.2 + b.enemy.hull * 0.4;
+    resolveSeaBattle(pBoard >= eBoard ? "WIN" : "LOSE");
+    return;
+  }
+
+  if (
+    b.player.x < 6 || b.player.x > 314 || b.player.y < 20 || b.player.y > 176 ||
+    b.enemy.x < 6 || b.enemy.x > 314 || b.enemy.y < 20 || b.enemy.y > 176
+  ) {
+    resolveSeaBattle("ESCAPE");
+  }
+}
+
+function updateSimulation(dt) {
+  if (state.screen === "BATTLE") {
+    updateBattleSimulation(dt);
+    return;
+  }
+  if (state.screen !== "MAP") return;
+
+  // 1. Slowly drift wind direction and strength
+  state.wind.driftTimer += dt;
+  if (state.wind.driftTimer > 4.5) {
+    state.wind.driftTimer = 0;
+    state.wind.targetAngle += (Math.random() - 0.5) * 0.55;
+    state.wind.targetStrength = Math.max(0.4, Math.min(1.0, state.wind.targetStrength + (Math.random() - 0.5) * 0.22));
+  }
+  const angleDiff = normalizeAngle(state.wind.targetAngle - state.wind.angle);
+  state.wind.angle = normalizeAngle(state.wind.angle + angleDiff * dt * 0.25);
+  state.wind.strength += (state.wind.targetStrength - state.wind.strength) * dt * 0.3;
+
+  // 2. Camera free-scroll mode (Shift + Arrows or Chart mode [C])
+  const shipSpec = SHIP_TYPES[state.ship.type];
+  const scrollSpeed = 140;
+  const shiftHeld = keys["ShiftLeft"] || keys["ShiftRight"];
+
+  if (state.chartMode || shiftHeld) {
+    if (keys["ArrowLeft"] || keys["KeyA"]) state.camera.x -= scrollSpeed * dt;
+    if (keys["ArrowRight"] || keys["KeyD"]) state.camera.x += scrollSpeed * dt;
+    if (keys["ArrowUp"] || keys["KeyW"]) state.camera.y -= scrollSpeed * dt;
+    if (keys["ArrowDown"] || keys["KeyS"]) state.camera.y += scrollSpeed * dt;
+    state.camera.x = Math.max(80, Math.min(WORLD.WIDTH - 80, state.camera.x));
+    state.camera.y = Math.max(60, Math.min(WORLD.HEIGHT - 60, state.camera.y));
+  } else {
+    // 3. Steer player ship (ArrowLeft/ArrowRight or A/D)
+    let turnInput = 0;
+    if (keys["ArrowLeft"] || keys["KeyA"]) turnInput -= 1;
+    if (keys["ArrowRight"] || keys["KeyD"]) turnInput += 1;
+    if (turnInput !== 0) {
+      const turnFactor = state.ship.sailLevel === 0 ? 0.65 : 1.0;
+      state.ship.angle = normalizeAngle(state.ship.angle + turnInput * shipSpec.turnRate * turnFactor * dt);
+    }
+  }
+
+  // 4. Calculate speed from sail setting, wind angle, and oars (galleys/oared ships move a little even against the wind)
+  const sailFractions = [0, 0.35, 0.70, 1.0];
+  const sailFrac = sailFractions[state.ship.sailLevel];
+  const windEff = computeWindEfficiency(state.ship.angle, state.wind.angle);
+
+  if (state.ship.sailLevel === 0) {
+    state.ship.speed = 0;
+    state.ship.pointOfSailKey = "POS_BECALMED";
+  } else {
+    state.ship.pointOfSailKey = windEff.key;
+    const effectiveWind = shipSpec.hasOars ? Math.max(0.24, windEff.factor) : windEff.factor;
+    const targetSpeed = shipSpec.maxSpeed * sailFrac * effectiveWind * state.wind.strength;
+    state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * 4);
+  }
+
+  // 5. Move ship with land collision protection
+  if (state.ship.speed > 0.05) {
+    const vx = Math.cos(state.ship.angle) * state.ship.speed * dt;
+    const vy = Math.sin(state.ship.angle) * state.ship.speed * dt;
+    const nx = state.ship.x + vx;
+    const ny = state.ship.y + vy;
+
+    if (!isHullOnLand(nx, ny)) {
+      state.ship.x = nx;
+      state.ship.y = ny;
+    } else if (!isHullOnLand(nx, state.ship.y)) {
+      state.ship.x = nx;
+      state.ship.speed *= 0.6;
+      state.ship.landWarningTimer = 0.8;
+    } else if (!isHullOnLand(state.ship.x, ny)) {
+      state.ship.y = ny;
+      state.ship.speed *= 0.6;
+      state.ship.landWarningTimer = 0.8;
+    } else {
+      state.ship.speed = 0;
+      state.ship.landWarningTimer = 1.1;
+    }
+  }
+
+  if (state.ship.landWarningTimer > 0) {
+    state.ship.landWarningTimer = Math.max(0, state.ship.landWarningTimer - dt);
+  }
+  if (state.ship.starveWarningTimer > 0) {
+    state.ship.starveWarningTimer = Math.max(0, state.ship.starveWarningTimer - dt);
+  }
+  if (state.ship.moraleWarningTimer > 0) {
+    state.ship.moraleWarningTimer = Math.max(0, state.ship.moraleWarningTimer - dt);
+  }
+
+  // 6. Camera smoothly follows ship when not in chart scroll mode
+  if (!state.chartMode && !shiftHeld) {
+    state.camera.x += (state.ship.x - state.camera.x) * Math.min(1, dt * 8);
+    state.camera.y += (state.ship.y - state.camera.y) * Math.min(1, dt * 8);
+  }
+
+  // 7. Days pass while sailing (1 day per ~7 seconds under sail), costing wages & food
+  if (state.ship.sailLevel > 0) {
+    state.dayProgress += dt * (0.12 + 0.04 * state.ship.sailLevel);
+    if (state.dayProgress >= 1.0) {
+      state.dayProgress -= 1.0;
+      state.day++;
+      recoverMarketsDaily();
+
+      const dailyFood = getDailyFoodRations();
+      const dailyGoldCost = getDailyTotalGoldCost();
+
+      // Deduct food rations
+      if (state.food >= dailyFood) {
+        state.food -= dailyFood;
+      } else {
+        state.food = 0;
+        if (state.crew > 5 && state.gold < dailyGoldCost) {
+          state.crew--;
+          state.ship.starveWarningTimer = 2.5;
+          playArcadeSound("warning");
+        }
+      }
+
+      // Deduct crew wages & food upkeep from gold
+      if (state.gold >= dailyGoldCost) {
+        state.gold -= dailyGoldCost;
+      } else {
+        state.gold = 0;
+        state.morale = Math.max(0, state.morale - 10);
+        state.ship.moraleWarningTimer = 2.8;
+        playArcadeSound("warning");
+      }
+    }
+  }
+
+  // 8. Check arrival near any of the 30 ports
+  let closestPort = null;
+  let closestDist = 22; // Port arrival detection radius in world pixels
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const d = Math.hypot(state.ship.x - p.x, state.ship.y - p.y);
+    if (d <= closestDist) {
+      closestDist = d;
+      closestPort = p;
+    }
+  }
+  state.nearPort = closestPort;
+  if (closestPort && closestPort.id !== state.lastNearPortId) {
+    state.lastNearPortId = closestPort.id;
+    playArcadeSound("portArrive");
+  } else if (!closestPort) {
+    state.lastNearPortId = null;
+  }
+
+  // 9. Update AI ships sailing across the Aegean and check for sea encounters
+  updateAiShips(dt);
+}
+
+/* ==========================================================================
+   8. RENDERING (1280x720 256-COLOUR VGA CARTOON/ARCADE STYLE)
+   ========================================================================== */
+
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = true;
+
+function resizeCanvas() {
+  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  canvas.style.width = Math.max(320, Math.floor(1280 * scale)) + "px";
+  canvas.style.height = Math.max(180, Math.floor(720 * scale)) + "px";
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+const VIEW = {
+  X: 0,
+  Y: 0,
+  W: 320,
+  H: 200
+};
+
+function worldToScreen(wx, wy) {
+  return {
+    x: Math.round(wx - state.camera.x + VIEW.W / 2),
+    y: Math.round(wy - state.camera.y + VIEW.Y + VIEW.H / 2)
+  };
+}
+
+function drawSeaPattern() {
+  const now = performance.now() * 0.001;
+
+  // 1. Multi-stop vertical VGA Aegean water gradient (strictly using PALETTE colours)
+  const seaGrad = ctx.createLinearGradient(0, VIEW.Y, 0, VIEW.Y + VIEW.H);
+  seaGrad.addColorStop(0.0, PALETTE[20]); // Deep Aegean blue
+  seaGrad.addColorStop(0.45, PALETTE[23]); // Mid Mediterranean azure
+  seaGrad.addColorStop(0.8, PALETTE[25]); // Bright sea blue
+  seaGrad.addColorStop(1.0, PALETTE[35]); // Warm turquoise-blue
+  ctx.fillStyle = seaGrad;
+  ctx.fillRect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
+
+  // 2. Subtle animated swell bands across the water
+  const grid = 28;
+  const driftX = Math.cos(state.wind.angle) * now * 6;
+  const driftY = Math.sin(state.wind.angle) * now * 6;
+  const startWX = Math.floor((state.camera.x - driftX - VIEW.W / 2) / grid) * grid;
+  const startWY = Math.floor((state.camera.y - driftY - VIEW.H / 2) / grid) * grid;
+
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  for (let wx = startWX; wx < state.camera.x - driftX + VIEW.W / 2 + grid; wx += grid) {
+    for (let wy = startWY; wy < state.camera.y - driftY + VIEW.H / 2 + grid; wy += grid) {
+      const cellHash = ((wx * 73856093) ^ (wy * 19349663)) & 0xffff;
+      const rowOffset = ((wy / grid) & 1) ? 14 : 0;
+      const sx = wx + driftX - state.camera.x + VIEW.W / 2 + rowOffset;
+      const sy = wy + driftY - state.camera.y + VIEW.Y + VIEW.H / 2;
+      if (sx < -16 || sx > VIEW.W + 16 || sy < VIEW.Y - 8 || sy > VIEW.Y + VIEW.H + 8) continue;
+
+      const bob = Math.sin(now * 2.2 + (cellHash % 17)) * 1.1;
+      const wLen = 5 + (cellHash % 4);
+
+      // Dark trough shadow under wave
+      ctx.strokeStyle = PALETTE[19];
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(sx - wLen, sy + bob + 1.2);
+      ctx.quadraticCurveTo(sx - wLen * 0.5, sy + bob - 0.8, sx, sy + bob + 0.8);
+      ctx.quadraticCurveTo(sx + wLen * 0.5, sy + bob - 0.8, sx + wLen, sy + bob + 1.2);
+      ctx.stroke();
+
+      // Bright cartoon wave crest line
+      ctx.strokeStyle = (cellHash & 3) === 0 ? PALETTE[45] : PALETTE[29];
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(sx - wLen, sy + bob);
+      ctx.quadraticCurveTo(sx - wLen * 0.5, sy + bob - 1.8, sx, sy + bob - 0.2);
+      ctx.quadraticCurveTo(sx + wLen * 0.5, sy + bob - 1.8, sx + wLen, sy + bob);
+      ctx.stroke();
+    }
+  }
+}
+
+// Trace a polygon in screen coordinates with rounded cartoon corners
+function tracePolygonScreen(pts) {
+  ctx.beginPath();
+  for (let j = 0; j < pts.length; j++) {
+    const s = worldToScreen(pts[j][0], pts[j][1]);
+    if (j === 0) ctx.moveTo(s.x, s.y);
+    else ctx.lineTo(s.x, s.y);
+  }
+  ctx.closePath();
+}
+
+function drawCoastlines() {
+  const now = performance.now() * 0.001;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  // Pass 1: Shallow turquoise reef water & animated white coastal foam
+  for (let i = 0; i < MAP_POLYGONS.length; i++) {
+    const pts = MAP_POLYGONS[i].points;
+    const pulse = Math.sin(now * 2.6 + i * 0.9);
+
+    tracePolygonScreen(pts);
+
+    // Outer turquoise shallow water glow
+    ctx.strokeStyle = PALETTE[37];
+    ctx.lineWidth = 7.0 + pulse * 0.9;
+    ctx.stroke();
+
+    // Mid cyan surf ring
+    ctx.strokeStyle = PALETTE[41];
+    ctx.lineWidth = 4.8 + pulse * 0.7;
+    ctx.stroke();
+
+    // Animated white coastal foam edge
+    ctx.strokeStyle = PALETTE[47];
+    ctx.lineWidth = 3.1 + Math.sin(now * 3.4 + i * 1.4) * 0.55;
+    ctx.stroke();
+  }
+
+  // Pass 2: Sandy beaches, lush green/olive interior hills & thick dark outlines
+  for (let i = 0; i < MAP_POLYGONS.length; i++) {
+    const poly = MAP_POLYGONS[i];
+    const pts = poly.points;
+
+    tracePolygonScreen(pts);
+
+    // Base green island interior fill
+    const landGrad = ctx.createLinearGradient(0, VIEW.Y, 0, VIEW.Y + VIEW.H);
+    landGrad.addColorStop(0.0, PALETTE[87]); // Lush green
+    landGrad.addColorStop(0.5, PALETTE[86]); // Deep Mediterranean green
+    landGrad.addColorStop(1.0, PALETTE[102]); // Warm olive green
+    ctx.fillStyle = landGrad;
+    ctx.fill();
+
+    // Clip inside landmass for sandy beach rim and cartoon olive/green hills
+    ctx.save();
+    ctx.clip();
+
+    // Inner olive & green hill mounds
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let j = 0; j < pts.length; j++) {
+      if (pts[j][0] < minX) minX = pts[j][0];
+      if (pts[j][1] < minY) minY = pts[j][1];
+      if (pts[j][0] > maxX) maxX = pts[j][0];
+      if (pts[j][1] > maxY) maxY = pts[j][1];
+    }
+
+    const stepX = 24;
+    const stepY = 20;
+    for (let wx = Math.floor(minX / stepX) * stepX; wx <= maxX; wx += stepX) {
+      for (let wy = Math.floor(minY / stepY) * stepY; wy <= maxY; wy += stepY) {
+        const hSeed = ((wx * 31337) ^ (wy * 65537) ^ (i * 997)) & 0xffff;
+        const hx = wx + ((hSeed % 11) - 5);
+        const hy = wy + (((hSeed >> 4) % 9) - 4);
+        if (!pointInPolygon(hx, hy, pts)) continue;
+
+        const hs = worldToScreen(hx, hy);
+        const hr = 5 + (hSeed % 6);
+
+        // Rounded cartoon olive/green hill mound
+        ctx.fillStyle = (hSeed & 1) ? PALETTE[103] : PALETTE[88];
+        ctx.beginPath();
+        ctx.arc(hs.x, hs.y + 2, hr, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sunlit hill highlight on top-left
+        ctx.fillStyle = (hSeed & 1) ? PALETTE[106] : PALETTE[90];
+        ctx.beginPath();
+        ctx.arc(hs.x - hr * 0.2, hs.y + 1.5, hr * 0.65, Math.PI * 1.05, Math.PI * 1.85, false);
+        ctx.fill();
+
+        // Cartoon hill ridge outline
+        ctx.strokeStyle = PALETTE[82];
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(hs.x, hs.y + 2, hr, Math.PI * 1.08, Math.PI * 1.92, false);
+        ctx.stroke();
+      }
+    }
+
+    // Golden sandy beach edge along the inside of the coastline
+    tracePolygonScreen(pts);
+    ctx.strokeStyle = PALETTE[57];
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE[60];
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Pass 3: Thick dark cartoon outline around every island and coast
+    tracePolygonScreen(pts);
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
+}
+
+// Helper to draw a chunky rounded rectangle path
+function traceRoundedRect(x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function drawPorts() {
+  const now = performance.now() * 0.001;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const s = worldToScreen(p.x, p.y);
+    if (s.x < -50 || s.x > 370 || s.y < VIEW.Y - 16 || s.y > VIEW.Y + VIEW.H + 16) continue;
+
+    const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+    const isNear = state.nearPort && state.nearPort.id === p.id;
+
+    // 1. Pulsing arrival halo when ship is near port
+    if (isNear) {
+      const ringR = 8 + Math.sin(now * 5) * 1.2;
+      ctx.strokeStyle = PALETTE[152];
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2. Little wooden jetty toward the sea anchor
+    const seaS = worldToScreen(p.seaX, p.seaY);
+    const jdx = seaS.x - s.x;
+    const jdy = seaS.y - s.y;
+    const jLen = Math.hypot(jdx, jdy) || 1;
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x + (jdx / jLen) * 4.5, s.y + (jdy / jLen) * 4.5);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[121];
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 3. Small cartoon Mediterranean town houses (stucco walls + terracotta roofs + dark outlines)
+    const offsets = p.size >= 3
+      ? [[-3.5, 1.5, 3.6, 3.2], [2.2, 1.5, 3.4, 3.0], [-0.8, -0.5, 4.2, 4.2]]
+      : [[-2.2, 1.2, 3.4, 3.0], [1.2, 0.2, 3.8, 3.6]];
+
+    for (let h = 0; h < offsets.length; h++) {
+      const [ox, oy, hw, hh] = offsets[h];
+      const hx = s.x + ox - hw * 0.5;
+      const hy = s.y + oy - hh;
+
+      // Cream stucco house body
+      ctx.fillStyle = h === offsets.length - 1 ? PALETTE[61] : PALETTE[74];
+      ctx.strokeStyle = PALETTE[216];
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.rect(hx, hy, hw, hh);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pitched terracotta roof
+      ctx.fillStyle = h === offsets.length - 1 ? PALETTE[136] : PALETTE[134];
+      ctx.beginPath();
+      ctx.moveTo(hx - 0.8, hy);
+      ctx.lineTo(hx + hw * 0.5, hy - 2.4);
+      ctx.lineTo(hx + hw + 0.8, hy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 4. Flagpole & fluttering owner faction flag
+    const poleX = s.x + 0.5;
+    const poleTopY = s.y - 9.5;
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(poleX, s.y - 3.5);
+    ctx.lineTo(poleX, poleTopY);
+    ctx.stroke();
+
+    const wave = Math.sin(now * 6 + i * 0.8) * 1.1;
+    ctx.fillStyle = faction.color;
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(poleX, poleTopY);
+    ctx.quadraticCurveTo(poleX + 3.5, poleTopY + 1.0 + wave, poleX + 7.0, poleTopY + 1.6 + wave * 0.7);
+    ctx.lineTo(poleX + 5.8, poleTopY + 3.2 + wave * 0.5);
+    ctx.quadraticCurveTo(poleX + 3.0, poleTopY + 4.2 + wave, poleX, poleTopY + 4.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 5. Port name on a chunky rounded panel near camera centre or ship
+    const distToCam = Math.hypot(p.x - state.camera.x, p.y - state.camera.y);
+    if (distToCam < 145 || isNear) {
+      const label = getPortDisplayName(p, false);
+      const fontSize = 5.4;
+      const textW = Math.ceil(measureTextWidth(ctx, label, fontSize));
+      const padX = 4;
+      const panelW = textW + padX * 2 + 6;
+      const panelH = 10.5;
+      const lx = Math.max(3, Math.min(317 - panelW, Math.round(s.x - panelW / 2)));
+      const ly = s.y < VIEW.Y + 24 ? Math.round(s.y + 6) : Math.round(s.y - 21);
+
+      traceRoundedRect(lx, ly, panelW, panelH, 4);
+      ctx.fillStyle = isNear ? PALETTE[145] : PALETTE[218];
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = isNear ? PALETTE[152] : PALETTE[216];
+      ctx.stroke();
+
+      // Faction colour badge dot inside panel
+      ctx.fillStyle = faction.color;
+      ctx.beginPath();
+      ctx.arc(lx + 4.5, ly + panelH * 0.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      const textColor = isNear ? PALETTE[154] : PALETTE[14];
+      drawText(ctx, label, lx + padX + 4.5, ly + 2.2, textColor, PALETTE[216], fontSize);
+    }
+  }
+}
+
+function drawAiShips() {
+  const now = performance.now() * 0.001;
+  for (let i = 0; i < state.aiShips.length; i++) {
+    const ai = state.aiShips[i];
+    const s = worldToScreen(ai.x, ai.y);
+    if (s.x < -20 || s.x > 340 || s.y < -20 || s.y > 220) continue;
+
+    const faction = FACTIONS[ai.faction] || FACTIONS.ottoman;
+    const bob = Math.sin(now * 3.5 + ai.id) * 0.6;
+
+    ctx.save();
+    ctx.translate(s.x, s.y + bob);
+    ctx.rotate(ai.angle);
+
+    // Hull shadow
+    ctx.fillStyle = PALETTE[18];
+    ctx.beginPath();
+    ctx.ellipse(0, 1.0, 5.8, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Oars for galleys/fustas/galiots
+    const spec = SHIPS[ai.type] || SHIPS.nave;
+    if (spec.hasOars) {
+      const oarSwing = Math.sin(now * 9 + ai.id) * 1.1;
+      ctx.strokeStyle = PALETTE[123];
+      ctx.lineWidth = 0.8;
+      for (let r = -3; r <= 2; r += 2.5) {
+        ctx.beginPath();
+        ctx.moveTo(r, -2.5);
+        ctx.lineTo(r + oarSwing, -5.0);
+        ctx.moveTo(r, 2.5);
+        ctx.lineTo(r + oarSwing, 5.0);
+        ctx.stroke();
+      }
+    }
+
+    // Wooden hull
+    ctx.fillStyle = ai.type === "galley" ? PALETTE[133] : PALETTE[118];
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(6.0, 0);
+    ctx.quadraticCurveTo(3.5, 3.4, -4.8, 2.6);
+    ctx.lineTo(-4.8, -2.6);
+    ctx.quadraticCurveTo(3.5, -3.4, 6.0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Billowing sail
+    ctx.fillStyle = PALETTE[62];
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(0, -4.0);
+    ctx.quadraticCurveTo(2.4, 0, 0, 4.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Faction flag pennant
+    ctx.fillStyle = faction.color;
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-1, 0);
+    ctx.lineTo(-5.5, -1.8);
+    ctx.lineTo(-4.5, 1.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+const shipWakeTrail = [];
+let wakeSpawnAccum = 0;
+
+function drawPlayerShip() {
+  const now = performance.now() * 0.001;
+  const s = worldToScreen(state.ship.x, state.ship.y);
+  const a = state.ship.angle;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+
+  // 1. Update & render foam wake trail behind the ship
+  if (state.ship.speed > 2) {
+    wakeSpawnAccum += state.ship.speed * 0.015;
+    if (wakeSpawnAccum >= 1.0) {
+      wakeSpawnAccum = 0;
+      shipWakeTrail.push({
+        wx: state.ship.x - cos * 4.5,
+        wy: state.ship.y - sin * 4.5,
+        angle: a,
+        born: now
+      });
+      if (shipWakeTrail.length > 22) shipWakeTrail.shift();
+    }
+  }
+
+  for (let i = 0; i < shipWakeTrail.length; i++) {
+    const w = shipWakeTrail[i];
+    const age = now - w.born;
+    if (age > 1.8) continue;
+    const t = age / 1.8;
+    const ws = worldToScreen(w.wx, w.wy);
+    const spread = 1.8 + t * 5.2;
+    const wSin = Math.sin(w.angle);
+    const wCos = Math.cos(w.angle);
+
+    ctx.strokeStyle = t < 0.45 ? PALETTE[47] : (t < 0.75 ? PALETTE[44] : PALETTE[38]);
+    ctx.lineWidth = Math.max(0.6, (1 - t) * 1.8);
+    ctx.beginPath();
+    ctx.arc(ws.x - wSin * spread, ws.y + wCos * spread, 0.9 + t * 1.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ws.x + wSin * spread, ws.y - wCos * spread, 0.9 + t * 1.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Active V-foam bow wave when moving
+  if (state.ship.speed > 4) {
+    ctx.strokeStyle = PALETTE[47];
+    ctx.lineWidth = 1.3;
+    const bowWX = s.x + cos * 7.5;
+    const bowWY = s.y + sin * 7.5;
+    ctx.beginPath();
+    ctx.moveTo(bowWX - cos * 5 - sin * 5.5, bowWY - sin * 5 + cos * 5.5);
+    ctx.quadraticCurveTo(bowWX - cos * 1 - sin * 2, bowWY - sin * 1 + cos * 2, bowWX, bowWY);
+    ctx.quadraticCurveTo(bowWX - cos * 1 + sin * 2, bowWY - sin * 1 - cos * 2, bowWX - cos * 5 + sin * 5.5, bowWY - sin * 5 - cos * 5.5);
+    ctx.stroke();
+  }
+
+  // 2. Gentle cartoon bobbing motion
+  const bobOffset = Math.sin(now * 4.0) * 0.85;
+  const rollScale = 1.0 + Math.sin(now * 2.7) * 0.04;
+
+  ctx.save();
+  ctx.translate(s.x, s.y + bobOffset);
+  ctx.rotate(a);
+  ctx.scale(1.0, rollScale);
+
+  // Drop shadow on water
+  ctx.fillStyle = PALETTE[18];
+  ctx.beginPath();
+  ctx.ellipse(0, 1.3, 7.5, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bowsprit pole at the front
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(5, 0);
+  ctx.lineTo(10.2, 0);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[123];
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Chunky rounded wooden hull with thick dark outline
+  ctx.fillStyle = PALETTE[119];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(7.5, 0);
+  ctx.quadraticCurveTo(4.5, 4.5, -2.5, 4.2);
+  ctx.lineTo(-6.5, 3.0);
+  ctx.quadraticCurveTo(-7.8, 0, -6.5, -3.0);
+  ctx.lineTo(-2.5, -4.2);
+  ctx.quadraticCurveTo(4.5, -4.5, 7.5, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner plank deck
+  ctx.fillStyle = PALETTE[123];
+  ctx.beginPath();
+  ctx.moveTo(5.2, 0);
+  ctx.quadraticCurveTo(3.0, 2.8, -2.5, 2.7);
+  ctx.lineTo(-4.8, 2.0);
+  ctx.lineTo(-4.8, -2.0);
+  ctx.lineTo(-2.5, -2.7);
+  ctx.quadraticCurveTo(3.0, -2.8, 5.2, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Raised stern castle with golden trim
+  ctx.fillStyle = PALETTE[117];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.rect(-6.5, -2.7, 2.8, 5.4);
+  ctx.fill();
+  ctx.stroke();
+
+  // 3. Sails that swell with the wind
+  const windEff = computeWindEfficiency(state.ship.angle, state.wind.angle).factor;
+  const relWind = normalizeAngle(state.wind.angle - state.ship.angle);
+  const yardTilt = Math.max(-0.35, Math.min(0.35, Math.sin(relWind) * 0.3));
+
+  const masts = [
+    { x: -0.6, span: 5.4 },
+    { x: 3.0,  span: 4.0 }
+  ];
+
+  for (let m = 0; m < masts.length; m++) {
+    const mast = masts[m];
+    ctx.save();
+    ctx.translate(mast.x, 0);
+    ctx.rotate(yardTilt);
+
+    if (state.ship.sailLevel > 0) {
+      const levelFrac = state.ship.sailLevel / 3;
+      const halfSpan = mast.span * (0.55 + 0.45 * levelFrac);
+      const swell = (1.6 + 3.2 * levelFrac) * (0.45 + 0.55 * windEff * state.wind.strength);
+
+      // Billowing cartoon sail canvas filled with warm cream-white & bright highlight
+      ctx.fillStyle = PALETTE[62];
+      ctx.strokeStyle = PALETTE[216];
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -halfSpan);
+      ctx.quadraticCurveTo(swell, 0, 0, halfSpan);
+      ctx.quadraticCurveTo(swell * 0.32, 0, 0, -halfSpan);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Wooden yardarm spar
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -mast.span * 0.75);
+    ctx.lineTo(0, mast.span * 0.75);
+    ctx.stroke();
+
+    // Mast center cap
+    ctx.fillStyle = PALETTE[151];
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Fluttering Venetian cyan pennant at mainmast
+  const penWave = Math.sin(now * 8) * 0.9;
+  ctx.fillStyle = PALETTE[3];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-0.6, 0);
+  ctx.lineTo(3.2, -1.2 + penWave);
+  ctx.lineTo(3.2, 0.8 + penWave);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function getCompassLabel(angleRad) {
+  // Screen coordinates: 0 = East, -PI/2 = North, PI/2 = South, PI = West
+  // Convert to compass bearing where 0 = North, clockwise
+  let bearing = (angleRad + Math.PI / 2) % (Math.PI * 2);
+  if (bearing < 0) bearing += Math.PI * 2;
+  const idx = Math.round((bearing / (Math.PI * 2)) * 8) % 8;
+  return t("COMPASS")[idx];
+}
+
+// Draw a chunky VGA arcade rounded panel with dark outline and inner bevel
+function drawRoundedPanel(x, y, w, h, r, bgTop, bgBot, trimColor = PALETTE[150]) {
+  // Drop shadow
+  traceRoundedRect(x + 1, y + 1.5, w, h, r);
+  ctx.fillStyle = PALETTE[216];
+  ctx.fill();
+
+  // Gradient panel body
+  traceRoundedRect(x, y, w, h, r);
+  const grad = ctx.createLinearGradient(x, y, x, y + h);
+  grad.addColorStop(0, bgTop);
+  grad.addColorStop(1, bgBot);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Inner brass/colored trim rim
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = trimColor;
+  ctx.stroke();
+
+  // Outer thick dark cartoon outline
+  traceRoundedRect(x - 0.6, y - 0.6, w + 1.2, h + 1.2, r + 0.5);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = PALETTE[216];
+  ctx.stroke();
+}
+
+function drawWindWidget() {
+  const now = performance.now() * 0.001;
+  const wx = 247;
+  const wy = 22;
+  const ww = 69;
+  const wh = 46;
+
+  drawRoundedPanel(wx, wy, ww, wh, 5, PALETTE[221], PALETTE[218], PALETTE[150]);
+
+  drawText(ctx, t("WIND"), wx + 6, wy + 3.5, PALETTE[154], PALETTE[216], 5.6);
+
+  // Cartoon Compass Rose dial
+  const cx = wx + 18;
+  const cy = wy + 27;
+  const dialR = 11.5;
+
+  ctx.fillStyle = PALETTE[18];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, dialR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE[151];
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(cx, cy, dialR - 1.2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Cardinal tick marks
+  ctx.strokeStyle = PALETTE[39];
+  ctx.lineWidth = 1.0;
+  for (let k = 0; k < 4; k++) {
+    const ka = k * (Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ka) * (dialR - 3.5), cy + Math.sin(ka) * (dialR - 3.5));
+    ctx.lineTo(cx + Math.cos(ka) * (dialR - 1.5), cy + Math.sin(ka) * (dialR - 1.5));
+    ctx.stroke();
+  }
+
+  // Animated wind direction arrow with gentle gust oscillation
+  const gustWobble = Math.sin(now * 5.2) * 0.07;
+  const wa = state.wind.angle + gustWobble;
+  const pulseLen = 8.2 + Math.sin(now * 6.5) * 0.7;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(wa);
+
+  ctx.fillStyle = PALETTE[41];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(pulseLen, 0);
+  ctx.lineTo(1.5, -4.2);
+  ctx.lineTo(2.5, -1.5);
+  ctx.lineTo(-pulseLen * 0.75, -1.5);
+  ctx.lineTo(-pulseLen * 0.55, 0);
+  ctx.lineTo(-pulseLen * 0.75, 1.5);
+  ctx.lineTo(2.5, 1.5);
+  ctx.lineTo(1.5, 4.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Center brass pivot pin
+  ctx.fillStyle = PALETTE[152];
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Direction label & Beaufort knots readout
+  const dirLabel = getCompassLabel(state.wind.angle);
+  const knots = Math.round(state.wind.strength * 20);
+  drawText(ctx, dirLabel, wx + 35, wy + 13, PALETTE[42], PALETTE[216], 7.0);
+  drawText(ctx, `${knots} KT`, wx + 35, wy + 23.5, PALETTE[14], PALETTE[216], 5.6);
+
+  // Rounded Beaufort strength pips
+  const bars = Math.max(1, Math.min(5, Math.round(state.wind.strength * 5)));
+  for (let b = 0; b < 5; b++) {
+    traceRoundedRect(wx + 35 + b * 6, wy + 35, 4.5, 5.5, 1.5);
+    ctx.fillStyle = b < bars ? PALETTE[152] : PALETTE[19];
+    ctx.fill();
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = PALETTE[216];
+    ctx.stroke();
+  }
+}
+
+function drawMinimap() {
+  const mx = 271;
+  const my = 123;
+  const mw = 45;
+  const mh = 49;
+
+  drawRoundedPanel(mx - 2, my - 2, mw + 4, mh + 4, 4.5, PALETTE[20], PALETTE[18], PALETTE[150]);
+
+  ctx.save();
+  traceRoundedRect(mx, my, mw, mh, 3);
+  ctx.clip();
+
+  ctx.fillStyle = PALETTE[88];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 0.6;
+  for (let i = 0; i < MAP_POLYGONS.length; i++) {
+    const pts = MAP_POLYGONS[i].points;
+    ctx.beginPath();
+    for (let j = 0; j < pts.length; j++) {
+      const px = mx + (pts[j][0] / WORLD.WIDTH) * mw;
+      const py = my + (pts[j][1] / WORLD.HEIGHT) * mh;
+      if (j === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Pulsing player beacon on minimap
+  const sx = mx + (state.ship.x / WORLD.WIDTH) * mw;
+  const sy = my + (state.ship.y / WORLD.HEIGHT) * mh;
+  ctx.fillStyle = PALETTE[152];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawHUD() {
+  // 1. Top rounded arcade panels: Day, Gold, Food/Crew, Sail, Lang/Mute
+  // Day Panel
+  drawRoundedPanel(3, 2, 50, 14, 4, PALETTE[221], PALETTE[218], PALETTE[150]);
+  ctx.fillStyle = PALETTE[153];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(10, 9, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  drawText(ctx, `${t("DAY")} ${state.day}`, 16, 4.8, PALETTE[154], PALETTE[216], 6.0);
+
+  // Gold Panel
+  drawRoundedPanel(56, 2, 58, 14, 4, PALETTE[221], PALETTE[218], PALETTE[151]);
+  ctx.fillStyle = PALETTE[152];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(63, 9, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  drawText(ctx, `${t("GOLD")} ${state.gold}`, 69, 4.8, PALETTE[153], PALETTE[216], 6.0);
+
+  // Food, Hull & Crew Panel
+  const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
+  drawRoundedPanel(116, 2, 80, 14, 4, PALETTE[221], PALETTE[218], PALETTE[88]);
+  drawText(ctx, `${t("HULL")}:${state.ship.hull}/${state.ship.maxHull} ${t("CREW")}:${state.crew}/${shipSpec.maxCrew}`, 120, 4.8, PALETTE[91], PALETTE[216], 5.2);
+
+  // Sail Level Panel
+  drawRoundedPanel(198, 2, 64, 14, 4, PALETTE[221], PALETTE[218], PALETTE[39]);
+  drawText(ctx, `${t("SAIL")} ${t("SAIL_LEVELS")[state.ship.sailLevel]}`, 204, 4.8, PALETTE[43], PALETTE[216], 5.8);
+
+  // Language & Sound Badge Panel
+  drawRoundedPanel(265, 2, 52, 14, 4, PALETTE[221], PALETTE[218], PALETTE[150]);
+  const sndMark = state.muted ? "M:OFF" : "M:ON";
+  drawText(ctx, `L:${state.lang.toUpperCase()} ${sndMark}`, 270, 5.0, PALETTE[61], PALETTE[216], 5.4);
+
+  // 2. Ship Type, Speed, Point-of-Sail & Daily Sailing Costs Panel (top-left of viewport)
+  const knots = Math.round(state.ship.speed * 0.25);
+  const dailyGold = getDailyTotalGoldCost();
+  const dailyFood = getDailyFoodRations();
+  const shipName = getShipTypeName(state.ship.type);
+  const posText = `${shipName} | ${t(state.ship.pointOfSailKey)} ${knots}KT | ${t("FOOD")}:${state.food} (-${dailyGold}${t("GOLD")}/-${dailyFood}${t("FOOD")}) ${t("MORALE")}:${state.morale}%`;
+  const posW = Math.max(140, Math.min(241, Math.ceil(measureTextWidth(ctx, posText, 4.8)) + 10));
+  drawRoundedPanel(4, 21, posW, 14, 4, PALETTE[20], PALETTE[17], PALETTE[39]);
+  drawText(ctx, posText, 8, 24.5, PALETTE[44], PALETTE[216], 4.8);
+
+  // 3. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
+  if (state.ship.moraleWarningTimer > 0) {
+    const msg = t("LOW_MORALE_WARN");
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.6)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
+    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.6);
+  } else if (state.ship.starveWarningTimer > 0) {
+    const msg = t("STARVING");
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.8)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
+    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.8);
+  } else if (state.ship.landWarningTimer > 0) {
+    const msg = t("LAND_AHOY");
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.8)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
+    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.8);
+  } else if (state.chartMode) {
+    const msg = t("CHART_MODE");
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.6)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[146], PALETTE[144], PALETTE[152]);
+    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.6);
+  }
+
+  // 4. Bottom Rounded Banner (Port Arrival or Voyage Controls)
+  if (state.nearPort) {
+    const p = state.nearPort;
+    const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+    drawRoundedPanel(3, 176, 314, 22, 5, PALETTE[221], PALETTE[218], faction.color);
+
+    // Faction shield emblem on the left
+    traceRoundedRect(8, 180, 10, 14, 3);
+    ctx.fillStyle = faction.color;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = PALETTE[216];
+    ctx.stroke();
+
+    const portTitle = `${t("NEAR_PORT")}: ${getPortDisplayName(p, true)}`;
+    drawText(ctx, portTitle, 22, 178.5, PALETTE[154], PALETTE[216], 6.0);
+    drawText(ctx, t("ENTER_PORT_HINT"), 238, 178.5, PALETTE[6], PALETTE[216], 5.4);
+
+    const factionName = t("FACTIONS")[p.owner];
+    const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
+    const subLine = `${t("OWNER")}: ${factionName}   ${t("PRODUCES")}: ${prodNames}`;
+    drawText(ctx, subLine, 22, 188, PALETTE[45], PALETTE[216], 5.4);
+  } else {
+    drawRoundedPanel(3, 176, 314, 22, 5, PALETTE[221], PALETTE[218], PALETTE[150]);
+    drawText(ctx, `${t("TITLE")}  -  ${t("SUBTITLE")}`, 10, 178.5, PALETTE[154], PALETTE[216], 5.8);
+    drawText(ctx, t("CONTROLS_HINT"), 10, 188, PALETTE[231], PALETTE[216], 5.2);
+  }
+}
+
+function drawMenuModal() {
+  const bx = 42;
+  const by = 34;
+  const bw = 236;
+  const bh = 128;
+
+  drawRoundedPanel(bx, by, bw, bh, 8, PALETTE[222], PALETTE[218], PALETTE[152]);
+
+  drawText(ctx, t("TITLE"), bx + 36, by + 12, PALETTE[153], PALETTE[216], 9.0);
+  drawText(ctx, t("SUBTITLE"), bx + 34, by + 26, PALETTE[43], PALETTE[216], 5.8);
+
+  const items = [
+    t("MENU_RESUME"),
+    t("MENU_NEW"),
+    t("MENU_LANG"),
+    `${t("MENU_SOUND")}: ${state.muted ? t("SOUND_OFF") : t("SOUND_ON")}`
+  ];
+
+  for (let i = 0; i < items.length; i++) {
+    const iy = by + 46 + i * 18;
+    const selected = state.menuIndex === i;
+    if (selected) {
+      drawRoundedPanel(bx + 14, iy - 2, bw - 28, 14, 4, PALETTE[24], PALETTE[20], PALETTE[152]);
+    }
+    const prefix = selected ? "> " : "  ";
+    drawText(ctx, prefix + items[i], bx + 20, iy + 1, selected ? PALETTE[154] : PALETTE[14], PALETTE[216], 6.2);
+  }
+}
+
+// Layout bounds for the 4 port screen buttons: Market, Shipyard, Tavern, Leave
+const PORT_BTN_RECTS = [
+  { x: 26,  y: 148, w: 62, h: 20 },
+  { x: 94,  y: 148, w: 66, h: 20 },
+  { x: 166, y: 148, w: 62, h: 20 },
+  { x: 234, y: 148, w: 60, h: 20 }
+];
+
+const ENCOUNTER_BTN_RECTS = [
+  { x: 64,  y: 132, w: 88, h: 20 },
+  { x: 168, y: 132, w: 88, h: 20 }
+];
+
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const vx = ((e.clientX - rect.left) / rect.width) * 320;
+  const vy = ((e.clientY - rect.top) / rect.height) * 200;
+
+  if (state.screen === "BATTLE_RESULT") {
+    if (vx >= 96 && vx <= 224 && vy >= 134 && vy <= 156) {
+      state.battleResult = null;
+      state.screen = "MAP";
+      clearHeldKeys();
+      playBeep(523, 0.05, 659);
+    }
+    return;
+  }
+
+  if (state.screen === "ENCOUNTER") {
+    for (let i = 0; i < ENCOUNTER_BTN_RECTS.length; i++) {
+      const b = ENCOUNTER_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        activateEncounterButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "PORT") {
+    for (let i = 0; i < PORT_BTN_RECTS.length; i++) {
+      const b = PORT_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        activatePortButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "MARKET") {
+    const goodList = Object.keys(GOODS);
+    const startY = 46;
+    const rowH = 9.5;
+    const qty = e.shiftKey ? 10 : 1;
+
+    for (let i = 0; i < goodList.length; i++) {
+      const ry = startY + i * rowH;
+      if (vy >= ry && vy <= ry + rowH - 0.4) {
+        state.marketRow = i;
+        if (vx >= 138 && vx <= 194) {
+          state.marketAction = "BUY";
+          tradeGood(goodList[i], "BUY", qty);
+          return;
+        }
+        if (vx >= 198 && vx <= 254) {
+          state.marketAction = "SELL";
+          tradeGood(goodList[i], "SELL", qty);
+          return;
+        }
+      }
+    }
+
+    // Provisions row click (row index = goodList.length)
+    const provY = startY + goodList.length * rowH;
+    if (vy >= provY && vy <= provY + rowH && vx >= 18 && vx <= 300) {
+      state.marketRow = goodList.length;
+      buyProvisions(qty);
+      return;
+    }
+
+    // Back to Port button (x: 215..302, y: 174..190)
+    if (vx >= 215 && vx <= 302 && vy >= 174 && vy <= 190) {
+      state.screen = "PORT";
+      state.marketMsgKey = "";
+      playBeep(440, 0.05);
+    }
+  }
+});
+
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineColor, fontSize) {
+  const words = String(text).split(" ");
+  let line = "";
+  let cy = y;
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line ? line + " " + words[i] : words[i];
+    if (measureTextWidth(ctx, testLine, fontSize) > maxWidth && line) {
+      drawText(ctx, line, x, cy, color, outlineColor, fontSize);
+      line = words[i];
+      cy += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) {
+    drawText(ctx, line, x, cy, color, outlineColor, fontSize);
+  }
+}
+
+function drawPortScreen() {
+  const p = state.currentPort || state.nearPort || candiaPort;
+  const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+  const now = performance.now() * 0.001;
+
+  // Outer port modal frame
+  drawRoundedPanel(18, 20, 284, 154, 8, PALETTE[222], PALETTE[218], faction.color);
+
+  // 1. Header: Port Name, Owner Faction badge & Flag, Port Size
+  drawText(ctx, getPortDisplayName(p, true), 28, 27, PALETTE[154], PALETTE[216], 7.6);
+
+  const sizeLabel = t("PORT_SIZES")[p.size] || t("PORT_SIZES")[1];
+  const ownerLabel = `${t("OWNER")}: ${t("FACTIONS")[p.owner]}  |  ${sizeLabel}`;
+  drawText(ctx, ownerLabel, 28, 39, faction.color, PALETTE[216], 5.6);
+
+  // 2. Cartoon Harbour Banner Illustration (sky, sea, quay, town houses & fluttering faction flag)
+  const vx = 28, vy = 50, vw = 264, vh = 52;
+  drawRoundedPanel(vx, vy, vw, vh, 5, PALETTE[204], PALETTE[23], PALETTE[150]);
+
+  ctx.save();
+  traceRoundedRect(vx + 1, vy + 1, vw - 2, vh - 2, 4);
+  ctx.clip();
+
+  // Sky & distant hills
+  const skyGrad = ctx.createLinearGradient(vx, vy, vx, vy + 30);
+  skyGrad.addColorStop(0, PALETTE[204]);
+  skyGrad.addColorStop(1, PALETTE[208]);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(vx, vy, vw, 30);
+
+  ctx.fillStyle = PALETTE[103];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(vx, vy + 30);
+  ctx.quadraticCurveTo(vx + 55, vy + 14, vx + 120, vy + 28);
+  ctx.quadraticCurveTo(vx + 190, vy + 12, vx + vw, vy + 29);
+  ctx.lineTo(vx + vw, vy + 34);
+  ctx.lineTo(vx, vy + 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Harbour water & stone quay
+  ctx.fillStyle = PALETTE[25];
+  ctx.fillRect(vx, vy + 30, vw, 22);
+  ctx.fillStyle = PALETTE[71];
+  ctx.fillRect(vx, vy + 27, 195, 7);
+  ctx.strokeStyle = PALETTE[216];
+  ctx.strokeRect(vx, vy + 27, 195, 7);
+
+  // Cartoon harbour houses & fortress tower
+  const houseCount = 3 + p.size * 2;
+  for (let h = 0; h < houseCount; h++) {
+    const hx = vx + 14 + h * 24;
+    const hw = 16 + (h % 2) * 3;
+    const hh = 11 + ((h * 3) % 5);
+    const hy = vy + 27 - hh;
+
+    ctx.fillStyle = (h % 2 === 0) ? PALETTE[61] : PALETTE[75];
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(hx, hy, hw, hh);
+    ctx.strokeRect(hx, hy, hw, hh);
+
+    // Pitched terracotta roof
+    ctx.fillStyle = PALETTE[136];
+    ctx.beginPath();
+    ctx.moveTo(hx - 1.5, hy);
+    ctx.lineTo(hx + hw * 0.5, hy - 5);
+    ctx.lineTo(hx + hw + 1.5, hy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Large animated owner faction flag on the fortress bastion
+  const fx = vx + 225;
+  const fy = vy + 28;
+  ctx.fillStyle = PALETTE[70];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.3;
+  ctx.fillRect(fx - 10, fy - 12, 20, 16);
+  ctx.strokeRect(fx - 10, fy - 12, 20, 16);
+
+  ctx.beginPath();
+  ctx.moveTo(fx, fy - 12);
+  ctx.lineTo(fx, fy - 25);
+  ctx.stroke();
+
+  const wave = Math.sin(now * 5.5) * 1.6;
+  ctx.fillStyle = faction.color;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy - 25);
+  ctx.quadraticCurveTo(fx + 10, fy - 23 + wave, fx + 20, fy - 21 + wave * 0.7);
+  ctx.lineTo(fx + 17, fy - 16 + wave * 0.5);
+  ctx.quadraticCurveTo(fx + 9, fy - 14 + wave, fx, fy - 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+
+  // 3. Flavour text panel
+  drawRoundedPanel(28, 106, 264, 36, 4, PALETTE[220], PALETTE[217], PALETTE[149]);
+  const flavour = state.portNoticeKey ? t(state.portNoticeKey) : getPortFlavourText(p);
+  const textCol = state.portNoticeKey ? PALETTE[154] : PALETTE[62];
+  drawWrappedText(ctx, flavour, 34, 111, 252, 9.5, textCol, PALETTE[216], 5.4);
+
+  // 4. Buttons: Market, Shipyard, Tavern (placeholder), Leave
+  const btnLabels = [t("BTN_MARKET"), t("BTN_SHIPYARD"), t("BTN_TAVERN"), t("BTN_LEAVE")];
+  for (let i = 0; i < 4; i++) {
+    const b = PORT_BTN_RECTS[i];
+    const selected = state.portBtnIndex === i;
+    const topC = selected ? PALETTE[151] : PALETTE[24];
+    const botC = selected ? PALETTE[148] : PALETTE[20];
+    const trimC = selected ? PALETTE[155] : PALETTE[150];
+    drawRoundedPanel(b.x, b.y, b.w, b.h, 5, topC, botC, trimC);
+
+    const label = btnLabels[i];
+    const tw = measureTextWidth(ctx, label, 5.4);
+    const tx = b.x + Math.max(3, (b.w - tw) * 0.5);
+    drawText(ctx, label, tx, b.y + 6.5, selected ? PALETTE[14] : PALETTE[154], PALETTE[216], 5.4);
+  }
+}
+
+function drawMarketScreen() {
+  const p = state.currentPort || state.nearPort || candiaPort;
+  const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+  const goodList = Object.keys(GOODS);
+
+  // Outer market modal frame
+  drawRoundedPanel(12, 17, 296, 176, 8, PALETTE[222], PALETTE[218], faction.color);
+
+  // Header: Port Market title, Gold, Cargo held & Free cargo space
+  const titleStr = `${t("MARKET_TITLE")} - ${getPortDisplayName(p, false)}`;
+  drawText(ctx, titleStr, 20, 21.5, PALETTE[154], PALETTE[216], 6.4);
+
+  const used = getCargoUsed();
+  const free = getFreeCargoSpace();
+  const statStr = `${t("GOLD")}: ${state.gold}   ${t("CARGO_HELD")}: ${used}   ${t("CARGO_FREE")}: ${free}`;
+  drawText(ctx, statStr, 20, 30, PALETTE[44], PALETTE[216], 5.4);
+
+  // Column headers
+  drawText(ctx, t("COL_GOOD"),  22,  38.5, PALETTE[152], PALETTE[216], 5.2);
+  drawText(ctx, t("COL_STOCK"), 110, 38.5, PALETTE[152], PALETTE[216], 5.2);
+  drawText(ctx, t("COL_BUY"),   150, 38.5, PALETTE[152], PALETTE[216], 5.2);
+  drawText(ctx, t("COL_SELL"),  210, 38.5, PALETTE[152], PALETTE[216], 5.2);
+  drawText(ctx, t("COL_HELD"),  264, 38.5, PALETTE[152], PALETTE[216], 5.2);
+
+  // Goods rows (12 goods + 1 Provisions row)
+  const startY = 46;
+  const rowH = 9.5;
+
+  for (let i = 0; i < goodList.length; i++) {
+    const gId = goodList[i];
+    const ry = startY + i * rowH;
+    const isSelectedRow = state.marketRow === i;
+
+    const isProduced = p.produces && p.produces.includes(gId);
+    const isWanted = p.wants && p.wants.includes(gId);
+    const entry = getPortMarketEntry(p, gId);
+    const stock = entry ? entry.stock : 0;
+
+    // Row highlight bar
+    if (isSelectedRow) {
+      drawRoundedPanel(18, ry - 0.8, 284, rowH - 0.3, 3, PALETTE[24], PALETTE[20], PALETTE[152]);
+    } else if (i % 2 === 0) {
+      traceRoundedRect(18, ry - 0.8, 284, rowH - 0.3, 2.5);
+      ctx.fillStyle = PALETTE[219];
+      ctx.fill();
+    }
+
+    // Good name + local supply/demand tag
+    const gName = getGoodName(gId);
+    const nameCol = isProduced ? PALETTE[91] : (isWanted ? PALETTE[153] : PALETTE[14]);
+    drawText(ctx, gName, 22, ry + 0.5, nameCol, PALETTE[216], 5.1);
+
+    // Port Stock count
+    drawText(ctx, String(stock), 114, ry + 0.5, stock > 0 ? PALETTE[44] : PALETTE[166], PALETTE[216], 5.0);
+
+    // Buy button pill
+    const buyPrice = getBuyPrice(p, gId);
+    const buyActive = isSelectedRow && state.marketAction === "BUY";
+    drawRoundedPanel(
+      140, ry - 0.3, 52, rowH - 1.3, 2.5,
+      buyActive ? PALETTE[151] : PALETTE[220],
+      buyActive ? PALETTE[148] : PALETTE[217],
+      buyActive ? PALETTE[155] : (isProduced ? PALETTE[89] : PALETTE[225])
+    );
+    drawText(ctx, `+ ${buyPrice}`, 152, ry + 0.5, isProduced ? PALETTE[92] : PALETTE[14], PALETTE[216], 5.0);
+
+    // Sell button pill
+    const sellPrice = getSellPrice(p, gId);
+    const sellActive = isSelectedRow && state.marketAction === "SELL";
+    drawRoundedPanel(
+      200, ry - 0.3, 52, rowH - 1.3, 2.5,
+      sellActive ? PALETTE[151] : PALETTE[220],
+      sellActive ? PALETTE[148] : PALETTE[217],
+      sellActive ? PALETTE[155] : (isWanted ? PALETTE[152] : PALETTE[225])
+    );
+    drawText(ctx, `- ${sellPrice}`, 212, ry + 0.5, isWanted ? PALETTE[154] : PALETTE[14], PALETTE[216], 5.0);
+
+    // Cargo held count
+    const held = state.cargo[gId] || 0;
+    drawText(ctx, String(held), 272, ry + 0.5, held > 0 ? PALETTE[154] : PALETTE[228], PALETTE[216], 5.1);
+  }
+
+  // Provisions row (buy ship food)
+  const provRowIdx = goodList.length;
+  const provY = startY + provRowIdx * rowH;
+  const provSelected = state.marketRow === provRowIdx;
+  const provPrice = getProvisionsPrice(p);
+  drawRoundedPanel(
+    18, provY - 0.6, 284, rowH - 0.2, 3,
+    provSelected ? PALETTE[24] : PALETTE[82],
+    provSelected ? PALETTE[20] : PALETTE[80],
+    provSelected ? PALETTE[152] : PALETTE[89]
+  );
+  drawText(ctx, t("PROVISIONS"), 22, provY + 0.6, PALETTE[92], PALETTE[216], 5.1);
+  drawRoundedPanel(
+    140, provY - 0.2, 52, rowH - 1.3, 2.5,
+    provSelected ? PALETTE[151] : PALETTE[85],
+    provSelected ? PALETTE[148] : PALETTE[83],
+    PALETTE[91]
+  );
+  drawText(ctx, `+ ${provPrice}`, 152, provY + 0.6, PALETTE[154], PALETTE[216], 5.0);
+  drawText(ctx, `${t("FOOD")}: ${state.food}`, 256, provY + 0.6, PALETTE[92], PALETTE[216], 5.1);
+
+  // Footer: Warning message or controls hint + Back to Port button
+  if (state.marketMsgKey) {
+    drawText(ctx, t(state.marketMsgKey), 20, 177, PALETTE[166], PALETTE[216], 5.3);
+  } else {
+    drawText(ctx, t("MARKET_HINT"), 20, 177, PALETTE[231], PALETTE[216], 4.8);
+  }
+
+  const backSelected = state.marketRow === goodList.length + 1;
+  drawRoundedPanel(
+    215, 174, 87, 15, 4,
+    backSelected ? PALETTE[151] : PALETTE[24],
+    backSelected ? PALETTE[148] : PALETTE[20],
+    backSelected ? PALETTE[155] : PALETTE[150]
+  );
+  const backLabel = t("BTN_BACK_PORT");
+  const bw = measureTextWidth(ctx, backLabel, 5.2);
+  drawText(ctx, backLabel, 215 + Math.max(4, (87 - bw) * 0.5), 178, PALETTE[154], PALETTE[216], 5.2);
+}
+
+function drawEncounterModal() {
+  const ai = state.encounterShip;
+  if (!ai) return;
+  const faction = FACTIONS[ai.faction] || FACTIONS.ottoman;
+  const spec = SHIPS[ai.type] || SHIPS.nave;
+  const now = performance.now() * 0.001;
+
+  drawRoundedPanel(46, 36, 228, 126, 8, PALETTE[222], PALETTE[218], faction.color);
+
+  // Header
+  drawText(ctx, t("ENCOUNTER_TITLE"), 58, 44, PALETTE[154], PALETTE[216], 7.0);
+
+  // Animated Faction Flag Banner
+  const fx = 66, fy = 78;
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy + 14);
+  ctx.lineTo(fx, fy - 16);
+  ctx.stroke();
+
+  const wave = Math.sin(now * 6) * 1.5;
+  ctx.fillStyle = faction.color;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy - 16);
+  ctx.quadraticCurveTo(fx + 12, fy - 14 + wave, fx + 24, fy - 11 + wave * 0.7);
+  ctx.lineTo(fx + 20, fy - 3 + wave * 0.5);
+  ctx.quadraticCurveTo(fx + 10, fy - 1 + wave, fx, fy - 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Ship Type, Faction Name, Hull & Crew
+  const shipTypeName = getShipTypeName(ai.type);
+  const factionName = t("FACTIONS")[ai.faction];
+  drawText(ctx, `${shipTypeName}`, 102, 62, PALETTE[14], PALETTE[216], 6.6);
+  drawText(ctx, `${t("OWNER")}: ${factionName}`, 102, 74, faction.color, PALETTE[216], 5.8);
+  drawText(ctx, `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   CAN: ${spec.cannonsPerSide * 2}`, 102, 86, PALETTE[44], PALETTE[216], 5.4);
+
+  if (state.encounterNoticeKey) {
+    drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 104, 204, 9.5, PALETTE[154], PALETTE[216], 5.2);
+  }
+
+  // Attack / Sail away buttons
+  const labels = [t("BTN_ATTACK"), t("BTN_SAIL_AWAY")];
+  for (let i = 0; i < 2; i++) {
+    const b = ENCOUNTER_BTN_RECTS[i];
+    const selected = state.encounterBtnIndex === i;
+    const topC = selected ? (i === 0 ? PALETTE[165] : PALETTE[151]) : PALETTE[24];
+    const botC = selected ? (i === 0 ? PALETTE[162] : PALETTE[148]) : PALETTE[20];
+    const trimC = selected ? PALETTE[155] : PALETTE[150];
+    drawRoundedPanel(b.x, b.y, b.w, b.h, 5, topC, botC, trimC);
+
+    const lbl = selected ? `> ${labels[i]} <` : labels[i];
+    const tw = measureTextWidth(ctx, lbl, 6.0);
+    drawText(ctx, lbl, b.x + Math.max(4, (b.w - tw) * 0.5), b.y + 6, PALETTE[154], PALETTE[216], 6.0);
+  }
+}
+
+function drawBattleShip(x, y, angle, typeId, factionId, sailLevel) {
+  const now = performance.now() * 0.001;
+  const spec = SHIPS[typeId] || SHIPS.brigantine;
+  const faction = FACTIONS[factionId] || FACTIONS.venice;
+  const bob = Math.sin(now * 4 + x * 0.1) * 0.7;
+
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.rotate(angle);
+
+  // Water shadow
+  ctx.fillStyle = PALETTE[18];
+  ctx.beginPath();
+  ctx.ellipse(0, 1.3, 9.5, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Animated rowing oars if ship hasOars
+  if (spec.hasOars) {
+    const oarAngle = Math.sin(now * 9.5) * 1.6;
+    ctx.strokeStyle = PALETTE[123];
+    ctx.lineWidth = 1.0;
+    for (let r = -4.5; r <= 3.5; r += 2.6) {
+      ctx.beginPath();
+      ctx.moveTo(r, -3.5);
+      ctx.lineTo(r + oarAngle, -7.2);
+      ctx.moveTo(r, 3.5);
+      ctx.lineTo(r + oarAngle, 7.2);
+      ctx.stroke();
+    }
+  }
+
+  // Bowsprit
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(6, 0);
+  ctx.lineTo(12, 0);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[123];
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Hull
+  ctx.fillStyle = typeId === "galley" ? PALETTE[134] : PALETTE[119];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(9.0, 0);
+  ctx.quadraticCurveTo(5.0, 5.2, -3.5, 4.8);
+  ctx.lineTo(-7.8, 3.4);
+  ctx.quadraticCurveTo(-9.2, 0, -7.8, -3.4);
+  ctx.lineTo(-3.5, -4.8);
+  ctx.quadraticCurveTo(5.0, -5.2, 9.0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner deck
+  ctx.fillStyle = PALETTE[123];
+  ctx.beginPath();
+  ctx.ellipse(-0.5, 0, 5.8, 3.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sails swelling with wind
+  const windEff = computeWindEfficiency(angle, state.wind.angle).factor;
+  if (sailLevel > 0) {
+    const lf = sailLevel / 3;
+    const span = 6.2 * (0.55 + 0.45 * lf);
+    const swell = (2.0 + 3.2 * lf) * (0.45 + 0.55 * windEff);
+    ctx.fillStyle = PALETTE[62];
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0.5, -span);
+    ctx.quadraticCurveTo(0.5 + swell, 0, 0.5, span);
+    ctx.quadraticCurveTo(0.5 + swell * 0.3, 0, 0.5, -span);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Faction flag pennant
+  const wave = Math.sin(now * 7.5) * 1.1;
+  ctx.fillStyle = faction.color;
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-2, 0);
+  ctx.lineTo(-8, -2.0 + wave);
+  ctx.lineTo(-7, 1.5 + wave);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawBattleScreen() {
+  const b = state.battle;
+  if (!b) return;
+  const now = performance.now() * 0.001;
+
+  // 1. Open sea water gradient and wave crests
+  const seaGrad = ctx.createLinearGradient(0, 0, 0, 200);
+  seaGrad.addColorStop(0.0, PALETTE[20]);
+  seaGrad.addColorStop(0.5, PALETTE[23]);
+  seaGrad.addColorStop(1.0, PALETTE[35]);
+  ctx.fillStyle = seaGrad;
+  ctx.fillRect(0, 0, 320, 200);
+
+  ctx.strokeStyle = PALETTE[29];
+  ctx.lineWidth = 1.0;
+  for (let gx = 16; gx < 310; gx += 32) {
+    for (let gy = 26; gy < 172; gy += 26) {
+      const bob = Math.sin(now * 2.4 + gx + gy) * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(gx - 6, gy + bob);
+      ctx.quadraticCurveTo(gx - 3, gy + bob - 2, gx, gy + bob);
+      ctx.quadraticCurveTo(gx + 3, gy + bob - 2, gx + 6, gy + bob);
+      ctx.stroke();
+    }
+  }
+
+  // Arena boundary escape line
+  traceRoundedRect(6, 20, 308, 156, 6);
+  ctx.strokeStyle = PALETTE[38];
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // 2. Draw Player Ship & Enemy Ship
+  drawBattleShip(b.player.x, b.player.y, b.player.angle, state.ship.type, "venice", b.player.sailLevel);
+  drawBattleShip(b.enemy.x, b.enemy.y, b.enemy.angle, b.enemy.type, b.enemy.faction, b.enemy.sailLevel);
+
+  // 2b. Draw flying cannonballs and splash / hit / smoke effects
+  for (let i = 0; i < b.cannonballs.length; i++) {
+    const cb = b.cannonballs[i];
+    ctx.fillStyle = PALETTE[216];
+    ctx.beginPath();
+    ctx.arc(cb.x, cb.y, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE[230];
+    ctx.beginPath();
+    ctx.arc(cb.x - 0.4, cb.y - 0.4, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (let i = 0; i < b.effects.length; i++) {
+    const ef = b.effects[i];
+    const p = Math.min(1, ef.age / ef.duration);
+    if (ef.type === "smoke") {
+      ctx.fillStyle = p < 0.5 ? PALETTE[62] : PALETTE[234];
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, 2.0 + p * 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (ef.type === "splash") {
+      ctx.strokeStyle = p < 0.5 ? PALETTE[47] : PALETTE[42];
+      ctx.lineWidth = 1.4 * (1 - p * 0.5);
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, 1.8 + p * 5.0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (ef.type === "hit") {
+      ctx.fillStyle = p < 0.4 ? PALETTE[154] : PALETTE[136];
+      ctx.strokeStyle = PALETTE[216];
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, 2.5 + p * 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // 3. Wind arrow widget
+  drawWindWidget();
+
+  // 4. Top Battle Status Panels (Player vs Enemy)
+  const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
+  drawRoundedPanel(4, 2, 146, 15, 4, PALETTE[221], PALETTE[218], FACTIONS.venice.color);
+  drawText(
+    ctx,
+    `${getShipTypeName(state.ship.type)}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("CREW")}:${state.crew}/${pSpec.maxCrew}`,
+    9, 5, PALETTE[43], PALETTE[216], 5.1
+  );
+
+  const eFaction = FACTIONS[b.enemy.faction] || FACTIONS.ottoman;
+  drawRoundedPanel(154, 2, 162, 15, 4, PALETTE[221], PALETTE[218], eFaction.color);
+  drawText(
+    ctx,
+    `${t("ENEMY_SHIP")}: ${getShipTypeName(b.enemy.type)}  ${t("HULL")}:${b.enemy.hull}/${b.enemy.maxHull}  ${t("CREW")}:${b.enemy.crew}`,
+    159, 5, eFaction.color, PALETTE[216], 5.0
+  );
+
+  // 4b. Broadside Cannon Reload Bar (top-left of battle arena)
+  drawRoundedPanel(8, 22, 112, 14, 4, PALETTE[221], PALETTE[218], PALETTE[150]);
+  drawText(ctx, t("CANNONS_LABEL"), 13, 25, PALETTE[154], PALETTE[216], 5.0);
+  const reloadFrac = 1 - Math.min(1, b.player.reloadTimer / b.player.reloadDuration);
+  traceRoundedRect(74, 25, 40, 8, 2);
+  ctx.fillStyle = PALETTE[216];
+  ctx.fill();
+  if (reloadFrac > 0.02) {
+    traceRoundedRect(75, 26, Math.max(3, 38 * reloadFrac), 6, 1.5);
+    ctx.fillStyle = reloadFrac >= 0.99 ? PALETTE[91] : PALETTE[152];
+    ctx.fill();
+  }
+
+  if (b.sideWarningTimer > 0) {
+    const msg = t("SIDE_WARN");
+    const bw = Math.ceil(measureTextWidth(ctx, msg, 5.2)) + 12;
+    drawRoundedPanel(8, 39, bw, 13, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
+    drawText(ctx, msg, 14, 42, PALETTE[154], PALETTE[216], 5.2);
+  }
+
+  // 5. Bottom Battle Controls Panel
+  drawRoundedPanel(4, 179, 312, 19, 5, PALETTE[221], PALETTE[218], PALETTE[150]);
+  drawText(
+    ctx,
+    `${t("SAIL")}:${t("SAIL_LEVELS")[b.player.sailLevel]}  |  ${t("BATTLE_HINT")}`,
+    10, 184, PALETTE[154], PALETTE[216], 5.1
+  );
+}
+
+function drawBattleResultModal() {
+  const res = state.battleResult;
+  if (!res) return;
+  const faction = FACTIONS[res.enemyFaction] || FACTIONS.ottoman;
+
+  drawRoundedPanel(44, 34, 232, 130, 8, PALETTE[222], PALETTE[218], faction.color);
+
+  let titleKey = "RESULT_ESCAPE";
+  let titleCol = PALETTE[43];
+  if (res.outcome === "WIN") {
+    titleKey = "RESULT_WIN";
+    titleCol = PALETTE[91];
+  } else if (res.outcome === "LOSE") {
+    titleKey = "RESULT_LOSE";
+    titleCol = PALETTE[166];
+  }
+
+  drawText(ctx, t(titleKey), 58, 44, titleCol, PALETTE[216], 7.4);
+  drawText(
+    ctx,
+    `${getShipTypeName(res.enemyType)} (${t("FACTIONS")[res.enemyFaction]})`,
+    58, 58, faction.color, PALETTE[216], 5.6
+  );
+
+  if (res.outcome === "WIN") {
+    const cargoText = res.cargoDelta > 0 ? `+${res.cargoDelta} ${getGoodName(res.cargoGood)}` : "0";
+    const line1 = `${t("LOOT_LINE")}: +${res.goldDelta} ${t("GOLD")}  |  ${cargoText}`;
+    const line2 = `${t("CREW")}: +${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
+    drawText(ctx, line1, 58, 76, PALETTE[154], PALETTE[216], 5.5);
+    drawText(ctx, line2, 58, 88, PALETTE[91], PALETTE[216], 5.5);
+  } else if (res.outcome === "LOSE") {
+    const line1 = `${t("LOSS_LINE")}: ${res.goldDelta} ${t("GOLD")}  |  ${t("CARGO_HELD")}: ${res.cargoDelta}`;
+    const line2 = `${t("CREW")}: ${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
+    drawText(ctx, line1, 58, 76, PALETTE[166], PALETTE[216], 5.5);
+    drawText(ctx, line2, 58, 88, PALETTE[153], PALETTE[216], 5.5);
+  } else {
+    drawText(ctx, t("ESCAPE_LINE"), 58, 80, PALETTE[62], PALETTE[216], 5.6);
+  }
+
+  const relSign = res.veniceDelta >= 0 ? "+" : "";
+  drawText(
+    ctx,
+    `${t("REL_VENICE")}: ${state.relations.venice} (${relSign}${res.veniceDelta})`,
+    58, 104, res.veniceDelta >= 0 ? PALETTE[43] : PALETTE[166], PALETTE[216], 5.4
+  );
+
+  // Continue button
+  drawRoundedPanel(96, 134, 128, 20, 5, PALETTE[151], PALETTE[148], PALETTE[155]);
+  const btnLbl = `> ${t("BTN_CONTINUE")} <`;
+  const bw = measureTextWidth(ctx, btnLbl, 5.8);
+  drawText(ctx, btnLbl, 96 + Math.max(4, (128 - bw) * 0.5), 140, PALETTE[14], PALETTE[216], 5.8);
+}
+
+function render() {
+  ctx.save();
+  ctx.scale(1280 / 320, 720 / 200);
+
+  if (state.screen === "BATTLE") {
+    drawBattleScreen();
+    ctx.restore();
+    return;
+  }
+
+  // Clip map rendering to viewport
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
+  ctx.clip();
+
+  drawSeaPattern();
+  drawCoastlines();
+  drawPorts();
+  drawAiShips();
+  drawPlayerShip();
+  drawWindWidget();
+  drawMinimap();
+
+  ctx.restore();
+
+  drawHUD();
+
+  if (state.screen === "PORT") {
+    drawPortScreen();
+  } else if (state.screen === "MARKET") {
+    drawMarketScreen();
+  } else if (state.screen === "ENCOUNTER") {
+    drawEncounterModal();
+  } else if (state.screen === "BATTLE_RESULT") {
+    drawBattleResultModal();
+  } else if (state.screen === "MENU") {
+    drawMenuModal();
+  }
+
+  ctx.restore();
+}
+
+/* ==========================================================================
+   9. MAIN LOOP
+   ========================================================================== */
+
+let lastTime = performance.now();
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  updateSimulation(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

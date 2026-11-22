@@ -1,0 +1,31 @@
+# Project rules: Mare Nostrum 1600 (working title)
+
+An ORIGINAL Pirates!-inspired sailing and trading game set around 1600.
+No code, text, graphics or music from Sid Meier's Pirates! or any other game. Ideas only.
+
+## Hard rules
+- One file: `index.html` (HTML + CSS + JS inline). No external libraries, fonts, CDNs or images.
+- Must run by double-clicking index.html in Firefox/Chrome on Linux, offline.
+- Game data (ports, goods, factions) lives in clearly marked JS objects near the top of the script,
+  so it can be edited without touching game logic.
+- Save/load via localStorage.
+- Keep it playable after every step. Never leave the game broken at the end of a task.
+- Small, focused changes. Explain what changed in 3-5 lines when done.
+- Commit to git after each working step with a clear message.
+
+## Workflow
+- Plan mode: writes/updates docs/PLAN.md only. Does not write game code.
+- Code mode: implements one step of docs/PLAN.md at a time.
+- Debug mode: tests in the browser, reviews code, lists bugs and fixes them.
+- Ask mode: cheap questions, explanations, data checks.
+
+## Style
+- Code comments in English. In-game text: see docs/DESIGN.md (language setting).
+- Historical flavour matters, but fun beats accuracy.
+
+## Look and language (decided)
+- Cartoon/arcade style with a 256-colour feel, like early-90s VGA arcade games, drawn in code.
+- 1280x720 canvas (720p), scaled to fit the window, keeping 16:9.
+- One fixed 256-colour PALETTE array; all drawing uses only these colours.
+- Bright saturated colours, thick dark outlines, chunky rounded shapes.
+- Bilingual Greek/English with a toggle (key L); all text in STRINGS.el / STRINGS.en; Greek is the default.

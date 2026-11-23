@@ -56,17 +56,17 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, syncMapAndPortsFromData)
-   - AUDIO      (playToneSequence, playBeep, playArcadeSound)
+   - AUDIO      (ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -192,6 +192,8 @@ const STRINGS = {
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
     SOUND_ON: "ΗΧΟΣ:ΝΑΙ",
     SOUND_OFF: "ΗΧΟΣ:ΟΧΙ",
+    SHAKE_ON: "ΚΛΥΔΩΝΙΣΜΟΣ ΜΑΧΗΣ: ΝΑΙ",
+    SHAKE_OFF: "ΚΛΥΔΩΝΙΣΜΟΣ ΜΑΧΗΣ: ΟΧΙ",
     MENU_TITLE: "ΜΕΝΟΥ ΠΛΟΙΑΡΧΟΥ",
     MENU_RESUME: "ΣΥΝΕΧΕΙΑ ΠΛΟΥ",
     MENU_NEW: "ΝΕΟ ΤΑΞΙΔΙ (ΚΑΝΤΙΑ / ΗΡΑΚΛΕΙΟ)",
@@ -362,6 +364,8 @@ const STRINGS = {
     LANG_NAME: "ENGLISH",
     SOUND_ON: "SND:ON",
     SOUND_OFF: "SND:OFF",
+    SHAKE_ON: "BATTLE SHAKE: ON",
+    SHAKE_OFF: "BATTLE SHAKE: OFF",
     MENU_TITLE: "CAPTAIN MENU",
     MENU_RESUME: "RESUME VOYAGE",
     MENU_NEW: "NEW VOYAGE (CANDIA / HERAKLION)",
@@ -785,29 +789,45 @@ function drawText(ctx, text, x, y, color = CPC.INK_BROWN, outlineColor = null, s
 // === SECTION: AUDIO ===
 let audioCtx = null;
 
-function playToneSequence(notes, waveType = "triangle") {
-  if (state.muted) return;
+function ensureAudioCtx() {
+  if (state.muted) return null;
   try {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) return null;
       audioCtx = new AC();
     }
     if (audioCtx.state === "suspended") {
       audioCtx.resume();
     }
-    const now = audioCtx.currentTime;
+    return audioCtx;
+  } catch (e) {
+    return null;
+  }
+}
+
+function playToneSequence(notes, waveType = "triangle", filterHz = 1600) {
+  const ac = ensureAudioCtx();
+  if (!ac) return;
+  try {
+    const now = ac.currentTime;
     let offset = 0;
     for (let i = 0; i < notes.length; i++) {
-      const [freq, dur, vol = 0.06, type = waveType] = notes[i];
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      const [freq, dur, vol = 0.045, type = waveType] = notes[i];
+      const osc = ac.createOscillator();
+      const filter = ac.createBiquadFilter();
+      const gain = ac.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now + offset);
-      gain.gain.setValueAtTime(vol, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(filterHz, now + offset);
+      const safeVol = Math.min(0.075, vol);
+      gain.gain.setValueAtTime(0.0008, now + offset);
+      gain.gain.linearRampToValueAtTime(safeVol, now + offset + Math.min(0.012, dur * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + offset + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ac.destination);
       osc.start(now + offset);
       osc.stop(now + offset + dur);
       offset += dur * 0.85;
@@ -817,57 +837,108 @@ function playToneSequence(notes, waveType = "triangle") {
   }
 }
 
+function playSoftNoiseBurst(duration = 0.09, vol = 0.045, filterHz = 620, filterType = "lowpass") {
+  const ac = ensureAudioCtx();
+  if (!ac) return;
+  try {
+    const now = ac.currentTime;
+    const sampleCount = Math.max(64, Math.floor(ac.sampleRate * duration));
+    const buf = ac.createBuffer(1, sampleCount, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filter = ac.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterHz, now);
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(Math.min(0.065, vol), now + Math.min(0.01, duration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ac.destination);
+    src.start(now);
+    src.stop(now + duration);
+  } catch (e) {
+    // Ignore audio errors
+  }
+}
+
 function playBeep(freq = 440, duration = 0.06, freq2 = 0) {
   if (freq2 > 0) {
     playToneSequence([
-      [freq, duration * 0.55, 0.06, "triangle"],
-      [freq2, duration * 0.65, 0.06, "triangle"]
-    ]);
+      [freq, duration * 0.55, 0.045, "triangle"],
+      [freq2, duration * 0.65, 0.045, "triangle"]
+    ], "triangle", 1450);
   } else {
-    playToneSequence([[freq, duration, 0.06, "triangle"]]);
+    playToneSequence([[freq, duration, 0.045, "triangle"]], "triangle", 1450);
   }
 }
 
 function playArcadeSound(effect, level = 1) {
   if (effect === "sailUp") {
-    const base = 300 + level * 70;
+    const base = 290 + level * 65;
     playToneSequence([
-      [base, 0.045, 0.06, "triangle"],
-      [base * 1.25, 0.065, 0.07, "triangle"]
-    ]);
+      [base, 0.05, 0.042, "triangle"],
+      [base * 1.22, 0.07, 0.048, "sine"]
+    ], "triangle", 1100);
   } else if (effect === "sailDown") {
-    const base = 320 + level * 70;
+    const base = 310 + level * 65;
     playToneSequence([
-      [base * 1.2, 0.045, 0.06, "triangle"],
-      [base * 0.9, 0.065, 0.06, "triangle"]
-    ]);
+      [base * 1.18, 0.05, 0.042, "triangle"],
+      [base * 0.9, 0.07, 0.042, "sine"]
+    ], "triangle", 1050);
   } else if (effect === "portArrive") {
     playToneSequence([
-      [523.25, 0.07, 0.07, "triangle"],
-      [659.25, 0.07, 0.07, "triangle"],
-      [783.99, 0.12, 0.08, "triangle"]
-    ]);
+      [440.0, 0.075, 0.048, "triangle"],
+      [554.37, 0.075, 0.048, "triangle"],
+      [659.25, 0.13, 0.052, "sine"]
+    ], "triangle", 1300);
+  } else if (effect === "battleEnter") {
+    playToneSequence([
+      [220.0, 0.085, 0.052, "triangle"],
+      [293.66, 0.085, 0.055, "triangle"],
+      [329.63, 0.14, 0.055, "triangle"]
+    ], "triangle", 950);
+    playSoftNoiseBurst(0.11, 0.028, 380, "lowpass");
+  } else if (effect === "buy" || effect === "goldLost") {
+    playToneSequence([
+      [587.33, 0.05, 0.044, "triangle"],
+      [493.88, 0.075, 0.042, "sine"]
+    ], "triangle", 1350);
+  } else if (effect === "sell" || effect === "goldGain") {
+    playToneSequence([
+      [587.33, 0.048, 0.045, "triangle"],
+      [739.99, 0.055, 0.048, "triangle"],
+      [880.0, 0.085, 0.046, "sine"]
+    ], "triangle", 1500);
   } else if (effect === "warning") {
     playToneSequence([
-      [220, 0.08, 0.07, "sawtooth"],
-      [165, 0.11, 0.07, "sawtooth"]
-    ]);
+      [220, 0.08, 0.046, "triangle"],
+      [175, 0.11, 0.046, "triangle"]
+    ], "triangle", 820);
   } else if (effect === "cannonShot") {
     playToneSequence([
-      [155, 0.045, 0.09, "sawtooth"],
-      [98,  0.065, 0.08, "square"],
-      [65,  0.09,  0.07, "triangle"]
-    ]);
+      [135, 0.055, 0.058, "triangle"],
+      [86,  0.085, 0.055, "triangle"],
+      [58,  0.11,  0.048, "sine"]
+    ], "triangle", 540);
+    playSoftNoiseBurst(0.12, 0.045, 480, "lowpass");
   } else if (effect === "cannonHit") {
     playToneSequence([
-      [240, 0.04, 0.09, "sawtooth"],
-      [130, 0.07, 0.08, "square"]
-    ]);
+      [195, 0.048, 0.055, "triangle"],
+      [115, 0.08,  0.05,  "triangle"]
+    ], "triangle", 620);
+    playSoftNoiseBurst(0.085, 0.038, 560, "lowpass");
   } else if (effect === "cannonSplash") {
     playToneSequence([
-      [360, 0.035, 0.05, "sine"],
-      [250, 0.055, 0.04, "triangle"]
-    ]);
+      [340, 0.045, 0.036, "sine"],
+      [235, 0.07,  0.032, "sine"]
+    ], "sine", 860);
+    playSoftNoiseBurst(0.095, 0.03, 760, "bandpass");
   }
 }
 
@@ -899,8 +970,13 @@ const state = {
   muted: loadPref("mn1600_mute", "0") === "1",
   showMinimap: loadPref("mn1600_minimap", "1") !== "0",
   showPortLabels: loadPref("mn1600_port_labels", "1") !== "0",
+  screenShake: loadPref("mn1600_shake", "1") !== "0",
   hudNoticeText: "",
   hudNoticeUntil: 0,
+  goldFloats: [],
+  uiFlashes: [],
+  portArriveAnimUntil: 0,
+  battleEnterAnimUntil: 0,
   animTime: 0,
   playTime: 0,
   showControlsHint: false,
@@ -1220,11 +1296,17 @@ function startSeaBattle(aiShip) {
     },
     cannonballs: [],
     effects: [],
-    sideWarningTimer: 0
+    sideWarningTimer: 0,
+    playerHitCount: 0,
+    enemyHitCount: 0,
+    playerFlashUntil: 0,
+    enemyFlashUntil: 0,
+    shakeUntil: 0
   };
   state.screen = "BATTLE";
+  state.battleEnterAnimUntil = performance.now() + 750;
   clearHeldKeys();
-  playBeep(523, 0.06, 784);
+  playArcadeSound("battleEnter");
 }
 
 function resolveSeaBattle(outcome) {
@@ -1261,6 +1343,7 @@ function resolveSeaBattle(outcome) {
     summary.goldDelta = lootGold;
     summary.cargoDelta = lootQty;
     summary.crewDelta = joinedCrew;
+    addGoldFloat(lootGold, 118, 70);
 
     // Replace defeated AI ship at a distant random port
     if (ref) {
@@ -1275,6 +1358,7 @@ function resolveSeaBattle(outcome) {
   } else if (outcome === "LOSE") {
     const lostGold = Math.floor(state.gold * 0.35);
     state.gold = Math.max(0, state.gold - lostGold);
+    if (lostGold > 0) addGoldFloat(-lostGold, 118, 70);
 
     let totalLostCargo = 0;
     const gKeys = Object.keys(GOODS);
@@ -1388,6 +1472,15 @@ function fireBroadside(isPlayer, side) {
       age: 0,
       duration: 0.35
     });
+    if (i === 0 || i === volleyCount - 1) {
+      b.effects.push({
+        type: "muzzle",
+        x: sx,
+        y: sy,
+        age: 0,
+        duration: 0.14
+      });
+    }
   }
 
   playArcadeSound("cannonShot");
@@ -1500,6 +1593,7 @@ function openPortScreen(port) {
   state.screen = "PORT";
   state.portBtnIndex = 0;
   state.portNoticeKey = "";
+  state.portArriveAnimUntil = performance.now() + 700;
   clearHeldKeys();
   playArcadeSound("portArrive");
 }
@@ -1537,10 +1631,14 @@ function buyProvisions(requestedQty = 1) {
   }
   const maxAffordable = Math.floor(state.gold / price);
   const qty = Math.max(1, Math.min(requestedQty, maxAffordable));
-  state.gold -= price * qty;
+  const spent = price * qty;
+  state.gold -= spent;
   state.food += qty;
   state.marketMsgKey = "";
-  playBeep(660, 0.05, 880);
+  const provY = 46 + Object.keys(GOODS).length * 9.5;
+  addGoldFloat(-spent, 162, provY - 1);
+  addUiFlash(140, provY - 0.2, 52, 8.2, CPC.FADED_RED, 340);
+  playArcadeSound("buy");
   return true;
 }
 
@@ -1596,12 +1694,14 @@ function tradeGood(goodId, action, requestedQty = 1) {
     }
 
     let bought = 0;
+    let totalSpent = 0;
     for (let u = 0; u < requestedQty; u++) {
       if (getFreeCargoSpace() <= 0) break;
       if (entry && entry.stock <= 0) break;
       const price = getBuyPrice(port, goodId);
       if (state.gold < price) break;
       state.gold -= price;
+      totalSpent += price;
       state.cargo[goodId] = (state.cargo[goodId] || 0) + 1;
       if (entry) {
         entry.stock = Math.max(0, entry.stock - 1);
@@ -1611,7 +1711,11 @@ function tradeGood(goodId, action, requestedQty = 1) {
     }
     if (bought > 0) {
       state.marketMsgKey = "";
-      playBeep(660, 0.05, 880);
+      const rowIdx = Math.max(0, Object.keys(GOODS).indexOf(goodId));
+      const ry = 46 + rowIdx * 9.5;
+      addGoldFloat(-totalSpent, 162, ry - 1);
+      addUiFlash(140, ry - 0.3, 52, 8.2, CPC.FADED_RED, 340);
+      playArcadeSound("buy");
       return true;
     }
     return false;
@@ -1623,11 +1727,13 @@ function tradeGood(goodId, action, requestedQty = 1) {
       return false;
     }
     let sold = 0;
+    let totalEarned = 0;
     for (let u = 0; u < requestedQty; u++) {
       if ((state.cargo[goodId] || 0) <= 0) break;
       const price = getSellPrice(port, goodId);
       state.cargo[goodId]--;
       state.gold += price;
+      totalEarned += price;
       if (entry) {
         entry.stock++;
         entry.priceDelta = Math.max(-0.45, entry.priceDelta - 0.035);
@@ -1636,7 +1742,11 @@ function tradeGood(goodId, action, requestedQty = 1) {
     }
     if (sold > 0) {
       state.marketMsgKey = "";
-      playBeep(784, 0.05, 987);
+      const rowIdx = Math.max(0, Object.keys(GOODS).indexOf(goodId));
+      const ry = 46 + rowIdx * 9.5;
+      addGoldFloat(totalEarned, 222, ry - 1);
+      addUiFlash(200, ry - 0.3, 52, 8.2, CPC.MUTED_GOLD, 340);
+      playArcadeSound("sell");
       return true;
     }
     return false;
@@ -1657,10 +1767,13 @@ function repairHullAtShipyard() {
     return false;
   }
   const points = Math.min(missing, Math.floor(state.gold / costPerPoint));
-  state.gold -= points * costPerPoint;
+  const cost = points * costPerPoint;
+  state.gold -= cost;
   state.ship.hull += points;
   state.portNoticeKey = "SHIPYARD_REPAIRED";
-  playBeep(587, 0.06, 880);
+  addGoldFloat(-cost, 124, 142);
+  addUiFlash(93, 148, 69, 20, CPC.MUTED_GOLD, 380);
+  playArcadeSound("buy");
   return true;
 }
 
@@ -1726,6 +1839,9 @@ function resetNewGame() {
   state.showControlsHint = false;
   state.nearPort = candiaPort;
   state.lastNearPortId = candiaPort.id;
+  state.goldFloats = [];
+  state.uiFlashes = [];
+  lastObservedGold = state.gold;
   state.screen = "MAP";
 }
 
@@ -1754,6 +1870,53 @@ function togglePortLabels() {
   state.hudNoticeText = state.showPortLabels ? t("PORT_LABELS_ON") : t("PORT_LABELS_OFF");
   state.hudNoticeUntil = performance.now() + 1400;
   playBeep(state.showPortLabels ? 587 : 440, 0.05);
+}
+
+function toggleScreenShake() {
+  state.screenShake = !state.screenShake;
+  savePref("mn1600_shake", state.screenShake ? "1" : "0");
+  state.hudNoticeText = state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF");
+  state.hudNoticeUntil = performance.now() + 1400;
+  playBeep(state.screenShake ? 587 : 440, 0.05);
+}
+
+function addGoldFloat(delta, x = null, y = null) {
+  if (!delta) return;
+  const now = performance.now();
+  let fx = x;
+  let fy = y;
+  if (fx === null || fy === null) {
+    if (state.screen === "MARKET") {
+      fx = 52;
+      fy = 30;
+    } else if (state.screen === "PORT") {
+      fx = 128;
+      fy = 136;
+    } else if (state.screen === "BATTLE_RESULT") {
+      fx = 122;
+      fy = 70;
+    } else {
+      const hs = getHudScale();
+      fx = 26 + 18 * hs;
+      fy = 4 + 8 * hs;
+    }
+  }
+  state.goldFloats.push({
+    delta,
+    text: delta > 0 ? `+${delta}` : `${delta}`,
+    x: fx,
+    y: fy,
+    born: now,
+    duration: 1150
+  });
+}
+
+function addUiFlash(x, y, w, h, color = CPC.MUTED_GOLD, duration = 360) {
+  state.uiFlashes.push({
+    x, y, w, h, color,
+    born: performance.now(),
+    duration
+  });
 }
 
 function toggleControlsHint() {
@@ -3629,6 +3792,8 @@ function activateMenuButton(idx) {
     toggleLanguage();
   } else if (idx === 3) {
     toggleMute();
+  } else if (idx === 4) {
+    toggleScreenShake();
   }
 }
 
@@ -4031,17 +4196,18 @@ function drawPauseOverlay() {
 }
 
 const MENU_BTN_RECTS = [
-  { x: 56, y: 78,  w: 208, h: 17 },
-  { x: 56, y: 98,  w: 208, h: 17 },
-  { x: 56, y: 118, w: 208, h: 17 },
-  { x: 56, y: 138, w: 208, h: 17 }
+  { x: 56, y: 74,  w: 208, h: 16 },
+  { x: 56, y: 92,  w: 208, h: 16 },
+  { x: 56, y: 110, w: 208, h: 16 },
+  { x: 56, y: 128, w: 208, h: 16 },
+  { x: 56, y: 146, w: 208, h: 16 }
 ];
 
 function drawMenuModal() {
   const bx = 42;
-  const by = 32;
+  const by = 28;
   const bw = 236;
-  const bh = 132;
+  const bh = 142;
 
   drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
@@ -4058,12 +4224,13 @@ function drawMenuModal() {
     t("MENU_RESUME"),
     t("MENU_NEW"),
     t("MENU_LANG"),
-    state.muted ? t("SOUND_OFF") : t("SOUND_ON")
+    state.muted ? t("SOUND_OFF") : t("SOUND_ON"),
+    state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF")
   ];
 
   for (let i = 0; i < items.length; i++) {
     const b = MENU_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.6);
+    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.4);
   }
 }
 
@@ -4295,6 +4462,16 @@ function drawPortScreen() {
 
   // Outer port modal frame
   drawRoundedPanel(18, 20, 284, 154, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  const arriveRem = state.portArriveAnimUntil - performance.now();
+  if (arriveRem > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.85, (arriveRem / 700) * 0.85);
+    traceRoundedRect(19.5, 21.5, 281, 151, 5.5);
+    ctx.strokeStyle = CPC.MUTED_GOLD;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // 1. Header: Port Name (italic sepia), Owner Faction & Port Size + double rule ornament
   drawText(ctx, getPortDisplayName(p, true), 28, 25, CPC.SEPIA, null, 8.8, true);
@@ -4583,12 +4760,13 @@ function drawEncounterModal() {
   }
 }
 
-function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = false) {
+function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = false, hitFlash = 0) {
   const now = state.animTime;
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
   const spec = SHIPS[typeId] || SHIPS.brigantine;
   const faction = FACTIONS[factionId] || FACTIONS.venice;
   const bob = Math.sin(now * 4 + x * 0.1) * 0.7 * bScale;
+  const flashing = hitFlash > 0.05;
 
   ctx.save();
   ctx.translate(x, y + bob);
@@ -4597,8 +4775,8 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
 
   // Subtle golden highlight ring around the player's battle ship so it is easy to spot
   if (isPlayer) {
-    ctx.strokeStyle = PALETTE[152];
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = flashing ? CPC.FADED_RED : PALETTE[152];
+    ctx.lineWidth = flashing ? 1.7 : 1.2;
     ctx.beginPath();
     ctx.ellipse(0.4, 0, 11.2, 6.8, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -4636,9 +4814,11 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
   ctx.lineWidth = 1.1;
   ctx.stroke();
 
-  // Hull
-  ctx.fillStyle = typeId === "galley" ? PALETTE[134] : PALETTE[119];
-  ctx.strokeStyle = PALETTE[216];
+  // Hull (flashes parchment/faded red when struck by cannon fire)
+  ctx.fillStyle = flashing
+    ? (hitFlash > 0.55 ? CPC.PARCHMENT : CPC.FADED_RED)
+    : (typeId === "galley" ? PALETTE[134] : PALETTE[119]);
+  ctx.strokeStyle = flashing ? CPC.FADED_RED : PALETTE[216];
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(9.0, 0);
@@ -4652,7 +4832,7 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
   ctx.stroke();
 
   // Inner deck
-  ctx.fillStyle = PALETTE[123];
+  ctx.fillStyle = flashing ? CPC.AGED_PAPER : PALETTE[123];
   ctx.beginPath();
   ctx.ellipse(-0.5, 0, 5.8, 3.0, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -4663,8 +4843,8 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
   if (lf > 0.02) {
     const span = 6.2 * (0.55 + 0.45 * lf);
     const swell = (2.0 + 3.2 * lf) * (0.45 + 0.55 * windEff);
-    ctx.fillStyle = PALETTE[62];
-    ctx.strokeStyle = PALETTE[216];
+    ctx.fillStyle = flashing ? CPC.PARCHMENT : PALETTE[62];
+    ctx.strokeStyle = flashing ? CPC.FADED_RED : PALETTE[216];
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0.5, -span);
@@ -4694,6 +4874,42 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
 function drawBattleScreen() {
   const b = state.battle;
   if (!b) return;
+  const nowMs = performance.now();
+
+  // Detect new hits from b.effects to trigger ship flash and slight screen shake
+  let pHits = 0;
+  let eHits = 0;
+  for (let i = 0; i < b.effects.length; i++) {
+    const ef = b.effects[i];
+    if (ef.type === "hit" && ef.age < 0.08) {
+      const dp = Math.hypot(ef.x - b.player.x, ef.y - b.player.y);
+      const de = Math.hypot(ef.x - b.enemy.x, ef.y - b.enemy.y);
+      if (dp < de) pHits++;
+      else eHits++;
+    }
+  }
+  if (pHits > (b.playerHitCount || 0)) {
+    b.playerFlashUntil = nowMs + 220;
+    b.shakeUntil = nowMs + 210;
+  }
+  if (eHits > (b.enemyHitCount || 0)) {
+    b.enemyFlashUntil = nowMs + 220;
+    b.shakeUntil = nowMs + 180;
+  }
+  b.playerHitCount = pHits;
+  b.enemyHitCount = eHits;
+
+  const pFlash = Math.max(0, Math.min(1, ((b.playerFlashUntil || 0) - nowMs) / 220));
+  const eFlash = Math.max(0, Math.min(1, ((b.enemyFlashUntil || 0) - nowMs) / 220));
+  const shakeRem = (b.shakeUntil || 0) - nowMs;
+
+  ctx.save();
+  if (state.screenShake && shakeRem > 0) {
+    const mag = (shakeRem / 210) * 1.65;
+    const sx = Math.sin(nowMs * 0.11) * mag;
+    const sy = Math.cos(nowMs * 0.14) * mag;
+    ctx.translate(sx, sy);
+  }
 
   // 1. Open sea water gradient and shared wind-driven wave crests
   const seaGrad = ctx.createLinearGradient(0, 0, 0, 200);
@@ -4705,18 +4921,19 @@ function drawBattleScreen() {
 
   drawWindWaves(0, 0, 320, 200);
 
-  // Arena boundary escape line
+  // Arena boundary escape line (with brief battle-entry highlight)
+  const enterRem = state.battleEnterAnimUntil - nowMs;
   traceRoundedRect(6, 20, 308, 156, 6);
-  ctx.strokeStyle = PALETTE[38];
-  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = enterRem > 0 ? CPC.FADED_RED : PALETTE[38];
+  ctx.lineWidth = enterRem > 0 ? 1.5 : 1.0;
   ctx.stroke();
 
   // 2. Draw Player Ship & Enemy Ship
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
-  drawBattleShip(b.player.x, b.player.y, b.player.angle, state.ship.type, "venice", b.player.sailLevel, true);
-  drawBattleShip(b.enemy.x, b.enemy.y, b.enemy.angle, b.enemy.type, b.enemy.faction, b.enemy.sailLevel, false);
+  drawBattleShip(b.player.x, b.player.y, b.player.angle, state.ship.type, "venice", b.player.sailLevel, true, pFlash);
+  drawBattleShip(b.enemy.x, b.enemy.y, b.enemy.angle, b.enemy.type, b.enemy.faction, b.enemy.sailLevel, false, eFlash);
 
-  // 2b. Draw flying cannonballs and splash / hit / smoke effects (scaled with CONFIG.BATTLE_SHIP_SCALE)
+  // 2b. Draw flying cannonballs and splash / hit / smoke / muzzle effects (scaled with CONFIG.BATTLE_SHIP_SCALE)
   for (let i = 0; i < b.cannonballs.length; i++) {
     const cb = b.cannonballs[i];
     ctx.fillStyle = PALETTE[216];
@@ -4732,7 +4949,12 @@ function drawBattleScreen() {
   for (let i = 0; i < b.effects.length; i++) {
     const ef = b.effects[i];
     const p = Math.min(1, ef.age / ef.duration);
-    if (ef.type === "smoke") {
+    if (ef.type === "muzzle") {
+      ctx.fillStyle = p < 0.5 ? CPC.PARCHMENT : CPC.MUTED_GOLD;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, (2.2 - p * 1.0) * bScale, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (ef.type === "smoke") {
       ctx.fillStyle = p < 0.5 ? PALETTE[62] : PALETTE[234];
       ctx.beginPath();
       ctx.arc(ef.x, ef.y, (2.0 + p * 3.0) * bScale, 0, Math.PI * 2);
@@ -4743,6 +4965,14 @@ function drawBattleScreen() {
       ctx.beginPath();
       ctx.arc(ef.x, ef.y, (1.8 + p * 5.0) * bScale, 0, Math.PI * 2);
       ctx.stroke();
+      if (p < 0.7) {
+        ctx.fillStyle = CPC.PARCHMENT;
+        for (let d = 0; d < 3; d++) {
+          const da = d * 2.1 + ef.x;
+          const dr = (1.5 + p * 3.8) * bScale;
+          ctx.fillRect(ef.x + Math.cos(da) * dr - 0.4, ef.y + Math.sin(da) * dr - 0.4, 0.8, 0.8);
+        }
+      }
     } else if (ef.type === "hit") {
       ctx.fillStyle = p < 0.4 ? PALETTE[154] : PALETTE[136];
       ctx.strokeStyle = PALETTE[216];
@@ -4751,8 +4981,17 @@ function drawBattleScreen() {
       ctx.arc(ef.x, ef.y, (2.5 + p * 4.5) * bScale, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      if (p < 0.75) {
+        ctx.fillStyle = CPC.MUTED_GOLD;
+        for (let s = 0; s < 4; s++) {
+          const sa = s * 1.57 + 0.4;
+          const sr = (2.2 + p * 5.2) * bScale;
+          ctx.fillRect(ef.x + Math.cos(sa) * sr - 0.45, ef.y + Math.sin(sa) * sr - 0.45, 0.9, 0.9);
+        }
+      }
     }
   }
+  ctx.restore();
 
   // 3. Wind arrow widget (scaled with CONFIG.HUD_SCALE at top-right corner)
   drawWindWidget();
@@ -4884,6 +5123,93 @@ function drawBattleResultModal() {
   drawUiButton(b.x, b.y, b.w, b.h, t("BTN_CONTINUE"), true, 6.2);
 }
 
+function setupMenuShakeKeyListener() {
+  window.addEventListener("keydown", (e) => {
+    if (state.paused) return;
+    if (e.code === "KeyK" && (state.screen === "BATTLE" || state.screen === "MENU" || state.screen === "MAP")) {
+      toggleScreenShake();
+    } else if (state.screen === "MENU" && (e.code === "ArrowUp" || e.code === "KeyW")) {
+      // Override 4-item wrap in earlier handler with 5-item wrap
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      state.menuIndex = (state.menuIndex + 4) % 5;
+      playBeep(480, 0.03);
+    } else if (state.screen === "MENU" && (e.code === "ArrowDown" || e.code === "KeyS")) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      state.menuIndex = (state.menuIndex + 1) % 5;
+      playBeep(480, 0.03);
+    }
+  }, true);
+}
+setupMenuShakeKeyListener();
+
+let lastObservedGold = state.gold;
+
+function drawFeedbackEffects() {
+  const now = performance.now();
+
+  // Catch any direct gold change (such as daily wages/provisions at sea) that didn't spawn a specific float
+  if (state.gold !== lastObservedGold) {
+    const diff = state.gold - lastObservedGold;
+    lastObservedGold = state.gold;
+    const recentFloat = state.goldFloats.length > 0 && (now - state.goldFloats[state.goldFloats.length - 1].born < 60);
+    if (!recentFloat && diff !== 0) {
+      addGoldFloat(diff);
+      if (state.screen === "MAP") {
+        playArcadeSound(diff > 0 ? "goldGain" : "goldLost");
+      }
+    }
+  }
+
+  // Draw transient UI button/row flashes (buying/selling/repairing)
+  for (let i = state.uiFlashes.length - 1; i >= 0; i--) {
+    const fl = state.uiFlashes[i];
+    const age = now - fl.born;
+    if (age >= fl.duration) {
+      state.uiFlashes.splice(i, 1);
+      continue;
+    }
+    const p = age / fl.duration;
+    ctx.save();
+    ctx.globalAlpha = (1 - p) * 0.7;
+    traceRoundedRect(fl.x - p * 1.2, fl.y - p * 1.2, fl.w + p * 2.4, fl.h + p * 2.4, 2.8);
+    ctx.strokeStyle = fl.color;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Draw floating "+120" / "-40" gold changes in the old-book style
+  for (let i = state.goldFloats.length - 1; i >= 0; i--) {
+    const gf = state.goldFloats[i];
+    const age = now - gf.born;
+    if (age >= gf.duration) {
+      state.goldFloats.splice(i, 1);
+      continue;
+    }
+    const p = age / gf.duration;
+    const alpha = p < 0.7 ? 1 : (1 - (p - 0.7) / 0.3);
+    const fy = gf.y - p * 12;
+    const fs = 5.8;
+    const tw = measureTextWidth(ctx, gf.text, fs, true);
+    const pw = Math.ceil(tw + 10.5);
+    const ph = 8.8;
+    const px = Math.round(gf.x - pw * 0.5);
+    const py = Math.round(fy);
+    const isGain = gf.delta > 0;
+    const trimCol = isGain ? CPC.MUTED_GOLD : CPC.FADED_RED;
+    const textCol = isGain ? CPC.MUTED_GOLD : CPC.FADED_RED;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    drawRoundedPanel(px, py, pw, ph, 2.4, CPC.PARCHMENT, CPC.AGED_PAPER, trimCol, 0.7);
+    drawCoinIcon(px + 3.4, py + ph * 0.5, 1.35);
+    drawText(ctx, gf.text, px + 6.2, py + 0.8, textCol, null, fs, true);
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.save();
   ctx.fillStyle = PALETTE[18];
@@ -4893,6 +5219,7 @@ function render() {
 
   if (state.screen === "BATTLE") {
     drawBattleScreen();
+    drawFeedbackEffects();
     if (state.paused) {
       drawPauseOverlay();
     }
@@ -4931,6 +5258,8 @@ function render() {
   } else if (state.screen === "MENU") {
     drawMenuModal();
   }
+
+  drawFeedbackEffects();
 
   if (state.paused) {
     drawPauseOverlay();

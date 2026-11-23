@@ -56,7 +56,7 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, CPC, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute)
+   - CONFIG     (PALETTE, CPC, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, togglePortLabels)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, MAP_POLYGONS)
    - AUDIO      (playToneSequence, playBeep, playArcadeSound)
@@ -175,7 +175,9 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ L:ΓΛΩΣΣΑ M:ΗΧΟΣ C:ΧΑΡΤΗΣ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ L:ΓΛΩΣΣΑ M:ΗΧΟΣ N:ΟΝΟΜΑΤΑ C:ΧΑΡΤΗΣ",
+    PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
+    PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
     SOUND_ON: "ΗΧΟΣ:ΝΑΙ",
     SOUND_OFF: "ΗΧΟΣ:ΟΧΙ",
@@ -299,7 +301,9 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS L:LANG M:MUTE C:CHART",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS L:LANG M:MUTE N:NAMES C:CHART",
+    PORT_LABELS_ON: "NAMES:ON",
+    PORT_LABELS_OFF: "NAMES:OFF",
     LANG_NAME: "ENGLISH",
     SOUND_ON: "SND:ON",
     SOUND_OFF: "SND:OFF",
@@ -834,6 +838,7 @@ const candiaPort = PORTS[0];
 const state = {
   lang: loadPref("mn1600_lang", "el") === "en" ? "en" : "el",
   muted: loadPref("mn1600_mute", "0") === "1",
+  showPortLabels: loadPref("mn1600_port_labels", "1") !== "0",
   screen: "MAP", // "MAP" or "MENU"
   menuIndex: 0,
   chartMode: false,
@@ -1658,6 +1663,12 @@ function toggleMute() {
   if (!state.muted) playBeep(523, 0.06, 659);
 }
 
+function togglePortLabels() {
+  state.showPortLabels = !state.showPortLabels;
+  savePref("mn1600_port_labels", state.showPortLabels ? "1" : "0");
+  playBeep(state.showPortLabels ? 587 : 440, 0.05);
+}
+
 /* ==========================================================================
    5. GEOMETRY & COLLISION DETECTION (LAND POLYGONS)
    ========================================================================== */
@@ -1725,6 +1736,12 @@ window.addEventListener("keydown", (e) => {
   // Mute toggle (M)
   if (code === "KeyM" || k === "m" || k === "μ") {
     toggleMute();
+    return;
+  }
+
+  // Port name labels toggle (N)
+  if (code === "KeyN" || k === "n" || k === "ν") {
+    togglePortLabels();
     return;
   }
 
@@ -2666,7 +2683,7 @@ function drawPorts() {
 
     // 5. Port name: ink brown italic on a faint parchment halo over the sea
     const distToCam = Math.hypot(p.x - state.camera.x, p.y - state.camera.y);
-    if (distToCam < 145 || isNear) {
+    if ((state.showPortLabels && distToCam < 145) || isNear) {
       const label = getPortDisplayName(p, false);
       const fontSize = 6.8;
       const textW = Math.ceil(measureTextWidth(ctx, label, fontSize, true));

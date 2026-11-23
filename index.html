@@ -66,7 +66,7 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawWindWidget, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -2060,24 +2060,14 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "MENU") {
-    if (code === "ArrowUp" || code === "KeyW") {
+    if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
       state.menuIndex = (state.menuIndex + 3) % 4;
       playBeep(480, 0.04);
-    } else if (code === "ArrowDown" || code === "KeyS") {
+    } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
       state.menuIndex = (state.menuIndex + 1) % 4;
       playBeep(380, 0.04);
     } else if (code === "Enter" || code === "Space") {
-      if (state.menuIndex === 0) {
-        state.screen = "MAP";
-        playBeep(587, 0.06);
-      } else if (state.menuIndex === 1) {
-        resetNewGame();
-        playBeep(523, 0.08, 784);
-      } else if (state.menuIndex === 2) {
-        toggleLanguage();
-      } else if (state.menuIndex === 3) {
-        toggleMute();
-      }
+      activateMenuButton(state.menuIndex);
     }
     return;
   }
@@ -3493,6 +3483,64 @@ function drawHeadingRule(x, y, w, color = CPC.SEPIA) {
   ctx.fill();
 }
 
+// Draw a consistent gold coin icon with inner stamped rim
+function drawCoinIcon(cx, cy, r = 2.0) {
+  ctx.fillStyle = CPC.MUTED_GOLD;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = Math.max(0.35, r * 0.32);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (r >= 1.7) {
+    ctx.strokeStyle = CPC.PARCHMENT;
+    ctx.lineWidth = Math.max(0.25, r * 0.18);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+// Draw a standard old-book interactive button with clear keyboard/mouse selection highlight
+function drawUiButton(x, y, w, h, label, selected, fontSize = 6.2) {
+  const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
+  const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
+  const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
+  drawRoundedPanel(x, y, w, h, Math.min(4, h * 0.24), topC, botC, trimC, selected ? 1.25 : 1);
+  if (selected) {
+    traceRoundedRect(x + 1.2, y + 1.2, Math.max(2, w - 2.4), Math.max(2, h - 2.4), Math.max(1.2, Math.min(3, h * 0.18)));
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = CPC.INDIGO_INK;
+    ctx.stroke();
+  }
+  const text = selected ? `» ${label} «` : label;
+  let fs = fontSize;
+  let tw = measureTextWidth(ctx, text, fs);
+  if (tw > w - 4 && fs > 5.0) {
+    fs = Math.max(5.0, fs * ((w - 4) / tw));
+    tw = measureTextWidth(ctx, text, fs);
+  }
+  const tx = x + Math.max(2, (w - tw) * 0.5);
+  const ty = y + (h - fs) * 0.5 - 0.6;
+  drawText(ctx, text, tx, ty, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, fs);
+}
+
+function activateMenuButton(idx) {
+  state.menuIndex = idx;
+  if (idx === 0) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    playBeep(587, 0.06);
+  } else if (idx === 1) {
+    resetNewGame();
+    playBeep(523, 0.08, 784);
+  } else if (idx === 2) {
+    toggleLanguage();
+  } else if (idx === 3) {
+    toggleMute();
+  }
+}
+
 function drawWindWidget() {
   const now = state.animTime;
   const hs = getHudScale();
@@ -3745,13 +3793,7 @@ function drawHUD() {
   cx += dayW + gap;
 
   // Gold coin icon & label
-  ctx.fillStyle = CPC.MUTED_GOLD;
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.lineWidth = Math.max(0.35, 0.6 * hs);
-  ctx.beginPath();
-  ctx.arc(cx + iconR, cy, iconR * 1.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  drawCoinIcon(cx + iconR, cy, iconR * 1.1);
   cx += iconR * 2 + 2.2;
   drawText(ctx, goldStr, cx, ty, CPC.MUTED_GOLD, null, fMain);
   cx += goldW;
@@ -3887,11 +3929,18 @@ function drawPauseOverlay() {
   drawText(ctx, hintStr, bx + (bw - hw) * 0.5, by + 13 + fTitle, CPC.INK_BROWN, null, fHint);
 }
 
+const MENU_BTN_RECTS = [
+  { x: 56, y: 78,  w: 208, h: 17 },
+  { x: 56, y: 98,  w: 208, h: 17 },
+  { x: 56, y: 118, w: 208, h: 17 },
+  { x: 56, y: 138, w: 208, h: 17 }
+];
+
 function drawMenuModal() {
   const bx = 42;
-  const by = 34;
+  const by = 32;
   const bw = 236;
-  const bh = 128;
+  const bh = 132;
 
   drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
@@ -3912,21 +3961,16 @@ function drawMenuModal() {
   ];
 
   for (let i = 0; i < items.length; i++) {
-    const iy = by + 46 + i * 18;
-    const selected = state.menuIndex === i;
-    if (selected) {
-      drawRoundedPanel(bx + 14, iy - 2, bw - 28, 14, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK);
-    }
-    const prefix = selected ? "» " : "  ";
-    drawText(ctx, prefix + items[i], bx + 20, iy + 0.5, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 7.2);
+    const b = MENU_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.6);
   }
 }
 
 // Layout bounds for the 4 port screen buttons: Market, Shipyard, Tavern, Leave
 const PORT_BTN_RECTS = [
   { x: 26,  y: 148, w: 62, h: 20 },
-  { x: 94,  y: 148, w: 66, h: 20 },
-  { x: 166, y: 148, w: 62, h: 20 },
+  { x: 93,  y: 148, w: 69, h: 20 },
+  { x: 167, y: 148, w: 62, h: 20 },
   { x: 234, y: 148, w: 60, h: 20 }
 ];
 
@@ -3934,6 +3978,76 @@ const ENCOUNTER_BTN_RECTS = [
   { x: 64,  y: 132, w: 88, h: 20 },
   { x: 168, y: 132, w: 88, h: 20 }
 ];
+
+const BATTLE_RESULT_BTN_RECT = { x: 96, y: 134, w: 128, h: 20 };
+
+canvas.addEventListener("mousemove", (e) => {
+  if (state.paused) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const px = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
+  const py = ((e.clientY - rect.top) / rect.height) * SCREEN_H;
+  if (px < VIEW_OFFSET_X || px > VIEW_OFFSET_X + VIEW.W * VIEW_SCALE) return;
+  const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
+  const vy = py / VIEW_SCALE;
+
+  if (state.screen === "MENU") {
+    for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
+      const b = MENU_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.menuIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "PORT") {
+    for (let i = 0; i < PORT_BTN_RECTS.length; i++) {
+      const b = PORT_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.portBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "ENCOUNTER") {
+    for (let i = 0; i < ENCOUNTER_BTN_RECTS.length; i++) {
+      const b = ENCOUNTER_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.encounterBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "MARKET") {
+    const goodList = Object.keys(GOODS);
+    const startY = 46;
+    const rowH = 9.5;
+    for (let i = 0; i < goodList.length; i++) {
+      const ry = startY + i * rowH;
+      if (vy >= ry && vy <= ry + rowH - 0.4 && vx >= 18 && vx <= 300) {
+        state.marketRow = i;
+        if (vx >= 138 && vx <= 194) state.marketAction = "BUY";
+        else if (vx >= 198 && vx <= 254) state.marketAction = "SELL";
+        return;
+      }
+    }
+    const provY = startY + goodList.length * rowH;
+    if (vy >= provY && vy <= provY + rowH && vx >= 18 && vx <= 300) {
+      state.marketRow = goodList.length;
+      return;
+    }
+    if (vx >= 215 && vx <= 302 && vy >= 173 && vy <= 190) {
+      state.marketRow = goodList.length + 1;
+      return;
+    }
+  }
+});
 
 canvas.addEventListener("click", (e) => {
   if (state.paused) return;
@@ -3945,8 +4059,20 @@ canvas.addEventListener("click", (e) => {
   const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
   const vy = py / VIEW_SCALE;
 
+  if (state.screen === "MENU") {
+    for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
+      const b = MENU_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        activateMenuButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "BATTLE_RESULT") {
-    if (vx >= 96 && vx <= 224 && vy >= 134 && vy <= 156) {
+    const b = BATTLE_RESULT_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
       state.battleResult = null;
       state.screen = "MAP";
       clearHeldKeys();
@@ -4008,8 +4134,8 @@ canvas.addEventListener("click", (e) => {
       return;
     }
 
-    // Back to Port button (x: 215..302, y: 174..190)
-    if (vx >= 215 && vx <= 302 && vy >= 174 && vy <= 190) {
+    // Back to Port button (x: 215..302, y: 173..190)
+    if (vx >= 215 && vx <= 302 && vy >= 173 && vy <= 190) {
       state.screen = "PORT";
       state.marketMsgKey = "";
       playBeep(440, 0.05);
@@ -4175,16 +4301,7 @@ function drawPortScreen() {
   const btnLabels = [t("BTN_MARKET"), t("BTN_SHIPYARD"), t("BTN_TAVERN"), t("BTN_LEAVE")];
   for (let i = 0; i < 4; i++) {
     const b = PORT_BTN_RECTS[i];
-    const selected = state.portBtnIndex === i;
-    const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
-    const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
-    const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
-    drawRoundedPanel(b.x, b.y, b.w, b.h, 4, topC, botC, trimC);
-
-    const label = btnLabels[i];
-    const tw = measureTextWidth(ctx, label, 6.2);
-    const tx = b.x + Math.max(3, (b.w - tw) * 0.5);
-    drawText(ctx, label, tx, b.y + 5.8, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 6.2);
+    drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, 6.0);
   }
 }
 
@@ -4195,18 +4312,20 @@ function drawMarketScreen() {
   // Outer market modal frame
   drawRoundedPanel(12, 17, 296, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-  // Header: Port Market title (italic sepia), Gold (muted gold), Cargo held & Free cargo space
+  // Header: Port Market title (italic sepia), Gold (coin icon + muted gold), Cargo used/max & Free cargo space
   const titleStr = `${t("MARKET_TITLE")} — ${getPortDisplayName(p, false)}`;
   drawText(ctx, titleStr, 20, 20.5, CPC.SEPIA, null, 7.6, true);
   drawHeadingRule(20, 29.2, 280, CPC.SEPIA);
 
   const used = getCargoUsed();
+  const cap = getCargoCapacity();
   const free = getFreeCargoSpace();
-  const goldStr = `${t("GOLD")}: ${state.gold}`;
-  drawText(ctx, goldStr, 20, 31.2, CPC.MUTED_GOLD, null, 6.0);
+  drawCoinIcon(22.2, 34.6, 1.9);
+  const goldStr = `${t("GOLD")} ${state.gold}`;
+  drawText(ctx, goldStr, 25.8, 31.2, CPC.MUTED_GOLD, null, 6.0);
   const goldW = measureTextWidth(ctx, goldStr, 6.0);
-  const cargoStr = `   ${t("CARGO_HELD")}: ${used}   ${t("CARGO_FREE")}: ${free}`;
-  drawText(ctx, cargoStr, 20 + goldW, 31.2, CPC.INK_BROWN, null, 6.0);
+  const cargoStr = `   ${t("CARGO_HELD")}: ${used}/${cap}   ${t("CARGO_FREE")}: ${free}   ${t("DAY")} ${state.day}`;
+  drawText(ctx, cargoStr, 25.8 + goldW, 31.2, CPC.INK_BROWN, null, 6.0);
 
   // Column headers
   drawText(ctx, t("COL_GOOD"),  22,  38.5, CPC.SEPIA, null, 5.8, true);
@@ -4248,7 +4367,7 @@ function drawMarketScreen() {
     // Port Stock count
     drawText(ctx, String(stock), 114, ry + 0.3, stock > 0 ? CPC.INK_BROWN : CPC.FADED_RED, null, 5.8);
 
-    // Buy button pill (price in muted gold, or indigo when selected)
+    // Buy button pill (coin icon + price in muted gold, or indigo when selected)
     const buyPrice = getBuyPrice(p, gId);
     const buyActive = isSelectedRow && state.marketAction === "BUY";
     drawRoundedPanel(
@@ -4257,9 +4376,10 @@ function drawMarketScreen() {
       buyActive ? CPC.PARCHMENT : CPC.AGED_PAPER,
       buyActive ? CPC.INDIGO_INK : CPC.SEPIA
     );
-    drawText(ctx, `+ ${buyPrice}`, 152, ry + 0.3, buyActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
+    drawCoinIcon(146, ry + 3.8, 1.4);
+    drawText(ctx, buyActive ? `» +${buyPrice}` : `+ ${buyPrice}`, 150, ry + 0.3, buyActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
 
-    // Sell button pill (price in muted gold, or indigo when selected)
+    // Sell button pill (coin icon + price in muted gold, or indigo when selected)
     const sellPrice = getSellPrice(p, gId);
     const sellActive = isSelectedRow && state.marketAction === "SELL";
     drawRoundedPanel(
@@ -4268,7 +4388,8 @@ function drawMarketScreen() {
       sellActive ? CPC.PARCHMENT : CPC.AGED_PAPER,
       sellActive ? CPC.INDIGO_INK : CPC.SEPIA
     );
-    drawText(ctx, `- ${sellPrice}`, 212, ry + 0.3, sellActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
+    drawCoinIcon(206, ry + 3.8, 1.4);
+    drawText(ctx, sellActive ? `» -${sellPrice}` : `- ${sellPrice}`, 210, ry + 0.3, sellActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
 
     // Cargo held count
     const held = state.cargo[gId] || 0;
@@ -4293,26 +4414,19 @@ function drawMarketScreen() {
     provSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
     provSelected ? CPC.INDIGO_INK : CPC.SEPIA
   );
-  drawText(ctx, `+ ${provPrice}`, 152, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
+  drawCoinIcon(146, provY + 3.9, 1.4);
+  drawText(ctx, provSelected ? `» +${provPrice}` : `+ ${provPrice}`, 150, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
   drawText(ctx, `${t("FOOD")}: ${state.food}`, 256, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 5.8);
 
   // Footer: Warning message or controls hint + Back to Port button
   if (state.marketMsgKey) {
-    drawText(ctx, t(state.marketMsgKey), 20, 176.5, CPC.FADED_RED, null, 6.0);
+    drawText(ctx, t(state.marketMsgKey), 18, 176.5, CPC.FADED_RED, null, 5.8);
   } else {
-    drawText(ctx, t("MARKET_HINT"), 20, 176.5, CPC.SEPIA, null, 5.5);
+    drawText(ctx, t("MARKET_HINT"), 18, 176.8, CPC.SEPIA, null, 5.2);
   }
 
   const backSelected = state.marketRow === goodList.length + 1;
-  drawRoundedPanel(
-    215, 174, 87, 15, 3.5,
-    backSelected ? CPC.AGED_PAPER : CPC.PARCHMENT,
-    backSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
-    backSelected ? CPC.INDIGO_INK : CPC.SEPIA
-  );
-  const backLabel = t("BTN_BACK_PORT");
-  const bw = measureTextWidth(ctx, backLabel, 6.0);
-  drawText(ctx, backLabel, 215 + Math.max(4, (87 - bw) * 0.5), 177.2, backSelected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 6.0);
+  drawUiButton(215, 173, 87, 16, t("BTN_BACK_PORT"), backSelected, 5.8);
 }
 
 function drawEncounterModal() {
@@ -4364,15 +4478,7 @@ function drawEncounterModal() {
   const labels = [t("BTN_ATTACK"), t("BTN_SAIL_AWAY")];
   for (let i = 0; i < 2; i++) {
     const b = ENCOUNTER_BTN_RECTS[i];
-    const selected = state.encounterBtnIndex === i;
-    const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
-    const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
-    const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
-    drawRoundedPanel(b.x, b.y, b.w, b.h, 4, topC, botC, trimC);
-
-    const lbl = selected ? `» ${labels[i]} «` : labels[i];
-    const tw = measureTextWidth(ctx, lbl, 6.6);
-    drawText(ctx, lbl, b.x + Math.max(4, (b.w - tw) * 0.5), b.y + 5.5, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 6.6);
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.encounterBtnIndex === i, 6.2);
   }
 }
 
@@ -4641,17 +4747,25 @@ function drawBattleResultModal() {
 
   if (res.outcome === "WIN") {
     const cargoText = res.cargoDelta > 0 ? `+${res.cargoDelta} ${getGoodName(res.cargoGood)}` : "0";
-    const goldPart = `${t("LOOT_LINE")}: +${res.goldDelta} ${t("GOLD")}`;
-    drawText(ctx, goldPart, 58, 74, CPC.MUTED_GOLD, null, 6.2);
+    const lootLbl = `${t("LOOT_LINE")}: `;
+    drawText(ctx, lootLbl, 58, 74, CPC.INK_BROWN, null, 6.2);
+    const lootLblW = measureTextWidth(ctx, lootLbl, 6.2);
+    drawCoinIcon(58 + lootLblW + 2.2, 77.6, 1.9);
+    const goldPart = `+${res.goldDelta} ${t("GOLD")}`;
+    drawText(ctx, goldPart, 58 + lootLblW + 5.6, 74, CPC.MUTED_GOLD, null, 6.2);
     const goldW = measureTextWidth(ctx, goldPart, 6.2);
-    drawText(ctx, `  |  ${cargoText}`, 58 + goldW, 74, CPC.INK_BROWN, null, 6.2);
+    drawText(ctx, `  |  ${t("CARGO_HELD")}: ${cargoText} (${getCargoUsed()}/${getCargoCapacity()})`, 58 + lootLblW + 5.6 + goldW, 74, CPC.INK_BROWN, null, 6.2);
 
-    const line2 = `${t("CREW")}: +${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
+    const line2 = `${t("CREW")}: +${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}  |  ${t("DAY")} ${state.day}`;
     drawText(ctx, line2, 58, 86, CPC.INK_BROWN, null, 6.2);
   } else if (res.outcome === "LOSE") {
-    const line1 = `${t("LOSS_LINE")}: ${res.goldDelta} ${t("GOLD")}  |  ${t("CARGO_HELD")}: ${res.cargoDelta}`;
-    const line2 = `${t("CREW")}: ${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
-    drawText(ctx, line1, 58, 74, CPC.FADED_RED, null, 6.2);
+    const lossLbl = `${t("LOSS_LINE")}: `;
+    drawText(ctx, lossLbl, 58, 74, CPC.FADED_RED, null, 6.2);
+    const lossLblW = measureTextWidth(ctx, lossLbl, 6.2);
+    drawCoinIcon(58 + lossLblW + 2.2, 77.6, 1.9);
+    const line1 = `${res.goldDelta} ${t("GOLD")}  |  ${t("CARGO_HELD")}: ${res.cargoDelta} (${getCargoUsed()}/${getCargoCapacity()})`;
+    const line2 = `${t("CREW")}: ${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}  |  ${t("DAY")} ${state.day}`;
+    drawText(ctx, line1, 58 + lossLblW + 5.6, 74, CPC.FADED_RED, null, 6.2);
     drawText(ctx, line2, 58, 86, CPC.FADED_RED, null, 6.2);
   } else {
     drawText(ctx, t("ESCAPE_LINE"), 58, 78, CPC.INK_BROWN, null, 6.4);
@@ -4665,10 +4779,8 @@ function drawBattleResultModal() {
   );
 
   // Continue button
-  drawRoundedPanel(96, 134, 128, 20, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK);
-  const btnLbl = `» ${t("BTN_CONTINUE")} «`;
-  const bw = measureTextWidth(ctx, btnLbl, 6.6);
-  drawText(ctx, btnLbl, 96 + Math.max(4, (128 - bw) * 0.5), 139.5, CPC.INDIGO_INK, null, 6.6);
+  const b = BATTLE_RESULT_BTN_RECT;
+  drawUiButton(b.x, b.y, b.w, b.h, t("BTN_CONTINUE"), true, 6.2);
 }
 
 function render() {

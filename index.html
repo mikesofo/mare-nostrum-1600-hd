@@ -64,9 +64,9 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
+   - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -171,11 +171,12 @@ const STRINGS = {
     SAIL: "ΠΑΝΙΑ",
     SAIL_LEVELS: ["0%", "35%", "70%", "100%"],
     WIND: "ΑΝΕΜΟΣ",
+    KNOTS_UNIT: "ΚΝ",
     COMPASS: ["Β", "ΒΑ", "Α", "ΝΑ", "Ν", "ΝΔ", "Δ", "ΒΔ"],
     POS_HEAD: "ΚΟΝΤΡΑ",
-    POS_CLOSE: "ΕΓΓΥΣ",
+    POS_CLOSE: "ΟΡΤΣΑ",
     POS_BEAM: "ΠΛΑΓΙΟΣ",
-    POS_BROAD: "ΠΛΑΓΙΟΔΡΟΜΙΑ",
+    POS_BROAD: "ΔΕΥΤΕΡΟΣ",
     POS_RUN: "ΠΡΥΜΑ",
     POS_BECALMED: "ΑΓΚΥΡΑ",
     NEAR_PORT: "ΛΙΜΑΝΙ",
@@ -193,12 +194,12 @@ const STRINGS = {
     SOUND_OFF: "ΗΧΟΣ:ΟΧΙ",
     MENU_TITLE: "ΜΕΝΟΥ ΠΛΟΙΑΡΧΟΥ",
     MENU_RESUME: "ΣΥΝΕΧΕΙΑ ΠΛΟΥ",
-    MENU_NEW: "ΝΕΟ ΤΑΞΙΔΙ (CANDIA)",
+    MENU_NEW: "ΝΕΟ ΤΑΞΙΔΙ (ΚΑΝΤΙΑ / ΗΡΑΚΛΕΙΟ)",
     MENU_LANG: "ΓΛΩΣΣΑ: ΕΛΛΗΝΙΚΑ [L]",
     MENU_SOUND: "ΗΧΟΣ [M]",
     ENTER_PORT_HINT: "Enter: λιμάνι",
     PAUSED_TITLE: "ΠΑΥΣΗ ΠΛΟΥ",
-    PAUSED_HINT: "ΠΙΕΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
+    PAUSED_HINT: "ΠΑΤΗΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
     PORT_SIZES: ["", "ΜΙΚΡΟ ΛΙΜΑΝΙ", "ΜΕΣΑΙΟ ΛΙΜΑΝΙ", "ΜΕΓΑΛΟ ΛΙΜΑΝΙ"],
     BTN_MARKET: "ΑΓΟΡΑ",
     BTN_SHIPYARD: "ΝΑΥΠΗΓΕΙΟ",
@@ -285,6 +286,46 @@ const STRINGS = {
       pitch: "ΠΙΣΣΑ/ΡΗΤΙΝΗ",
       honey: "ΜΕΛΙ",
       cloth: "ΥΦΑΣΜΑ"
+    },
+    SHIPS: {
+      fusta: "ΦΟΥΣΤΑ",
+      galiot: "ΓΑΛΙΟΤΑ",
+      brigantine: "ΜΠΡΙΓΑΝΤΙΝΟ",
+      nave: "ΝΑΒΑ (ΕΜΠΟΡΙΚΟ)",
+      galley: "ΟΘΩΜΑΝΙΚΗ ΓΑΛΕΡΑ"
+    },
+    PORTS: {
+      candia: "Κάντια (Ηράκλειο)",
+      canea: "Κανέα (Χανιά)",
+      retimo: "Ρέτιμο (Ρέθυμνο)",
+      sitia: "Σιτία (Σητεία)",
+      tine: "Τίνε (Τήνος)",
+      cerigo: "Τσιρίγο (Κύθηρα)",
+      constantinople: "Κωνσταντινούπολη (Ιστανμπούλ)",
+      gallipoli: "Καλλίπολη (Γκελίμπολου)",
+      tenedo: "Τένεδο (Τένεδος)",
+      smyrna: "Σμύρνη (Ιζμίρ)",
+      scio: "Σκίο (Χίος)",
+      rodi: "Ρόντι (Ρόδος)",
+      stanchio: "Στάνκιο (Κως)",
+      samo: "Σάμο (Σάμος)",
+      metelino: "Μετελίνο (Μυτιλήνη)",
+      stalimene: "Σταλιμένε (Λήμνος)",
+      patmos: "Πάτμο (Πάτμος)",
+      salonichi: "Σαλονίκη (Θεσσαλονίκη)",
+      cavala: "Καβάλα (Χριστούπολη)",
+      volo: "Βόλο (Βόλος)",
+      negroponte: "Νεγροπόντε (Χαλκίδα)",
+      porto_leone: "Πόρτο Λεόνε (Πειραιάς)",
+      napoli: "Νάπολι ντι Ρομανία (Ναύπλιο)",
+      malvasia: "Μαλβαζία (Μονεμβασιά)",
+      vitylo: "Βίτυλο (Οίτυλο)",
+      nasso: "Νάσο (Νάξος)",
+      andro: "Άντρο (Άνδρος)",
+      milo: "Μήλο (Μήλος)",
+      paros: "Πάρο (Πάρος)",
+      santorini: "Σαντορίνη (Θήρα)",
+      scarpanto: "Σκάρπαντο (Κάρπαθος)"
     }
   },
   en: {
@@ -300,6 +341,7 @@ const STRINGS = {
     SAIL: "SAIL",
     SAIL_LEVELS: ["0%", "35%", "70%", "100%"],
     WIND: "WIND",
+    KNOTS_UNIT: "KT",
     COMPASS: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
     POS_HEAD: "IN IRONS",
     POS_CLOSE: "CLOSE-HAULED",
@@ -322,7 +364,7 @@ const STRINGS = {
     SOUND_OFF: "SND:OFF",
     MENU_TITLE: "CAPTAIN MENU",
     MENU_RESUME: "RESUME VOYAGE",
-    MENU_NEW: "NEW VOYAGE (CANDIA)",
+    MENU_NEW: "NEW VOYAGE (CANDIA / HERAKLION)",
     MENU_LANG: "LANGUAGE: ENGLISH [L]",
     MENU_SOUND: "SOUND [M]",
     ENTER_PORT_HINT: "Enter: port",
@@ -414,6 +456,46 @@ const STRINGS = {
       pitch: "PITCH/RESIN",
       honey: "HONEY",
       cloth: "CLOTH"
+    },
+    SHIPS: {
+      fusta: "FUSTA",
+      galiot: "GALIOT",
+      brigantine: "BRIGANTINE",
+      nave: "NAVE (MERCHANT)",
+      galley: "OTTOMAN GALLEY"
+    },
+    PORTS: {
+      candia: "Candia (Heraklion)",
+      canea: "Canea (Chania)",
+      retimo: "Retimo (Rethymno)",
+      sitia: "Settìa (Sitia)",
+      tine: "Tine (Tinos)",
+      cerigo: "Cerigo (Kythira)",
+      constantinople: "Constantinople (Istanbul)",
+      gallipoli: "Gallipoli (Gelibolu)",
+      tenedo: "Tenedo (Bozcaada)",
+      smyrna: "Smyrna (Izmir)",
+      scio: "Scio (Chios)",
+      rodi: "Rodi (Rhodes)",
+      stanchio: "Stanchio (Kos)",
+      samo: "Samo (Samos)",
+      metelino: "Metelino (Mytilene)",
+      stalimene: "Stalimene (Lemnos)",
+      patmos: "Patmo (Patmos)",
+      salonichi: "Salonichi (Thessaloniki)",
+      cavala: "Cavala (Kavala)",
+      volo: "Volo (Volos)",
+      negroponte: "Negroponte (Chalkida)",
+      porto_leone: "Porto Leone (Piraeus)",
+      napoli: "Napoli di Romania (Nafplio)",
+      malvasia: "Malvasia (Monemvasia)",
+      vitylo: "Vitylo (Oitylo)",
+      nasso: "Nasso (Naxos)",
+      andro: "Andro (Andros)",
+      milo: "Milo (Milos)",
+      paros: "Paro (Paros)",
+      santorini: "Santorini (Thira)",
+      scarpanto: "Scarpanto (Karpathos)"
     }
   }
 };
@@ -1338,20 +1420,28 @@ function t(key) {
 }
 
 function getPortDisplayName(port, includeBoth = false) {
+  const portsMap = t("PORTS");
+  if (portsMap && portsMap[port.id]) {
+    return portsMap[port.id];
+  }
   if (port.name && port.name[state.lang]) {
     return port.name[state.lang];
   }
   if (includeBoth) {
     return state.lang === "el"
-      ? `${port.period} / ${port.modernEl}`
-      : `${port.period} / ${port.modernEl} (${port.modernEn})`;
+      ? `${port.period} (${port.modernEl})`
+      : `${port.period} (${port.modernEn})`;
   }
   return state.lang === "el"
-    ? `${port.period} / ${port.modernEl}`
-    : `${port.period} / ${port.modernEn}`;
+    ? `${port.period} (${port.modernEl})`
+    : `${port.period} (${port.modernEn})`;
 }
 
 function getShipTypeName(typeId) {
+  const shipsMap = t("SHIPS");
+  if (shipsMap && shipsMap[typeId]) {
+    return shipsMap[typeId];
+  }
   const spec = SHIPS[typeId] || SHIPS.brigantine;
   return (spec.name && spec.name[state.lang]) || spec.id;
 }
@@ -1359,7 +1449,8 @@ function getShipTypeName(typeId) {
 function getGoodName(good) {
   const gObj = typeof good === "string" ? GOODS[good] : good;
   if (!gObj) return String(good);
-  return (gObj.name && gObj.name[state.lang]) || t("GOODS")[gObj.id] || gObj.id;
+  const goodsMap = t("GOODS");
+  return (goodsMap && goodsMap[gObj.id]) || (gObj.name && gObj.name[state.lang]) || gObj.id;
 }
 
 // Compute price of a good at a given port: basePrice x produces/wants modifier x small random daily variation
@@ -3550,7 +3641,7 @@ function drawWindWidget() {
 
   const dirLabel = getCompassLabel(state.wind.angle);
   const knots = Math.round(state.wind.strength * 20);
-  const ktText = `${knots} KT`;
+  const ktText = `${knots} ${t("KNOTS_UNIT")}`;
 
   const dialR = 11.5 * hs;
   const padX = Math.max(2.5, 5 * hs);
@@ -3807,9 +3898,10 @@ function drawHUD() {
   const dailyFood = getDailyFoodRations();
   const shipName = getShipTypeName(state.ship.type);
   const sailPct = t("SAIL_LEVELS")[state.ship.sailLevel];
+  const ktUnit = t("KNOTS_UNIT");
   const speedText = compact
-    ? `${shipName} | ${t("SAIL")}:${sailPct} | ${t(state.ship.pointOfSailKey)} ${knots}KT | ${t("MORALE")}:${state.morale}%`
-    : `${shipName} | ${t("SAIL")}:${sailPct} | ${t(state.ship.pointOfSailKey)} ${knots}KT (-${dailyGold}${t("GOLD")}/-${dailyFood}${t("FOOD")}) ${t("MORALE")}:${state.morale}%`;
+    ? `${shipName} | ${t("SAIL")}:${sailPct} | ${t(state.ship.pointOfSailKey)} ${knots}${ktUnit} | ${t("MORALE")}:${state.morale}%`
+    : `${shipName} | ${t("SAIL")}:${sailPct} | ${t(state.ship.pointOfSailKey)} ${knots}${ktUnit} (-${dailyGold}${t("GOLD")}/-${dailyFood}${t("FOOD")}) ${t("MORALE")}:${state.morale}%`;
   const speedH = Math.ceil(fSub + padY * 2);
   const speedW = Math.ceil(measureTextWidth(ctx, speedText, fSub) + padX * 2);
   const speedY = 2 + statusH + Math.max(1.5, 2.5 * hs);
@@ -3861,8 +3953,17 @@ function drawHUD() {
       portPanelY = py;
       drawRoundedPanel(3, py, pw, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
       drawText(ctx, portTitle, 3 + padX, py + padY - 0.3, CPC.SEPIA, null, fMain, true);
-      drawText(ctx, subCompact, 3 + padX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
-      drawText(ctx, enterHint, 3 + padX + w1 + w2, py + padY - 0.2, CPC.FADED_RED, null, fSub);
+      const hintX = 3 + pw - padX - w3;
+      const availSubW = Math.max(0, hintX - (3 + padX + w1) - 2);
+      if (w2 <= availSubW) {
+        drawText(ctx, subCompact, 3 + padX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
+      } else {
+        const shortSub = ` (${factionName}) `;
+        if (measureTextWidth(ctx, shortSub, fSub) <= availSubW) {
+          drawText(ctx, shortSub, 3 + padX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
+        }
+      }
+      drawText(ctx, enterHint, hintX, py + padY - 0.2, CPC.FADED_RED, null, fSub);
     } else {
       const ph = Math.ceil((fMain + fSub) + padY * 2.6);
       const py = 200 - 2 - ph;

@@ -56,7 +56,7 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, CPC, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, togglePortLabels)
+   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, togglePortLabels)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, MAP_POLYGONS)
    - AUDIO      (playToneSequence, playBeep, playArcadeSound)
@@ -144,6 +144,12 @@ const CPC = {
   FADED_RED:     PALETTE[253],
   INDIGO_INK:    PALETTE[254],
   MUTED_GOLD:    PALETTE[255]
+};
+
+// Game tuning & sprite scaling settings
+const CONFIG = {
+  SHIP_SCALE: 0.5,
+  BATTLE_SHIP_SCALE: 0.7
 };
 
 // === SECTION: STRINGS ===
@@ -1284,11 +1290,12 @@ function fireBroadside(isPlayer, side) {
 
   const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
   const ballSpeed = 105;
+  const bScale = CONFIG.BATTLE_SHIP_SCALE;
 
   for (let i = 0; i < volleyCount; i++) {
-    const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * 3.2;
-    const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * 4.5;
-    const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * 4.5;
+    const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * 3.2 * bScale;
+    const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * (4.5 * bScale);
+    const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * (4.5 * bScale);
     const spread = (i - (volleyCount - 1) * 0.5) * 0.055;
 
     b.cannonballs.push({
@@ -1699,7 +1706,7 @@ function isPointOnLand(x, y) {
 }
 
 function isHullOnLand(x, y) {
-  const r = 2.6;
+  const r = 2.6 * CONFIG.SHIP_SCALE;
   return (
     isPointOnLand(x, y) ||
     isPointOnLand(x + r, y) ||
@@ -2009,7 +2016,8 @@ function updateAiShips(dt) {
     // Trigger encounter panel when player gets close while sailing
     if (state.screen === "MAP" && state.ship.sailLevel > 0 && ai.cooldown <= 0) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
-      if (distToPlayer < 13) {
+      const encounterRadius = Math.max(5.5, 13 * CONFIG.SHIP_SCALE);
+      if (distToPlayer < encounterRadius) {
         openEncounterScreen(ai);
         return;
       }
@@ -2152,7 +2160,7 @@ function updateBattleSimulation(dt) {
     const target = cb.fromPlayer ? b.enemy : b.player;
     const hitDist = Math.hypot(cb.x - target.x, cb.y - target.y);
 
-    if (hitDist < 8.5) {
+    if (hitDist < 8.5 * CONFIG.BATTLE_SHIP_SCALE) {
       if (cb.fromPlayer) {
         b.enemy.hull = Math.max(0, b.enemy.hull - cb.hullDmg);
         if (b.enemy.crew > 1 && Math.random() < 0.55) {
@@ -2200,7 +2208,7 @@ function updateBattleSimulation(dt) {
   }
 
   const shipDist = Math.hypot(b.player.x - b.enemy.x, b.player.y - b.enemy.y);
-  if (shipDist < 12.5) {
+  if (shipDist < 12.5 * CONFIG.BATTLE_SHIP_SCALE) {
     const pBoard = state.crew * 1.35 + state.ship.hull * 0.4;
     const eBoard = b.enemy.crew * 1.2 + b.enemy.hull * 0.4;
     resolveSeaBattle(pBoard >= eBoard ? "WIN" : "LOSE");
@@ -2717,17 +2725,19 @@ function drawPorts() {
 
 function drawAiShips() {
   const now = performance.now() * 0.001;
+  const sc = CONFIG.SHIP_SCALE;
   for (let i = 0; i < state.aiShips.length; i++) {
     const ai = state.aiShips[i];
     const s = worldToScreen(ai.x, ai.y);
     if (s.x < -20 || s.x > 340 || s.y < -20 || s.y > 220) continue;
 
     const faction = FACTIONS[ai.faction] || FACTIONS.ottoman;
-    const bob = Math.sin(now * 3.5 + ai.id) * 0.6;
+    const bob = Math.sin(now * 3.5 + ai.id) * 0.6 * sc;
 
     ctx.save();
     ctx.translate(s.x, s.y + bob);
     ctx.rotate(ai.angle);
+    ctx.scale(sc, sc);
 
     // Hull shadow
     ctx.fillStyle = PALETTE[18];
@@ -2740,7 +2750,7 @@ function drawAiShips() {
     if (spec.hasOars) {
       const oarSwing = Math.sin(now * 9 + ai.id) * 1.1;
       ctx.strokeStyle = PALETTE[123];
-      ctx.lineWidth = 0.8;
+      ctx.lineWidth = 1.0;
       for (let r = -3; r <= 2; r += 2.5) {
         ctx.beginPath();
         ctx.moveTo(r, -2.5);
@@ -2754,7 +2764,7 @@ function drawAiShips() {
     // Wooden hull
     ctx.fillStyle = ai.type === "galley" ? PALETTE[133] : PALETTE[118];
     ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(6.0, 0);
     ctx.quadraticCurveTo(3.5, 3.4, -4.8, 2.6);
@@ -2767,7 +2777,7 @@ function drawAiShips() {
     // Billowing sail
     ctx.fillStyle = PALETTE[62];
     ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(0, -4.0);
     ctx.quadraticCurveTo(2.4, 0, 0, 4.0);
@@ -2778,11 +2788,11 @@ function drawAiShips() {
     // Faction flag pennant
     ctx.fillStyle = faction.color;
     ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.moveTo(-1, 0);
-    ctx.lineTo(-5.5, -1.8);
-    ctx.lineTo(-4.5, 1.2);
+    ctx.lineTo(-5.8, -2.0);
+    ctx.lineTo(-4.8, 1.4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -2796,19 +2806,20 @@ let wakeSpawnAccum = 0;
 
 function drawPlayerShip() {
   const now = performance.now() * 0.001;
+  const sc = CONFIG.SHIP_SCALE;
   const s = worldToScreen(state.ship.x, state.ship.y);
   const a = state.ship.angle;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
 
-  // 1. Update & render foam wake trail behind the ship
+  // 1. Update & render foam wake trail behind the ship (scaled by CONFIG.SHIP_SCALE)
   if (state.ship.speed > 2) {
     wakeSpawnAccum += state.ship.speed * 0.015;
     if (wakeSpawnAccum >= 1.0) {
       wakeSpawnAccum = 0;
       shipWakeTrail.push({
-        wx: state.ship.x - cos * 4.5,
-        wy: state.ship.y - sin * 4.5,
+        wx: state.ship.x - cos * 4.5 * sc,
+        wy: state.ship.y - sin * 4.5 * sc,
         angle: a,
         born: now
       });
@@ -2822,41 +2833,48 @@ function drawPlayerShip() {
     if (age > 1.8) continue;
     const t = age / 1.8;
     const ws = worldToScreen(w.wx, w.wy);
-    const spread = 1.8 + t * 5.2;
+    const spread = (1.8 + t * 5.2) * sc;
     const wSin = Math.sin(w.angle);
     const wCos = Math.cos(w.angle);
 
     ctx.strokeStyle = t < 0.45 ? PALETTE[47] : (t < 0.75 ? PALETTE[44] : PALETTE[38]);
-    ctx.lineWidth = Math.max(0.6, (1 - t) * 1.8);
+    ctx.lineWidth = Math.max(0.5, (1 - t) * 1.8 * sc);
     ctx.beginPath();
-    ctx.arc(ws.x - wSin * spread, ws.y + wCos * spread, 0.9 + t * 1.2, 0, Math.PI * 2);
+    ctx.arc(ws.x - wSin * spread, ws.y + wCos * spread, (0.9 + t * 1.2) * sc, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(ws.x + wSin * spread, ws.y - wCos * spread, 0.9 + t * 1.2, 0, Math.PI * 2);
+    ctx.arc(ws.x + wSin * spread, ws.y - wCos * spread, (0.9 + t * 1.2) * sc, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   // Active V-foam bow wave when moving
   if (state.ship.speed > 4) {
     ctx.strokeStyle = PALETTE[47];
-    ctx.lineWidth = 1.3;
-    const bowWX = s.x + cos * 7.5;
-    const bowWY = s.y + sin * 7.5;
+    ctx.lineWidth = Math.max(0.8, 1.3 * sc);
+    const bowWX = s.x + cos * 7.5 * sc;
+    const bowWY = s.y + sin * 7.5 * sc;
     ctx.beginPath();
-    ctx.moveTo(bowWX - cos * 5 - sin * 5.5, bowWY - sin * 5 + cos * 5.5);
-    ctx.quadraticCurveTo(bowWX - cos * 1 - sin * 2, bowWY - sin * 1 + cos * 2, bowWX, bowWY);
-    ctx.quadraticCurveTo(bowWX - cos * 1 + sin * 2, bowWY - sin * 1 - cos * 2, bowWX - cos * 5 + sin * 5.5, bowWY - sin * 5 - cos * 5.5);
+    ctx.moveTo(bowWX - (cos * 5 + sin * 5.5) * sc, bowWY - (sin * 5 - cos * 5.5) * sc);
+    ctx.quadraticCurveTo(bowWX - (cos * 1 + sin * 2) * sc, bowWY - (sin * 1 - cos * 2) * sc, bowWX, bowWY);
+    ctx.quadraticCurveTo(bowWX - (cos * 1 - sin * 2) * sc, bowWY - (sin * 1 + cos * 2) * sc, bowWX - (cos * 5 - sin * 5.5) * sc, bowWY - (sin * 5 + cos * 5.5) * sc);
     ctx.stroke();
   }
 
   // 2. Gentle cartoon bobbing motion
-  const bobOffset = Math.sin(now * 4.0) * 0.85;
+  const bobOffset = Math.sin(now * 4.0) * 0.85 * sc;
   const rollScale = 1.0 + Math.sin(now * 2.7) * 0.04;
 
   ctx.save();
   ctx.translate(s.x, s.y + bobOffset);
   ctx.rotate(a);
-  ctx.scale(1.0, rollScale);
+  ctx.scale(sc, sc * rollScale);
+
+  // Subtle golden highlight ring around the player's ship so it stays easy to spot on the map
+  ctx.strokeStyle = PALETTE[152];
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(0.4, 0, 10.2, 6.2, 0, 0, Math.PI * 2);
+  ctx.stroke();
 
   // Drop shadow on water
   ctx.fillStyle = PALETTE[18];
@@ -2866,19 +2884,19 @@ function drawPlayerShip() {
 
   // Bowsprit pole at the front
   ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(5, 0);
   ctx.lineTo(10.2, 0);
   ctx.stroke();
   ctx.strokeStyle = PALETTE[123];
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1.2;
   ctx.stroke();
 
   // Chunky rounded wooden hull with thick dark outline
   ctx.fillStyle = PALETTE[119];
   ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 2.0;
   ctx.beginPath();
   ctx.moveTo(7.5, 0);
   ctx.quadraticCurveTo(4.5, 4.5, -2.5, 4.2);
@@ -2904,8 +2922,8 @@ function drawPlayerShip() {
 
   // Raised stern castle with golden trim
   ctx.fillStyle = PALETTE[117];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = PALETTE[152];
+  ctx.lineWidth = 1.3;
   ctx.beginPath();
   ctx.rect(-6.5, -2.7, 2.8, 5.4);
   ctx.fill();
@@ -2935,7 +2953,7 @@ function drawPlayerShip() {
       // Billowing cartoon sail canvas filled with warm cream-white & bright highlight
       ctx.fillStyle = PALETTE[62];
       ctx.strokeStyle = PALETTE[216];
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(0, -halfSpan);
       ctx.quadraticCurveTo(swell, 0, 0, halfSpan);
@@ -2947,7 +2965,7 @@ function drawPlayerShip() {
 
     // Wooden yardarm spar
     ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(0, -mast.span * 0.75);
     ctx.lineTo(0, mast.span * 0.75);
@@ -2956,21 +2974,21 @@ function drawPlayerShip() {
     // Mast center cap
     ctx.fillStyle = PALETTE[151];
     ctx.beginPath();
-    ctx.arc(0, 0, 1.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1.3, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
   }
 
-  // Fluttering Venetian cyan pennant at mainmast
-  const penWave = Math.sin(now * 8) * 0.9;
+  // Prominent fluttering Venetian cyan & gold flag pennant so player's ship stands out
+  const penWave = Math.sin(now * 8) * 1.1;
   ctx.fillStyle = PALETTE[3];
   ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 0.8;
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(-0.6, 0);
-  ctx.lineTo(3.2, -1.2 + penWave);
-  ctx.lineTo(3.2, 0.8 + penWave);
+  ctx.lineTo(-6.8, -2.6 + penWave);
+  ctx.lineTo(-5.6, 1.8 + penWave);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -3729,15 +3747,26 @@ function drawEncounterModal() {
   }
 }
 
-function drawBattleShip(x, y, angle, typeId, factionId, sailLevel) {
+function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = false) {
   const now = performance.now() * 0.001;
+  const bScale = CONFIG.BATTLE_SHIP_SCALE;
   const spec = SHIPS[typeId] || SHIPS.brigantine;
   const faction = FACTIONS[factionId] || FACTIONS.venice;
-  const bob = Math.sin(now * 4 + x * 0.1) * 0.7;
+  const bob = Math.sin(now * 4 + x * 0.1) * 0.7 * bScale;
 
   ctx.save();
   ctx.translate(x, y + bob);
   ctx.rotate(angle);
+  ctx.scale(bScale, bScale);
+
+  // Subtle golden highlight ring around the player's battle ship so it is easy to spot
+  if (isPlayer) {
+    ctx.strokeStyle = PALETTE[152];
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0.4, 0, 11.2, 6.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Water shadow
   ctx.fillStyle = PALETTE[18];
@@ -3749,7 +3778,7 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel) {
   if (spec.hasOars) {
     const oarAngle = Math.sin(now * 9.5) * 1.6;
     ctx.strokeStyle = PALETTE[123];
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = 1.1;
     for (let r = -4.5; r <= 3.5; r += 2.6) {
       ctx.beginPath();
       ctx.moveTo(r, -3.5);
@@ -3774,7 +3803,7 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel) {
   // Hull
   ctx.fillStyle = typeId === "galley" ? PALETTE[134] : PALETTE[119];
   ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(9.0, 0);
   ctx.quadraticCurveTo(5.0, 5.2, -3.5, 4.8);
@@ -3800,7 +3829,7 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel) {
     const swell = (2.0 + 3.2 * lf) * (0.45 + 0.55 * windEff);
     ctx.fillStyle = PALETTE[62];
     ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0.5, -span);
     ctx.quadraticCurveTo(0.5 + swell, 0, 0.5, span);
@@ -3814,7 +3843,7 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel) {
   const wave = Math.sin(now * 7.5) * 1.1;
   ctx.fillStyle = faction.color;
   ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 0.9;
+  ctx.lineWidth = 1.0;
   ctx.beginPath();
   ctx.moveTo(-2, 0);
   ctx.lineTo(-8, -2.0 + wave);
@@ -3859,19 +3888,20 @@ function drawBattleScreen() {
   ctx.stroke();
 
   // 2. Draw Player Ship & Enemy Ship
-  drawBattleShip(b.player.x, b.player.y, b.player.angle, state.ship.type, "venice", b.player.sailLevel);
-  drawBattleShip(b.enemy.x, b.enemy.y, b.enemy.angle, b.enemy.type, b.enemy.faction, b.enemy.sailLevel);
+  const bScale = CONFIG.BATTLE_SHIP_SCALE;
+  drawBattleShip(b.player.x, b.player.y, b.player.angle, state.ship.type, "venice", b.player.sailLevel, true);
+  drawBattleShip(b.enemy.x, b.enemy.y, b.enemy.angle, b.enemy.type, b.enemy.faction, b.enemy.sailLevel, false);
 
-  // 2b. Draw flying cannonballs and splash / hit / smoke effects
+  // 2b. Draw flying cannonballs and splash / hit / smoke effects (scaled with CONFIG.BATTLE_SHIP_SCALE)
   for (let i = 0; i < b.cannonballs.length; i++) {
     const cb = b.cannonballs[i];
     ctx.fillStyle = PALETTE[216];
     ctx.beginPath();
-    ctx.arc(cb.x, cb.y, 1.9, 0, Math.PI * 2);
+    ctx.arc(cb.x, cb.y, 1.9 * bScale, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = PALETTE[230];
     ctx.beginPath();
-    ctx.arc(cb.x - 0.4, cb.y - 0.4, 0.8, 0, Math.PI * 2);
+    ctx.arc(cb.x - 0.4 * bScale, cb.y - 0.4 * bScale, 0.8 * bScale, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -3881,20 +3911,20 @@ function drawBattleScreen() {
     if (ef.type === "smoke") {
       ctx.fillStyle = p < 0.5 ? PALETTE[62] : PALETTE[234];
       ctx.beginPath();
-      ctx.arc(ef.x, ef.y, 2.0 + p * 3.0, 0, Math.PI * 2);
+      ctx.arc(ef.x, ef.y, (2.0 + p * 3.0) * bScale, 0, Math.PI * 2);
       ctx.fill();
     } else if (ef.type === "splash") {
       ctx.strokeStyle = p < 0.5 ? PALETTE[47] : PALETTE[42];
-      ctx.lineWidth = 1.4 * (1 - p * 0.5);
+      ctx.lineWidth = 1.4 * bScale * (1 - p * 0.5);
       ctx.beginPath();
-      ctx.arc(ef.x, ef.y, 1.8 + p * 5.0, 0, Math.PI * 2);
+      ctx.arc(ef.x, ef.y, (1.8 + p * 5.0) * bScale, 0, Math.PI * 2);
       ctx.stroke();
     } else if (ef.type === "hit") {
       ctx.fillStyle = p < 0.4 ? PALETTE[154] : PALETTE[136];
       ctx.strokeStyle = PALETTE[216];
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = 1.0 * bScale;
       ctx.beginPath();
-      ctx.arc(ef.x, ef.y, 2.5 + p * 4.5, 0, Math.PI * 2);
+      ctx.arc(ef.x, ef.y, (2.5 + p * 4.5) * bScale, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }

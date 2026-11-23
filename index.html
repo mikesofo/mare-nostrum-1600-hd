@@ -186,7 +186,7 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ",
     PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
     PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
@@ -358,7 +358,7 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES C:CAMERA",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES C:CAMERA K:SHAKE",
     PORT_LABELS_ON: "NAMES:ON",
     PORT_LABELS_OFF: "NAMES:OFF",
     LANG_NAME: "ENGLISH",
@@ -1514,20 +1514,18 @@ function t(key) {
 
 function getPortDisplayName(port, includeBoth = false) {
   const portsMap = t("PORTS");
+  let full = "";
   if (portsMap && portsMap[port.id]) {
-    return portsMap[port.id];
-  }
-  if (port.name && port.name[state.lang]) {
-    return port.name[state.lang];
-  }
-  if (includeBoth) {
-    return state.lang === "el"
+    full = portsMap[port.id];
+  } else if (port.name && port.name[state.lang]) {
+    full = port.name[state.lang];
+  } else {
+    full = state.lang === "el"
       ? `${port.period} (${port.modernEl})`
       : `${port.period} (${port.modernEn})`;
   }
-  return state.lang === "el"
-    ? `${port.period} (${port.modernEl})`
-    : `${port.period} (${port.modernEn})`;
+  if (includeBoth) return full;
+  return full.replace(/\s*\([^)]*\)\s*$/, "");
 }
 
 function getShipTypeName(typeId) {
@@ -1849,6 +1847,9 @@ function toggleLanguage() {
   state.lang = state.lang === "el" ? "en" : "el";
   savePref("mn1600_lang", state.lang);
   document.documentElement.lang = state.lang;
+  if (state.hudNoticeKey) {
+    state.hudNoticeText = t(state.hudNoticeKey);
+  }
   playBeep(660, 0.06, 880);
 }
 
@@ -1867,7 +1868,8 @@ function toggleMinimap() {
 function togglePortLabels() {
   state.showPortLabels = !state.showPortLabels;
   savePref("mn1600_port_labels", state.showPortLabels ? "1" : "0");
-  state.hudNoticeText = state.showPortLabels ? t("PORT_LABELS_ON") : t("PORT_LABELS_OFF");
+  state.hudNoticeKey = state.showPortLabels ? "PORT_LABELS_ON" : "PORT_LABELS_OFF";
+  state.hudNoticeText = t(state.hudNoticeKey);
   state.hudNoticeUntil = performance.now() + 1400;
   playBeep(state.showPortLabels ? 587 : 440, 0.05);
 }
@@ -1875,7 +1877,8 @@ function togglePortLabels() {
 function toggleScreenShake() {
   state.screenShake = !state.screenShake;
   savePref("mn1600_shake", state.screenShake ? "1" : "0");
-  state.hudNoticeText = state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF");
+  state.hudNoticeKey = state.screenShake ? "SHAKE_ON" : "SHAKE_OFF";
+  state.hudNoticeText = t(state.hudNoticeKey);
   state.hudNoticeUntil = performance.now() + 1400;
   playBeep(state.screenShake ? 587 : 440, 0.05);
 }
@@ -1907,6 +1910,7 @@ function addGoldFloat(delta, x = null, y = null) {
     x: fx,
     y: fy,
     born: now,
+    ageMs: 0,
     duration: 1150
   });
 }
@@ -1915,6 +1919,7 @@ function addUiFlash(x, y, w, h, color = CPC.MUTED_GOLD, duration = 360) {
   state.uiFlashes.push({
     x, y, w, h, color,
     born: performance.now(),
+    ageMs: 0,
     duration
   });
 }
@@ -2141,7 +2146,8 @@ window.addEventListener("keydown", (e) => {
   }
 
   // Require a fresh confirmation press across screens and for each trade.
-  if (e.repeat && (code === "Enter" || code === "Space")) return;
+  const isEnter = code === "Enter" || code === "NumpadEnter";
+  if (e.repeat && (isEnter || code === "Space")) return;
 
   // Language toggle (L)
   if (code === "KeyL" || k === "l" || k === "λ") {
@@ -2228,7 +2234,7 @@ window.addEventListener("keydown", (e) => {
   if (state.paused) return;
 
   if (state.screen === "BATTLE_RESULT") {
-    if (code === "Enter" || code === "Space") {
+    if (isEnter || code === "Space") {
       state.battleResult = null;
       state.screen = "MAP";
       clearHeldKeys();
@@ -2261,7 +2267,7 @@ window.addEventListener("keydown", (e) => {
         code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
       state.encounterBtnIndex = (state.encounterBtnIndex + 1) % 2;
       playBeep(480, 0.04);
-    } else if (code === "Enter" || code === "Space") {
+    } else if (isEnter || code === "Space") {
       activateEncounterButton(state.encounterBtnIndex);
     }
     return;
@@ -2283,7 +2289,7 @@ window.addEventListener("keydown", (e) => {
     } else if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowRight" || code === "KeyD") {
       state.marketAction = state.marketAction === "BUY" ? "SELL" : "BUY";
       playBeep(520, 0.03);
-    } else if (code === "Enter" || code === "Space") {
+    } else if (isEnter || code === "Space") {
       if (state.marketRow === backRow) {
         state.screen = "PORT";
         state.marketMsgKey = "";
@@ -2307,7 +2313,7 @@ window.addEventListener("keydown", (e) => {
     } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
       state.portBtnIndex = (state.portBtnIndex + 1) % 4;
       playBeep(480, 0.04);
-    } else if (code === "Enter" || code === "Space") {
+    } else if (isEnter || code === "Space") {
       activatePortButton(state.portBtnIndex);
     }
     return;
@@ -2315,19 +2321,19 @@ window.addEventListener("keydown", (e) => {
 
   if (state.screen === "MENU") {
     if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
-      state.menuIndex = (state.menuIndex + 3) % 4;
+      state.menuIndex = (state.menuIndex + 4) % 5;
       playBeep(480, 0.04);
     } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
-      state.menuIndex = (state.menuIndex + 1) % 4;
+      state.menuIndex = (state.menuIndex + 1) % 5;
       playBeep(380, 0.04);
-    } else if (code === "Enter" || code === "Space") {
+    } else if (isEnter || code === "Space") {
       activateMenuButton(state.menuIndex);
     }
     return;
   }
 
   // Enter port when near a port and pressing Enter or E
-  if ((code === "Enter" || code === "KeyE" || k === "e" || k === "ε") && state.nearPort) {
+  if ((isEnter || code === "KeyE" || k === "e" || k === "ε") && state.nearPort) {
     openPortScreen(state.nearPort);
     return;
   }
@@ -5128,26 +5134,18 @@ function setupMenuShakeKeyListener() {
     if (state.paused) return;
     if (e.code === "KeyK" && (state.screen === "BATTLE" || state.screen === "MENU" || state.screen === "MAP")) {
       toggleScreenShake();
-    } else if (state.screen === "MENU" && (e.code === "ArrowUp" || e.code === "KeyW")) {
-      // Override 4-item wrap in earlier handler with 5-item wrap
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      state.menuIndex = (state.menuIndex + 4) % 5;
-      playBeep(480, 0.03);
-    } else if (state.screen === "MENU" && (e.code === "ArrowDown" || e.code === "KeyS")) {
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      state.menuIndex = (state.menuIndex + 1) % 5;
-      playBeep(480, 0.03);
     }
   }, true);
 }
 setupMenuShakeKeyListener();
 
 let lastObservedGold = state.gold;
+let lastFeedbackMs = performance.now();
 
 function drawFeedbackEffects() {
   const now = performance.now();
+  const dtMs = state.paused ? 0 : Math.min(80, Math.max(0, now - lastFeedbackMs));
+  lastFeedbackMs = now;
 
   // Catch any direct gold change (such as daily wages/provisions at sea) that didn't spawn a specific float
   if (state.gold !== lastObservedGold) {
@@ -5165,7 +5163,8 @@ function drawFeedbackEffects() {
   // Draw transient UI button/row flashes (buying/selling/repairing)
   for (let i = state.uiFlashes.length - 1; i >= 0; i--) {
     const fl = state.uiFlashes[i];
-    const age = now - fl.born;
+    fl.ageMs = (fl.ageMs || 0) + dtMs;
+    const age = fl.ageMs;
     if (age >= fl.duration) {
       state.uiFlashes.splice(i, 1);
       continue;
@@ -5183,7 +5182,8 @@ function drawFeedbackEffects() {
   // Draw floating "+120" / "-40" gold changes in the old-book style
   for (let i = state.goldFloats.length - 1; i >= 0; i--) {
     const gf = state.goldFloats[i];
-    const age = now - gf.born;
+    gf.ageMs = (gf.ageMs || 0) + dtMs;
+    const age = gf.ageMs;
     if (age >= gf.duration) {
       state.goldFloats.splice(i, 1);
       continue;

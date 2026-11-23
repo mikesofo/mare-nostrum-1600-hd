@@ -29,3 +29,9 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - One fixed 256-colour PALETTE array; all drawing uses only these colours.
 - Bright saturated colours, thick dark outlines, chunky rounded shapes.
 - Bilingual Greek/English with a toggle (key L); all text in STRINGS.el / STRINGS.en; Greek is the default.
+## Reading the code (saves credits)
+- index.html is large. Use grep to find the section you need and read only that part.
+- Keep the table-of-contents comment at the top of the script up to date.
+- Never read or edit the FONTS block in index.html. Use font-family "EBG".
+- Never read or edit the MAP DATA block in index.html. Use window.MAP_DATA (coast, ports, bbox, lonScale).
+- Debug mode: report bugs only (max 10, with line numbers). Code mode does the fixes.

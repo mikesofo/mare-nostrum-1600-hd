@@ -55,9 +55,26 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
 "use strict";
 
 /* ==========================================================================
+   TABLE OF CONTENTS (Main Script Sections & Functions)
+   - CONFIG     (PALETTE, CPC, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute)
+   - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
+   - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, MAP_POLYGONS)
+   - AUDIO      (playToneSequence, playBeep, playArcadeSound)
+   - ENCOUNTERS (initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
+   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, activatePortButton)
+   - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
+   - MAP        (pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
+   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateSimulation, drawAiShips, drawPlayerShip)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, drawRoundedPanel, drawWindWidget, drawMinimap, drawHUD, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
+   - MAIN LOOP  (loop)
+   ========================================================================== */
+
+/* ==========================================================================
    1. GAME DATA BLOCK (Edit data here without touching game logic)
    ========================================================================== */
 
+// === SECTION: CONFIG ===
 // Fixed 256-colour VGA Cartoon/Arcade Master Palette (all drawing uses only these colours)
 const PALETTE = [
   // 0..15: Core UI, Ink & Faction Base Colours
@@ -122,6 +139,7 @@ const CPC = {
   GREY:          PALETTE[15]
 };
 
+// === SECTION: STRINGS ===
 // Bilingual UI and in-game strings (Greek default, English toggle with L)
 const STRINGS = {
   el: {
@@ -374,6 +392,7 @@ const STRINGS = {
   }
 };
 
+// === SECTION: DATA ===
 // 5 Factions in the 1600 Aegean prototype
 const FACTIONS = {
   venice:   { id: "venice",   color: CPC.BRIGHT_CYAN,   initialRelation: 60 },
@@ -693,6 +712,7 @@ function drawText(ctx, text, x, y, color = PALETTE[14], outlineColor = PALETTE[2
    3. WEB AUDIO ARCADE SOUND EFFECTS (M to Mute)
    ========================================================================== */
 
+// === SECTION: AUDIO ===
 let audioCtx = null;
 
 function playToneSequence(notes, waveType = "triangle") {
@@ -936,6 +956,7 @@ function recoverMarketsDaily() {
   }
 }
 
+// === SECTION: ENCOUNTERS ===
 let nextAiShipId = 1;
 
 function chooseRegionalFactionAndType(originPort) {
@@ -1057,6 +1078,7 @@ function adjustRelation(factionId, delta) {
   state.relations[factionId] = Math.max(-100, Math.min(100, state.relations[factionId] + delta));
 }
 
+// === SECTION: BATTLE ===
 function startSeaBattle(aiShip) {
   const target = aiShip || state.encounterShip || state.aiShips[0];
   if (!target) return;
@@ -1374,6 +1396,7 @@ function getPrice(port, good) {
   return Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor));
 }
 
+// === SECTION: PORTS ===
 function getPortFlavourText(port) {
   if (port.flavour && port.flavour[state.lang]) {
     return port.flavour[state.lang];
@@ -1435,6 +1458,7 @@ function buyProvisions(requestedQty = 1) {
   return true;
 }
 
+// === SECTION: TRADE ===
 function getBuyPrice(port, good) {
   return getPrice(port, good);
 }
@@ -1631,6 +1655,7 @@ function toggleMute() {
    5. GEOMETRY & COLLISION DETECTION (LAND POLYGONS)
    ========================================================================== */
 
+// === SECTION: MAP ===
 function pointInPolygon(px, py, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -1908,6 +1933,7 @@ document.addEventListener("visibilitychange", () => {
    7. SAILING, WIND, CAMERA & TIME SIMULATION
    ========================================================================== */
 
+// === SECTION: SAILING ===
 function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
@@ -2925,6 +2951,7 @@ function drawPlayerShip() {
   ctx.restore();
 }
 
+// === SECTION: UI ===
 function getCompassLabel(angleRad) {
   // Screen coordinates: 0 = East, -PI/2 = North, PI/2 = South, PI = West
   // Convert to compass bearing where 0 = North, clockwise
@@ -3961,6 +3988,7 @@ function render() {
    9. MAIN LOOP
    ========================================================================== */
 
+// === SECTION: MAIN LOOP ===
 let lastTime = performance.now();
 
 function loop(now) {

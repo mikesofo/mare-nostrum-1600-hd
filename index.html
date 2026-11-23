@@ -56,7 +56,7 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels)
+   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, syncMapAndPortsFromData)
    - AUDIO      (playToneSequence, playBeep, playArcadeSound)
@@ -66,7 +66,7 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawWindWidget, drawMinimap, drawHUD, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawWindWidget, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -185,7 +185,7 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ",
     PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
     PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
@@ -196,7 +196,9 @@ const STRINGS = {
     MENU_NEW: "ΝΕΟ ΤΑΞΙΔΙ (CANDIA)",
     MENU_LANG: "ΓΛΩΣΣΑ: ΕΛΛΗΝΙΚΑ [L]",
     MENU_SOUND: "ΗΧΟΣ [M]",
-    ENTER_PORT_HINT: "[ENTER / E] ΕΙΣΟΔΟΣ",
+    ENTER_PORT_HINT: "Enter: λιμάνι",
+    PAUSED_TITLE: "ΠΑΥΣΗ ΠΛΟΥ",
+    PAUSED_HINT: "ΠΙΕΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
     PORT_SIZES: ["", "ΜΙΚΡΟ ΛΙΜΑΝΙ", "ΜΕΣΑΙΟ ΛΙΜΑΝΙ", "ΜΕΓΑΛΟ ΛΙΜΑΝΙ"],
     BTN_MARKET: "ΑΓΟΡΑ",
     BTN_SHIPYARD: "ΝΑΥΠΗΓΕΙΟ",
@@ -312,7 +314,7 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS L:LANG M:MINIMAP N:NAMES C:CAMERA",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES C:CAMERA",
     PORT_LABELS_ON: "NAMES:ON",
     PORT_LABELS_OFF: "NAMES:OFF",
     LANG_NAME: "ENGLISH",
@@ -323,7 +325,9 @@ const STRINGS = {
     MENU_NEW: "NEW VOYAGE (CANDIA)",
     MENU_LANG: "LANGUAGE: ENGLISH [L]",
     MENU_SOUND: "SOUND [M]",
-    ENTER_PORT_HINT: "[ENTER / E] ENTER",
+    ENTER_PORT_HINT: "Enter: port",
+    PAUSED_TITLE: "VOYAGE PAUSED",
+    PAUSED_HINT: "PRESS P OR ESC TO RESUME",
     PORT_SIZES: ["", "SMALL PORT", "MEDIUM PORT", "LARGE PORT"],
     BTN_MARKET: "MARKET",
     BTN_SHIPYARD: "SHIPYARD",
@@ -815,6 +819,10 @@ const state = {
   showPortLabels: loadPref("mn1600_port_labels", "1") !== "0",
   hudNoticeText: "",
   hudNoticeUntil: 0,
+  animTime: 0,
+  playTime: 0,
+  showControlsHint: false,
+  paused: false,
   screen: "MAP", // "MAP" or "MENU"
   menuIndex: 0,
   chartMode: false,
@@ -836,7 +844,9 @@ const state = {
     x: candiaPort.seaX,
     y: candiaPort.seaY,
     angle: -Math.PI / 2, // Facing North into the Aegean
+    turnVel: 0,
     sailLevel: 0,        // 0..3 (0%, 35%, 70%, 100%)
+    sailFill: 0,         // 0..1 smooth canvas fill
     speed: 0,
     pointOfSailKey: "POS_BECALMED",
     landWarningTimer: 0,
@@ -1100,7 +1110,9 @@ function startSeaBattle(aiShip) {
       x: 104,
       y: 118,
       angle: -Math.PI / 2,
+      turnVel: 0,
       sailLevel: 2,
+      sailFill: 0.70,
       speed: 0,
       reloadTimer: 0,
       reloadDuration: 2.4
@@ -1118,6 +1130,7 @@ function startSeaBattle(aiShip) {
       y: 86,
       angle: Math.PI / 2,
       sailLevel: 2,
+      sailFill: 0.70,
       speed: 0,
       reloadTimer: 0.9,
       reloadDuration: 2.8,
@@ -1606,7 +1619,9 @@ function resetNewGame() {
   state.ship.x = candiaPort.seaX;
   state.ship.y = candiaPort.seaY;
   state.ship.angle = -Math.PI / 2;
+  state.ship.turnVel = 0;
   state.ship.sailLevel = 0;
+  state.ship.sailFill = 0;
   state.ship.speed = 0;
   state.ship.pointOfSailKey = "POS_BECALMED";
   state.ship.landWarningTimer = 0;
@@ -1615,6 +1630,9 @@ function resetNewGame() {
   state.camera.x = candiaPort.seaX;
   state.camera.y = candiaPort.seaY;
   state.chartMode = false;
+  state.paused = false;
+  state.playTime = 0;
+  state.showControlsHint = false;
   state.nearPort = candiaPort;
   state.lastNearPortId = candiaPort.id;
   state.screen = "MAP";
@@ -1645,6 +1663,22 @@ function togglePortLabels() {
   state.hudNoticeText = state.showPortLabels ? t("PORT_LABELS_ON") : t("PORT_LABELS_OFF");
   state.hudNoticeUntil = performance.now() + 1400;
   playBeep(state.showPortLabels ? 587 : 440, 0.05);
+}
+
+function toggleControlsHint() {
+  if (state.playTime < 60 && !state.showControlsHint) {
+    state.playTime = 60;
+    state.showControlsHint = false;
+  } else {
+    state.showControlsHint = !state.showControlsHint;
+  }
+  playBeep(state.showControlsHint ? 620 : 440, 0.05);
+}
+
+function togglePause() {
+  state.paused = !state.paused;
+  clearHeldKeys();
+  playBeep(state.paused ? 440 : 587, 0.05);
 }
 
 /* ==========================================================================
@@ -1873,11 +1907,40 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  // Captain / Title Menu toggle (Escape)
+  // Controls hint toggle (H)
+  if (code === "KeyH" || k === "h" || k === "η") {
+    toggleControlsHint();
+    return;
+  }
+
+  // Pause toggle (P)
+  if ((code === "KeyP" || k === "p" || k === "π") && !(window.location.hash === "#debug" && e.shiftKey)) {
+    if (state.paused) {
+      togglePause();
+      return;
+    }
+    if (state.screen === "MENU") {
+      state.screen = "MAP";
+      clearHeldKeys();
+      playBeep(587, 0.05);
+      return;
+    }
+    if (state.screen === "MAP" || state.screen === "BATTLE") {
+      togglePause();
+      return;
+    }
+  }
+
+  // Captain / Title Menu or Pause toggle (Escape)
   if (code === "Escape") {
+    if (state.paused) {
+      togglePause();
+      return;
+    }
     if (state.screen === "BATTLE_RESULT") {
       state.battleResult = null;
       state.screen = "MAP";
+      clearHeldKeys();
       playBeep(440, 0.05);
       return;
     }
@@ -1898,13 +1961,17 @@ window.addEventListener("keydown", (e) => {
     if (state.screen === "PORT") {
       state.screen = "MAP";
       state.portNoticeKey = "";
+      clearHeldKeys();
       playBeep(440, 0.05);
       return;
     }
     state.screen = state.screen === "MENU" ? "MAP" : "MENU";
+    clearHeldKeys();
     playBeep(440, 0.05);
     return;
   }
+
+  if (state.paused) return;
 
   if (state.screen === "BATTLE_RESULT") {
     if (code === "Enter" || code === "Space") {
@@ -2207,21 +2274,26 @@ function updateBattleSimulation(dt) {
   const eSpec = SHIPS[b.enemy.type] || SHIPS.nave;
   const sailFractions = [0, 0.35, 0.70, 1.0];
 
-  // 1. Player ship turning & wind/oar propulsion
+  // 1. Player ship turning & wind/oar propulsion (smooth rudder & gradual sail fill)
   let turnInput = 0;
   if (keys["ArrowLeft"] || keys["KeyA"]) turnInput -= 1;
   if (keys["ArrowRight"] || keys["KeyD"]) turnInput += 1;
-  if (turnInput !== 0) {
-    const turnFactor = (b.player.sailLevel === 0 && !pSpec.hasOars) ? 0.65 : 1.0;
-    b.player.angle = normalizeAngle(b.player.angle + turnInput * pSpec.turnRate * turnFactor * dt);
+  const turnFactor = (b.player.sailLevel === 0 && !pSpec.hasOars) ? 0.65 : 1.0;
+  const targetTurnVel = turnInput * pSpec.turnRate * turnFactor;
+  b.player.turnVel = (b.player.turnVel || 0) + (targetTurnVel - (b.player.turnVel || 0)) * Math.min(1, dt * 6.5);
+  if (Math.abs(b.player.turnVel) > 0.001) {
+    b.player.angle = normalizeAngle(b.player.angle + b.player.turnVel * dt);
   }
 
   const pWind = computeWindEfficiency(b.player.angle, state.wind.angle).factor;
-  const pSailFrac = sailFractions[b.player.sailLevel];
+  const pTargetSailFrac = sailFractions[b.player.sailLevel];
+  const pFillRate = pTargetSailFrac > (b.player.sailFill || 0) ? 1.35 : 2.2;
+  b.player.sailFill = (b.player.sailFill || 0) + (pTargetSailFrac - (b.player.sailFill || 0)) * Math.min(1, dt * pFillRate);
   const pOarBoost = pSpec.hasOars ? (b.player.sailLevel > 0 ? 0.26 : 0) : 0;
-  const pEff = Math.max(pOarBoost, pSailFrac * pWind);
+  const pEff = Math.max(pOarBoost, b.player.sailFill * pWind);
   const pTargetSpeed = pSpec.maxSpeed * 0.52 * pEff * state.wind.strength;
-  b.player.speed += (pTargetSpeed - b.player.speed) * Math.min(1, dt * 4);
+  const pAccelRate = pTargetSpeed > b.player.speed ? 1.8 : 2.4;
+  b.player.speed += (pTargetSpeed - b.player.speed) * Math.min(1, dt * pAccelRate);
 
   b.player.x += Math.cos(b.player.angle) * b.player.speed * dt;
   b.player.y += Math.sin(b.player.angle) * b.player.speed * dt;
@@ -2362,11 +2434,18 @@ function updateBattleSimulation(dt) {
 }
 
 function updateSimulation(dt) {
+  if (state.paused) return;
+  if (state.screen !== "MAP" && state.screen !== "BATTLE") return;
+
+  state.animTime += dt;
+  if (state.screen === "MAP") {
+    state.playTime += dt;
+  }
+
   if (state.screen === "BATTLE") {
     updateBattleSimulation(dt);
     return;
   }
-  if (state.screen !== "MAP") return;
 
   // 1. Slowly drift wind direction/strength and ease sea waves
   updateWindAndWaves(dt, 0.55);
@@ -2383,15 +2462,17 @@ function updateSimulation(dt) {
     if (keys["ArrowDown"] || keys["KeyS"]) state.camera.y += scrollSpeed * dt;
     state.camera.x = Math.max(80, Math.min(WORLD.WIDTH - 80, state.camera.x));
     state.camera.y = Math.max(60, Math.min(WORLD.HEIGHT - 60, state.camera.y));
+    state.ship.turnVel += (0 - state.ship.turnVel) * Math.min(1, dt * 6.5);
   } else {
-    // 3. Steer player ship (ArrowLeft/ArrowRight or A/D, or toward mouse click waypoint)
+    // 3. Steer player ship smoothly (ArrowLeft/ArrowRight or A/D, or toward mouse click waypoint)
     let turnInput = 0;
     if (keys["ArrowLeft"] || keys["KeyA"]) turnInput -= 1;
     if (keys["ArrowRight"] || keys["KeyD"]) turnInput += 1;
+    const turnFactor = state.ship.sailLevel === 0 ? 0.65 : 1.0;
+    let targetTurnVel = 0;
     if (turnInput !== 0) {
       state.navTarget = null;
-      const turnFactor = state.ship.sailLevel === 0 ? 0.65 : 1.0;
-      state.ship.angle = normalizeAngle(state.ship.angle + turnInput * shipSpec.turnRate * turnFactor * dt);
+      targetTurnVel = turnInput * shipSpec.turnRate * turnFactor;
     } else if (state.navTarget) {
       const ndx = state.navTarget.x - state.ship.x;
       const ndy = state.navTarget.y - state.ship.y;
@@ -2400,24 +2481,40 @@ function updateSimulation(dt) {
       } else {
         const desired = Math.atan2(ndy, ndx);
         const diff = normalizeAngle(desired - state.ship.angle);
-        state.ship.angle = normalizeAngle(state.ship.angle + Math.sign(diff) * Math.min(Math.abs(diff), shipSpec.turnRate * dt));
+        targetTurnVel = Math.max(-shipSpec.turnRate, Math.min(shipSpec.turnRate, diff * 2.5)) * turnFactor;
       }
+    }
+    state.ship.turnVel += (targetTurnVel - state.ship.turnVel) * Math.min(1, dt * 6.5);
+    if (Math.abs(state.ship.turnVel) > 0.001) {
+      state.ship.angle = normalizeAngle(state.ship.angle + state.ship.turnVel * dt);
     }
   }
 
-  // 4. Calculate speed from sail setting, wind angle, and oars (galleys/oared ships move a little even against the wind)
+  // 4. Sails take a moment to fill; speed accelerates and decelerates smoothly
   const sailFractions = [0, 0.35, 0.70, 1.0];
-  const sailFrac = sailFractions[state.ship.sailLevel];
+  const targetSailFrac = sailFractions[state.ship.sailLevel];
+  const fillRate = targetSailFrac > state.ship.sailFill ? 1.35 : 2.2;
+  state.ship.sailFill += (targetSailFrac - state.ship.sailFill) * Math.min(1, dt * fillRate);
+  if (Math.abs(targetSailFrac - state.ship.sailFill) < 0.005) {
+    state.ship.sailFill = targetSailFrac;
+  }
+
   const windEff = computeWindEfficiency(state.ship.angle, state.wind.angle);
 
-  if (state.ship.sailLevel === 0) {
-    state.ship.speed = 0;
+  if (state.ship.sailLevel === 0 && state.ship.sailFill < 0.02) {
     state.ship.pointOfSailKey = "POS_BECALMED";
   } else {
-    state.ship.pointOfSailKey = windEff.key;
-    const effectiveWind = shipSpec.hasOars ? Math.max(0.24, windEff.factor) : windEff.factor;
-    const targetSpeed = shipSpec.maxSpeed * sailFrac * effectiveWind * state.wind.strength;
-    state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * 4);
+    state.ship.pointOfSailKey = state.ship.sailLevel === 0 ? "POS_BECALMED" : windEff.key;
+  }
+
+  const effectiveWind = shipSpec.hasOars
+    ? Math.max(state.ship.sailLevel > 0 ? 0.24 : 0, windEff.factor)
+    : windEff.factor;
+  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength;
+  const accelRate = targetSpeed > state.ship.speed ? 1.7 : 2.3;
+  state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * accelRate);
+  if (state.ship.sailLevel === 0 && state.ship.speed < 0.15) {
+    state.ship.speed = 0;
   }
 
   // 5. Move ship with land collision protection
@@ -2700,7 +2797,7 @@ function buildLandCacheCanvas() {
 }
 
 function drawWindWaves(originX, originY, viewW = VIEW.W, viewH = VIEW.H) {
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   const wAngle = state.wind.waveAngle;
   const wStr = state.wind.waveStrength;
 
@@ -2831,7 +2928,7 @@ function drawCoastlines() {
   if (!landCacheCanvas) {
     buildLandCacheCanvas();
   }
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   const viewLeft = state.camera.x - VIEW.W / 2;
   const viewTop = state.camera.y - VIEW.H / 2;
 
@@ -2886,7 +2983,7 @@ function traceRoundedRect(x, y, w, h, r) {
 }
 
 function drawPorts() {
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
@@ -3046,7 +3143,7 @@ function drawPortLabels() {
 }
 
 function drawAiShips() {
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   const sc = CONFIG.SHIP_SCALE;
   for (let i = 0; i < state.aiShips.length; i++) {
     const ai = state.aiShips[i];
@@ -3127,7 +3224,7 @@ const shipWakeTrail = [];
 let wakeSpawnAccum = 0;
 
 function drawPlayerShip() {
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   const sc = CONFIG.SHIP_SCALE;
   const s = worldToScreen(state.ship.x, state.ship.y);
   const a = state.ship.angle;
@@ -3135,7 +3232,7 @@ function drawPlayerShip() {
   const sin = Math.sin(a);
 
   // 1. Update & render foam wake trail behind the ship (scaled by CONFIG.SHIP_SCALE)
-  if (state.ship.speed > 2) {
+  if (state.ship.speed > 2 && !state.paused && state.screen === "MAP") {
     wakeSpawnAccum += state.ship.speed * 0.015;
     if (wakeSpawnAccum >= 1.0) {
       wakeSpawnAccum = 0;
@@ -3267,8 +3364,8 @@ function drawPlayerShip() {
     ctx.translate(mast.x, 0);
     ctx.rotate(yardTilt);
 
-    if (state.ship.sailLevel > 0) {
-      const levelFrac = state.ship.sailLevel / 3;
+    if (state.ship.sailFill > 0.02) {
+      const levelFrac = state.ship.sailFill;
       const halfSpan = mast.span * (0.55 + 0.45 * levelFrac);
       const swell = (1.6 + 3.2 * levelFrac) * (0.45 + 0.55 * windEff * state.wind.strength);
 
@@ -3397,7 +3494,7 @@ function drawHeadingRule(x, y, w, color = CPC.SEPIA) {
 }
 
 function drawWindWidget() {
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   const hs = getHudScale();
   const compact = hs < 0.75;
   const fTitle = getHudFontSize(6.4, hs);
@@ -3698,7 +3795,10 @@ function drawHUD() {
     drawText(ctx, warnMsg, 3 + padX, warnY + padY - 0.3, CPC.FADED_RED, null, fSub);
   }
 
-  // 4. Bottom Edge Widget (Port Prompt or Control Hints)
+  // 4. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
+  const showHint = state.playTime < 60 || state.showControlsHint;
+  const hintStr = t("CONTROLS_HINT");
+
   if (state.nearPort) {
     const p = state.nearPort;
     const portTitle = `${t("NEAR_PORT")}: ${getPortDisplayName(p, true)}`;
@@ -3706,6 +3806,7 @@ function drawHUD() {
     const factionName = t("FACTIONS")[p.owner];
     const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
 
+    let portPanelY = 0;
     if (compact) {
       // Single compact line at bottom-left edge; drop shield ornament and extra line
       const subCompact = ` (${factionName} • ${prodNames})  `;
@@ -3715,6 +3816,7 @@ function drawHUD() {
       const ph = Math.ceil(fMain + padY * 2);
       const pw = Math.min(314, Math.ceil(padX * 2 + w1 + w2 + w3));
       const py = 200 - 2 - ph;
+      portPanelY = py;
       drawRoundedPanel(3, py, pw, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
       drawText(ctx, portTitle, 3 + padX, py + padY - 0.3, CPC.SEPIA, null, fMain, true);
       drawText(ctx, subCompact, 3 + padX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
@@ -3722,6 +3824,7 @@ function drawHUD() {
     } else {
       const ph = Math.ceil((fMain + fSub) + padY * 2.6);
       const py = 200 - 2 - ph;
+      portPanelY = py;
       drawRoundedPanel(3, py, 314, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
 
       traceRoundedRect(8, py + 3 * hs, 10 * hs, 14 * hs, 2.5 * hs);
@@ -3739,8 +3842,15 @@ function drawHUD() {
       const subLine = `${t("OWNER")}: ${factionName}   ${t("PRODUCES")}: ${prodNames}`;
       drawText(ctx, subLine, tx, py + padY + fMain + 1.2, CPC.INK_BROWN, null, fSub);
     }
-  } else {
-    const hintStr = t("CONTROLS_HINT");
+
+    if (showHint) {
+      const hh = Math.ceil(fSub + padY * 2);
+      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, fSub) + padX * 2));
+      const hy = portPanelY - Math.max(1.5, 2.5 * hs) - hh;
+      drawRoundedPanel(3, hy, hw, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
+      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, fSub);
+    }
+  } else if (showHint) {
     if (compact) {
       // Single compact control-hints bar along bottom-left corner
       const hh = Math.ceil(fSub + padY * 2);
@@ -3756,6 +3866,25 @@ function drawHUD() {
       drawText(ctx, hintStr, 3 + padX, hy + padY + fMain + 1.2, CPC.INK_BROWN, null, fSub);
     }
   }
+}
+
+function drawPauseOverlay() {
+  const hs = getHudScale();
+  const fTitle = Math.max(7.2, getHudFontSize(12.0, hs));
+  const fHint = Math.max(4.8, getHudFontSize(7.6, hs));
+  const titleStr = t("PAUSED_TITLE");
+  const hintStr = t("PAUSED_HINT");
+  const tw = measureTextWidth(ctx, titleStr, fTitle, true);
+  const hw = measureTextWidth(ctx, hintStr, fHint);
+  const bw = Math.max(132, Math.ceil(Math.max(tw, hw) + 28));
+  const bh = Math.ceil(fTitle + fHint + 22);
+  const bx = Math.round((VIEW.W - bw) * 0.5);
+  const by = Math.round((VIEW.H - bh) * 0.5);
+
+  drawRoundedPanel(bx, by, bw, bh, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawText(ctx, titleStr, bx + (bw - tw) * 0.5, by + 6, CPC.SEPIA, null, fTitle, true);
+  drawHeadingRule(bx + 18, by + 8 + fTitle, bw - 36, CPC.SEPIA);
+  drawText(ctx, hintStr, bx + (bw - hw) * 0.5, by + 13 + fTitle, CPC.INK_BROWN, null, fHint);
 }
 
 function drawMenuModal() {
@@ -3807,6 +3936,7 @@ const ENCOUNTER_BTN_RECTS = [
 ];
 
 canvas.addEventListener("click", (e) => {
+  if (state.paused) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const px = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
@@ -3934,7 +4064,7 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineCo
 function drawPortScreen() {
   const p = state.currentPort || state.nearPort || candiaPort;
   const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
 
   // Outer port modal frame
   drawRoundedPanel(18, 20, 284, 154, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
@@ -4190,7 +4320,7 @@ function drawEncounterModal() {
   if (!ai) return;
   const faction = FACTIONS[ai.faction] || FACTIONS.ottoman;
   const spec = SHIPS[ai.type] || SHIPS.nave;
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
 
   drawRoundedPanel(46, 36, 228, 126, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
@@ -4247,7 +4377,7 @@ function drawEncounterModal() {
 }
 
 function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = false) {
-  const now = performance.now() * 0.001;
+  const now = state.animTime;
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
   const spec = SHIPS[typeId] || SHIPS.brigantine;
   const faction = FACTIONS[factionId] || FACTIONS.venice;
@@ -4320,10 +4450,10 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
   ctx.ellipse(-0.5, 0, 5.8, 3.0, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Sails swelling with wind
+  // Sails swelling with wind (supports gradual sailFill 0..1 or discrete sailLevel 0..3)
   const windEff = computeWindEfficiency(angle, state.wind.angle).factor;
-  if (sailLevel > 0) {
-    const lf = sailLevel / 3;
+  const lf = isPlayer && state.battle ? state.battle.player.sailFill : (sailLevel / 3);
+  if (lf > 0.02) {
     const span = 6.2 * (0.55 + 0.45 * lf);
     const swell = (2.0 + 3.2 * lf) * (0.45 + 0.55 * windEff);
     ctx.fillStyle = PALETTE[62];
@@ -4550,6 +4680,9 @@ function render() {
 
   if (state.screen === "BATTLE") {
     drawBattleScreen();
+    if (state.paused) {
+      drawPauseOverlay();
+    }
     ctx.restore();
     return;
   }
@@ -4584,6 +4717,10 @@ function render() {
     drawBattleResultModal();
   } else if (state.screen === "MENU") {
     drawMenuModal();
+  }
+
+  if (state.paused) {
+    drawPauseOverlay();
   }
 
   ctx.restore();

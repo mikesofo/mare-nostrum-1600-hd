@@ -66,8 +66,8 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, drawRoundedPanel, drawWindWidget, drawMinimap, drawHUD, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
-   - MAIN LOOP  (loop)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, drawRoundedPanel, drawHeadingRule, drawWindWidget, drawMinimap, drawHUD, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
+   - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
 /* ==========================================================================
@@ -111,15 +111,15 @@ const PALETTE = [
   "#A64500", "#C75606", "#E66812", "#FA7C22", "#FF9238", "#FFA752", "#FFBC6E", "#FFD08A",
   "#FFE2A8", "#FFF0C4", "#1A2442", "#25335C", "#324478", "#415794", "#526BB0", "#6581CC",
   "#7B98E3", "#93B0F5", "#ADC7FF", "#C7DAFF", "#E0EBFF", "#F2F7FF", "#FFE3CC", "#FFF1E6",
-  // 216..255: Dark Outlines, Slate, Iron, Silver & Neutral Greys
+  // 216..255: Dark Outlines, Slate, Iron, Silver, Neutral Greys & 1600 Old-Book Inks
   "#08090C", "#0E1016", "#141720", "#1B1F2B", "#222736", "#2A3042", "#333A4F", "#3D455C",
   "#47506A", "#525C78", "#5E6987", "#6B7796", "#7985A5", "#8894B4", "#98A4C2", "#A9B4CF",
   "#BAC4DC", "#CCD4E8", "#DEE4F2", "#F0F4FA", "#121212", "#1C1C1C", "#262626", "#303030",
   "#3B3B3B", "#474747", "#545454", "#616161", "#6E6E6E", "#7C7C7C", "#8A8A8A", "#999999",
-  "#A8A8A8", "#B8B8B8", "#C8C8C8", "#D6D6D6", "#E3E3E3", "#EDEDED", "#F6F6F6", "#FCFCFC"
+  "#A8A8A8", "#F3E9D2", "#E6D5B0", "#3B2F2A", "#6B4A2B", "#8B3A3A", "#2F3E5C", "#A8874E"
 ];
 
-// Core palette aliases mapped into PALETTE[0..15]
+// Core palette aliases mapped into PALETTE
 const CPC = {
   BLACK:         PALETTE[0],
   BLUE:          PALETTE[1],
@@ -136,7 +136,14 @@ const CPC = {
   BRIGHT_RED:    PALETTE[12],
   MAGENTA:       PALETTE[13],
   WHITE:         PALETTE[14],
-  GREY:          PALETTE[15]
+  GREY:          PALETTE[15],
+  PARCHMENT:     PALETTE[249],
+  AGED_PAPER:    PALETTE[250],
+  INK_BROWN:     PALETTE[251],
+  SEPIA:         PALETTE[252],
+  FADED_RED:     PALETTE[253],
+  INDIGO_INK:    PALETTE[254],
+  MUTED_GOLD:    PALETTE[255]
 };
 
 // === SECTION: STRINGS ===
@@ -675,33 +682,33 @@ const MAP_POLYGONS = [
 ];
 
 /* ==========================================================================
-   2. SYSTEM SANS-SERIF TEXT RENDERER (Greek & Latin, Bold Cartoon Outlines)
+   2. 1600 OLD-BOOK SERIF TEXT RENDERER (EB Garamond "EBG", Greek & Latin)
    ========================================================================== */
 
-const UI_FONT_FAMILY = '"DejaVu Sans", "Noto Sans", "Liberation Sans", Arial, sans-serif';
+const UI_FONT_FAMILY = '"EBG", serif';
 
-function setFont(ctx, sizePx = 7, bold = true) {
-  ctx.font = `${bold ? "bold " : ""}${sizePx}px ${UI_FONT_FAMILY}`;
+function setFont(ctx, sizePx = 7.5, italic = false) {
+  ctx.font = `${italic ? "italic " : ""}${sizePx}px ${UI_FONT_FAMILY}`;
   ctx.textBaseline = "top";
 }
 
-function measureTextWidth(ctx, text, sizePx = 7) {
-  setFont(ctx, sizePx, true);
+function measureTextWidth(ctx, text, sizePx = 7.5, italic = false) {
+  setFont(ctx, sizePx, italic);
   if (typeof ctx.measureText === "function") {
     const m = ctx.measureText(String(text));
     if (m && typeof m.width === "number") return m.width;
   }
-  return String(text).length * (sizePx * 0.62);
+  return String(text).length * (sizePx * 0.52);
 }
 
-function drawText(ctx, text, x, y, color = PALETTE[14], outlineColor = PALETTE[216], sizePx = 6.5) {
+function drawText(ctx, text, x, y, color = CPC.INK_BROWN, outlineColor = null, sizePx = 7.2, italic = false) {
   const str = String(text);
-  setFont(ctx, sizePx, true);
+  setFont(ctx, sizePx, italic);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   if (outlineColor) {
     ctx.strokeStyle = outlineColor;
-    ctx.lineWidth = Math.max(1.6, sizePx * 0.32);
+    ctx.lineWidth = Math.max(1.2, sizePx * 0.24);
     ctx.strokeText(str, x, y);
   }
   ctx.fillStyle = color;
@@ -2657,33 +2664,36 @@ function drawPorts() {
     ctx.fill();
     ctx.stroke();
 
-    // 5. Port name on a chunky rounded panel near camera centre or ship
+    // 5. Port name: ink brown italic on a faint parchment halo over the sea
     const distToCam = Math.hypot(p.x - state.camera.x, p.y - state.camera.y);
     if (distToCam < 145 || isNear) {
       const label = getPortDisplayName(p, false);
-      const fontSize = 5.4;
-      const textW = Math.ceil(measureTextWidth(ctx, label, fontSize));
+      const fontSize = 6.8;
+      const textW = Math.ceil(measureTextWidth(ctx, label, fontSize, true));
       const padX = 4;
-      const panelW = textW + padX * 2 + 6;
+      const panelW = textW + padX * 2 + 5;
       const panelH = 10.5;
       const lx = Math.max(3, Math.min(317 - panelW, Math.round(s.x - panelW / 2)));
       const ly = s.y < VIEW.Y + 24 ? Math.round(s.y + 6) : Math.round(s.y - 21);
 
-      traceRoundedRect(lx, ly, panelW, panelH, 4);
-      ctx.fillStyle = isNear ? PALETTE[145] : PALETTE[218];
+      ctx.save();
+      ctx.globalAlpha = isNear ? 0.92 : 0.78;
+      traceRoundedRect(lx, ly, panelW, panelH, 3);
+      ctx.fillStyle = isNear ? CPC.PARCHMENT : CPC.AGED_PAPER;
       ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = isNear ? PALETTE[152] : PALETTE[216];
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = isNear ? CPC.FADED_RED : CPC.SEPIA;
       ctx.stroke();
+      ctx.restore();
 
-      // Faction colour badge dot inside panel
+      // Small faction dot
       ctx.fillStyle = faction.color;
       ctx.beginPath();
-      ctx.arc(lx + 4.5, ly + panelH * 0.5, 1.8, 0, Math.PI * 2);
+      ctx.arc(lx + 4, ly + panelH * 0.5, 1.4, 0, Math.PI * 2);
       ctx.fill();
 
-      const textColor = isNear ? PALETTE[154] : PALETTE[14];
-      drawText(ctx, label, lx + padX + 4.5, ly + 2.2, textColor, PALETTE[216], fontSize);
+      const textColor = isNear ? CPC.FADED_RED : CPC.INK_BROWN;
+      drawText(ctx, label, lx + padX + 4, ly + 1.5, textColor, CPC.PARCHMENT, fontSize, true);
     }
   }
 }
@@ -2961,31 +2971,52 @@ function getCompassLabel(angleRad) {
   return t("COMPASS")[idx];
 }
 
-// Draw a chunky VGA arcade rounded panel with dark outline and inner bevel
-function drawRoundedPanel(x, y, w, h, r, bgTop, bgBot, trimColor = PALETTE[150]) {
-  // Drop shadow
-  traceRoundedRect(x + 1, y + 1.5, w, h, r);
-  ctx.fillStyle = PALETTE[216];
-  ctx.fill();
-
-  // Gradient panel body
+// Draw a 1600 book/chart parchment panel with soft aged-paper edge and thin sepia border
+function drawRoundedPanel(x, y, w, h, r, bgTop = CPC.PARCHMENT, bgBot = CPC.AGED_PAPER, trimColor = CPC.SEPIA) {
+  // Soft aged-paper outer edge
   traceRoundedRect(x, y, w, h, r);
   const grad = ctx.createLinearGradient(x, y, x, y + h);
-  grad.addColorStop(0, bgTop);
-  grad.addColorStop(1, bgBot);
+  grad.addColorStop(0, CPC.AGED_PAPER);
+  grad.addColorStop(0.18, bgTop || CPC.PARCHMENT);
+  grad.addColorStop(0.82, bgTop || CPC.PARCHMENT);
+  grad.addColorStop(1, bgBot || CPC.AGED_PAPER);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Inner brass/colored trim rim
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = trimColor;
+  // Soft aged-paper inner edge frame
+  traceRoundedRect(x + 0.8, y + 0.8, Math.max(1, w - 1.6), Math.max(1, h - 1.6), Math.max(1, r - 0.5));
+  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = CPC.AGED_PAPER;
   ctx.stroke();
 
-  // Outer thick dark cartoon outline
-  traceRoundedRect(x - 0.6, y - 0.6, w + 1.2, h + 1.2, r + 0.5);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = PALETTE[216];
+  // Thin sepia border
+  traceRoundedRect(x, y, w, h, r);
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = trimColor || CPC.SEPIA;
   ctx.stroke();
+}
+
+// Draw a 1600 double rule with a small diamond ornament under screen headings
+function drawHeadingRule(x, y, w, color = CPC.SEPIA) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  ctx.moveTo(x + 6, y + 1.6);
+  ctx.lineTo(x + w - 6, y + 1.6);
+  ctx.stroke();
+
+  const cx = x + w * 0.5;
+  const cy = y + 0.8;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 1.4);
+  ctx.lineTo(cx + 2.2, cy);
+  ctx.lineTo(cx, cy + 1.4);
+  ctx.lineTo(cx - 2.2, cy);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawWindWidget() {
@@ -2995,32 +3026,32 @@ function drawWindWidget() {
   const ww = 69;
   const wh = 46;
 
-  drawRoundedPanel(wx, wy, ww, wh, 5, PALETTE[221], PALETTE[218], PALETTE[150]);
+  drawRoundedPanel(wx, wy, ww, wh, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-  drawText(ctx, t("WIND"), wx + 6, wy + 3.5, PALETTE[154], PALETTE[216], 5.6);
+  drawText(ctx, t("WIND"), wx + 6, wy + 2.5, CPC.SEPIA, null, 6.4, true);
 
-  // Cartoon Compass Rose dial
+  // Old-chart Compass Rose dial
   const cx = wx + 18;
   const cy = wy + 27;
   const dialR = 11.5;
 
-  ctx.fillStyle = PALETTE[18];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.6;
+  ctx.fillStyle = CPC.AGED_PAPER;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.8;
   ctx.beginPath();
   ctx.arc(cx, cy, dialR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.strokeStyle = PALETTE[151];
-  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.5;
   ctx.beginPath();
-  ctx.arc(cx, cy, dialR - 1.2, 0, Math.PI * 2);
+  ctx.arc(cx, cy, dialR - 1.4, 0, Math.PI * 2);
   ctx.stroke();
 
   // Cardinal tick marks
-  ctx.strokeStyle = PALETTE[39];
-  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.7;
   for (let k = 0; k < 4; k++) {
     const ka = k * (Math.PI / 2);
     ctx.beginPath();
@@ -3038,43 +3069,43 @@ function drawWindWidget() {
   ctx.translate(cx, cy);
   ctx.rotate(wa);
 
-  ctx.fillStyle = PALETTE[41];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.2;
+  ctx.fillStyle = CPC.FADED_RED;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.7;
   ctx.beginPath();
   ctx.moveTo(pulseLen, 0);
-  ctx.lineTo(1.5, -4.2);
-  ctx.lineTo(2.5, -1.5);
-  ctx.lineTo(-pulseLen * 0.75, -1.5);
+  ctx.lineTo(1.5, -3.8);
+  ctx.lineTo(2.5, -1.2);
+  ctx.lineTo(-pulseLen * 0.75, -1.2);
   ctx.lineTo(-pulseLen * 0.55, 0);
-  ctx.lineTo(-pulseLen * 0.75, 1.5);
-  ctx.lineTo(2.5, 1.5);
-  ctx.lineTo(1.5, 4.2);
+  ctx.lineTo(-pulseLen * 0.75, 1.2);
+  ctx.lineTo(2.5, 1.2);
+  ctx.lineTo(1.5, 3.8);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
   // Center brass pivot pin
-  ctx.fillStyle = PALETTE[152];
+  ctx.fillStyle = CPC.MUTED_GOLD;
   ctx.beginPath();
-  ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, 1.3, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
   // Direction label & Beaufort knots readout
   const dirLabel = getCompassLabel(state.wind.angle);
   const knots = Math.round(state.wind.strength * 20);
-  drawText(ctx, dirLabel, wx + 35, wy + 13, PALETTE[42], PALETTE[216], 7.0);
-  drawText(ctx, `${knots} KT`, wx + 35, wy + 23.5, PALETTE[14], PALETTE[216], 5.6);
+  drawText(ctx, dirLabel, wx + 35, wy + 11.5, CPC.SEPIA, null, 7.6);
+  drawText(ctx, `${knots} KT`, wx + 35, wy + 22.5, CPC.INK_BROWN, null, 6.4);
 
-  // Rounded Beaufort strength pips
+  // Beaufort strength pips
   const bars = Math.max(1, Math.min(5, Math.round(state.wind.strength * 5)));
   for (let b = 0; b < 5; b++) {
-    traceRoundedRect(wx + 35 + b * 6, wy + 35, 4.5, 5.5, 1.5);
-    ctx.fillStyle = b < bars ? PALETTE[152] : PALETTE[19];
+    traceRoundedRect(wx + 35 + b * 6, wy + 35, 4.5, 5.5, 1.2);
+    ctx.fillStyle = b < bars ? CPC.SEPIA : CPC.AGED_PAPER;
     ctx.fill();
-    ctx.lineWidth = 0.9;
-    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = CPC.SEPIA;
     ctx.stroke();
   }
 }
@@ -3085,15 +3116,18 @@ function drawMinimap() {
   const mw = 45;
   const mh = 49;
 
-  drawRoundedPanel(mx - 2, my - 2, mw + 4, mh + 4, 4.5, PALETTE[20], PALETTE[18], PALETTE[150]);
+  drawRoundedPanel(mx - 2, my - 2, mw + 4, mh + 4, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
   ctx.save();
   traceRoundedRect(mx, my, mw, mh, 3);
   ctx.clip();
 
-  ctx.fillStyle = PALETTE[88];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 0.6;
+  ctx.fillStyle = CPC.AGED_PAPER;
+  ctx.fillRect(mx, my, mw, mh);
+
+  ctx.fillStyle = PALETTE[77];
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.5;
   for (let i = 0; i < MAP_POLYGONS.length; i++) {
     const pts = MAP_POLYGONS[i].points;
     ctx.beginPath();
@@ -3108,14 +3142,14 @@ function drawMinimap() {
     ctx.stroke();
   }
 
-  // Pulsing player beacon on minimap
+  // Player beacon on minimap
   const sx = mx + (state.ship.x / WORLD.WIDTH) * mw;
   const sy = my + (state.ship.y / WORLD.HEIGHT) * mh;
-  ctx.fillStyle = PALETTE[152];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.0;
+  ctx.fillStyle = CPC.FADED_RED;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.7;
   ctx.beginPath();
-  ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+  ctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -3123,42 +3157,39 @@ function drawMinimap() {
 }
 
 function drawHUD() {
-  // 1. Top rounded arcade panels: Day, Gold, Food/Crew, Sail, Lang/Mute
+  // 1. Top old-book parchment panels: Day, Gold, Food/Crew, Sail, Lang/Mute
   // Day Panel
-  drawRoundedPanel(3, 2, 50, 14, 4, PALETTE[221], PALETTE[218], PALETTE[150]);
-  ctx.fillStyle = PALETTE[153];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1;
+  drawRoundedPanel(3, 2, 50, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  ctx.fillStyle = CPC.SEPIA;
   ctx.beginPath();
-  ctx.arc(10, 9, 3.2, 0, Math.PI * 2);
+  ctx.arc(9.5, 9, 2.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.stroke();
-  drawText(ctx, `${t("DAY")} ${state.day}`, 16, 4.8, PALETTE[154], PALETTE[216], 6.0);
+  drawText(ctx, `${t("DAY")} ${state.day}`, 14.5, 4.0, CPC.INK_BROWN, null, 6.8);
 
   // Gold Panel
-  drawRoundedPanel(56, 2, 58, 14, 4, PALETTE[221], PALETTE[218], PALETTE[151]);
-  ctx.fillStyle = PALETTE[152];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1;
+  drawRoundedPanel(55, 2, 59, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  ctx.fillStyle = CPC.MUTED_GOLD;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.6;
   ctx.beginPath();
-  ctx.arc(63, 9, 3.4, 0, Math.PI * 2);
+  ctx.arc(62, 9, 2.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  drawText(ctx, `${t("GOLD")} ${state.gold}`, 69, 4.8, PALETTE[153], PALETTE[216], 6.0);
+  drawText(ctx, `${t("GOLD")} ${state.gold}`, 67.5, 4.0, CPC.MUTED_GOLD, null, 6.8);
 
-  // Food, Hull & Crew Panel
+  // Hull & Crew Panel
   const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
-  drawRoundedPanel(116, 2, 80, 14, 4, PALETTE[221], PALETTE[218], PALETTE[88]);
-  drawText(ctx, `${t("HULL")}:${state.ship.hull}/${state.ship.maxHull} ${t("CREW")}:${state.crew}/${shipSpec.maxCrew}`, 120, 4.8, PALETTE[91], PALETTE[216], 5.2);
+  drawRoundedPanel(116, 2, 80, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawText(ctx, `${t("HULL")}:${state.ship.hull}/${state.ship.maxHull} ${t("CREW")}:${state.crew}/${shipSpec.maxCrew}`, 119.5, 4.2, CPC.INK_BROWN, null, 6.0);
 
   // Sail Level Panel
-  drawRoundedPanel(198, 2, 64, 14, 4, PALETTE[221], PALETTE[218], PALETTE[39]);
-  drawText(ctx, `${t("SAIL")} ${t("SAIL_LEVELS")[state.ship.sailLevel]}`, 204, 4.8, PALETTE[43], PALETTE[216], 5.8);
+  drawRoundedPanel(198, 2, 64, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawText(ctx, `${t("SAIL")} ${t("SAIL_LEVELS")[state.ship.sailLevel]}`, 202.5, 4.0, CPC.INK_BROWN, null, 6.4);
 
   // Language & Sound Badge Panel
-  drawRoundedPanel(265, 2, 52, 14, 4, PALETTE[221], PALETTE[218], PALETTE[150]);
+  drawRoundedPanel(264, 2, 53, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
   const sndMark = state.muted ? "M:OFF" : "M:ON";
-  drawText(ctx, `L:${state.lang.toUpperCase()} ${sndMark}`, 270, 5.0, PALETTE[61], PALETTE[216], 5.4);
+  drawText(ctx, `L:${state.lang.toUpperCase()} ${sndMark}`, 268.5, 4.2, CPC.SEPIA, null, 6.0);
 
   // 2. Ship Type, Speed, Point-of-Sail & Daily Sailing Costs Panel (top-left of viewport)
   const knots = Math.round(state.ship.speed * 0.25);
@@ -3166,59 +3197,58 @@ function drawHUD() {
   const dailyFood = getDailyFoodRations();
   const shipName = getShipTypeName(state.ship.type);
   const posText = `${shipName} | ${t(state.ship.pointOfSailKey)} ${knots}KT | ${t("FOOD")}:${state.food} (-${dailyGold}${t("GOLD")}/-${dailyFood}${t("FOOD")}) ${t("MORALE")}:${state.morale}%`;
-  const posW = Math.max(140, Math.min(241, Math.ceil(measureTextWidth(ctx, posText, 4.8)) + 10));
-  drawRoundedPanel(4, 21, posW, 14, 4, PALETTE[20], PALETTE[17], PALETTE[39]);
-  drawText(ctx, posText, 8, 24.5, PALETTE[44], PALETTE[216], 4.8);
+  const posW = Math.max(145, Math.min(241, Math.ceil(measureTextWidth(ctx, posText, 5.8)) + 10));
+  drawRoundedPanel(4, 21, posW, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawText(ctx, posText, 8, 23.8, CPC.INK_BROWN, null, 5.8);
 
   // 3. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
   if (state.ship.moraleWarningTimer > 0) {
     const msg = t("LOW_MORALE_WARN");
-    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.6)) + 14;
-    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
-    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.6);
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 6.4)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED);
+    drawText(ctx, msg, 11, 40.5, CPC.FADED_RED, null, 6.4);
   } else if (state.ship.starveWarningTimer > 0) {
     const msg = t("STARVING");
-    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.8)) + 14;
-    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
-    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.8);
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 6.4)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED);
+    drawText(ctx, msg, 11, 40.5, CPC.FADED_RED, null, 6.4);
   } else if (state.ship.landWarningTimer > 0) {
     const msg = t("LAND_AHOY");
-    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.8)) + 14;
-    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
-    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.8);
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 6.4)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED);
+    drawText(ctx, msg, 11, 40.5, CPC.FADED_RED, null, 6.4);
   } else if (state.chartMode) {
     const msg = t("CHART_MODE");
-    const boxW = Math.ceil(measureTextWidth(ctx, msg, 5.6)) + 14;
-    drawRoundedPanel(4, 38, boxW, 14, 4, PALETTE[146], PALETTE[144], PALETTE[152]);
-    drawText(ctx, msg, 11, 41, PALETTE[154], PALETTE[216], 5.6);
+    const boxW = Math.ceil(measureTextWidth(ctx, msg, 6.4)) + 14;
+    drawRoundedPanel(4, 38, boxW, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+    drawText(ctx, msg, 11, 40.5, CPC.FADED_RED, null, 6.4);
   }
 
-  // 4. Bottom Rounded Banner (Port Arrival or Voyage Controls)
+  // 4. Bottom Banner (Port Arrival or Voyage Controls)
   if (state.nearPort) {
     const p = state.nearPort;
-    const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
-    drawRoundedPanel(3, 176, 314, 22, 5, PALETTE[221], PALETTE[218], faction.color);
+    drawRoundedPanel(3, 176, 314, 22, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-    // Faction shield emblem on the left
-    traceRoundedRect(8, 180, 10, 14, 3);
-    ctx.fillStyle = faction.color;
+    // Subtle period shield emblem on the left
+    traceRoundedRect(8, 180, 10, 14, 2.5);
+    ctx.fillStyle = CPC.AGED_PAPER;
     ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = CPC.SEPIA;
     ctx.stroke();
 
     const portTitle = `${t("NEAR_PORT")}: ${getPortDisplayName(p, true)}`;
-    drawText(ctx, portTitle, 22, 178.5, PALETTE[154], PALETTE[216], 6.0);
-    drawText(ctx, t("ENTER_PORT_HINT"), 238, 178.5, PALETTE[6], PALETTE[216], 5.4);
+    drawText(ctx, portTitle, 22, 177.8, CPC.SEPIA, null, 6.8, true);
+    drawText(ctx, t("ENTER_PORT_HINT"), 230, 178.2, CPC.FADED_RED, null, 6.2);
 
     const factionName = t("FACTIONS")[p.owner];
     const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
     const subLine = `${t("OWNER")}: ${factionName}   ${t("PRODUCES")}: ${prodNames}`;
-    drawText(ctx, subLine, 22, 188, PALETTE[45], PALETTE[216], 5.4);
+    drawText(ctx, subLine, 22, 187.5, CPC.INK_BROWN, null, 6.0);
   } else {
-    drawRoundedPanel(3, 176, 314, 22, 5, PALETTE[221], PALETTE[218], PALETTE[150]);
-    drawText(ctx, `${t("TITLE")}  -  ${t("SUBTITLE")}`, 10, 178.5, PALETTE[154], PALETTE[216], 5.8);
-    drawText(ctx, t("CONTROLS_HINT"), 10, 188, PALETTE[231], PALETTE[216], 5.2);
+    drawRoundedPanel(3, 176, 314, 22, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+    drawText(ctx, `${t("TITLE")}  —  ${t("SUBTITLE")}`, 10, 177.8, CPC.SEPIA, null, 6.8, true);
+    drawText(ctx, t("CONTROLS_HINT"), 10, 187.5, CPC.INK_BROWN, null, 6.0);
   }
 }
 
@@ -3228,10 +3258,16 @@ function drawMenuModal() {
   const bw = 236;
   const bh = 128;
 
-  drawRoundedPanel(bx, by, bw, bh, 8, PALETTE[222], PALETTE[218], PALETTE[152]);
+  drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-  drawText(ctx, t("TITLE"), bx + 36, by + 12, PALETTE[153], PALETTE[216], 9.0);
-  drawText(ctx, t("SUBTITLE"), bx + 34, by + 26, PALETTE[43], PALETTE[216], 5.8);
+  const titleStr = t("TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 10.5, true);
+  drawText(ctx, titleStr, bx + (bw - titleW) * 0.5, by + 9, CPC.SEPIA, null, 10.5, true);
+
+  const subStr = t("SUBTITLE");
+  const subW = measureTextWidth(ctx, subStr, 6.6, true);
+  drawText(ctx, subStr, bx + (bw - subW) * 0.5, by + 23, CPC.INK_BROWN, null, 6.6, true);
+  drawHeadingRule(bx + 22, by + 35, bw - 44, CPC.SEPIA);
 
   const items = [
     t("MENU_RESUME"),
@@ -3244,10 +3280,10 @@ function drawMenuModal() {
     const iy = by + 46 + i * 18;
     const selected = state.menuIndex === i;
     if (selected) {
-      drawRoundedPanel(bx + 14, iy - 2, bw - 28, 14, 4, PALETTE[24], PALETTE[20], PALETTE[152]);
+      drawRoundedPanel(bx + 14, iy - 2, bw - 28, 14, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK);
     }
-    const prefix = selected ? "> " : "  ";
-    drawText(ctx, prefix + items[i], bx + 20, iy + 1, selected ? PALETTE[154] : PALETTE[14], PALETTE[216], 6.2);
+    const prefix = selected ? "» " : "  ";
+    drawText(ctx, prefix + items[i], bx + 20, iy + 0.5, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 7.2);
   }
 }
 
@@ -3342,14 +3378,14 @@ canvas.addEventListener("click", (e) => {
   }
 });
 
-function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineColor, fontSize) {
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineColor, fontSize, italic = false) {
   const words = String(text).split(" ");
   let line = "";
   let cy = y;
   for (let i = 0; i < words.length; i++) {
     const testLine = line ? line + " " + words[i] : words[i];
-    if (measureTextWidth(ctx, testLine, fontSize) > maxWidth && line) {
-      drawText(ctx, line, x, cy, color, outlineColor, fontSize);
+    if (measureTextWidth(ctx, testLine, fontSize, italic) > maxWidth && line) {
+      drawText(ctx, line, x, cy, color, outlineColor, fontSize, italic);
       line = words[i];
       cy += lineHeight;
     } else {
@@ -3357,7 +3393,7 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineCo
     }
   }
   if (line) {
-    drawText(ctx, line, x, cy, color, outlineColor, fontSize);
+    drawText(ctx, line, x, cy, color, outlineColor, fontSize, italic);
   }
 }
 
@@ -3367,21 +3403,22 @@ function drawPortScreen() {
   const now = performance.now() * 0.001;
 
   // Outer port modal frame
-  drawRoundedPanel(18, 20, 284, 154, 8, PALETTE[222], PALETTE[218], faction.color);
+  drawRoundedPanel(18, 20, 284, 154, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-  // 1. Header: Port Name, Owner Faction badge & Flag, Port Size
-  drawText(ctx, getPortDisplayName(p, true), 28, 27, PALETTE[154], PALETTE[216], 7.6);
+  // 1. Header: Port Name (italic sepia), Owner Faction & Port Size + double rule ornament
+  drawText(ctx, getPortDisplayName(p, true), 28, 25, CPC.SEPIA, null, 8.8, true);
 
   const sizeLabel = t("PORT_SIZES")[p.size] || t("PORT_SIZES")[1];
   const ownerLabel = `${t("OWNER")}: ${t("FACTIONS")[p.owner]}  |  ${sizeLabel}`;
-  drawText(ctx, ownerLabel, 28, 39, faction.color, PALETTE[216], 5.6);
+  drawText(ctx, ownerLabel, 28, 37, CPC.INK_BROWN, null, 6.2);
+  drawHeadingRule(28, 46.5, 264, CPC.SEPIA);
 
-  // 2. Cartoon Harbour Banner Illustration (sky, sea, quay, town houses & fluttering faction flag)
+  // 2. Harbour Banner Illustration (sky, sea, quay, town houses & fluttering faction flag)
   const vx = 28, vy = 50, vw = 264, vh = 52;
-  drawRoundedPanel(vx, vy, vw, vh, 5, PALETTE[204], PALETTE[23], PALETTE[150]);
+  drawRoundedPanel(vx, vy, vw, vh, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
   ctx.save();
-  traceRoundedRect(vx + 1, vy + 1, vw - 2, vh - 2, 4);
+  traceRoundedRect(vx + 1, vy + 1, vw - 2, vh - 2, 3.5);
   ctx.clip();
 
   // Sky & distant hills
@@ -3392,8 +3429,8 @@ function drawPortScreen() {
   ctx.fillRect(vx, vy, vw, 30);
 
   ctx.fillStyle = PALETTE[103];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.moveTo(vx, vy + 30);
   ctx.quadraticCurveTo(vx + 55, vy + 14, vx + 120, vy + 28);
@@ -3409,10 +3446,10 @@ function drawPortScreen() {
   ctx.fillRect(vx, vy + 30, vw, 22);
   ctx.fillStyle = PALETTE[71];
   ctx.fillRect(vx, vy + 27, 195, 7);
-  ctx.strokeStyle = PALETTE[216];
+  ctx.strokeStyle = CPC.INK_BROWN;
   ctx.strokeRect(vx, vy + 27, 195, 7);
 
-  // Cartoon harbour houses & fortress tower
+  // Harbour houses & fortress tower
   const houseCount = 3 + p.size * 2;
   for (let h = 0; h < houseCount; h++) {
     const hx = vx + 14 + h * 24;
@@ -3421,8 +3458,8 @@ function drawPortScreen() {
     const hy = vy + 27 - hh;
 
     ctx.fillStyle = (h % 2 === 0) ? PALETTE[61] : PALETTE[75];
-    ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = CPC.INK_BROWN;
+    ctx.lineWidth = 0.9;
     ctx.fillRect(hx, hy, hw, hh);
     ctx.strokeRect(hx, hy, hw, hh);
 
@@ -3441,8 +3478,8 @@ function drawPortScreen() {
   const fx = vx + 225;
   const fy = vy + 28;
   ctx.fillStyle = PALETTE[70];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 1.0;
   ctx.fillRect(fx - 10, fy - 12, 20, 16);
   ctx.strokeRect(fx - 10, fy - 12, 20, 16);
 
@@ -3465,51 +3502,54 @@ function drawPortScreen() {
   ctx.restore();
 
   // 3. Flavour text panel
-  drawRoundedPanel(28, 106, 264, 36, 4, PALETTE[220], PALETTE[217], PALETTE[149]);
+  drawRoundedPanel(28, 106, 264, 36, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
   const flavour = state.portNoticeKey ? t(state.portNoticeKey) : getPortFlavourText(p);
-  const textCol = state.portNoticeKey ? PALETTE[154] : PALETTE[62];
-  drawWrappedText(ctx, flavour, 34, 111, 252, 9.5, textCol, PALETTE[216], 5.4);
+  const textCol = state.portNoticeKey ? CPC.FADED_RED : CPC.INK_BROWN;
+  drawWrappedText(ctx, flavour, 34, 110, 252, 9.2, textCol, null, 6.2);
 
-  // 4. Buttons: Market, Shipyard, Tavern (placeholder), Leave
+  // 4. Buttons: Market, Shipyard, Tavern, Leave
   const btnLabels = [t("BTN_MARKET"), t("BTN_SHIPYARD"), t("BTN_TAVERN"), t("BTN_LEAVE")];
   for (let i = 0; i < 4; i++) {
     const b = PORT_BTN_RECTS[i];
     const selected = state.portBtnIndex === i;
-    const topC = selected ? PALETTE[151] : PALETTE[24];
-    const botC = selected ? PALETTE[148] : PALETTE[20];
-    const trimC = selected ? PALETTE[155] : PALETTE[150];
-    drawRoundedPanel(b.x, b.y, b.w, b.h, 5, topC, botC, trimC);
+    const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
+    const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
+    const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
+    drawRoundedPanel(b.x, b.y, b.w, b.h, 4, topC, botC, trimC);
 
     const label = btnLabels[i];
-    const tw = measureTextWidth(ctx, label, 5.4);
+    const tw = measureTextWidth(ctx, label, 6.2);
     const tx = b.x + Math.max(3, (b.w - tw) * 0.5);
-    drawText(ctx, label, tx, b.y + 6.5, selected ? PALETTE[14] : PALETTE[154], PALETTE[216], 5.4);
+    drawText(ctx, label, tx, b.y + 5.8, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 6.2);
   }
 }
 
 function drawMarketScreen() {
   const p = state.currentPort || state.nearPort || candiaPort;
-  const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
   const goodList = Object.keys(GOODS);
 
   // Outer market modal frame
-  drawRoundedPanel(12, 17, 296, 176, 8, PALETTE[222], PALETTE[218], faction.color);
+  drawRoundedPanel(12, 17, 296, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-  // Header: Port Market title, Gold, Cargo held & Free cargo space
-  const titleStr = `${t("MARKET_TITLE")} - ${getPortDisplayName(p, false)}`;
-  drawText(ctx, titleStr, 20, 21.5, PALETTE[154], PALETTE[216], 6.4);
+  // Header: Port Market title (italic sepia), Gold (muted gold), Cargo held & Free cargo space
+  const titleStr = `${t("MARKET_TITLE")} — ${getPortDisplayName(p, false)}`;
+  drawText(ctx, titleStr, 20, 20.5, CPC.SEPIA, null, 7.6, true);
+  drawHeadingRule(20, 29.2, 280, CPC.SEPIA);
 
   const used = getCargoUsed();
   const free = getFreeCargoSpace();
-  const statStr = `${t("GOLD")}: ${state.gold}   ${t("CARGO_HELD")}: ${used}   ${t("CARGO_FREE")}: ${free}`;
-  drawText(ctx, statStr, 20, 30, PALETTE[44], PALETTE[216], 5.4);
+  const goldStr = `${t("GOLD")}: ${state.gold}`;
+  drawText(ctx, goldStr, 20, 31.2, CPC.MUTED_GOLD, null, 6.0);
+  const goldW = measureTextWidth(ctx, goldStr, 6.0);
+  const cargoStr = `   ${t("CARGO_HELD")}: ${used}   ${t("CARGO_FREE")}: ${free}`;
+  drawText(ctx, cargoStr, 20 + goldW, 31.2, CPC.INK_BROWN, null, 6.0);
 
   // Column headers
-  drawText(ctx, t("COL_GOOD"),  22,  38.5, PALETTE[152], PALETTE[216], 5.2);
-  drawText(ctx, t("COL_STOCK"), 110, 38.5, PALETTE[152], PALETTE[216], 5.2);
-  drawText(ctx, t("COL_BUY"),   150, 38.5, PALETTE[152], PALETTE[216], 5.2);
-  drawText(ctx, t("COL_SELL"),  210, 38.5, PALETTE[152], PALETTE[216], 5.2);
-  drawText(ctx, t("COL_HELD"),  264, 38.5, PALETTE[152], PALETTE[216], 5.2);
+  drawText(ctx, t("COL_GOOD"),  22,  38.5, CPC.SEPIA, null, 5.8, true);
+  drawText(ctx, t("COL_STOCK"), 110, 38.5, CPC.SEPIA, null, 5.8, true);
+  drawText(ctx, t("COL_BUY"),   150, 38.5, CPC.SEPIA, null, 5.8, true);
+  drawText(ctx, t("COL_SELL"),  210, 38.5, CPC.SEPIA, null, 5.8, true);
+  drawText(ctx, t("COL_HELD"),  264, 38.5, CPC.SEPIA, null, 5.8, true);
 
   // Goods rows (12 goods + 1 Provisions row)
   const startY = 46;
@@ -3527,46 +3567,48 @@ function drawMarketScreen() {
 
     // Row highlight bar
     if (isSelectedRow) {
-      drawRoundedPanel(18, ry - 0.8, 284, rowH - 0.3, 3, PALETTE[24], PALETTE[20], PALETTE[152]);
+      drawRoundedPanel(18, ry - 0.8, 284, rowH - 0.3, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK);
     } else if (i % 2 === 0) {
-      traceRoundedRect(18, ry - 0.8, 284, rowH - 0.3, 2.5);
-      ctx.fillStyle = PALETTE[219];
+      traceRoundedRect(18, ry - 0.8, 284, rowH - 0.3, 2);
+      ctx.fillStyle = CPC.AGED_PAPER;
       ctx.fill();
     }
 
-    // Good name + local supply/demand tag
+    // Good name + local supply/demand tint
     const gName = getGoodName(gId);
-    const nameCol = isProduced ? PALETTE[91] : (isWanted ? PALETTE[153] : PALETTE[14]);
-    drawText(ctx, gName, 22, ry + 0.5, nameCol, PALETTE[216], 5.1);
+    const nameCol = isSelectedRow
+      ? CPC.INDIGO_INK
+      : (isProduced ? CPC.SEPIA : (isWanted ? CPC.FADED_RED : CPC.INK_BROWN));
+    drawText(ctx, gName, 22, ry + 0.3, nameCol, null, 5.8);
 
     // Port Stock count
-    drawText(ctx, String(stock), 114, ry + 0.5, stock > 0 ? PALETTE[44] : PALETTE[166], PALETTE[216], 5.0);
+    drawText(ctx, String(stock), 114, ry + 0.3, stock > 0 ? CPC.INK_BROWN : CPC.FADED_RED, null, 5.8);
 
-    // Buy button pill
+    // Buy button pill (price in muted gold, or indigo when selected)
     const buyPrice = getBuyPrice(p, gId);
     const buyActive = isSelectedRow && state.marketAction === "BUY";
     drawRoundedPanel(
       140, ry - 0.3, 52, rowH - 1.3, 2.5,
-      buyActive ? PALETTE[151] : PALETTE[220],
-      buyActive ? PALETTE[148] : PALETTE[217],
-      buyActive ? PALETTE[155] : (isProduced ? PALETTE[89] : PALETTE[225])
+      buyActive ? CPC.AGED_PAPER : CPC.PARCHMENT,
+      buyActive ? CPC.PARCHMENT : CPC.AGED_PAPER,
+      buyActive ? CPC.INDIGO_INK : CPC.SEPIA
     );
-    drawText(ctx, `+ ${buyPrice}`, 152, ry + 0.5, isProduced ? PALETTE[92] : PALETTE[14], PALETTE[216], 5.0);
+    drawText(ctx, `+ ${buyPrice}`, 152, ry + 0.3, buyActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
 
-    // Sell button pill
+    // Sell button pill (price in muted gold, or indigo when selected)
     const sellPrice = getSellPrice(p, gId);
     const sellActive = isSelectedRow && state.marketAction === "SELL";
     drawRoundedPanel(
       200, ry - 0.3, 52, rowH - 1.3, 2.5,
-      sellActive ? PALETTE[151] : PALETTE[220],
-      sellActive ? PALETTE[148] : PALETTE[217],
-      sellActive ? PALETTE[155] : (isWanted ? PALETTE[152] : PALETTE[225])
+      sellActive ? CPC.AGED_PAPER : CPC.PARCHMENT,
+      sellActive ? CPC.PARCHMENT : CPC.AGED_PAPER,
+      sellActive ? CPC.INDIGO_INK : CPC.SEPIA
     );
-    drawText(ctx, `- ${sellPrice}`, 212, ry + 0.5, isWanted ? PALETTE[154] : PALETTE[14], PALETTE[216], 5.0);
+    drawText(ctx, `- ${sellPrice}`, 212, ry + 0.3, sellActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
 
     // Cargo held count
     const held = state.cargo[gId] || 0;
-    drawText(ctx, String(held), 272, ry + 0.5, held > 0 ? PALETTE[154] : PALETTE[228], PALETTE[216], 5.1);
+    drawText(ctx, String(held), 272, ry + 0.3, held > 0 ? (isSelectedRow ? CPC.INDIGO_INK : CPC.INK_BROWN) : CPC.SEPIA, null, 5.8);
   }
 
   // Provisions row (buy ship food)
@@ -3575,38 +3617,38 @@ function drawMarketScreen() {
   const provSelected = state.marketRow === provRowIdx;
   const provPrice = getProvisionsPrice(p);
   drawRoundedPanel(
-    18, provY - 0.6, 284, rowH - 0.2, 3,
-    provSelected ? PALETTE[24] : PALETTE[82],
-    provSelected ? PALETTE[20] : PALETTE[80],
-    provSelected ? PALETTE[152] : PALETTE[89]
+    18, provY - 0.6, 284, rowH - 0.2, 2.5,
+    provSelected ? CPC.AGED_PAPER : CPC.PARCHMENT,
+    provSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
+    provSelected ? CPC.INDIGO_INK : CPC.SEPIA
   );
-  drawText(ctx, t("PROVISIONS"), 22, provY + 0.6, PALETTE[92], PALETTE[216], 5.1);
+  drawText(ctx, t("PROVISIONS"), 22, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.SEPIA, null, 5.8);
   drawRoundedPanel(
     140, provY - 0.2, 52, rowH - 1.3, 2.5,
-    provSelected ? PALETTE[151] : PALETTE[85],
-    provSelected ? PALETTE[148] : PALETTE[83],
-    PALETTE[91]
+    provSelected ? CPC.AGED_PAPER : CPC.PARCHMENT,
+    provSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
+    provSelected ? CPC.INDIGO_INK : CPC.SEPIA
   );
-  drawText(ctx, `+ ${provPrice}`, 152, provY + 0.6, PALETTE[154], PALETTE[216], 5.0);
-  drawText(ctx, `${t("FOOD")}: ${state.food}`, 256, provY + 0.6, PALETTE[92], PALETTE[216], 5.1);
+  drawText(ctx, `+ ${provPrice}`, 152, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
+  drawText(ctx, `${t("FOOD")}: ${state.food}`, 256, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 5.8);
 
   // Footer: Warning message or controls hint + Back to Port button
   if (state.marketMsgKey) {
-    drawText(ctx, t(state.marketMsgKey), 20, 177, PALETTE[166], PALETTE[216], 5.3);
+    drawText(ctx, t(state.marketMsgKey), 20, 176.5, CPC.FADED_RED, null, 6.0);
   } else {
-    drawText(ctx, t("MARKET_HINT"), 20, 177, PALETTE[231], PALETTE[216], 4.8);
+    drawText(ctx, t("MARKET_HINT"), 20, 176.5, CPC.SEPIA, null, 5.5);
   }
 
   const backSelected = state.marketRow === goodList.length + 1;
   drawRoundedPanel(
-    215, 174, 87, 15, 4,
-    backSelected ? PALETTE[151] : PALETTE[24],
-    backSelected ? PALETTE[148] : PALETTE[20],
-    backSelected ? PALETTE[155] : PALETTE[150]
+    215, 174, 87, 15, 3.5,
+    backSelected ? CPC.AGED_PAPER : CPC.PARCHMENT,
+    backSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
+    backSelected ? CPC.INDIGO_INK : CPC.SEPIA
   );
   const backLabel = t("BTN_BACK_PORT");
-  const bw = measureTextWidth(ctx, backLabel, 5.2);
-  drawText(ctx, backLabel, 215 + Math.max(4, (87 - bw) * 0.5), 178, PALETTE[154], PALETTE[216], 5.2);
+  const bw = measureTextWidth(ctx, backLabel, 6.0);
+  drawText(ctx, backLabel, 215 + Math.max(4, (87 - bw) * 0.5), 177.2, backSelected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 6.0);
 }
 
 function drawEncounterModal() {
@@ -3616,15 +3658,17 @@ function drawEncounterModal() {
   const spec = SHIPS[ai.type] || SHIPS.nave;
   const now = performance.now() * 0.001;
 
-  drawRoundedPanel(46, 36, 228, 126, 8, PALETTE[222], PALETTE[218], faction.color);
+  drawRoundedPanel(46, 36, 228, 126, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
   // Header
-  drawText(ctx, t("ENCOUNTER_TITLE"), 58, 44, PALETTE[154], PALETTE[216], 7.0);
+  const encTitle = t("ENCOUNTER_TITLE");
+  drawText(ctx, encTitle, 58, 42, CPC.SEPIA, null, 8.2, true);
+  drawHeadingRule(58, 53.5, 204, CPC.SEPIA);
 
   // Animated Faction Flag Banner
   const fx = 66, fy = 78;
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(fx, fy + 14);
   ctx.lineTo(fx, fy - 16);
@@ -3644,12 +3688,12 @@ function drawEncounterModal() {
   // Ship Type, Faction Name, Hull & Crew
   const shipTypeName = getShipTypeName(ai.type);
   const factionName = t("FACTIONS")[ai.faction];
-  drawText(ctx, `${shipTypeName}`, 102, 62, PALETTE[14], PALETTE[216], 6.6);
-  drawText(ctx, `${t("OWNER")}: ${factionName}`, 102, 74, faction.color, PALETTE[216], 5.8);
-  drawText(ctx, `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   CAN: ${spec.cannonsPerSide * 2}`, 102, 86, PALETTE[44], PALETTE[216], 5.4);
+  drawText(ctx, `${shipTypeName}`, 102, 60, CPC.SEPIA, null, 7.6, true);
+  drawText(ctx, `${t("OWNER")}: ${factionName}`, 102, 72.5, CPC.INK_BROWN, null, 6.4);
+  drawText(ctx, `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   CAN: ${spec.cannonsPerSide * 2}`, 102, 85, CPC.INK_BROWN, null, 6.0);
 
   if (state.encounterNoticeKey) {
-    drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 104, 204, 9.5, PALETTE[154], PALETTE[216], 5.2);
+    drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 102, 204, 9.2, CPC.FADED_RED, null, 6.0);
   }
 
   // Attack / Sail away buttons
@@ -3657,14 +3701,14 @@ function drawEncounterModal() {
   for (let i = 0; i < 2; i++) {
     const b = ENCOUNTER_BTN_RECTS[i];
     const selected = state.encounterBtnIndex === i;
-    const topC = selected ? (i === 0 ? PALETTE[165] : PALETTE[151]) : PALETTE[24];
-    const botC = selected ? (i === 0 ? PALETTE[162] : PALETTE[148]) : PALETTE[20];
-    const trimC = selected ? PALETTE[155] : PALETTE[150];
-    drawRoundedPanel(b.x, b.y, b.w, b.h, 5, topC, botC, trimC);
+    const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
+    const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
+    const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
+    drawRoundedPanel(b.x, b.y, b.w, b.h, 4, topC, botC, trimC);
 
-    const lbl = selected ? `> ${labels[i]} <` : labels[i];
-    const tw = measureTextWidth(ctx, lbl, 6.0);
-    drawText(ctx, lbl, b.x + Math.max(4, (b.w - tw) * 0.5), b.y + 6, PALETTE[154], PALETTE[216], 6.0);
+    const lbl = selected ? `» ${labels[i]} «` : labels[i];
+    const tw = measureTextWidth(ctx, lbl, 6.6);
+    drawText(ctx, lbl, b.x + Math.max(4, (b.w - tw) * 0.5), b.y + 5.5, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 6.6);
   }
 }
 
@@ -3844,101 +3888,106 @@ function drawBattleScreen() {
 
   // 4. Top Battle Status Panels (Player vs Enemy)
   const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
-  drawRoundedPanel(4, 2, 146, 15, 4, PALETTE[221], PALETTE[218], FACTIONS.venice.color);
+  drawRoundedPanel(4, 2, 146, 15, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
   drawText(
     ctx,
     `${getShipTypeName(state.ship.type)}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("CREW")}:${state.crew}/${pSpec.maxCrew}`,
-    9, 5, PALETTE[43], PALETTE[216], 5.1
+    9, 4.2, CPC.INK_BROWN, null, 5.8
   );
 
-  const eFaction = FACTIONS[b.enemy.faction] || FACTIONS.ottoman;
-  drawRoundedPanel(154, 2, 162, 15, 4, PALETTE[221], PALETTE[218], eFaction.color);
+  drawRoundedPanel(154, 2, 162, 15, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
   drawText(
     ctx,
     `${t("ENEMY_SHIP")}: ${getShipTypeName(b.enemy.type)}  ${t("HULL")}:${b.enemy.hull}/${b.enemy.maxHull}  ${t("CREW")}:${b.enemy.crew}`,
-    159, 5, eFaction.color, PALETTE[216], 5.0
+    159, 4.2, CPC.FADED_RED, null, 5.7
   );
 
   // 4b. Broadside Cannon Reload Bar (top-left of battle arena)
-  drawRoundedPanel(8, 22, 112, 14, 4, PALETTE[221], PALETTE[218], PALETTE[150]);
-  drawText(ctx, t("CANNONS_LABEL"), 13, 25, PALETTE[154], PALETTE[216], 5.0);
+  drawRoundedPanel(8, 22, 112, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawText(ctx, t("CANNONS_LABEL"), 13, 24.5, CPC.SEPIA, null, 5.6);
   const reloadFrac = 1 - Math.min(1, b.player.reloadTimer / b.player.reloadDuration);
   traceRoundedRect(74, 25, 40, 8, 2);
-  ctx.fillStyle = PALETTE[216];
+  ctx.fillStyle = CPC.AGED_PAPER;
   ctx.fill();
+  ctx.lineWidth = 0.6;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.stroke();
   if (reloadFrac > 0.02) {
     traceRoundedRect(75, 26, Math.max(3, 38 * reloadFrac), 6, 1.5);
-    ctx.fillStyle = reloadFrac >= 0.99 ? PALETTE[91] : PALETTE[152];
+    ctx.fillStyle = reloadFrac >= 0.99 ? CPC.SEPIA : CPC.MUTED_GOLD;
     ctx.fill();
   }
 
   if (b.sideWarningTimer > 0) {
     const msg = t("SIDE_WARN");
-    const bw = Math.ceil(measureTextWidth(ctx, msg, 5.2)) + 12;
-    drawRoundedPanel(8, 39, bw, 13, 4, PALETTE[164], PALETTE[161], PALETTE[152]);
-    drawText(ctx, msg, 14, 42, PALETTE[154], PALETTE[216], 5.2);
+    const bw = Math.ceil(measureTextWidth(ctx, msg, 6.0)) + 12;
+    drawRoundedPanel(8, 39, bw, 13, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED);
+    drawText(ctx, msg, 14, 41.2, CPC.FADED_RED, null, 6.0);
   }
 
   // 5. Bottom Battle Controls Panel
-  drawRoundedPanel(4, 179, 312, 19, 5, PALETTE[221], PALETTE[218], PALETTE[150]);
+  drawRoundedPanel(4, 179, 312, 19, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
   drawText(
     ctx,
     `${t("SAIL")}:${t("SAIL_LEVELS")[b.player.sailLevel]}  |  ${t("BATTLE_HINT")}`,
-    10, 184, PALETTE[154], PALETTE[216], 5.1
+    10, 183.5, CPC.INK_BROWN, null, 5.8
   );
 }
 
 function drawBattleResultModal() {
   const res = state.battleResult;
   if (!res) return;
-  const faction = FACTIONS[res.enemyFaction] || FACTIONS.ottoman;
 
-  drawRoundedPanel(44, 34, 232, 130, 8, PALETTE[222], PALETTE[218], faction.color);
+  drawRoundedPanel(44, 34, 232, 130, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
   let titleKey = "RESULT_ESCAPE";
-  let titleCol = PALETTE[43];
+  let titleCol = CPC.SEPIA;
   if (res.outcome === "WIN") {
     titleKey = "RESULT_WIN";
-    titleCol = PALETTE[91];
+    titleCol = CPC.SEPIA;
   } else if (res.outcome === "LOSE") {
     titleKey = "RESULT_LOSE";
-    titleCol = PALETTE[166];
+    titleCol = CPC.FADED_RED;
   }
 
-  drawText(ctx, t(titleKey), 58, 44, titleCol, PALETTE[216], 7.4);
+  drawText(ctx, t(titleKey), 58, 41, titleCol, null, 8.6, true);
   drawText(
     ctx,
     `${getShipTypeName(res.enemyType)} (${t("FACTIONS")[res.enemyFaction]})`,
-    58, 58, faction.color, PALETTE[216], 5.6
+    58, 54, CPC.INK_BROWN, null, 6.4, true
   );
+  drawHeadingRule(58, 65, 204, CPC.SEPIA);
 
   if (res.outcome === "WIN") {
     const cargoText = res.cargoDelta > 0 ? `+${res.cargoDelta} ${getGoodName(res.cargoGood)}` : "0";
-    const line1 = `${t("LOOT_LINE")}: +${res.goldDelta} ${t("GOLD")}  |  ${cargoText}`;
+    const goldPart = `${t("LOOT_LINE")}: +${res.goldDelta} ${t("GOLD")}`;
+    drawText(ctx, goldPart, 58, 74, CPC.MUTED_GOLD, null, 6.2);
+    const goldW = measureTextWidth(ctx, goldPart, 6.2);
+    drawText(ctx, `  |  ${cargoText}`, 58 + goldW, 74, CPC.INK_BROWN, null, 6.2);
+
     const line2 = `${t("CREW")}: +${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
-    drawText(ctx, line1, 58, 76, PALETTE[154], PALETTE[216], 5.5);
-    drawText(ctx, line2, 58, 88, PALETTE[91], PALETTE[216], 5.5);
+    drawText(ctx, line2, 58, 86, CPC.INK_BROWN, null, 6.2);
   } else if (res.outcome === "LOSE") {
     const line1 = `${t("LOSS_LINE")}: ${res.goldDelta} ${t("GOLD")}  |  ${t("CARGO_HELD")}: ${res.cargoDelta}`;
     const line2 = `${t("CREW")}: ${res.crewDelta}  |  ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
-    drawText(ctx, line1, 58, 76, PALETTE[166], PALETTE[216], 5.5);
-    drawText(ctx, line2, 58, 88, PALETTE[153], PALETTE[216], 5.5);
+    drawText(ctx, line1, 58, 74, CPC.FADED_RED, null, 6.2);
+    drawText(ctx, line2, 58, 86, CPC.FADED_RED, null, 6.2);
   } else {
-    drawText(ctx, t("ESCAPE_LINE"), 58, 80, PALETTE[62], PALETTE[216], 5.6);
+    drawText(ctx, t("ESCAPE_LINE"), 58, 78, CPC.INK_BROWN, null, 6.4);
   }
 
   const relSign = res.veniceDelta >= 0 ? "+" : "";
   drawText(
     ctx,
     `${t("REL_VENICE")}: ${state.relations.venice} (${relSign}${res.veniceDelta})`,
-    58, 104, res.veniceDelta >= 0 ? PALETTE[43] : PALETTE[166], PALETTE[216], 5.4
+    58, 102, res.veniceDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, null, 6.2
   );
 
   // Continue button
-  drawRoundedPanel(96, 134, 128, 20, 5, PALETTE[151], PALETTE[148], PALETTE[155]);
-  const btnLbl = `> ${t("BTN_CONTINUE")} <`;
-  const bw = measureTextWidth(ctx, btnLbl, 5.8);
-  drawText(ctx, btnLbl, 96 + Math.max(4, (128 - bw) * 0.5), 140, PALETTE[14], PALETTE[216], 5.8);
+  drawRoundedPanel(96, 134, 128, 20, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK);
+  const btnLbl = `» ${t("BTN_CONTINUE")} «`;
+  const bw = measureTextWidth(ctx, btnLbl, 6.6);
+  drawText(ctx, btnLbl, 96 + Math.max(4, (128 - bw) * 0.5), 139.5, CPC.INDIGO_INK, null, 6.6);
 }
 
 function render() {
@@ -3999,7 +4048,19 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-requestAnimationFrame(loop);
+function startMainLoop() {
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+if (document.fonts && typeof document.fonts.load === "function") {
+  Promise.all([
+    document.fonts.load("italic 32px EBG"),
+    document.fonts.load("20px EBG")
+  ]).then(startMainLoop, startMainLoop);
+} else {
+  startMainLoop();
+}
 </script>
 </body>
 </html>

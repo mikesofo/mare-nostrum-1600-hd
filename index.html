@@ -64,8 +64,8 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
-   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateSimulation, drawAiShips, drawPlayerShip)
+   - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts)
+   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, drawRoundedPanel, drawHeadingRule, drawWindWidget, drawMinimap, drawHUD, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
@@ -839,13 +839,17 @@ const state = {
     moraleWarningTimer: 0
   },
 
-  // Dynamic wind state
+  // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
   wind: {
     angle: -Math.PI * 0.25, // Blowing toward NE initially
     targetAngle: -Math.PI * 0.25,
     strength: 0.78,         // 0.35 .. 1.0
     targetStrength: 0.78,
-    driftTimer: 0
+    driftTimer: 0,
+    waveAngle: -Math.PI * 0.25,
+    waveStrength: 0.78,
+    wavePhaseX: 0,
+    wavePhaseY: 0
   },
 
   // Camera center in world coordinates
@@ -2113,18 +2117,35 @@ function computeWindEfficiency(shipAngle, windToAngle) {
   }
 }
 
+function updateWindAndWaves(dt, angleStep = 0.55) {
+  state.wind.driftTimer += dt;
+  if (state.wind.driftTimer > 4.5) {
+    state.wind.driftTimer = 0;
+    state.wind.targetAngle += (Math.random() - 0.5) * angleStep;
+    state.wind.targetStrength = Math.max(0.4, Math.min(1.0, state.wind.targetStrength + (Math.random() - 0.5) * 0.22));
+  }
+  const angleDiff = normalizeAngle(state.wind.targetAngle - state.wind.angle);
+  state.wind.angle = normalizeAngle(state.wind.angle + angleDiff * dt * 0.25);
+  state.wind.strength += (state.wind.targetStrength - state.wind.strength) * dt * 0.3;
+
+  // Ease wave angle and strength gradually toward current wind (shortest angular difference, no snapping)
+  const waveAngleDiff = normalizeAngle(state.wind.angle - state.wind.waveAngle);
+  const easeRate = Math.min(1, dt * 0.55);
+  state.wind.waveAngle = normalizeAngle(state.wind.waveAngle + waveAngleDiff * easeRate);
+  state.wind.waveStrength += (state.wind.strength - state.wind.waveStrength) * Math.min(1, dt * 0.65);
+
+  // Integrate wave drift phase along eased wind direction so speed/angle changes never jump positions
+  const driftSpeed = 2.8 + state.wind.waveStrength * 9.2;
+  state.wind.wavePhaseX += Math.cos(state.wind.waveAngle) * driftSpeed * dt;
+  state.wind.wavePhaseY += Math.sin(state.wind.waveAngle) * driftSpeed * dt;
+}
+
 function updateBattleSimulation(dt) {
   const b = state.battle;
   if (!b) return;
 
-  // Drift wind gently during battle
-  state.wind.driftTimer += dt;
-  if (state.wind.driftTimer > 4.5) {
-    state.wind.driftTimer = 0;
-    state.wind.targetAngle += (Math.random() - 0.5) * 0.45;
-  }
-  const wDiff = normalizeAngle(state.wind.targetAngle - state.wind.angle);
-  state.wind.angle = normalizeAngle(state.wind.angle + wDiff * dt * 0.25);
+  // Drift wind and ease sea waves gently during battle
+  updateWindAndWaves(dt, 0.45);
 
   const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
   const eSpec = SHIPS[b.enemy.type] || SHIPS.nave;
@@ -2291,16 +2312,8 @@ function updateSimulation(dt) {
   }
   if (state.screen !== "MAP") return;
 
-  // 1. Slowly drift wind direction and strength
-  state.wind.driftTimer += dt;
-  if (state.wind.driftTimer > 4.5) {
-    state.wind.driftTimer = 0;
-    state.wind.targetAngle += (Math.random() - 0.5) * 0.55;
-    state.wind.targetStrength = Math.max(0.4, Math.min(1.0, state.wind.targetStrength + (Math.random() - 0.5) * 0.22));
-  }
-  const angleDiff = normalizeAngle(state.wind.targetAngle - state.wind.angle);
-  state.wind.angle = normalizeAngle(state.wind.angle + angleDiff * dt * 0.25);
-  state.wind.strength += (state.wind.targetStrength - state.wind.strength) * dt * 0.3;
+  // 1. Slowly drift wind direction/strength and ease sea waves
+  updateWindAndWaves(dt, 0.55);
 
   // 2. Camera free-scroll mode (Shift + Arrows or Chart mode [C])
   const shipSpec = SHIP_TYPES[state.ship.type];
@@ -2624,9 +2637,110 @@ function buildLandCacheCanvas() {
   landCacheCanvas = off;
 }
 
-function drawSeaPattern() {
+function drawWindWaves(originX, originY, viewW = VIEW.W, viewH = VIEW.H) {
   const now = performance.now() * 0.001;
+  const wAngle = state.wind.waveAngle;
+  const wStr = state.wind.waveStrength;
 
+  // Unit vector along wind (drift direction) and perpendicular vector (wave crest line)
+  const dirX = Math.cos(wAngle);
+  const dirY = Math.sin(wAngle);
+  const crestX = -dirY;
+  const crestY = dirX;
+
+  const grid = 28;
+  const phaseX = state.wind.wavePhaseX;
+  const phaseY = state.wind.wavePhaseY;
+  const startWX = Math.floor((originX - phaseX - viewW / 2) / grid) * grid;
+  const startWY = Math.floor((originY - phaseY - viewH / 2) / grid) * grid;
+
+  // Wind strength controls wave length, crest height/size, line thickness, and strong-wind whitecaps
+  const strNorm = Math.max(0, Math.min(1, (wStr - 0.35) / 0.65));
+  const baseHalfLen = 3.2 + strNorm * 4.8;
+  const swellAmp = 1.0 + strNorm * 1.35;
+  const crestWidth = 0.7 + strNorm * 0.55;
+  const shadowWidth = 0.95 + strNorm * 0.6;
+  const strongWind = wStr >= 0.72;
+  const veryStrongWind = wStr >= 0.85;
+
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  for (let wx = startWX; wx < originX - phaseX + viewW / 2 + grid; wx += grid) {
+    for (let wy = startWY; wy < originY - phaseY + viewH / 2 + grid; wy += grid) {
+      const cellIdxX = Math.round(wx / grid);
+      const cellIdxY = Math.round(wy / grid);
+      const cellHash = ((cellIdxX * 73856093) ^ (cellIdxY * 19349663)) & 0xffff;
+      const jitterX = ((cellHash & 15) - 7.5) * 0.75;
+      const jitterY = (((cellHash >> 4) & 15) - 7.5) * 0.75;
+      const rowOffset = (cellIdxY & 1) ? 14 : 0;
+
+      const sx = wx + phaseX - originX + viewW / 2 + rowOffset + jitterX;
+      const sy = wy + phaseY - originY + viewH / 2 + jitterY;
+      if (sx < -16 || sx > viewW + 16 || sy < -12 || sy > viewH + 12) continue;
+
+      const bob = Math.sin(now * (1.8 + wStr * 1.4) + (cellHash % 19)) * (0.55 + strNorm * 0.65);
+      const cx = sx + dirX * bob;
+      const cy = sy + dirY * bob;
+      const halfLen = baseHalfLen + (cellHash % 3) * (0.5 + strNorm * 0.45);
+
+      // Wave endpoints along the crest axis (perpendicular to the wind)
+      const x0 = cx - crestX * halfLen;
+      const y0 = cy - crestY * halfLen;
+      const x1 = cx + crestX * halfLen;
+      const y1 = cy + crestY * halfLen;
+
+      // Control points bowed slightly forward/upwind to form a two-lobed wave crest
+      const q1x = cx - crestX * (halfLen * 0.5) - dirX * swellAmp;
+      const q1y = cy - crestY * (halfLen * 0.5) - dirY * swellAmp;
+      const midX = cx - dirX * (swellAmp * 0.18);
+      const midY = cy - dirY * (swellAmp * 0.18);
+      const q2x = cx + crestX * (halfLen * 0.5) - dirX * swellAmp;
+      const q2y = cy + crestY * (halfLen * 0.5) - dirY * swellAmp;
+
+      // Dark trough shadow on the leeward side of the wave
+      const shOffX = dirX * (0.9 + strNorm * 0.55);
+      const shOffY = dirY * (0.9 + strNorm * 0.55);
+      ctx.strokeStyle = PALETTE[19];
+      ctx.lineWidth = shadowWidth;
+      ctx.beginPath();
+      ctx.moveTo(x0 + shOffX, y0 + shOffY);
+      ctx.quadraticCurveTo(q1x + shOffX, q1y + shOffY, midX + shOffX, midY + shOffY);
+      ctx.quadraticCurveTo(q2x + shOffX, q2y + shOffY, x1 + shOffX, y1 + shOffY);
+      ctx.stroke();
+
+      // Main wave crest line perpendicular to wind
+      ctx.strokeStyle = (cellHash & 3) === 0 ? PALETTE[44] : PALETTE[29];
+      ctx.lineWidth = crestWidth;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(q1x, q1y, midX, midY);
+      ctx.quadraticCurveTo(q2x, q2y, x1, y1);
+      ctx.stroke();
+
+      // Small whitecaps on wave crests in strong wind
+      if (strongWind && ((cellHash & 3) === 0 || (veryStrongWind && (cellHash & 1) === 0))) {
+        const capLen = halfLen * (0.28 + strNorm * 0.22);
+        const capOff = -swellAmp * 0.55;
+        const capX = cx + dirX * capOff;
+        const capY = cy + dirY * capOff;
+        ctx.strokeStyle = PALETTE[47];
+        ctx.lineWidth = 0.75 + strNorm * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(capX - crestX * capLen, capY - crestY * capLen);
+        ctx.quadraticCurveTo(
+          capX - dirX * 0.55,
+          capY - dirY * 0.55,
+          capX + crestX * capLen,
+          capY + crestY * capLen
+        );
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function drawSeaPattern() {
   // 1. Multi-stop vertical VGA Aegean water gradient (strictly using PALETTE colours)
   const seaGrad = ctx.createLinearGradient(0, VIEW.Y, 0, VIEW.Y + VIEW.H);
   seaGrad.addColorStop(0.0, PALETTE[20]); // Deep Aegean blue
@@ -2636,46 +2750,8 @@ function drawSeaPattern() {
   ctx.fillStyle = seaGrad;
   ctx.fillRect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
 
-  // 2. Subtle animated swell bands across the water
-  const grid = 28;
-  const driftX = Math.cos(state.wind.angle) * now * 6;
-  const driftY = Math.sin(state.wind.angle) * now * 6;
-  const startWX = Math.floor((state.camera.x - driftX - VIEW.W / 2) / grid) * grid;
-  const startWY = Math.floor((state.camera.y - driftY - VIEW.H / 2) / grid) * grid;
-
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  for (let wx = startWX; wx < state.camera.x - driftX + VIEW.W / 2 + grid; wx += grid) {
-    for (let wy = startWY; wy < state.camera.y - driftY + VIEW.H / 2 + grid; wy += grid) {
-      const cellHash = ((wx * 73856093) ^ (wy * 19349663)) & 0xffff;
-      const rowOffset = ((wy / grid) & 1) ? 14 : 0;
-      const sx = wx + driftX - state.camera.x + VIEW.W / 2 + rowOffset;
-      const sy = wy + driftY - state.camera.y + VIEW.Y + VIEW.H / 2;
-      if (sx < -16 || sx > VIEW.W + 16 || sy < VIEW.Y - 8 || sy > VIEW.Y + VIEW.H + 8) continue;
-
-      const bob = Math.sin(now * 2.2 + (cellHash % 17)) * 1.1;
-      const wLen = 5 + (cellHash % 4);
-
-      // Dark trough shadow under wave
-      ctx.strokeStyle = PALETTE[19];
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(sx - wLen, sy + bob + 1.2);
-      ctx.quadraticCurveTo(sx - wLen * 0.5, sy + bob - 0.8, sx, sy + bob + 0.8);
-      ctx.quadraticCurveTo(sx + wLen * 0.5, sy + bob - 0.8, sx + wLen, sy + bob + 1.2);
-      ctx.stroke();
-
-      // Bright cartoon wave crest line
-      ctx.strokeStyle = (cellHash & 3) === 0 ? PALETTE[45] : PALETTE[29];
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(sx - wLen, sy + bob);
-      ctx.quadraticCurveTo(sx - wLen * 0.5, sy + bob - 1.8, sx, sy + bob - 0.2);
-      ctx.quadraticCurveTo(sx + wLen * 0.5, sy + bob - 1.8, sx + wLen, sy + bob);
-      ctx.stroke();
-    }
-  }
+  // 2. Wind-aligned drifting sea waves
+  drawWindWaves(state.camera.x, state.camera.y, VIEW.W, VIEW.H);
 }
 
 // Trace a polygon in screen coordinates with rounded cartoon corners
@@ -4065,9 +4141,8 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
 function drawBattleScreen() {
   const b = state.battle;
   if (!b) return;
-  const now = performance.now() * 0.001;
 
-  // 1. Open sea water gradient and wave crests
+  // 1. Open sea water gradient and shared wind-driven wave crests
   const seaGrad = ctx.createLinearGradient(0, 0, 0, 200);
   seaGrad.addColorStop(0.0, PALETTE[20]);
   seaGrad.addColorStop(0.5, PALETTE[23]);
@@ -4075,18 +4150,7 @@ function drawBattleScreen() {
   ctx.fillStyle = seaGrad;
   ctx.fillRect(0, 0, 320, 200);
 
-  ctx.strokeStyle = PALETTE[29];
-  ctx.lineWidth = 1.0;
-  for (let gx = 16; gx < 310; gx += 32) {
-    for (let gy = 26; gy < 172; gy += 26) {
-      const bob = Math.sin(now * 2.4 + gx + gy) * 1.2;
-      ctx.beginPath();
-      ctx.moveTo(gx - 6, gy + bob);
-      ctx.quadraticCurveTo(gx - 3, gy + bob - 2, gx, gy + bob);
-      ctx.quadraticCurveTo(gx + 3, gy + bob - 2, gx + 6, gy + bob);
-      ctx.stroke();
-    }
-  }
+  drawWindWaves(0, 0, 320, 200);
 
   // Arena boundary escape line
   traceRoundedRect(6, 20, 308, 156, 6);

@@ -165,6 +165,7 @@ const STRINGS = {
     GOLD: "ΧΡ",
     FOOD: "ΤΡ",
     CREW: "ΠΛ",
+    CANNONS: "ΚΑΝ",
     HULL: "ΣΚ",
     SHIP: "ΠΛΟΙΟ",
     SAIL: "ΠΑΝΙΑ",
@@ -291,6 +292,7 @@ const STRINGS = {
     GOLD: "GLD",
     FOOD: "FD",
     CREW: "CRW",
+    CANNONS: "CAN",
     HULL: "HULL",
     SHIP: "SHIP",
     SAIL: "SAIL",
@@ -811,6 +813,8 @@ const state = {
   muted: loadPref("mn1600_mute", "0") === "1",
   showMinimap: loadPref("mn1600_minimap", "1") !== "0",
   showPortLabels: loadPref("mn1600_port_labels", "1") !== "0",
+  hudNoticeText: "",
+  hudNoticeUntil: 0,
   screen: "MAP", // "MAP" or "MENU"
   menuIndex: 0,
   chartMode: false,
@@ -1295,19 +1299,6 @@ function fireBroadside(isPlayer, side) {
   return true;
 }
 
-function escapeSeaBattle() {
-  if (state.battle && state.battle.enemy && state.battle.enemy.ref) {
-    state.battle.enemy.ref.cooldown = 7.0;
-    state.battle.enemy.ref.hull = state.battle.enemy.hull;
-    state.battle.enemy.ref.crew = state.battle.enemy.crew;
-  }
-  state.battle = null;
-  state.encounterShip = null;
-  state.screen = "MAP";
-  clearHeldKeys();
-  playBeep(440, 0.06, 330);
-}
-
 function activateEncounterButton(idx) {
   state.encounterBtnIndex = idx;
   if (idx === 0) {
@@ -1651,6 +1642,8 @@ function toggleMinimap() {
 function togglePortLabels() {
   state.showPortLabels = !state.showPortLabels;
   savePref("mn1600_port_labels", state.showPortLabels ? "1" : "0");
+  state.hudNoticeText = state.showPortLabels ? t("PORT_LABELS_ON") : t("PORT_LABELS_OFF");
+  state.hudNoticeUntil = performance.now() + 1400;
   playBeep(state.showPortLabels ? 587 : 440, 0.05);
 }
 
@@ -1742,6 +1735,52 @@ function buildLandCollisionGrid() {
       }
     }
   }
+
+  // Keep town markers on land and clear of the ship sprite at the sea anchor.
+  // The MAP_DATA town points are coastal, so nudge them inland when needed.
+  const MIN_TOWN_DIST = 10;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const tx = p.townX !== undefined ? p.townX : p.x;
+    const ty = p.townY !== undefined ? p.townY : p.y;
+    const adx = tx - p.x;
+    const ady = ty - p.y;
+    const adist = Math.hypot(adx, ady);
+
+    if (adist >= MIN_TOWN_DIST && isPointOnLand(tx, ty)) continue;
+
+    const ux = adist > 0.01 ? adx / adist : 0;
+    const uy = adist > 0.01 ? ady / adist : -1;
+    let placedTown = false;
+
+    // First try the original inland direction, far enough from the anchor
+    for (let d = MIN_TOWN_DIST; d <= MIN_TOWN_DIST + 28 && !placedTown; d += 1) {
+      const nx = Math.round((p.x + ux * d) * 10) / 10;
+      const ny = Math.round((p.y + uy * d) * 10) / 10;
+      if (isPointOnLand(nx, ny)) {
+        p.townX = nx;
+        p.townY = ny;
+        placedTown = true;
+      }
+    }
+
+    // Fallback: nearest land in any direction at a safe distance
+    if (!placedTown) {
+      for (let d = MIN_TOWN_DIST; d <= MIN_TOWN_DIST + 32 && !placedTown; d += 2) {
+        for (let a = 0; a < 24; a++) {
+          const ang = (a / 24) * Math.PI * 2;
+          const nx = Math.round((p.x + Math.cos(ang) * d) * 10) / 10;
+          const ny = Math.round((p.y + Math.sin(ang) * d) * 10) / 10;
+          if (isPointOnLand(nx, ny)) {
+            p.townX = nx;
+            p.townY = ny;
+            placedTown = true;
+            break;
+          }
+        }
+      }
+    }
+  }
 }
 
 function isPointOnLand(x, y) {
@@ -1765,14 +1804,30 @@ function isPointOnLand(x, y) {
   return false;
 }
 
-function isHullOnLand(x, y) {
-  const r = 2.6 * CONFIG.SHIP_SCALE;
+function isHullOnLand(x, y, angle) {
+  const sc = CONFIG.SHIP_SCALE;
+  if (angle === undefined || angle === null) {
+    // No heading given (e.g. placing port anchors): reserve room for the whole
+    // hull in every direction so the ship cannot spawn or dock aground.
+    const r = 10.4 * sc;
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      if (isPointOnLand(x + Math.cos(ang) * r, y + Math.sin(ang) * r)) return true;
+    }
+    return isPointOnLand(x, y);
+  }
+  // Check the drawn hull footprint: bowsprit ahead, stern, and both beams
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const bow = 10.4 * sc;
+  const stern = 8.0 * sc;
+  const beam = 6.2 * sc;
   return (
     isPointOnLand(x, y) ||
-    isPointOnLand(x + r, y) ||
-    isPointOnLand(x - r, y) ||
-    isPointOnLand(x, y + r) ||
-    isPointOnLand(x, y - r)
+    isPointOnLand(x + cos * bow, y + sin * bow) ||
+    isPointOnLand(x - cos * stern, y - sin * stern) ||
+    isPointOnLand(x - sin * beam, y + cos * beam) ||
+    isPointOnLand(x + sin * beam, y - cos * beam)
   );
 }
 
@@ -2067,7 +2122,7 @@ function updateAiShips(dt) {
     const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
     const ny = ai.y + Math.sin(ai.angle) * ai.speed * dt;
 
-    if (!isHullOnLand(nx, ny)) {
+    if (!isHullOnLand(nx, ny, ai.angle)) {
       ai.x = nx;
       ai.y = ny;
     } else {
@@ -2372,14 +2427,14 @@ function updateSimulation(dt) {
     const nx = state.ship.x + vx;
     const ny = state.ship.y + vy;
 
-    if (!isHullOnLand(nx, ny)) {
+    if (!isHullOnLand(nx, ny, state.ship.angle)) {
       state.ship.x = nx;
       state.ship.y = ny;
-    } else if (!isHullOnLand(nx, state.ship.y)) {
+    } else if (!isHullOnLand(nx, state.ship.y, state.ship.angle)) {
       state.ship.x = nx;
       state.ship.speed *= 0.6;
       state.ship.landWarningTimer = 0.8;
-    } else if (!isHullOnLand(state.ship.x, ny)) {
+    } else if (!isHullOnLand(state.ship.x, ny, state.ship.angle)) {
       state.ship.y = ny;
       state.ship.speed *= 0.6;
       state.ship.landWarningTimer = 0.8;
@@ -2485,6 +2540,12 @@ const VIEW = {
   W: 320,
   H: 200
 };
+
+// Uniform scaling keeps the 320x200 view undistorted inside the 1280x720 canvas
+const SCREEN_W = 1280;
+const SCREEN_H = 720;
+const VIEW_SCALE = SCREEN_H / VIEW.H;
+const VIEW_OFFSET_X = (SCREEN_W - VIEW.W * VIEW_SCALE) / 2;
 
 function worldToScreen(wx, wy) {
   return {
@@ -2931,9 +2992,28 @@ function drawPorts() {
     ctx.fill();
     ctx.stroke();
 
-    // 5. Port name: ink brown italic on a faint parchment halo over the sea
+  }
+}
+
+// Port labels are a separate pass so ships never paint over them
+function drawPortLabels() {
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const anchorS = worldToScreen(p.x, p.y);
+    const townS = worldToScreen(p.townX !== undefined ? p.townX : p.x, p.townY !== undefined ? p.townY : p.y);
+    if (
+      anchorS.x < -50 && townS.x < -50 ||
+      anchorS.x > 370 && townS.x > 370 ||
+      anchorS.y < VIEW.Y - 20 && townS.y < VIEW.Y - 20 ||
+      anchorS.y > VIEW.Y + VIEW.H + 20 && townS.y > VIEW.Y + VIEW.H + 20
+    ) {
+      continue;
+    }
+
+    const isNear = state.nearPort && state.nearPort.id === p.id;
     const distToCam = Math.hypot(p.x - state.camera.x, p.y - state.camera.y);
     if ((state.showPortLabels && distToCam < 185) || isNear) {
+      const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
       const label = getPortDisplayName(p, false);
       const fontSize = 6.8;
       const textW = Math.ceil(measureTextWidth(ctx, label, fontSize, true));
@@ -3430,6 +3510,66 @@ function drawWindWidget() {
   }
 }
 
+// Brief centred notice for preference toggles (e.g. port name labels)
+function drawHudNotice() {
+  if (!state.hudNoticeText || performance.now() > state.hudNoticeUntil) return;
+  const fs = 6.8;
+  const w = Math.ceil(measureTextWidth(ctx, state.hudNoticeText, fs)) + 12;
+  const h = 12;
+  const x = Math.round((VIEW.W - w) / 2);
+  const y = 4;
+  drawRoundedPanel(x, y, w, h, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.6);
+  drawText(ctx, state.hudNoticeText, x + 6, y + 2.4, CPC.FADED_RED, null, fs);
+}
+
+// Static minimap layer (coastlines + port dots) is cached; only the camera
+// box and player beacon are redrawn each frame.
+let minimapCache = null;
+let minimapCacheKey = "";
+
+function getMinimapCache(mw, mh, hs) {
+  const key = `${mw}x${mh}`;
+  if (minimapCache && minimapCacheKey === key) return minimapCache;
+  const cs = 4;
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, Math.round(mw * cs));
+  off.height = Math.max(1, Math.round(mh * cs));
+  const c = off.getContext("2d");
+
+  c.fillStyle = CPC.AGED_PAPER;
+  c.fillRect(0, 0, off.width, off.height);
+
+  c.fillStyle = PALETTE[77];
+  c.strokeStyle = CPC.SEPIA;
+  c.lineWidth = Math.max(0.5, Math.max(0.3, 0.45 * hs) * cs);
+  for (let i = 0; i < COAST_POLYGONS.length; i++) {
+    const pts = COAST_POLYGONS[i].points;
+    c.beginPath();
+    for (let j = 0; j < pts.length; j++) {
+      const px = (pts[j][0] / WORLD.WIDTH) * off.width;
+      const py = (pts[j][1] / WORLD.HEIGHT) * off.height;
+      if (j === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
+
+  const dotS = Math.max(0.7, 1.1 * hs) * cs;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const px = (p.x / WORLD.WIDTH) * off.width;
+    const py = (p.y / WORLD.HEIGHT) * off.height;
+    c.fillStyle = (FACTIONS[p.owner] && FACTIONS[p.owner].color) || CPC.SEPIA;
+    c.fillRect(px - dotS * 0.5, py - dotS * 0.5, dotS, dotS);
+  }
+
+  minimapCache = off;
+  minimapCacheKey = key;
+  return off;
+}
+
 function drawMinimap() {
   if (!state.showMinimap) return;
   const hs = getHudScale();
@@ -3442,35 +3582,7 @@ function drawMinimap() {
   traceRoundedRect(mx, my, mw, mh, Math.max(1.2, 3 * hs));
   ctx.clip();
 
-  ctx.fillStyle = CPC.AGED_PAPER;
-  ctx.fillRect(mx, my, mw, mh);
-
-  ctx.fillStyle = PALETTE[77];
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.lineWidth = Math.max(0.3, 0.45 * hs);
-  for (let i = 0; i < COAST_POLYGONS.length; i++) {
-    const pts = COAST_POLYGONS[i].points;
-    ctx.beginPath();
-    for (let j = 0; j < pts.length; j++) {
-      const px = mx + (pts[j][0] / WORLD.WIDTH) * mw;
-      const py = my + (pts[j][1] / WORLD.HEIGHT) * mh;
-      if (j === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Port dots on minimap
-  const dotS = Math.max(0.7, 1.1 * hs);
-  for (let i = 0; i < PORTS.length; i++) {
-    const p = PORTS[i];
-    const px = mx + (p.x / WORLD.WIDTH) * mw;
-    const py = my + (p.y / WORLD.HEIGHT) * mh;
-    ctx.fillStyle = (FACTIONS[p.owner] && FACTIONS[p.owner].color) || CPC.SEPIA;
-    ctx.fillRect(px - dotS * 0.5, py - dotS * 0.5, dotS, dotS);
-  }
+  ctx.drawImage(getMinimapCache(mw, mh, hs), mx, my, mw, mh);
 
   // Camera viewport box on minimap
   const camW = (VIEW.W / WORLD.WIDTH) * mw;
@@ -3667,7 +3779,7 @@ function drawMenuModal() {
     t("MENU_RESUME"),
     t("MENU_NEW"),
     t("MENU_LANG"),
-    `${t("MENU_SOUND")}: ${state.muted ? t("SOUND_OFF") : t("SOUND_ON")}`
+    state.muted ? t("SOUND_OFF") : t("SOUND_ON")
   ];
 
   for (let i = 0; i < items.length; i++) {
@@ -3697,8 +3809,11 @@ const ENCOUNTER_BTN_RECTS = [
 canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
-  const vx = ((e.clientX - rect.left) / rect.width) * 320;
-  const vy = ((e.clientY - rect.top) / rect.height) * 200;
+  const px = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
+  const py = ((e.clientY - rect.top) / rect.height) * SCREEN_H;
+  if (px < VIEW_OFFSET_X || px > VIEW_OFFSET_X + VIEW.W * VIEW_SCALE) return;
+  const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
+  const vy = py / VIEW_SCALE;
 
   if (state.screen === "BATTLE_RESULT") {
     if (vx >= 96 && vx <= 224 && vy >= 134 && vy <= 156) {
@@ -4109,7 +4224,7 @@ function drawEncounterModal() {
   const factionName = t("FACTIONS")[ai.faction];
   drawText(ctx, `${shipTypeName}`, 102, 60, CPC.SEPIA, null, 7.6, true);
   drawText(ctx, `${t("OWNER")}: ${factionName}`, 102, 72.5, CPC.INK_BROWN, null, 6.4);
-  drawText(ctx, `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   CAN: ${spec.cannonsPerSide * 2}`, 102, 85, CPC.INK_BROWN, null, 6.0);
+  drawText(ctx, `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   ${t("CANNONS")}: ${spec.cannonsPerSide * 2}`, 102, 85, CPC.INK_BROWN, null, 6.0);
 
   if (state.encounterNoticeKey) {
     drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 102, 204, 9.2, CPC.FADED_RED, null, 6.0);
@@ -4428,7 +4543,10 @@ function drawBattleResultModal() {
 
 function render() {
   ctx.save();
-  ctx.scale(1280 / 320, 720 / 200);
+  ctx.fillStyle = PALETTE[18];
+  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  ctx.translate(VIEW_OFFSET_X, 0);
+  ctx.scale(VIEW_SCALE, VIEW_SCALE);
 
   if (state.screen === "BATTLE") {
     drawBattleScreen();
@@ -4447,12 +4565,14 @@ function render() {
   drawPorts();
   drawAiShips();
   drawPlayerShip();
+  drawPortLabels();
   drawWindWidget();
   drawMinimap();
 
   ctx.restore();
 
   drawHUD();
+  drawHudNotice();
 
   if (state.screen === "PORT") {
     drawPortScreen();

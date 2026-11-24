@@ -37,8 +37,11 @@ saving work. Do not start a server. Commit each part: "Step 6X: ...".
   nile (Rosetta, Cairo), nile_damietta (Damietta).
   Tributaries (main, vltava, meuse, merwede, mincio, panaro, ticino) end ON their parent river,
   so a river can be entered from another river. All others end in open sea.
-- channels: {id:{en, el, pts}} 12 short estuary channels from coastal towns to the open sea
-  (Ferrol, Chester, Ipswich, Dundee, Aalborg, Kiel, Rostock, Königsberg, Memel, Stockholm, ...).
+- channels: {id:{en, el, pts}} 19 water corridors counted as SEA (any ship may use them): 12 short
+  estuary channels (Ferrol, Chester, Kiel, Königsberg, Stockholm, ...), the Oslofjord, and the 6 narrow
+  straits (Bosporus, Dardanelles, Kerch, Messina, Øresund, Euripus) so they stay open on the 8 px grid.
+  River mouths continue down their estuaries to open sea. Checked: every port reachable on the
+  game's own 8 px collision grid.
 - ports: 390 ports {en, el, owner, town, anchor, river?}. River ports have river = river id and
   their anchor lies on the river line.
 - owners: 32 rulers around 1600 (new: Cossacks, Swiss Confederacy) (see 6C for how they become game factions).
@@ -65,7 +68,10 @@ saving work. Do not start a server. Commit each part: "Step 6X: ...".
 - Navigation: a point is water if it is sea OR within RIVER_WIDTH_PX/2 of a river/channel line.
   Add this to the collision grid when tiles are built.
 - Only small ships may enter rivers (fusta, galiot, brigantine; CONFIG.RIVER_SHIPS). Bigger ships
-  stop at the river mouth with a message (STRINGS el/en).
+  stop with a message (STRINGS el/en). Exception: downstream of river.seaBelow the river counts as
+  sea, so any ship can reach the seaports on estuaries (Seville, Lisbon's Tagus, Bordeaux, Nantes,
+  Rouen, London, Antwerp, Rotterdam, Dordrecht, Bremen, Hamburg, Stettin, Azak, Akkerman, Galați,
+  Izmail, Rosetta, Damietta, Arles, Tortosa, Santarém).
 - River current: CONFIG.RIVER_CURRENT (start 0.25 of normal speed): slower upstream, faster
   downstream. Wind matters less on rivers (CONFIG.RIVER_WIND_FACTOR 0.4); galleys can row.
 - No sea battles on rivers; river encounters are toll posts or bandits (simple text events).

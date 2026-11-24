@@ -89,7 +89,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
@@ -277,8 +277,23 @@ const CONFIG = {
   SHIP_OFFER_DAYS: 60,          // days the arsenal discount stays open
   LAND_INCOME_FIRST_DAY: 365,   // estates pay at the close of each game year
 
-  // Ship base speeds in world px/sec (before sail, wind and crew factors)
-  SHIP_SPEED: { fusta: 54, galiot: 52, brigantine: 48, nave: 38, galley: 50 },
+  // Ship base speeds in world px/sec (before sail, wind and crew factors).
+  // Calibrated on the Europe map (Step 6D) so the listed passage times match.
+  SHIP_SPEED: { fusta: 57, galiot: 55, brigantine: 51, nave: 40, galley: 53 },
+
+  // Open Atlantic and North Sea: oared ships without a seagoing hull take
+  // extra storm damage there (Step 6D). See SHIPS[*].seagoing.
+  OPEN_SEA_RISK: {
+    ATLANTIC_LON: -5.5,        // west of this longitude is the open Atlantic
+    NORTH_SEA_LAT: 50.5,       // north of this latitude, between these longitudes,
+    NORTH_SEA_LON_MIN: -5.0,   // ... counts as the North Sea
+    NORTH_SEA_LON_MAX: 12.0,
+    STORM_INTERVAL_SEC: 7.0,   // seconds between storm checks in risky waters
+    STORM_CHANCE: 0.4,         // chance of a damaging squall per check
+    STORM_HULL_MIN: 2,         // hull damage per squall
+    STORM_HULL_MAX: 7,
+    WARN_SEC: 5.0              // how long the warning stays on screen
+  },
 
   // Wind & time
   WIND_DRIFT_SECONDS: 4.5,    // seconds between random wind shifts
@@ -302,14 +317,14 @@ const CONFIG = {
   PRICE_RECOVERY: 0.82,       // price delta decay per day
   PRICE_STEP: 0.035,          // price delta per unit bought or sold
   SELL_SPREAD: 0.9,           // sell price is 90% of buy price
-  PROVISIONS_FRACTION: 0.25,  // provisions cost as a share of grain price
-  WAGE_CREW_DIVISOR: 10,      // daily wages = crew / this
-  FOOD_CREW_DIVISOR: 15,      // daily food = crew / this
-  FOOD_GOLD_DIVISOR: 30,      // gold spent on food when provisions run low
+  PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
+  WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
+  FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
+  FOOD_GOLD_DIVISOR: 24,      // gold spent on food when provisions run low
 
   // Encounters
-  ENCOUNTER_MIN_DAYS: 2,      // guaranteed ocean encounter cadence: min days
-  ENCOUNTER_MAX_DAYS: 4,      // ... max days
+  ENCOUNTER_MIN_DAYS: 3,      // guaranteed ocean encounter cadence: min days
+  ENCOUNTER_MAX_DAYS: 6,      // ... max days (fewer, but a long voyage still meets several)
   ENCOUNTER_RADIUS: 6.5,      // proximity trigger radius at sea
   AI_SAIL_SPEED: 0.55,        // AI ships sail at this fraction of their top speed
 
@@ -369,6 +384,7 @@ const STRINGS = {
     WANTS: "ΖΗΤΑ",
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
+    OPEN_SEA_WARNING: "ΑΝΟΙΧΤΟ ΠΕΛΑΓΟΣ! ΘΥΕΛΛΕΣ ΧΤΥΠΟΥΝ ΤΟ ΣΚΑΦΟΣ ΣΟΥ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
     CHART_TITLE: "ΧΑΡΤΗΣ ΤΗΣ ΕΥΡΩΠΗΣ",
     CHART_KNOWN: "ΓΝΩΣΤΑ ΛΙΜΑΝΙΑ: {n}",
@@ -682,6 +698,7 @@ const STRINGS = {
     WANTS: "IMPORTS",
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
+    OPEN_SEA_WARNING: "OPEN OCEAN! STORMS ARE BATTERING THIS SHIP!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
     CHART_TITLE: "CHART OF EUROPE",
     CHART_KNOWN: "KNOWN PORTS: {n}",
@@ -1270,7 +1287,8 @@ const SHIPS = {
     cannons: 6,
     maxCrew: 45,
     cargo: 40,
-    hasOars: true
+    hasOars: true,
+    seagoing: false
   },
   galiot: {
     id: "galiot",
@@ -1282,7 +1300,8 @@ const SHIPS = {
     cannons: 8,
     maxCrew: 55,
     cargo: 50,
-    hasOars: true
+    hasOars: true,
+    seagoing: true
   },
   brigantine: {
     id: "brigantine",
@@ -1294,7 +1313,8 @@ const SHIPS = {
     cannons: 10,
     maxCrew: 60,
     cargo: 60,
-    hasOars: true
+    hasOars: true,
+    seagoing: true
   },
   nave: {
     id: "nave",
@@ -1306,7 +1326,8 @@ const SHIPS = {
     cannons: 8,
     maxCrew: 50,
     cargo: 110,
-    hasOars: false
+    hasOars: false,
+    seagoing: true
   },
   galley: {
     id: "galley",
@@ -1318,7 +1339,8 @@ const SHIPS = {
     cannons: 14,
     maxCrew: 90,
     cargo: 70,
-    hasOars: true
+    hasOars: true,
+    seagoing: false
   }
 };
 const SHIP_TYPES = SHIPS;
@@ -1402,6 +1424,18 @@ function getLatitudeSpeedFactor(wx, wy) {
   if (!CONFIG.SPEED_LAT_FIX || !isMercatorMap()) return 1;
   const lat = worldToLonLat(wx, wy)[1];
   return Math.cos(38 * Math.PI / 180) / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+}
+
+// Open Atlantic or North Sea: no shelter for oared ships (Step 6D).
+function isOpenSeaRisk(wx, wy) {
+  if (!isMercatorMap()) return false;
+  const R = CONFIG.OPEN_SEA_RISK;
+  const ll = worldToLonLat(wx, wy);
+  const lon = ll[0], lat = ll[1];
+  if (lat >= R.NORTH_SEA_LAT && lon >= R.NORTH_SEA_LON_MIN && lon <= R.NORTH_SEA_LON_MAX) {
+    return true;
+  }
+  return lon <= R.ATLANTIC_LON;
 }
 
 // 31 Ports of the Aegean (c. 1600) with period names, modern Greek names, owners, and trade profiles
@@ -2104,6 +2138,9 @@ function loadGame() {
   const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
   state.ship.maxHull = Math.max(1, Number(sd.maxHull) || spec.maxHull);
   state.ship.hull = Math.max(1, Math.min(state.ship.maxHull, Number(sd.hull) || state.ship.maxHull));
+  state.ship.openSeaZone = false;
+  state.ship.openSeaWarningTimer = 0;
+  state.ship.openSeaStormTimer = 0;
   if (!legacyMapSave && typeof sd.x === "number" && typeof sd.y === "number") {
     state.ship.x = sd.x;
     state.ship.y = sd.y;
@@ -2544,7 +2581,10 @@ const state = {
     pointOfSailKey: "POS_BECALMED",
     landWarningTimer: 0,
     starveWarningTimer: 0,
-    moraleWarningTimer: 0
+    moraleWarningTimer: 0,
+    openSeaZone: false,
+    openSeaWarningTimer: 0,
+    openSeaStormTimer: 0
   },
 
   // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
@@ -3837,6 +3877,9 @@ function resetNewGame(specialtyId = "merchant") {
   state.ship.landWarningTimer = 0;
   state.ship.starveWarningTimer = 0;
   state.ship.moraleWarningTimer = 0;
+  state.ship.openSeaZone = false;
+  state.ship.openSeaWarningTimer = 0;
+  state.ship.openSeaStormTimer = 0;
   state.camera.x = candiaPort.seaX;
   state.camera.y = candiaPort.seaY;
   state.wind.angle = -Math.PI * 0.25;
@@ -5299,6 +5342,30 @@ function updateSimulation(dt) {
   }
   clampShipToWorld();
 
+  // 5b. Open Atlantic / North Sea: oared ships without a seagoing hull are
+  // caught by squalls. Warn once on entering, then roll for hull damage.
+  const inOpenRisk = isOpenSeaRisk(state.ship.x, state.ship.y);
+  const stormProne = shipSpec.seagoing === false;
+  if (inOpenRisk && !state.ship.openSeaZone && stormProne) {
+    state.ship.openSeaWarningTimer = CONFIG.OPEN_SEA_RISK.WARN_SEC;
+  }
+  state.ship.openSeaZone = inOpenRisk;
+  if (inOpenRisk && stormProne) {
+    state.ship.openSeaStormTimer += dt;
+    if (state.ship.openSeaStormTimer >= CONFIG.OPEN_SEA_RISK.STORM_INTERVAL_SEC) {
+      state.ship.openSeaStormTimer = 0;
+      if (Math.random() < CONFIG.OPEN_SEA_RISK.STORM_CHANCE) {
+        const R = CONFIG.OPEN_SEA_RISK;
+        const dmg = R.STORM_HULL_MIN + Math.floor(Math.random() * (R.STORM_HULL_MAX - R.STORM_HULL_MIN + 1));
+        state.ship.hull = Math.max(1, state.ship.hull - dmg);
+        state.ship.openSeaWarningTimer = R.WARN_SEC;
+        playArcadeSound("warning");
+      }
+    }
+  } else {
+    state.ship.openSeaStormTimer = 0;
+  }
+
   if (state.ship.landWarningTimer > 0) {
     state.ship.landWarningTimer = Math.max(0, state.ship.landWarningTimer - dt);
   }
@@ -5307,6 +5374,9 @@ function updateSimulation(dt) {
   }
   if (state.ship.moraleWarningTimer > 0) {
     state.ship.moraleWarningTimer = Math.max(0, state.ship.moraleWarningTimer - dt);
+  }
+  if (state.ship.openSeaWarningTimer > 0) {
+    state.ship.openSeaWarningTimer = Math.max(0, state.ship.openSeaWarningTimer - dt);
   }
 
   // 6. Camera smoothly follows ship when not in chart scroll mode
@@ -7554,6 +7624,8 @@ function drawHUD() {
     warnMsg = t("STARVING");
   } else if (state.ship.landWarningTimer > 0) {
     warnMsg = t("LAND_AHOY");
+  } else if (state.ship.openSeaWarningTimer > 0) {
+    warnMsg = t("OPEN_SEA_WARNING");
   } else if (state.chartMode) {
     warnMsg = t("CHART_MODE");
     warnTrim = CPC.SEPIA;

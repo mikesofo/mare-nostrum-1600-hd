@@ -59,14 +59,14 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, syncMapAndPortsFromData)
-   - AUDIO      (ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
+   - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, activatePortButton)
-   - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
+   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, activatePortButton)
+   - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, render)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -806,6 +806,19 @@ function drawText(ctx, text, x, y, color = CPC.INK_BROWN, outlineColor = null, s
 
 // === SECTION: AUDIO ===
 let audioCtx = null;
+let sharedNoiseBuffer = null;
+
+function ensureNoiseBuffer(ac) {
+  if (!sharedNoiseBuffer) {
+    const sampleCount = Math.max(64, Math.floor(ac.sampleRate * 1.0));
+    sharedNoiseBuffer = ac.createBuffer(1, sampleCount, ac.sampleRate);
+    const data = sharedNoiseBuffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+  }
+  return sharedNoiseBuffer;
+}
 
 function ensureAudioCtx() {
   if (state.muted) return null;
@@ -814,6 +827,7 @@ function ensureAudioCtx() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       audioCtx = new AC();
+      ensureNoiseBuffer(audioCtx);
     }
     if (audioCtx.state === "suspended") {
       audioCtx.resume();
@@ -846,6 +860,15 @@ function playToneSequence(notes, waveType = "triangle", filterHz = 1600) {
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(ac.destination);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          filter.disconnect();
+          gain.disconnect();
+        } catch (e) {
+          // Nodes may already be disconnected
+        }
+      };
       osc.start(now + offset);
       osc.stop(now + offset + dur);
       offset += dur * 0.85;
@@ -860,12 +883,8 @@ function playSoftNoiseBurst(duration = 0.09, vol = 0.045, filterHz = 620, filter
   if (!ac) return;
   try {
     const now = ac.currentTime;
-    const sampleCount = Math.max(64, Math.floor(ac.sampleRate * duration));
-    const buf = ac.createBuffer(1, sampleCount, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
-    }
+    const buf = ensureNoiseBuffer(ac);
+    const playDuration = Math.min(duration, buf.duration);
     const src = ac.createBufferSource();
     src.buffer = buf;
     const filter = ac.createBiquadFilter();
@@ -873,13 +892,22 @@ function playSoftNoiseBurst(duration = 0.09, vol = 0.045, filterHz = 620, filter
     filter.frequency.setValueAtTime(filterHz, now);
     const gain = ac.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(Math.min(0.065, vol), now + Math.min(0.01, duration * 0.2));
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+    gain.gain.linearRampToValueAtTime(Math.min(0.065, vol), now + Math.min(0.01, playDuration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + playDuration);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ac.destination);
-    src.start(now);
-    src.stop(now + duration);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch (e) {
+        // Nodes may already be disconnected
+      }
+    };
+    src.start(now, 0, playDuration);
+    src.stop(now + playDuration);
   } catch (e) {
     // Ignore audio errors
   }
@@ -1590,11 +1618,31 @@ function getGoodName(good) {
 }
 
 // Compute price of a good at a given port: basePrice x produces/wants modifier x small random daily variation
+const priceCache = Object.create(null);
+let priceCacheDay = -1;
+
+function clearPriceCache() {
+  const keys = Object.keys(priceCache);
+  for (let i = 0; i < keys.length; i++) delete priceCache[keys[i]];
+  priceCacheDay = -1;
+}
+
 function getPrice(port, good) {
   const pObj = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
   const gId = typeof good === "string" ? good : good.id;
   const gObj = GOODS[gId];
   if (!pObj || !gObj) return 10;
+
+  if (priceCacheDay !== state.day) {
+    clearPriceCache();
+    priceCacheDay = state.day;
+  }
+  let portCache = priceCache[pObj.id];
+  if (!portCache) {
+    portCache = Object.create(null);
+    priceCache[pObj.id] = portCache;
+  }
+  if (portCache[gId] !== undefined) return portCache[gId];
 
   let modifier = 1.0;
   if (pObj.produces && pObj.produces.includes(gId)) {
@@ -1615,7 +1663,9 @@ function getPrice(port, good) {
   const entry = getPortMarketEntry(pObj, gId);
   const supplyFactor = entry ? Math.max(0.55, Math.min(1.85, 1.0 + entry.priceDelta)) : 1.0;
 
-  return Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor));
+  const price = Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor));
+  portCache[gId] = price;
+  return price;
 }
 
 // === SECTION: PORTS ===
@@ -1904,6 +1954,7 @@ function resetNewGame() {
   initMarkets();
   initRelations();
   initAiShips();
+  clearPriceCache();
   shipWakeTrail.length = 0;
   wakeSpawnAccum = 0;
   state.encounterShip = null;
@@ -3005,7 +3056,7 @@ function updateSimulation(dt) {
    ========================================================================== */
 
 const canvas = document.getElementById("screen");
-const ctx = canvas.getContext("2d");
+let ctx = canvas.getContext("2d");
 ctx.imageSmoothingEnabled = true;
 
 function resizeCanvas() {
@@ -3829,16 +3880,37 @@ function getMinimapRect(hs = getHudScale()) {
 }
 
 // Draw a 1600 book/chart parchment panel with soft aged-paper edge and thin sepia border
+const panelGradientCaches = new WeakMap();
+
+function getPanelGradient(w, h, bgTop, bgBot) {
+  let cache = panelGradientCaches.get(ctx);
+  if (!cache) {
+    cache = new Map();
+    panelGradientCaches.set(ctx, cache);
+  }
+  const top = bgTop || CPC.PARCHMENT;
+  const bot = bgBot || CPC.AGED_PAPER;
+  const key = `${w}|${h}|${top}|${bot}`;
+  let grad = cache.get(key);
+  if (!grad) {
+    grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, CPC.AGED_PAPER);
+    grad.addColorStop(0.18, top);
+    grad.addColorStop(0.82, top);
+    grad.addColorStop(1, bot);
+    cache.set(key, grad);
+  }
+  return grad;
+}
+
 function drawRoundedPanel(x, y, w, h, r, bgTop = CPC.PARCHMENT, bgBot = CPC.AGED_PAPER, trimColor = CPC.SEPIA, borderScale = 1) {
   // Soft aged-paper outer edge
-  traceRoundedRect(x, y, w, h, r);
-  const grad = ctx.createLinearGradient(x, y, x, y + h);
-  grad.addColorStop(0, CPC.AGED_PAPER);
-  grad.addColorStop(0.18, bgTop || CPC.PARCHMENT);
-  grad.addColorStop(0.82, bgTop || CPC.PARCHMENT);
-  grad.addColorStop(1, bgBot || CPC.AGED_PAPER);
-  ctx.fillStyle = grad;
+  ctx.save();
+  ctx.translate(x, y);
+  traceRoundedRect(0, 0, w, h, r);
+  ctx.fillStyle = getPanelGradient(w, h, bgTop, bgBot);
   ctx.fill();
+  ctx.restore();
 
   // Drop inner decorative frame when widget gets compact
   if (borderScale >= 0.75 && h >= 14) {
@@ -5348,23 +5420,40 @@ function drawFeedbackEffects() {
   }
 }
 
-function render() {
-  ctx.save();
-  ctx.fillStyle = PALETTE[18];
-  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-  ctx.translate(VIEW_OFFSET_X, 0);
-  ctx.scale(VIEW_SCALE, VIEW_SCALE);
+let modalBgCanvas = null;
+let modalBgCtx = null;
+let modalBgKey = "";
 
-  if (state.screen === "BATTLE") {
-    drawBattleScreen();
-    drawFeedbackEffects();
-    if (state.paused) {
-      drawPauseOverlay();
-    }
-    ctx.restore();
-    return;
-  }
+function isModalScreen() {
+  return state.screen === "PORT" || state.screen === "MARKET" ||
+    state.screen === "MENU" || state.screen === "ENCOUNTER" ||
+    state.screen === "BATTLE_RESULT";
+}
 
+function getModalBgKey() {
+  const showHint = (state.playTime < 60 || state.showControlsHint) ? 1 : 0;
+  return [
+    state.screen,
+    state.lang,
+    state.day,
+    state.gold,
+    state.crew,
+    state.ship.hull,
+    state.food,
+    state.debt,
+    getCargoUsed(),
+    state.morale,
+    state.ship.type,
+    state.currentPort ? state.currentPort.id : "",
+    state.nearPort ? state.nearPort.id : "",
+    state.showMinimap ? 1 : 0,
+    state.showPortLabels ? 1 : 0,
+    state.chartMode ? 1 : 0,
+    showHint
+  ].join("|");
+}
+
+function drawMapAndHud() {
   // Clip map rendering to viewport
   ctx.save();
   ctx.beginPath();
@@ -5383,20 +5472,87 @@ function render() {
   ctx.restore();
 
   drawHUD();
-  drawHudNotice();
+}
 
-  if (state.screen === "PORT") {
-    drawPortScreen();
-  } else if (state.screen === "MARKET") {
-    drawMarketScreen();
-  } else if (state.screen === "ENCOUNTER") {
-    drawEncounterModal();
-  } else if (state.screen === "BATTLE_RESULT") {
-    drawBattleResultModal();
-  } else if (state.screen === "MENU") {
-    drawMenuModal();
+function buildModalBackground() {
+  if (!modalBgCanvas) {
+    modalBgCanvas = document.createElement("canvas");
+    modalBgCanvas.width = SCREEN_W;
+    modalBgCanvas.height = SCREEN_H;
+    modalBgCtx = modalBgCanvas.getContext("2d");
+    modalBgCtx.imageSmoothingEnabled = true;
   }
 
+  const mainCtx = ctx;
+  ctx = modalBgCtx;
+  try {
+    ctx.save();
+    ctx.fillStyle = PALETTE[18];
+    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    ctx.translate(VIEW_OFFSET_X, 0);
+    ctx.scale(VIEW_SCALE, VIEW_SCALE);
+    drawMapAndHud();
+    ctx.restore();
+  } finally {
+    ctx = mainCtx;
+  }
+  modalBgKey = getModalBgKey();
+}
+
+function render() {
+  if (isModalScreen()) {
+    if (!modalBgCanvas || modalBgKey !== getModalBgKey()) {
+      buildModalBackground();
+    }
+    ctx.save();
+    ctx.drawImage(modalBgCanvas, 0, 0);
+    ctx.translate(VIEW_OFFSET_X, 0);
+    ctx.scale(VIEW_SCALE, VIEW_SCALE);
+
+    drawHudNotice();
+
+    if (state.screen === "PORT") {
+      drawPortScreen();
+    } else if (state.screen === "MARKET") {
+      drawMarketScreen();
+    } else if (state.screen === "ENCOUNTER") {
+      drawEncounterModal();
+    } else if (state.screen === "BATTLE_RESULT") {
+      drawBattleResultModal();
+    } else if (state.screen === "MENU") {
+      drawMenuModal();
+    }
+
+    drawFeedbackEffects();
+
+    if (state.paused) {
+      drawPauseOverlay();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  modalBgKey = "";
+
+  ctx.save();
+  ctx.fillStyle = PALETTE[18];
+  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  ctx.translate(VIEW_OFFSET_X, 0);
+  ctx.scale(VIEW_SCALE, VIEW_SCALE);
+
+  if (state.screen === "BATTLE") {
+    drawBattleScreen();
+    drawFeedbackEffects();
+    if (state.paused) {
+      drawPauseOverlay();
+    }
+    ctx.restore();
+    return;
+  }
+
+  drawMapAndHud();
+  drawHudNotice();
   drawFeedbackEffects();
 
   if (state.paused) {

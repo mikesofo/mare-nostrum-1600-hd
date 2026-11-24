@@ -79,7 +79,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
     - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -3204,7 +3204,7 @@ function toggleTerrainGlyphs() {
   const on = !CONFIG.TERRAIN_GLYPHS;
   CONFIG.TERRAIN_GLYPHS = on;
   CONFIG.VEGETATION = on;
-  landCacheCanvas = null;
+  clearLandTiles();
   state.hudNoticeKey = on ? "TERRAIN_ON" : "TERRAIN_OFF";
   state.hudNoticeText = t(state.hudNoticeKey);
   state.hudNoticeUntil = performance.now() + 1400;
@@ -3374,7 +3374,7 @@ function decodeTerrainData() {
         TERRAIN.loading = false;
         buildSeaDepthCanvas();
         buildLandTintCanvas();
-        landCacheCanvas = null;
+        clearLandTiles();
       })
       .catch(() => {
         TERRAIN.loading = false;
@@ -4549,7 +4549,46 @@ function screenToWorld(sx, sy) {
   };
 }
 
-let landCacheCanvas = null;
+// Land is cached in 1024 px tiles so a much larger world never needs one huge canvas.
+const LAND_TILE_SIZE = 1024;
+const LAND_TILE_MARGIN = 64;
+const LAND_TILE_MAX = 30;
+const LAND_TILES = new Map();
+let landTileClock = 0;
+
+function clearLandTiles() {
+  LAND_TILES.clear();
+}
+
+function getLandTile(tx, ty) {
+  const key = tx + "," + ty;
+  let tile = LAND_TILES.get(key);
+  if (tile) {
+    tile.used = ++landTileClock;
+    return tile;
+  }
+  tile = buildLandTile(tx, ty);
+  tile.used = ++landTileClock;
+  LAND_TILES.set(key, tile);
+  if (LAND_TILES.size > LAND_TILE_MAX) {
+    // Keep the cache small: drop the tile farthest from the camera first.
+    const camX = Math.floor(state.camera.x / LAND_TILE_SIZE);
+    const camY = Math.floor(state.camera.y / LAND_TILE_SIZE);
+    let worstKey = null;
+    let worstDist = -1;
+    for (const [k, t] of LAND_TILES) {
+      const dx = t.tx - camX;
+      const dy = t.ty - camY;
+      const dist = dx * dx + dy * dy;
+      if (dist > worstDist) {
+        worstDist = dist;
+        worstKey = k;
+      }
+    }
+    if (worstKey !== null) LAND_TILES.delete(worstKey);
+  }
+  return tile;
+}
 
 function tracePolygonPath(c, pts) {
   c.beginPath();
@@ -4971,7 +5010,7 @@ function drawVegetationGlyph(c, x, baseY, hash, biome, v, cw, nearCoast) {
   }
 }
 
-function drawTerrainGlyphs(c) {
+function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
   if ((!CONFIG.TERRAIN_GLYPHS && !CONFIG.VEGETATION) || !TERRAIN.cells) return;
   const S = CONFIG.MAP_SCALE;
   const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
@@ -4979,15 +5018,24 @@ function drawTerrainGlyphs(c) {
   const cellY = TERRAIN.step * S;
   const glyphScale = CONFIG.TERRAIN_GLYPH_SCALE * (S / 360);
 
-  // Only the grid cells that overlap the drawn Aegean world.
-  const nw = worldToLonLat(0, 0);
-  const se = worldToLonLat(WORLD.WIDTH, WORLD.HEIGHT);
+  // Only the grid cells that overlap the drawn world (or the current tile).
+  const bx0 = bounds ? bounds.x0 : 0;
+  const by0 = bounds ? bounds.y0 : 0;
+  const bx1 = bounds ? bounds.x1 : WORLD.WIDTH;
+  const by1 = bounds ? bounds.y1 : WORLD.HEIGHT;
+  const nw = worldToLonLat(bx0, by0);
+  const se = worldToLonLat(bx1, by1);
   const c0 = Math.max(0, Math.floor((nw[0] - TERRAIN.west) / TERRAIN.step));
   const c1 = Math.min(TERRAIN.w - 1, Math.ceil((se[0] - TERRAIN.west) / TERRAIN.step));
   const r0 = Math.max(0, Math.floor((TERRAIN.north - nw[1]) / TERRAIN.step));
   const r1 = Math.min(TERRAIN.h - 1, Math.ceil((TERRAIN.north - se[1]) / TERRAIN.step));
 
   c.save();
+  if (clipRect) {
+    c.beginPath();
+    c.rect(clipRect.x0, clipRect.y0, clipRect.x1 - clipRect.x0, clipRect.y1 - clipRect.y0);
+    c.clip();
+  }
   c.beginPath();
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const pts = COAST_POLYGONS[i].points;
@@ -5056,17 +5104,41 @@ function drawTerrainGlyphs(c) {
   c.restore();
 }
 
-function buildLandCacheCanvas() {
+function buildLandTile(tx, ty) {
+  const originX = tx * LAND_TILE_SIZE;
+  const originY = ty * LAND_TILE_SIZE;
+  const x0 = originX;
+  const y0 = originY;
+  const x1 = originX + LAND_TILE_SIZE;
+  const y1 = originY + LAND_TILE_SIZE;
+  // Glyphs and strokes near the border must be drawn by both neighbours, so the
+  // inclusion bounds reach into the surrounding tiles; the clip keeps us in bounds.
+  const mx0 = x0 - LAND_TILE_MARGIN;
+  const my0 = y0 - LAND_TILE_MARGIN;
+  const mx1 = x1 + LAND_TILE_MARGIN;
+  const my1 = y1 + LAND_TILE_MARGIN;
+
   const off = document.createElement("canvas");
-  off.width = WORLD.WIDTH;
-  off.height = WORLD.HEIGHT;
+  off.width = LAND_TILE_SIZE;
+  off.height = LAND_TILE_SIZE;
   const c = off.getContext("2d");
   c.lineJoin = "round";
   c.lineCap = "round";
 
+  // Draw in world coordinates, but only inside this tile's square.
+  c.setTransform(1, 0, 0, 1, -originX, -originY);
+  c.beginPath();
+  c.rect(x0, y0, LAND_TILE_SIZE, LAND_TILE_SIZE);
+  c.clip();
+
+  const nearTile = (poly) =>
+    poly.maxX >= mx0 && poly.minX <= mx1 && poly.maxY >= my0 && poly.minY <= my1;
+
   // Pass 1: Light shallow-water turquoise band & bright shore foam line along every coast
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
-    const pts = COAST_POLYGONS[i].points;
+    const poly = COAST_POLYGONS[i];
+    if (!nearTile(poly)) continue;
+    const pts = poly.points;
     tracePolygonPath(c, pts);
 
     // Outer light shallow-water turquoise band
@@ -5088,6 +5160,7 @@ function buildLandCacheCanvas() {
   // Pass 2: Land fill, sandy edge, soft hill shading, and small hills or trees on larger land
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const poly = COAST_POLYGONS[i];
+    if (!nearTile(poly)) continue;
     const pts = poly.points;
 
     tracePolygonPath(c, pts);
@@ -5110,8 +5183,12 @@ function buildLandCacheCanvas() {
     if (poly.area > 350) {
       const stepX = 34;
       const stepY = 28;
-      for (let wx = Math.floor(poly.minX / stepX) * stepX; wx <= poly.maxX; wx += stepX) {
-        for (let wy = Math.floor(poly.minY / stepY) * stepY; wy <= poly.maxY; wy += stepY) {
+      const wxStart = Math.max(Math.floor(poly.minX / stepX) * stepX, Math.floor(mx0 / stepX) * stepX);
+      const wyStart = Math.max(Math.floor(poly.minY / stepY) * stepY, Math.floor(my0 / stepY) * stepY);
+      const wxEnd = Math.min(poly.maxX, mx1);
+      const wyEnd = Math.min(poly.maxY, my1);
+      for (let wx = wxStart; wx <= wxEnd; wx += stepX) {
+        for (let wy = wyStart; wy <= wyEnd; wy += stepY) {
           const hSeed = ((wx * 31337) ^ (wy * 65537) ^ (i * 997)) & 0xffff;
           const hx = wx + ((hSeed % 15) - 7);
           const hy = wy + (((hSeed >> 4) % 13) - 6);
@@ -5141,23 +5218,23 @@ function buildLandCacheCanvas() {
 
           // Small cypress / olive tree cluster on larger landmasses
           if (poly.area > 1800 && (hSeed % 3) === 0) {
-            const tx = hx + ((hSeed >> 8) % 7) - 3;
-            const ty = hy - hr * 0.5;
+            const tx2 = hx + ((hSeed >> 8) % 7) - 3;
+            const ty2 = hy - hr * 0.5;
             // Trunk
             c.strokeStyle = PALETTE[116];
             c.lineWidth = 1.0;
             c.beginPath();
-            c.moveTo(tx, ty + 2.2);
-            c.lineTo(tx, ty);
+            c.moveTo(tx2, ty2 + 2.2);
+            c.lineTo(tx2, ty2);
             c.stroke();
             // Foliage crown
             c.fillStyle = (hSeed & 2) ? PALETTE[83] : PALETTE[99];
             c.beginPath();
-            c.arc(tx, ty - 0.6, 2.1, 0, Math.PI * 2);
+            c.arc(tx2, ty2 - 0.6, 2.1, 0, Math.PI * 2);
             c.fill();
             c.fillStyle = PALETTE[89];
             c.beginPath();
-            c.arc(tx - 0.5, ty - 1.0, 1.1, 0, Math.PI * 2);
+            c.arc(tx2 - 0.5, ty2 - 1.0, 1.1, 0, Math.PI * 2);
             c.fill();
           }
         }
@@ -5177,18 +5254,21 @@ function buildLandCacheCanvas() {
     c.restore();
   }
 
-  // Pass 3: mountains and hills, clipped to land, before the coastline outline
-  drawTerrainGlyphs(c);
+  // Pass 3: mountains and hills, clipped to land, before the coastline outline.
+  // The wider cell bounds let glyphs that cross a border appear in both tiles.
+  drawTerrainGlyphs(c, { x0: mx0, y0: my0, x1: mx1, y1: my1 }, { x0, y0, x1, y1 });
 
   // Pass 4: Dark cartoon outline around every island and coast
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
-    tracePolygonPath(c, COAST_POLYGONS[i].points);
+    const poly = COAST_POLYGONS[i];
+    if (!nearTile(poly)) continue;
+    tracePolygonPath(c, poly.points);
     c.strokeStyle = PALETTE[216];
     c.lineWidth = 1.3;
     c.stroke();
   }
 
-  landCacheCanvas = off;
+  return { canvas: off, tx, ty, used: 0 };
 }
 
 function drawWindWaves(originX, originY, viewW = VIEW.W, viewH = VIEW.H) {
@@ -5324,9 +5404,6 @@ function tracePolygonScreen(pts) {
 }
 
 function drawCoastlines() {
-  if (!landCacheCanvas) {
-    buildLandCacheCanvas();
-  }
   const now = state.animTime;
   const viewLeft = state.camera.x - VIEW.W / 2;
   const viewTop = state.camera.y - VIEW.H / 2;
@@ -5353,15 +5430,20 @@ function drawCoastlines() {
     }
   }
 
-  // 2. Blit only the visible on-screen region from the cached offscreen land canvas
-  const sx = Math.max(0, Math.floor(viewLeft));
-  const sy = Math.max(0, Math.floor(viewTop));
-  const sw = Math.min(WORLD.WIDTH - sx, Math.ceil(VIEW.W + (viewLeft - sx) + 2));
-  const sh = Math.min(WORLD.HEIGHT - sy, Math.ceil(VIEW.H + (viewTop - sy) + 2));
-  if (sw > 0 && sh > 0) {
-    const dx = Math.round(sx - viewLeft);
-    const dy = Math.round(sy - viewTop + VIEW.Y);
-    ctx.drawImage(landCacheCanvas, sx, sy, sw, sh, dx, dy, sw, sh);
+  // 2. Blit the cached land tiles covering the view (built lazily, far ones dropped)
+  const maxTileX = Math.ceil(WORLD.WIDTH / LAND_TILE_SIZE) - 1;
+  const maxTileY = Math.ceil(WORLD.HEIGHT / LAND_TILE_SIZE) - 1;
+  const tileX0 = Math.max(0, Math.floor(viewLeft / LAND_TILE_SIZE));
+  const tileY0 = Math.max(0, Math.floor(viewTop / LAND_TILE_SIZE));
+  const tileX1 = Math.min(maxTileX, Math.floor((viewLeft + VIEW.W) / LAND_TILE_SIZE));
+  const tileY1 = Math.min(maxTileY, Math.floor((viewTop + VIEW.H) / LAND_TILE_SIZE));
+  for (let ty = tileY0; ty <= tileY1; ty++) {
+    for (let tx = tileX0; tx <= tileX1; tx++) {
+      const tile = getLandTile(tx, ty);
+      const dx = Math.round(tx * LAND_TILE_SIZE - viewLeft);
+      const dy = Math.round(ty * LAND_TILE_SIZE - viewTop + VIEW.Y);
+      ctx.drawImage(tile.canvas, dx, dy);
+    }
   }
 }
 

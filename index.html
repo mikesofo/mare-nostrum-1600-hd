@@ -235,6 +235,7 @@ const CONFIG = {
   SHIP_SCALE: 0.5,            // ship sprites on the map
   BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
   HUD_SCALE: 0.5,             // HUD sizing multiplier
+  MINIMAP_RADIUS_PX: 800,     // half-height of the world shown around the ship on the minimap
   LOG_REP_ROWS: 5,            // reputation rows visible at once in the captain's log
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
@@ -369,7 +370,10 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ G:ΑΝΑΓΛΥΦΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ J:ΗΜΕΡΟΛΟΓΙΟ",
+    CHART_TITLE: "ΧΑΡΤΗΣ ΤΗΣ ΕΥΡΩΠΗΣ",
+    CHART_KNOWN: "ΓΝΩΣΤΑ ΛΙΜΑΝΙΑ: {n}",
+    CHART_HINT: "ΡΟΔΑ: ΖΟΥΜ  +/-: ΖΟΥΜ  ΣΥΡΣΙΜΟ: ΜΕΤΑΚΙΝΗΣΗ  V/ESC: ΚΛΕΙΣΙΜΟ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΜΙΝΙ V:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ G:ΑΝΑΓΛΥΦΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ J:ΗΜΕΡΟΛΟΓΙΟ",
     PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
     PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     TERRAIN_ON: "ΑΝΑΓΛΥΦΑ:ΝΑΙ",
@@ -679,7 +683,10 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES G:TERRAIN C:CAMERA K:SHAKE J:LOG",
+    CHART_TITLE: "CHART OF EUROPE",
+    CHART_KNOWN: "KNOWN PORTS: {n}",
+    CHART_HINT: "WHEEL: ZOOM  +/-: ZOOM  DRAG: PAN  V/ESC: CLOSE",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINI V:CHART N:NAMES G:TERRAIN C:CAMERA K:SHAKE J:LOG",
     PORT_LABELS_ON: "NAMES:ON",
     PORT_LABELS_OFF: "NAMES:OFF",
     TERRAIN_ON: "TERRAIN:ON",
@@ -1994,6 +2001,7 @@ function saveGame() {
     markets: state.markets,
     relations: state.relations,
     metFactions: state.metFactions,
+    knownPorts: state.knownPorts,
     sailorPools: state.sailorPools || null
   };
   savePref(SAVE_KEY, JSON.stringify(data));
@@ -2161,6 +2169,14 @@ function loadGame() {
       if (data.metFactions[k] && FACTIONS[k]) state.metFactions[k] = true;
     }
   }
+  if (data.knownPorts && typeof data.knownPorts === "object") {
+    state.knownPorts = Object.create(null);
+    for (const pId in data.knownPorts) {
+      if (data.knownPorts[pId] && PORTS.some((p) => p.id === pId)) {
+        state.knownPorts[pId] = true;
+      }
+    }
+  }
 
   updateVeniceRank();
 
@@ -2176,9 +2192,11 @@ function loadGame() {
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
   markFactionMet(getPortFaction(state.nearPort));
+  markPortKnown(state.nearPort);
   state.lastNearPortId = legacyMapSave
     ? legacyHomePort.id
     : (data.lastNearPortId || (nPort ? nPort.id : null));
+  markPortKnown(state.lastNearPortId);
 
   clampShipToWorld();
   clearPriceCache();
@@ -2482,6 +2500,8 @@ const state = {
   captainIndex: 0,
   titleNoticeKey: "",
   chartMode: false,
+  chartView: { scale: 1, cx: 0, cy: 0, dragging: false, lastX: 0, lastY: 0 },
+  knownPorts: Object.create(null),
   navTarget: null,
 
   // Calendar & resources
@@ -3148,6 +3168,89 @@ function getPortDisplayName(port, includeBoth = false) {
   return full.replace(/\s*\([^)]*\)\s*$/, "");
 }
 
+// Ports become known by visiting them or hearing them named in a tavern rumour.
+function markPortKnown(port) {
+  if (!port || !state.knownPorts) return false;
+  const id = typeof port === "string" ? port : port.id;
+  if (!id || state.knownPorts[id]) return false;
+  state.knownPorts[id] = true;
+  return true;
+}
+
+function isPortKnown(port) {
+  if (!port || !state.knownPorts) return false;
+  const id = typeof port === "string" ? port : port.id;
+  return !!state.knownPorts[id];
+}
+
+function getKnownPortCount() {
+  return state.knownPorts ? Object.keys(state.knownPorts).length : 0;
+}
+
+// At the start of a new voyage the Venetian Aegean bases are already on the chart.
+function initKnownPorts() {
+  state.knownPorts = Object.create(null);
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (getPortFaction(p) !== "venice") continue;
+    const ll = worldToLonLat(p.x, p.y);
+    if (ll[0] >= 22 && ll[0] <= 29.8 && ll[1] >= 34.4 && ll[1] <= 41.2) {
+      markPortKnown(p);
+    }
+  }
+  markPortKnown("candia");
+}
+
+function getPortNameVariants(p) {
+  const out = [];
+  const add = (value) => {
+    if (!value) return;
+    const str = String(value).trim();
+    if (str.length < 3) return;
+    if (!out.includes(str)) out.push(str);
+    const inner = str.match(/\(([^)]+)\)/);
+    if (inner && inner[1]) {
+      const part = inner[1].trim();
+      if (part.length >= 3 && !out.includes(part)) out.push(part);
+    }
+    const base = str.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (base.length >= 3 && !out.includes(base)) out.push(base);
+  };
+  for (const lang of ["el", "en"]) {
+    const map = STRINGS[lang] && STRINGS[lang].PORTS;
+    if (map && map[p.id]) add(map[p.id]);
+  }
+  if (p.name) {
+    add(p.name.el);
+    add(p.name.en);
+  }
+  add(p.period);
+  add(p.modernEl);
+  add(p.modernEn);
+  return out;
+}
+
+// Mark every port whose name appears in a rumour (Greek or English forms).
+function markPortsNamedInText(text) {
+  if (!text) return 0;
+  const haystack = String(text).toLowerCase();
+  let marked = 0;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (isPortKnown(p)) continue;
+    const names = getPortNameVariants(p);
+    for (let j = 0; j < names.length; j++) {
+      const name = names[j].toLowerCase();
+      const stem = name.length >= 4 ? name.slice(0, -1) : "";
+      if (haystack.includes(name) || (stem && haystack.includes(stem))) {
+        if (markPortKnown(p)) marked++;
+        break;
+      }
+    }
+  }
+  return marked;
+}
+
 function getShipTypeName(typeId) {
   const shipsMap = t("SHIPS");
   if (shipsMap && shipsMap[typeId]) {
@@ -3250,6 +3353,7 @@ function openPortScreen(port) {
     return false;
   }
   state.currentPort = port;
+  markPortKnown(port);
   state.screen = "PORT";
   state.portBtnIndex = 0;
   setPortNotice("");
@@ -3578,22 +3682,33 @@ function buildPriceRumour() {
     }
   }
   if (!best) return null;
-  return t("RUMOUR_PRICE")
-    .replace("{good}", getGoodName(best.gId))
-    .replace("{from}", getPortDisplayName(best.minPort, false))
-    .replace("{to}", getPortDisplayName(best.maxPort, false));
+  return {
+    text: t("RUMOUR_PRICE")
+      .replace("{good}", getGoodName(best.gId))
+      .replace("{from}", getPortDisplayName(best.minPort, false))
+      .replace("{to}", getPortDisplayName(best.maxPort, false)),
+    ports: [best.minPort, best.maxPort]
+  };
 }
 
 function generateTavernRumours() {
-  const list = [];
+  const gathered = [];
   const priceRumour = buildPriceRumour();
-  if (priceRumour) list.push(priceRumour);
+  if (priceRumour) gathered.push(priceRumour);
   const pool = t("RUMOURS");
   if (Array.isArray(pool) && pool.length > 0) {
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    if (!list.includes(pick)) list.push(pick);
+    if (!gathered.some((r) => r.text === pick)) gathered.push({ text: pick, ports: [] });
   }
-  return list.slice(0, 2);
+  const list = [];
+  for (let i = 0; i < gathered.length && list.length < 2; i++) {
+    const rumour = gathered[i];
+    const ports = (rumour.ports || []).slice();
+    markPortsNamedInText(rumour.text);
+    for (let j = 0; j < ports.length; j++) markPortKnown(ports[j]);
+    list.push(rumour.text);
+  }
+  return list;
 }
 
 function openTavernScreen() {
@@ -3601,6 +3716,7 @@ function openTavernScreen() {
   state.tavernBtnIndex = 0;
   state.tavernMsgKey = "";
   state.tavernRumours = generateTavernRumours();
+  saveGame(); // keep newly heard-of ports in the save
   playBeep(587, 0.06, 784);
 }
 
@@ -3676,6 +3792,7 @@ function resetNewGame(specialtyId = "merchant") {
   initCargo();
   initMarkets();
   initRelations();
+  initKnownPorts();
   initSailorPools();
   initAiShips();
   clearPriceCache();
@@ -3731,6 +3848,10 @@ function resetNewGame(specialtyId = "merchant") {
   state.wind.wavePhaseX = 0;
   state.wind.wavePhaseY = 0;
   state.chartMode = false;
+  state.chartView.scale = 1;
+  state.chartView.cx = 0;
+  state.chartView.cy = 0;
+  state.chartView.dragging = false;
   state.paused = false;
   state.playTime = 0;
   state.animTime = 0;
@@ -4390,7 +4511,7 @@ window.addEventListener("keydown", (e) => {
   // Require a fresh confirmation press across screens and for each trade.
   const isEnter = code === "Enter" || code === "NumpadEnter";
   const isToggleKey = code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
-    code === "KeyG" || code === "KeyP" || code === "KeyC" || code === "KeyK" || code === "KeyJ" || code === "F2" || code === "Escape";
+    code === "KeyG" || code === "KeyP" || code === "KeyC" || code === "KeyV" || code === "KeyK" || code === "KeyJ" || code === "F2" || code === "Escape";
   if (e.repeat && (isEnter || code === "Space" || isToggleKey)) return;
 
   // Language toggle (L)
@@ -4496,6 +4617,10 @@ window.addEventListener("keydown", (e) => {
       return;
     }
     if (state.screen === "TITLE") return;
+    if (state.screen === "CHART") {
+      closeChartScreen();
+      return;
+    }
     if (state.screen === "LOG") {
       toggleLogScreen();
       return;
@@ -6978,52 +7103,81 @@ function drawHudNotice() {
   drawText(ctx, state.hudNoticeText, x + 6, y + 2.4, CPC.FADED_RED, null, fs);
 }
 
-// Static minimap layer (coastlines + port dots) is cached; only the camera
-// box and player beacon are redrawn each frame.
-let minimapCache = null;
-let minimapCacheKey = "";
+// One small parchment atlas holds only coast and rivers. The chart zooms into
+// it and the minimap crops a fixed radius around the ship.
+const CHART_CACHE_WIDTH = 1400;
+let chartCacheCanvas = null;
 
-function getMinimapCache(mw, mh, hs) {
-  const key = `${mw}x${mh}`;
-  if (minimapCache && minimapCacheKey === key) return minimapCache;
-  const cs = 4;
+function getChartCache() {
+  if (chartCacheCanvas) return chartCacheCanvas;
+  const w = CHART_CACHE_WIDTH;
+  const h = Math.max(1, Math.round(w * WORLD.HEIGHT / WORLD.WIDTH));
   const off = document.createElement("canvas");
-  off.width = Math.max(1, Math.round(mw * cs));
-  off.height = Math.max(1, Math.round(mh * cs));
+  off.width = w;
+  off.height = h;
   const c = off.getContext("2d");
-
   c.fillStyle = CPC.AGED_PAPER;
-  c.fillRect(0, 0, off.width, off.height);
+  c.fillRect(0, 0, w, h);
 
+  const px = w / WORLD.WIDTH;
+  const py = h / WORLD.HEIGHT;
   c.fillStyle = PALETTE[77];
   c.strokeStyle = CPC.SEPIA;
-  c.lineWidth = Math.max(0.5, Math.max(0.3, 0.45 * hs) * cs);
+  c.lineWidth = 0.75;
+  c.lineJoin = "round";
+  c.lineCap = "round";
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const pts = COAST_POLYGONS[i].points;
     c.beginPath();
     for (let j = 0; j < pts.length; j++) {
-      const px = (pts[j][0] / WORLD.WIDTH) * off.width;
-      const py = (pts[j][1] / WORLD.HEIGHT) * off.height;
-      if (j === 0) c.moveTo(px, py);
-      else c.lineTo(px, py);
+      const x = pts[j][0] * px;
+      const y = pts[j][1] * py;
+      if (j === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
     }
     c.closePath();
     c.fill();
     c.stroke();
   }
 
-  const dotS = Math.max(0.7, 1.1 * hs) * cs;
-  for (let i = 0; i < PORTS.length; i++) {
-    const p = PORTS[i];
-    const px = (p.x / WORLD.WIDTH) * off.width;
-    const py = (p.y / WORLD.HEIGHT) * off.height;
-    c.fillStyle = (FACTIONS[getPortFaction(p)] && FACTIONS[getPortFaction(p)].color) || CPC.SEPIA;
-    c.fillRect(px - dotS * 0.5, py - dotS * 0.5, dotS, dotS);
+  c.strokeStyle = PALETTE[21];
+  c.lineWidth = Math.max(0.7, CONFIG.RIVER_WIDTH_PX * Math.min(px, py));
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const pts = RIVER_LINES[i].points;
+    c.beginPath();
+    for (let j = 0; j < pts.length; j++) {
+      const x = pts[j][0] * px;
+      const y = pts[j][1] * py;
+      if (j === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.stroke();
   }
 
-  minimapCache = off;
-  minimapCacheKey = key;
+  chartCacheCanvas = off;
   return off;
+}
+
+function getMinimapWorldSize(mw, mh) {
+  const height = CONFIG.MINIMAP_RADIUS_PX * 2;
+  return { w: height * (mw / mh), h: height };
+}
+
+function minimapWorldToScreen(wx, wy, mx, my, mw, mh) {
+  const size = getMinimapWorldSize(mw, mh);
+  return {
+    x: mx + ((wx - state.ship.x) / size.w + 0.5) * mw,
+    y: my + ((wy - state.ship.y) / size.h + 0.5) * mh
+  };
+}
+
+function minimapToWorld(vx, vy) {
+  const { mx, my, mw, mh } = getMinimapRect();
+  const size = getMinimapWorldSize(mw, mh);
+  return {
+    x: Math.max(20, Math.min(WORLD.WIDTH - 20, state.ship.x + ((vx - mx) / mw - 0.5) * size.w)),
+    y: Math.max(20, Math.min(WORLD.HEIGHT - 20, state.ship.y + ((vy - my) / mh - 0.5) * size.h))
+  };
 }
 
 function drawMinimap() {
@@ -7038,20 +7192,55 @@ function drawMinimap() {
   traceRoundedRect(mx, my, mw, mh, Math.max(1.2, 3 * hs));
   ctx.clip();
 
-  ctx.drawImage(getMinimapCache(mw, mh, hs), mx, my, mw, mh);
+  const size = getMinimapWorldSize(mw, mh);
+  const cache = getChartCache();
+  ctx.fillStyle = CPC.AGED_PAPER;
+  ctx.fillRect(mx, my, mw, mh);
 
-  // Camera viewport box on minimap
-  const camW = (VIEW.W / WORLD.WIDTH) * mw;
-  const camH = (VIEW.H / WORLD.HEIGHT) * mh;
-  const camX = mx + ((state.camera.x - VIEW.W * 0.5) / WORLD.WIDTH) * mw;
-  const camY = my + ((state.camera.y - VIEW.H * 0.5) / WORLD.HEIGHT) * mh;
+  const sx0 = ((state.ship.x - size.w * 0.5) / WORLD.WIDTH) * cache.width;
+  const sy0 = ((state.ship.y - size.h * 0.5) / WORLD.HEIGHT) * cache.height;
+  const sw = (size.w / WORLD.WIDTH) * cache.width;
+  const sh = (size.h / WORLD.HEIGHT) * cache.height;
+  const cx0 = Math.max(0, sx0);
+  const cy0 = Math.max(0, sy0);
+  const cx1 = Math.min(cache.width, sx0 + sw);
+  const cy1 = Math.min(cache.height, sy0 + sh);
+  if (cx1 > cx0 && cy1 > cy0) {
+    const dx = mx + ((cx0 - sx0) / sw) * mw;
+    const dy = my + ((cy0 - sy0) / sh) * mh;
+    const dw = ((cx1 - cx0) / sw) * mw;
+    const dh = ((cy1 - cy0) / sh) * mh;
+    ctx.drawImage(cache, cx0, cy0, cx1 - cx0, cy1 - cy0, dx, dy, dw, dh);
+  }
+
+  // Camera viewport box on the local minimap
+  const camTL = minimapWorldToScreen(state.camera.x - VIEW.W * 0.5, state.camera.y - VIEW.H * 0.5, mx, my, mw, mh);
+  const camW = (VIEW.W / size.w) * mw;
+  const camH = (VIEW.H / size.h) * mh;
   ctx.strokeStyle = CPC.INDIGO_INK;
   ctx.lineWidth = Math.max(0.35, 0.55 * hs);
-  ctx.strokeRect(camX, camY, camW, camH);
+  ctx.strokeRect(camTL.x, camTL.y, camW, camH);
 
-  // Player beacon on minimap
-  const sx = mx + (state.ship.x / WORLD.WIDTH) * mw;
-  const sy = my + (state.ship.y / WORLD.HEIGHT) * mh;
+  // Known ports only
+  const dotR = Math.max(0.65, 1.0 * hs);
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!isPortKnown(p)) continue;
+    const s = minimapWorldToScreen(p.x, p.y, mx, my, mw, mh);
+    if (s.x < mx - 3 || s.x > mx + mw + 3 || s.y < my - 3 || s.y > my + mh + 3) continue;
+    const faction = FACTIONS[getPortFaction(p)];
+    ctx.fillStyle = (faction && faction.color) || CPC.SEPIA;
+    ctx.strokeStyle = CPC.INK_BROWN;
+    ctx.lineWidth = Math.max(0.3, 0.45 * hs);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, dotR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Player ship at the centre of the local view
+  const sx = mx + mw * 0.5;
+  const sy = my + mh * 0.5;
   ctx.fillStyle = CPC.FADED_RED;
   ctx.strokeStyle = CPC.INK_BROWN;
   ctx.lineWidth = Math.max(0.4, 0.7 * hs);
@@ -7061,6 +7250,191 @@ function drawMinimap() {
   ctx.stroke();
 
   ctx.restore();
+}
+
+const CHART_VIEW_CX = VIEW.W * 0.5;
+const CHART_VIEW_CY = VIEW.H * 0.5;
+
+function getChartFitScale() {
+  return Math.min((VIEW.W - 20) / WORLD.WIDTH, (VIEW.H - 46) / WORLD.HEIGHT);
+}
+
+function chartWorldToScreen(wx, wy) {
+  const cv = state.chartView;
+  return {
+    x: CHART_VIEW_CX + (wx - cv.cx) * cv.scale,
+    y: CHART_VIEW_CY + (wy - cv.cy) * cv.scale
+  };
+}
+
+function chartScreenToWorld(vx, vy) {
+  const cv = state.chartView;
+  return {
+    x: cv.cx + (vx - CHART_VIEW_CX) / cv.scale,
+    y: cv.cy + (vy - CHART_VIEW_CY) / cv.scale
+  };
+}
+
+function clampChartView() {
+  const cv = state.chartView;
+  const fit = getChartFitScale();
+  cv.scale = Math.max(fit, Math.min(fit * 14, cv.scale));
+  const halfW = CHART_VIEW_CX / cv.scale;
+  const halfH = CHART_VIEW_CY / cv.scale;
+  cv.cx = WORLD.WIDTH <= halfW * 2 ? WORLD.WIDTH * 0.5 : Math.max(halfW, Math.min(WORLD.WIDTH - halfW, cv.cx));
+  cv.cy = WORLD.HEIGHT <= halfH * 2 ? WORLD.HEIGHT * 0.5 : Math.max(halfH, Math.min(WORLD.HEIGHT - halfH, cv.cy));
+}
+
+function zoomChartAt(factor, vx = CHART_VIEW_CX, vy = CHART_VIEW_CY) {
+  const cv = state.chartView;
+  const anchor = chartScreenToWorld(vx, vy);
+  const fit = getChartFitScale();
+  cv.scale = Math.max(fit, Math.min(fit * 14, cv.scale * factor));
+  cv.cx = anchor.x - (vx - CHART_VIEW_CX) / cv.scale;
+  cv.cy = anchor.y - (vy - CHART_VIEW_CY) / cv.scale;
+  clampChartView();
+}
+
+function panChartBy(dxPx, dyPx) {
+  const cv = state.chartView;
+  cv.cx += dxPx / cv.scale;
+  cv.cy += dyPx / cv.scale;
+  clampChartView();
+}
+
+function openChartScreen() {
+  if (state.screen === "MAP") {
+    state.screen = "CHART";
+    state.chartView.scale = getChartFitScale();
+    state.chartView.cx = WORLD.WIDTH * 0.5;
+    state.chartView.cy = WORLD.HEIGHT * 0.5;
+    state.chartView.dragging = false;
+    clearHeldKeys();
+    playBeep(587, 0.06, 784);
+  } else if (state.screen === "CHART") {
+    closeChartScreen();
+  }
+}
+
+function closeChartScreen() {
+  state.screen = "MAP";
+  state.chartView.dragging = false;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function drawChartScreen() {
+  const cv = state.chartView;
+  const cache = getChartCache();
+  const fit = getChartFitScale();
+
+  ctx.fillStyle = CPC.AGED_PAPER;
+  ctx.fillRect(0, 0, VIEW.W, VIEW.H);
+  ctx.drawImage(
+    cache,
+    CHART_VIEW_CX - cv.cx * cv.scale,
+    CHART_VIEW_CY - cv.cy * cv.scale,
+    WORLD.WIDTH * cv.scale,
+    WORLD.HEIGHT * cv.scale
+  );
+
+  // Known ports: dots, with names when the zoom gives them room
+  const showLabels = cv.scale >= fit * 2.4 || getKnownPortCount() <= 12;
+  const placed = [];
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!isPortKnown(p)) continue;
+    const s = chartWorldToScreen(p.x, p.y);
+    if (s.x < -6 || s.x > VIEW.W + 6 || s.y < 12 || s.y > VIEW.H - 12) continue;
+    const faction = FACTIONS[getPortFaction(p)];
+    ctx.fillStyle = (faction && faction.color) || CPC.SEPIA;
+    ctx.strokeStyle = CPC.INK_BROWN;
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 1.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (!showLabels) continue;
+    const label = getPortDisplayName(p, false);
+    const fs = 4.2;
+    const tw = measureTextWidth(ctx, label, fs);
+    let lx = s.x + 2.6;
+    let ly = s.y - 5.4;
+    if (lx + tw > VIEW.W - 4) lx = s.x - 2.6 - tw;
+    ly = Math.max(18, Math.min(VIEW.H - 24, ly));
+    let collides = false;
+    for (let j = 0; j < placed.length; j++) {
+      const r = placed[j];
+      if (lx < r.x + r.w + 1 && lx + tw + 1 > r.x && ly < r.y + r.h + 1 && ly + 5 > r.y) {
+        collides = true;
+        break;
+      }
+    }
+    if (collides) continue;
+    placed.push({ x: lx, y: ly, w: tw, h: 5 });
+    drawText(ctx, label, lx, ly, CPC.INK_BROWN, CPC.PARCHMENT, fs);
+  }
+
+  // The player's ship
+  const ss = chartWorldToScreen(state.ship.x, state.ship.y);
+  if (ss.x > -8 && ss.x < VIEW.W + 8 && ss.y > 12 && ss.y < VIEW.H - 12) {
+    ctx.save();
+    ctx.translate(ss.x, ss.y);
+    ctx.rotate(state.ship.angle + Math.PI / 2);
+    ctx.fillStyle = CPC.FADED_RED;
+    ctx.strokeStyle = CPC.INK_BROWN;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -3.6);
+    ctx.lineTo(2.4, 3.0);
+    ctx.lineTo(0, 1.7);
+    ctx.lineTo(-2.4, 3.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Aged-paper double frame
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(3.5, 3.5, VIEW.W - 7, VIEW.H - 7);
+  ctx.lineWidth = 0.45;
+  ctx.strokeRect(5.5, 5.5, VIEW.W - 11, VIEW.H - 11);
+
+  // Title cartouche
+  const title = t("CHART_TITLE");
+  const titleFs = 7.8;
+  const titleW = measureTextWidth(ctx, title, titleFs, true);
+  drawRoundedPanel((VIEW.W - titleW) * 0.5 - 7, 7, titleW + 14, 13, 2.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.8);
+  drawText(ctx, title, (VIEW.W - titleW) * 0.5, 9.6, CPC.SEPIA, null, titleFs, true);
+
+  // Small compass rose
+  const rx = VIEW.W - 20;
+  const ry = VIEW.H - 28;
+  ctx.fillStyle = CPC.AGED_PAPER;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = CPC.INK_BROWN;
+  ctx.beginPath();
+  ctx.moveTo(rx, ry - 6.4);
+  ctx.lineTo(rx + 1.8, ry + 1.2);
+  ctx.lineTo(rx, ry);
+  ctx.lineTo(rx - 1.8, ry + 1.2);
+  ctx.closePath();
+  ctx.fill();
+  drawText(ctx, "N", rx - 1.4, ry + 1.6, CPC.SEPIA, null, 3.1);
+
+  // Footer legend
+  const knownText = t("CHART_KNOWN").replace("{n}", String(getKnownPortCount()));
+  const hintText = t("CHART_HINT");
+  drawRoundedPanel(7, VIEW.H - 18, VIEW.W - 14, 13, 2.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.8);
+  drawText(ctx, knownText, 11, VIEW.H - 16.2, CPC.SEPIA, null, 4.1);
+  drawText(ctx, hintText, 11, VIEW.H - 11.4, CPC.INK_BROWN, null, 3.8);
 }
 
 function drawHUD() {

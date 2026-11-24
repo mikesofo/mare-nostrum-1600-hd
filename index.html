@@ -152,7 +152,9 @@ const CONFIG = {
   LON_SCALE: 0.788,
   SHIP_SCALE: 0.5,
   BATTLE_SHIP_SCALE: 0.7,
-  HUD_SCALE: 0.5
+  HUD_SCALE: 0.5,
+  MIN_CREW_TO_FIGHT: 6,
+  MIN_CREW_TO_SAIL: 3
 };
 
 // === SECTION: STRINGS ===
@@ -206,9 +208,17 @@ const STRINGS = {
     BTN_MARKET: "ΑΓΟΡΑ",
     BTN_SHIPYARD: "ΝΑΥΠΗΓΕΙΟ",
     BTN_TAVERN: "ΤΑΒΕΡΝΑ",
+    BTN_HIRE: "ΝΑΥΤΟΛΟΓΗΣΗ",
     BTN_LEAVE: "ΑΠΟΠΛΟΥΣ",
     SHIPYARD_FULL: "Το σκαρί είναι ήδη σε άριστη κατάσταση (100%).",
     SHIPYARD_REPAIRED: "Οι καραβομαραγκοί επισκεύασαν το σκαρί του πλοίου!",
+    SAILORS_HIRED: "Νέοι ναύτες μπήκαν στο πλήρωμα!",
+    SAILORS_CREDIT: "Ναύτες προσλήφθηκαν με πίστωση. Το χρέος θα εξοφληθεί από τις πωλήσεις.",
+    CREW_FULL: "Το πλήρωμα είναι ήδη πλήρες.",
+    ERR_NEED_CREW: "Χρειάζονται τουλάχιστον 6 ναύτες για να επιτεθείς!",
+    SURRENDERED: "ΠΑΡΑΔΟΘΗΚΕΣ! Έχασες φορτίο και χρυσό.",
+    DEBT: "ΧΡΕΟΣ",
+    DEBT_REPAID: "Το χρέος εξοφλήθηκε από τις πωλήσεις.",
     RESULT_WIN: "ΝΙΚΗ ΣΤΗ ΝΑΥΜΑΧΙΑ!",
     RESULT_LOSE: "ΗΤΤΑ ΣΤΗ ΝΑΥΜΑΧΙΑ!",
     RESULT_ESCAPE: "ΔΙΑΦΥΓΗ ΑΠΟ ΤΗ ΜΑΧΗ",
@@ -378,9 +388,17 @@ const STRINGS = {
     BTN_MARKET: "MARKET",
     BTN_SHIPYARD: "SHIPYARD",
     BTN_TAVERN: "TAVERN",
+    BTN_HIRE: "HIRE SAILORS",
     BTN_LEAVE: "LEAVE",
     SHIPYARD_FULL: "Your ship's hull is already in perfect condition (100%).",
     SHIPYARD_REPAIRED: "The harbour shipwrights repaired your ship's hull!",
+    SAILORS_HIRED: "New sailors joined the crew!",
+    SAILORS_CREDIT: "Sailors hired on credit. The debt will be repaid from sales.",
+    CREW_FULL: "Your crew is already at full strength.",
+    ERR_NEED_CREW: "You need at least 6 sailors to attack!",
+    SURRENDERED: "YOU SURRENDERED! Cargo and gold lost.",
+    DEBT: "DEBT",
+    DEBT_REPAID: "Debt repaid from sales.",
     RESULT_WIN: "VICTORY AT SEA!",
     RESULT_LOSE: "DEFEAT AT SEA!",
     RESULT_ESCAPE: "ESCAPED FROM BATTLE",
@@ -990,6 +1008,7 @@ const state = {
   day: 1,
   dayProgress: 0,
   gold: 200,
+  debt: 0,
   food: 60,
   crew: 30,
   morale: 100,
@@ -1244,6 +1263,10 @@ function adjustRelation(factionId, delta) {
 function startSeaBattle(aiShip) {
   const target = aiShip || state.encounterShip || state.aiShips[0];
   if (!target) return;
+  if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
+    surrenderAtSea();
+    return;
+  }
   const eSpec = SHIPS[target.type] || SHIPS.nave;
 
   // Faction relations change on attacking:
@@ -1309,6 +1332,38 @@ function startSeaBattle(aiShip) {
   playArcadeSound("battleEnter");
 }
 
+function loseCargoAndGold(goldFraction, cargoFraction) {
+  const lostGold = Math.floor(state.gold * goldFraction);
+  state.gold = Math.max(0, state.gold - lostGold);
+  if (lostGold > 0) addGoldFloat(-lostGold, 118, 70);
+
+  let totalLostCargo = 0;
+  const gKeys = Object.keys(GOODS);
+  for (let i = 0; i < gKeys.length; i++) {
+    const k = gKeys[i];
+    const held = state.cargo[k] || 0;
+    if (held > 0) {
+      const drop = Math.max(1, Math.floor(held * cargoFraction));
+      state.cargo[k] = Math.max(0, held - drop);
+      totalLostCargo += drop;
+    }
+  }
+  return { lostGold, totalLostCargo };
+}
+
+function surrenderAtSea() {
+  loseCargoAndGold(0.35, 0.4);
+  state.battle = null;
+  state.encounterShip = null;
+  state.encounterNoticeKey = "";
+  state.hudNoticeKey = "SURRENDERED";
+  state.hudNoticeText = t("SURRENDERED");
+  state.hudNoticeUntil = performance.now() + 2000;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playArcadeSound("warning");
+}
+
 function resolveSeaBattle(outcome) {
   const b = state.battle;
   if (!b) return;
@@ -1356,28 +1411,13 @@ function resolveSeaBattle(outcome) {
     }
     playArcadeSound("portArrive");
   } else if (outcome === "LOSE") {
-    const lostGold = Math.floor(state.gold * 0.35);
-    state.gold = Math.max(0, state.gold - lostGold);
-    if (lostGold > 0) addGoldFloat(-lostGold, 118, 70);
-
-    let totalLostCargo = 0;
-    const gKeys = Object.keys(GOODS);
-    for (let i = 0; i < gKeys.length; i++) {
-      const k = gKeys[i];
-      const held = state.cargo[k] || 0;
-      if (held > 0) {
-        const drop = Math.max(1, Math.floor(held * 0.4));
-        state.cargo[k] = Math.max(0, held - drop);
-        totalLostCargo += drop;
-      }
-    }
-
+    const lost = loseCargoAndGold(0.35, 0.4);
     const oldCrew = state.crew;
-    state.crew = Math.max(6, Math.round(state.crew * 0.7));
-    state.ship.hull = Math.max(15, Math.round(state.ship.maxHull * 0.22));
+    state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
+    state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
 
-    summary.goldDelta = -lostGold;
-    summary.cargoDelta = -totalLostCargo;
+    summary.goldDelta = -lost.lostGold;
+    summary.cargoDelta = -lost.totalLostCargo;
     summary.crewDelta = state.crew - oldCrew;
 
     if (ref) {
@@ -1490,6 +1530,11 @@ function fireBroadside(isPlayer, side) {
 function activateEncounterButton(idx) {
   state.encounterBtnIndex = idx;
   if (idx === 0) {
+    if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
+      state.encounterNoticeKey = "ERR_NEED_CREW";
+      playArcadeSound("warning");
+      return;
+    }
     startSeaBattle(state.encounterShip);
   } else if (idx === 1) {
     if (state.encounterShip) {
@@ -1739,10 +1784,17 @@ function tradeGood(goodId, action, requestedQty = 1) {
       sold++;
     }
     if (sold > 0) {
-      state.marketMsgKey = "";
+      let repaid = 0;
+      if (state.debt > 0 && totalEarned > 0) {
+        repaid = Math.min(state.debt, totalEarned);
+        state.debt -= repaid;
+        state.gold -= repaid;
+        totalEarned -= repaid;
+      }
+      state.marketMsgKey = repaid > 0 ? "DEBT_REPAID" : "";
       const rowIdx = Math.max(0, Object.keys(GOODS).indexOf(goodId));
       const ry = 46 + rowIdx * 9.5;
-      addGoldFloat(totalEarned, 222, ry - 1);
+      if (totalEarned > 0) addGoldFloat(totalEarned, 222, ry - 1);
       addUiFlash(200, ry - 0.3, 52, 8.2, CPC.MUTED_GOLD, 340);
       playArcadeSound("sell");
       return true;
@@ -1775,6 +1827,51 @@ function repairHullAtShipyard() {
   return true;
 }
 
+function getSailorHireCost(port) {
+  const p = port || state.currentPort || state.nearPort || candiaPort;
+  return Math.max(4, 8 + (p.size || 1) * 4);
+}
+
+function hireSailors() {
+  const port = state.currentPort || state.nearPort || candiaPort;
+  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
+  const maxCrew = spec.maxCrew;
+  if (state.crew >= maxCrew) {
+    state.portNoticeKey = "CREW_FULL";
+    playBeep(440, 0.05);
+    return false;
+  }
+
+  const cost = getSailorHireCost(port);
+  const batch = state.crew < CONFIG.MIN_CREW_TO_FIGHT
+    ? CONFIG.MIN_CREW_TO_FIGHT - state.crew
+    : 5;
+  const affordable = Math.floor(state.gold / cost);
+  if (affordable > 0) {
+    const toHire = Math.min(maxCrew - state.crew, batch, affordable);
+    const spent = toHire * cost;
+    state.gold -= spent;
+    state.crew += toHire;
+    state.portNoticeKey = "SAILORS_HIRED";
+    addGoldFloat(-spent, 260, 150);
+    playArcadeSound("buy");
+    return true;
+  }
+
+  if (state.gold === 0 && state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
+    const toHire = Math.min(CONFIG.MIN_CREW_TO_FIGHT - state.crew, maxCrew - state.crew);
+    state.debt += toHire * cost;
+    state.crew += toHire;
+    state.portNoticeKey = "SAILORS_CREDIT";
+    playArcadeSound("buy");
+    return true;
+  }
+
+  state.portNoticeKey = "ERR_NO_GOLD";
+  playArcadeSound("warning");
+  return false;
+}
+
 function openMarketScreen() {
   state.screen = "MARKET";
   state.marketRow = 0;
@@ -1793,6 +1890,8 @@ function activatePortButton(idx) {
     state.portNoticeKey = "TAVERN_PLACEHOLDER";
     playBeep(523, 0.06, 659);
   } else if (idx === 3) {
+    hireSailors();
+  } else if (idx === 4) {
     state.screen = "MAP";
     state.portNoticeKey = "";
     clearHeldKeys();
@@ -1805,6 +1904,8 @@ function resetNewGame() {
   initMarkets();
   initRelations();
   initAiShips();
+  shipWakeTrail.length = 0;
+  wakeSpawnAccum = 0;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
   state.battle = null;
@@ -1812,6 +1913,7 @@ function resetNewGame() {
   state.day = 1;
   state.dayProgress = 0;
   state.gold = 200;
+  state.debt = 0;
   state.food = 60;
   state.crew = 30;
   state.morale = 100;
@@ -1831,14 +1933,34 @@ function resetNewGame() {
   state.ship.moraleWarningTimer = 0;
   state.camera.x = candiaPort.seaX;
   state.camera.y = candiaPort.seaY;
+  state.wind.angle = -Math.PI * 0.25;
+  state.wind.targetAngle = -Math.PI * 0.25;
+  state.wind.strength = 0.78;
+  state.wind.targetStrength = 0.78;
+  state.wind.driftTimer = 0;
+  state.wind.waveAngle = -Math.PI * 0.25;
+  state.wind.waveStrength = 0.78;
+  state.wind.wavePhaseX = 0;
+  state.wind.wavePhaseY = 0;
   state.chartMode = false;
   state.paused = false;
   state.playTime = 0;
+  state.animTime = 0;
+  state.portArriveAnimUntil = 0;
+  state.battleEnterAnimUntil = 0;
   state.showControlsHint = false;
+  state.navTarget = null;
+  state.currentPort = null;
+  state.portNoticeKey = "";
+  state.marketMsgKey = "";
+  state.hudNoticeKey = "";
+  state.hudNoticeText = "";
+  state.hudNoticeUntil = 0;
   state.nearPort = candiaPort;
   state.lastNearPortId = candiaPort.id;
   state.goldFloats = [];
   state.uiFlashes = [];
+  clampShipToWorld();
   lastObservedGold = state.gold;
   state.screen = "MAP";
 }
@@ -2147,7 +2269,9 @@ window.addEventListener("keydown", (e) => {
 
   // Require a fresh confirmation press across screens and for each trade.
   const isEnter = code === "Enter" || code === "NumpadEnter";
-  if (e.repeat && (isEnter || code === "Space")) return;
+  const isToggleKey = code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
+    code === "KeyP" || code === "KeyC" || code === "KeyK" || code === "Escape";
+  if (e.repeat && (isEnter || code === "Space" || isToggleKey)) return;
 
   // Language toggle (L)
   if (code === "KeyL" || k === "l" || k === "λ") {
@@ -2308,10 +2432,10 @@ window.addEventListener("keydown", (e) => {
 
   if (state.screen === "PORT") {
     if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
-      state.portBtnIndex = (state.portBtnIndex + 3) % 4;
+      state.portBtnIndex = (state.portBtnIndex + 4) % 5;
       playBeep(480, 0.04);
     } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
-      state.portBtnIndex = (state.portBtnIndex + 1) % 4;
+      state.portBtnIndex = (state.portBtnIndex + 1) % 5;
       playBeep(480, 0.04);
     } else if (isEnter || code === "Space") {
       activatePortButton(state.portBtnIndex);
@@ -2375,6 +2499,7 @@ window.addEventListener("keydown", (e) => {
       state.ship.y = p.seaY;
       state.camera.x = p.seaX;
       state.camera.y = p.seaY;
+      clampShipToWorld();
       playBeep(740, 0.06);
     } else if (code === "KeyF") {
       if (state.aiShips.length > 0) {
@@ -2662,7 +2787,7 @@ function updateBattleSimulation(dt) {
     resolveSeaBattle("WIN");
     return;
   }
-  if (state.ship.hull <= pLowHull || state.crew < 6) {
+  if (state.ship.hull <= pLowHull || state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
     resolveSeaBattle("LOSE");
     return;
   }
@@ -2681,6 +2806,12 @@ function updateBattleSimulation(dt) {
   ) {
     resolveSeaBattle("ESCAPE");
   }
+}
+
+function clampShipToWorld() {
+  const margin = 10;
+  state.ship.x = Math.max(margin, Math.min(WORLD.WIDTH - margin, state.ship.x));
+  state.ship.y = Math.max(margin, Math.min(WORLD.HEIGHT - margin, state.ship.y));
 }
 
 function updateSimulation(dt) {
@@ -2760,7 +2891,10 @@ function updateSimulation(dt) {
   const effectiveWind = shipSpec.hasOars
     ? Math.max(state.ship.sailLevel > 0 ? 0.24 : 0, windEff.factor)
     : windEff.factor;
-  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength;
+  const crewSpeedFactor = state.crew < CONFIG.MIN_CREW_TO_SAIL
+    ? 0.25
+    : state.crew < CONFIG.MIN_CREW_TO_FIGHT ? 0.45 : 1.0;
+  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor;
   const accelRate = targetSpeed > state.ship.speed ? 1.7 : 2.3;
   state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * accelRate);
   if (state.ship.sailLevel === 0 && state.ship.speed < 0.15) {
@@ -2790,6 +2924,7 @@ function updateSimulation(dt) {
       state.ship.landWarningTimer = 1.1;
     }
   }
+  clampShipToWorld();
 
   if (state.ship.landWarningTimer > 0) {
     state.ship.landWarningTimer = Math.max(0, state.ship.landWarningTimer - dt);
@@ -3368,7 +3503,8 @@ function drawPortLabels() {
       const panelW = textW + padX * 2 + 5;
       const panelH = 10.5;
       const lx = Math.max(3, Math.min(317 - panelW, Math.round(anchorS.x - panelW / 2)));
-      const ly = townS.y < VIEW.Y + 24 ? Math.round(townS.y + 6) : Math.round(townS.y - 21);
+      const rawLy = townS.y < VIEW.Y + 24 ? Math.round(townS.y + 6) : Math.round(townS.y - 21);
+      const ly = Math.max(34, Math.min(VIEW.Y + VIEW.H - panelH - 14, rawLy));
 
       ctx.save();
       ctx.globalAlpha = isNear ? 0.92 : 0.78;
@@ -4029,7 +4165,7 @@ function drawHUD() {
   const cargoCap = getCargoCapacity();
   const dayStr = `${t("DAY")} ${state.day}`;
   const goldStr = `${t("GOLD")} ${state.gold}`;
-  const restStr = `  ${t("CARGO_HELD")}:${cargoUsed}/${cargoCap}  ${t("CREW")}:${state.crew}/${shipSpec.maxCrew}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("FOOD")}:${state.food}`;
+  const restStr = `  ${t("CARGO_HELD")}:${cargoUsed}/${cargoCap}  ${t("CREW")}:${state.crew}/${shipSpec.maxCrew}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("FOOD")}:${state.food}${state.debt > 0 ? `  ${t("DEBT")}:${state.debt}` : ""}`;
 
   const iconR = Math.max(1.1, 2.2 * hs);
   const dayW = measureTextWidth(ctx, dayStr, fMain);
@@ -4240,12 +4376,13 @@ function drawMenuModal() {
   }
 }
 
-// Layout bounds for the 4 port screen buttons: Market, Shipyard, Tavern, Leave
+// Layout bounds for the 5 port screen buttons: Market, Shipyard, Tavern, Hire sailors, Leave
 const PORT_BTN_RECTS = [
-  { x: 26,  y: 148, w: 62, h: 20 },
-  { x: 93,  y: 148, w: 69, h: 20 },
-  { x: 167, y: 148, w: 62, h: 20 },
-  { x: 234, y: 148, w: 60, h: 20 }
+  { x: 24,  y: 148, w: 51, h: 20 },
+  { x: 80,  y: 148, w: 51, h: 20 },
+  { x: 136, y: 148, w: 51, h: 20 },
+  { x: 192, y: 148, w: 51, h: 20 },
+  { x: 248, y: 148, w: 51, h: 20 }
 ];
 
 const ENCOUNTER_BTN_RECTS = [
@@ -4385,7 +4522,7 @@ canvas.addEventListener("click", (e) => {
 
     for (let i = 0; i < goodList.length; i++) {
       const ry = startY + i * rowH;
-      if (vy >= ry && vy <= ry + rowH - 0.4) {
+      if (vy >= ry && vy <= ry + rowH - 0.4 && vx >= 18 && vx <= 300) {
         state.marketRow = i;
         if (vx >= 138 && vx <= 194) {
           state.marketAction = "BUY";
@@ -4581,9 +4718,9 @@ function drawPortScreen() {
   const textCol = state.portNoticeKey ? CPC.FADED_RED : CPC.INK_BROWN;
   drawWrappedText(ctx, flavour, 34, 110, 252, 9.2, textCol, null, 6.2);
 
-  // 4. Buttons: Market, Shipyard, Tavern, Leave
-  const btnLabels = [t("BTN_MARKET"), t("BTN_SHIPYARD"), t("BTN_TAVERN"), t("BTN_LEAVE")];
-  for (let i = 0; i < 4; i++) {
+  // 4. Buttons: Market, Shipyard, Tavern, Hire sailors, Leave
+  const btnLabels = [t("BTN_MARKET"), t("BTN_SHIPYARD"), t("BTN_TAVERN"), t("BTN_HIRE"), t("BTN_LEAVE")];
+  for (let i = 0; i < 5; i++) {
     const b = PORT_BTN_RECTS[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, 6.0);
   }
@@ -5132,6 +5269,7 @@ function drawBattleResultModal() {
 function setupMenuShakeKeyListener() {
   window.addEventListener("keydown", (e) => {
     if (state.paused) return;
+    if (e.repeat) return;
     if (e.code === "KeyK" && (state.screen === "BATTLE" || state.screen === "MENU" || state.screen === "MAP")) {
       toggleScreenShake();
     }

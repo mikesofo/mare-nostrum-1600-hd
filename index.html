@@ -95,7 +95,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+    - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
     - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -227,6 +227,7 @@ const CPC = {
 const CONFIG = {
   MAP_SCALE: 360,             // world pixels per degree of latitude
   LON_SCALE: 0.788,           // longitude compression (cos of Aegean latitude)
+  RIVER_WIDTH_PX: 14,         // drawn river/channel width and collision corridor
   SEA_DEPTH_COLOURS: true,    // depth-tinted sea from TERRAIN_DATA (false = old gradient)
   TERRAIN_GLYPHS: true,       // mountains and hills from TERRAIN_DATA (G toggles)
   TERRAIN_GLYPH_SCALE: 1.0,   // size of the drawn mountain/hill glyphs
@@ -1149,12 +1150,46 @@ const PORTS = [
 
 // Projected Aegean coastline polygons from window.MAP_DATA.coast
 let COAST_POLYGONS = [];
+// Navigable rivers and estuary channels, projected once to world coordinates.
+let RIVER_LINES = [];
+
+function buildRiverLinesFromData() {
+  RIVER_LINES = [];
+  const md = window.MAP_DATA;
+  if (!md) return;
+
+  const addGroup = (group, kind) => {
+    if (!group) return;
+    for (const id in group) {
+      const def = group[id];
+      if (!def || !Array.isArray(def.pts) || def.pts.length < 2) continue;
+      const points = new Array(def.pts.length);
+      const segments = [];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let j = 0; j < def.pts.length; j++) {
+        const p = projectLonLat(def.pts[j][0], def.pts[j][1]);
+        points[j] = p;
+        if (p[0] < minX) minX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] > maxY) maxY = p[1];
+        if (j > 0) {
+          segments.push(points[j - 1][0], points[j - 1][1], p[0], p[1]);
+        }
+      }
+      RIVER_LINES.push({ id, kind, points, segments, minX, minY, maxX, maxY });
+    }
+  };
+  addGroup(md.rivers, "river");
+  addGroup(md.channels, "channel");
+}
 
 function syncMapAndPortsFromData() {
   const md = window.MAP_DATA;
   if (!md) return;
 
   computeWorldSize();
+  buildRiverLinesFromData();
 
   // Project all real coastline polygons and precompute bounding boxes + approximate area
   COAST_POLYGONS = [];
@@ -1200,6 +1235,7 @@ function syncMapAndPortsFromData() {
       const lowOwner = String(mp.owner).toLowerCase();
       if (FACTIONS[lowOwner]) p.owner = lowOwner;
     }
+    if (mp.river) p.river = mp.river;
 
     const townPt = projectLonLat(mp.town[0], mp.town[1]);
     const anchorPt = projectLonLat(mp.anchor[0], mp.anchor[1]);
@@ -3608,6 +3644,65 @@ function pointInPolygon(px, py, pts) {
   return inside;
 }
 
+function distanceSqToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  let t = lenSq > 0 ? ((px - x1) * dx + (py - y1) * dy) / lenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  const nx = x1 + dx * t - px;
+  const ny = y1 + dy * t - py;
+  return nx * nx + ny * ny;
+}
+
+// True when (x, y) lies within radius px of any river or channel centre line.
+// Called with half the river width for collision and the full width for glyphs.
+function isPointNearRiver(x, y, radius) {
+  const r = radius === undefined ? CONFIG.RIVER_WIDTH_PX * 0.5 : radius;
+  const rSq = r * r;
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (x < rv.minX - r || x > rv.maxX + r || y < rv.minY - r || y > rv.maxY + r) continue;
+    const segs = rv.segments;
+    for (let j = 0; j < segs.length; j += 4) {
+      if (distanceSqToSegment(x, y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]) <= rSq) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Carve the river and channel corridors into the 8 px land mask. Cells are
+// marked 3 (river) so the exact point test can still tell a bank from water.
+function stampRiversIntoTerrainGrid(cells, cols, rows) {
+  if (!RIVER_LINES.length) return;
+  const cs = LAND_GRID.CELL_SIZE;
+  const half = CONFIG.RIVER_WIDTH_PX * 0.5;
+  const reach = half + cs * 0.75; // cell corners must not fall between marks
+  const reachSq = reach * reach;
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const segs = RIVER_LINES[i].segments;
+    for (let j = 0; j < segs.length; j += 4) {
+      const x1 = segs[j], y1 = segs[j + 1], x2 = segs[j + 2], y2 = segs[j + 3];
+      const c0 = Math.max(0, Math.floor((Math.min(x1, x2) - reach) / cs));
+      const c1 = Math.min(cols - 1, Math.floor((Math.max(x1, x2) + reach) / cs));
+      const r0 = Math.max(0, Math.floor((Math.min(y1, y2) - reach) / cs));
+      const r1 = Math.min(rows - 1, Math.floor((Math.max(y1, y2) + reach) / cs));
+      for (let r = r0; r <= r1; r++) {
+        const py = (r + 0.5) * cs;
+        const rowOffset = r * cols;
+        for (let c = c0; c <= c1; c++) {
+          const idx = rowOffset + c;
+          if (cells[idx] === 0) continue; // open sea stays sea
+          const px = (c + 0.5) * cs;
+          if (distanceSqToSegment(px, py, x1, y1, x2, y2) <= reachSq) cells[idx] = 3;
+        }
+      }
+    }
+  }
+}
+
 function buildLandCollisionGrid() {
   const cs = LAND_GRID.CELL_SIZE;
   LAND_GRID.cols = Math.ceil(WORLD.WIDTH / cs) + 1;
@@ -3660,11 +3755,13 @@ function buildLandCollisionGrid() {
       }
     }
   }
+  stampRiversIntoTerrainGrid(cells, cols, rows);
   LAND_GRID.cells = cells;
 
   // Ensure every port's sea anchor has hull clearance in water
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
+    if (p.river) continue; // river anchors stay on the centre line
     if (!isHullOnLand(p.x, p.y)) continue;
     let dx = p.x - (p.townX !== undefined ? p.townX : p.x);
     let dy = p.y - (p.townY !== undefined ? p.townY : p.y);
@@ -3773,8 +3870,11 @@ function isPointOnLand(x, y) {
     return true;
   }
   const v = LAND_GRID.cells[r * LAND_GRID.cols + c];
-  if (v === 2) return isPointOnLandPrecise(x, y);
-  return v !== 0;
+  if (v === 0) return false;
+  // Rivers and channels are water: their corridor beats the land mask.
+  if (isPointNearRiver(x, y, CONFIG.RIVER_WIDTH_PX * 0.5)) return false;
+  if (v === 1) return true;
+  return isPointOnLandPrecise(x, y);
 }
 
 function isHullOnLand(x, y, angle) {
@@ -4879,6 +4979,36 @@ function drawLandTintInto(c, poly, bounds) {
   c.restore();
 }
 
+// Rivers and channels are narrow water drawn over the land: a soft blue-grey
+// fill with a thin darker bank stroke under it.
+function drawRiversInto(c, bounds) {
+  if (!RIVER_LINES.length) return;
+  const width = CONFIG.RIVER_WIDTH_PX;
+  const margin = width * 0.5 + 3;
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (rv.maxX < bounds.x0 - margin || rv.minX > bounds.x1 + margin ||
+        rv.maxY < bounds.y0 - margin || rv.minY > bounds.y1 + margin) continue;
+    const pts = rv.points;
+    c.beginPath();
+    for (let j = 0; j < pts.length; j++) {
+      if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
+      else c.lineTo(pts[j][0], pts[j][1]);
+    }
+    c.strokeStyle = PALETTE[21];
+    c.lineWidth = width + 2.4;
+    c.stroke();
+    c.strokeStyle = PALETTE[24];
+    c.lineWidth = width;
+    c.stroke();
+    c.strokeStyle = PALETTE[26];
+    c.lineWidth = Math.max(2, width * 0.22);
+    c.stroke();
+  }
+}
+
 function drawPeakGlyph(c, x, baseY, w, h, seed, snow) {
   const half = w * 0.5;
   const peakX = x + ((seed % 7) - 3) * (w * 0.02);
@@ -5282,6 +5412,7 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
         }
       }
       const halfW = isMountain ? w * 0.5 : cellX * 0.5;
+      if (isPointNearRiver(x, y, CONFIG.RIVER_WIDTH_PX)) continue;
       if (!isPointOnLand(x, y) || nearPortOrLabel(x, y, 6 + halfW, exclusionRects)) continue;
 
       if (!isMountain) {
@@ -5453,6 +5584,9 @@ function buildLandTile(tx, ty) {
   // Pass 3: mountains and hills, clipped to land, before the coastline outline.
   // The wider cell bounds let glyphs that cross a border appear in both tiles.
   drawTerrainGlyphs(c, { x0: mx0, y0: my0, x1: mx1, y1: my1 }, { x0, y0, x1, y1 });
+
+  // Pass 3b: rivers and channels as narrow water, above the land glyphs.
+  drawRiversInto(c, { x0: mx0, y0: my0, x1: mx1, y1: my1 });
 
   // Pass 4: Dark cartoon outline around every island and coast
   for (let i = 0; i < COAST_POLYGONS.length; i++) {

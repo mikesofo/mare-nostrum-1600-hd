@@ -73,13 +73,13 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, worldToLonLat, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
     - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -218,9 +218,10 @@ const CONFIG = {
   SHIP_SCALE: 0.5,            // ship sprites on the map
   BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
   HUD_SCALE: 0.5,             // HUD sizing multiplier
+  SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 2,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 3,            // bump when the saved game format changes (older saves load with defaults)
 
   // Captain (Step 5A)
   CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
@@ -981,28 +982,85 @@ const SHIPS = {
 };
 const SHIP_TYPES = SHIPS;
 
-// World dimensions for the Aegean map (computed from window.MAP_DATA bbox and CONFIG.MAP_SCALE)
-const WORLD = {
-  WIDTH: Math.round((29.8 - 21.0) * CONFIG.LON_SCALE * CONFIG.MAP_SCALE),
-  HEIGHT: Math.round((41.4 - 34.7) * CONFIG.MAP_SCALE)
-};
+// World dimensions are always derived through projectLonLat from the MAP_DATA
+// bbox, so the Aegean (equirectangular) and Europe (Mercator) maps share one
+// world-size path. Aegean fallback bbox: lon 21.0-29.8 E, lat 34.7-41.4 N.
+const MAP_BBOX_FALLBACK = [21.0, 34.7, 29.8, 41.4];
+const WORLD = { WIDTH: 1, HEIGHT: 1 };
+
+function getMapBBox() {
+  const md = window.MAP_DATA;
+  return (md && md.bbox) || MAP_BBOX_FALLBACK;
+}
+
+// The Aegean data has no projection field; Europe data sets {type:"mercator"}.
+function isMercatorMap() {
+  const md = window.MAP_DATA;
+  const proj = md && md.projection;
+  return !!(proj && String(proj.type).toLowerCase() === "mercator");
+}
+
+// Mercator: pxPerDegLon = MAP_SCALE * cos(38deg) = MAP_SCALE * 0.788.
+function getLonPxPerDeg() {
+  const proj = window.MAP_DATA && window.MAP_DATA.projection;
+  if (proj && typeof proj.pxPerDegLon === "number") return proj.pxPerDegLon;
+  return CONFIG.MAP_SCALE * CONFIG.LON_SCALE;
+}
+
+function mercatorY(lat) {
+  const clamped = Math.max(-85, Math.min(85, lat));
+  return Math.log(Math.tan(Math.PI / 4 + clamped * Math.PI / 360));
+}
 
 function projectLonLat(lon, lat) {
+  const bbox = getMapBBox();
+  if (isMercatorMap()) {
+    const pxPerDegLon = getLonPxPerDeg();
+    return [
+      (lon - bbox[0]) * pxPerDegLon,
+      (mercatorY(bbox[3]) - mercatorY(lat)) * pxPerDegLon * 180 / Math.PI
+    ];
+  }
   const S = CONFIG.MAP_SCALE;
   const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
   return [
-    (lon - 21.0) * lonScale * S,
-    (41.4 - lat) * S
+    (lon - bbox[0]) * lonScale * S,
+    (bbox[3] - lat) * S
   ];
 }
 
 function worldToLonLat(wx, wy) {
+  const bbox = getMapBBox();
+  if (isMercatorMap()) {
+    const pxPerDegLon = getLonPxPerDeg();
+    const merc = mercatorY(bbox[3]) - wy / (pxPerDegLon * 180 / Math.PI);
+    return [
+      bbox[0] + wx / pxPerDegLon,
+      (2 * Math.atan(Math.exp(merc)) - Math.PI / 2) * 180 / Math.PI
+    ];
+  }
   const S = CONFIG.MAP_SCALE;
   const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
   return [
-    wx / (lonScale * S) + 21.0,
-    41.4 - wy / S
+    wx / (lonScale * S) + bbox[0],
+    bbox[3] - wy / S
   ];
+}
+
+function computeWorldSize() {
+  const bbox = getMapBBox();
+  const se = projectLonLat(bbox[2], bbox[1]);
+  WORLD.WIDTH = Math.max(1, Math.round(se[0]));
+  WORLD.HEIGHT = Math.max(1, Math.round(se[1]));
+}
+computeWorldSize();
+
+// Mercator stretches northern seas in pixels; move ships faster there so real
+// travel times are unchanged. The equirectangular Aegean keeps exactly its old speed.
+function getLatitudeSpeedFactor(wx, wy) {
+  if (!CONFIG.SPEED_LAT_FIX || !isMercatorMap()) return 1;
+  const lat = worldToLonLat(wx, wy)[1];
+  return Math.cos(38 * Math.PI / 180) / Math.max(0.2, Math.cos(lat * Math.PI / 180));
 }
 
 // 31 Ports of the Aegean (c. 1600) with period names, modern Greek names, owners, and trade profiles
@@ -1080,10 +1138,7 @@ function syncMapAndPortsFromData() {
   const md = window.MAP_DATA;
   if (!md) return;
 
-  const bbox = md.bbox || [21.0, 34.7, 29.8, 41.4];
-  const lonScale = md.lonScale || CONFIG.LON_SCALE;
-  WORLD.WIDTH = Math.round((bbox[2] - 21.0) * lonScale * CONFIG.MAP_SCALE);
-  WORLD.HEIGHT = Math.round((41.4 - bbox[1]) * CONFIG.MAP_SCALE);
+  computeWorldSize();
 
   // Project all real coastline polygons and precompute bounding boxes + approximate area
   COAST_POLYGONS = [];
@@ -3282,11 +3337,17 @@ function togglePause() {
    ========================================================================== */
 
 // === SECTION: MAP ===
+// World-size-dependent buffers are kept fixed-size or typed:
+//   LAND_GRID.cells  - Uint8Array, world/8 cells (Europe ~4.1 MB)
+//   land tiles       - 30 canvases of 1024x1024, built lazily around the camera
+//   minimap cache    - fixed HUD pixel size (mw*4 x mh*4), independent of world
+//   TERRAIN sea/tint - one pixel per 0.05 deg grid cell (1091x741), not world px
+//   modal background - screen size (1280x720)
 const LAND_GRID = {
-  CELL_SIZE: 32,
+  CELL_SIZE: 8,       // world px per land-mask cell (fixed memory even for Europe)
   cols: 0,
   rows: 0,
-  cells: []
+  cells: null         // Uint8Array: 0 water, 1 solid land, 2 coast (exact test)
 };
 
 // Decoded terrain grid (window.TERRAIN_DATA: 0.05 degree cells, row 0 = north).
@@ -3438,33 +3499,64 @@ function buildLandTintCanvas() {
   TERRAIN.landTint = canvas;
 }
 
+// World y of a terrain grid pixel edge (u = row index; row 0 = image top).
+function terrainRowWorldY(u) {
+  return projectLonLat(TERRAIN.west, TERRAIN.north - u * TERRAIN.step)[1];
+}
+
 function drawSeaDepth() {
   if (!CONFIG.SEA_DEPTH_COLOURS || !TERRAIN.seaCanvas) return false;
-  const nw = worldToLonLat(state.camera.x - VIEW.W / 2, state.camera.y - VIEW.H / 2);
-  const se = worldToLonLat(state.camera.x + VIEW.W / 2, state.camera.y + VIEW.H / 2);
-  // Continuous grid coordinates; pixel centres sit on whole cell steps.
+  const viewLeft = state.camera.x - VIEW.W / 2;
+  const viewTop = state.camera.y - VIEW.H / 2;
+  const nw = worldToLonLat(viewLeft, viewTop);
+  const se = worldToLonLat(viewLeft + VIEW.W, viewTop + VIEW.H);
+  // Continuous grid coordinates for the x axis (longitude is linear).
   const x0 = (nw[0] - TERRAIN.west) / TERRAIN.step + 0.5;
-  const y0 = (TERRAIN.north - nw[1]) / TERRAIN.step + 0.5;
   const x1 = (se[0] - TERRAIN.west) / TERRAIN.step + 0.5;
-  const y1 = (TERRAIN.north - se[1]) / TERRAIN.step + 0.5;
-  if (x1 <= 0 || y1 <= 0 || x0 >= TERRAIN.w || y0 >= TERRAIN.h) return false;
-  // Clamp the source rect to the grid, then build the destination rect from
-  // that clamped rect so off-grid sea keeps its normal pixel scale.
+  if (x1 <= 0 || x0 >= TERRAIN.w) return false;
   const sx0 = Math.max(0, x0);
-  const sy0 = Math.max(0, y0);
   const sx1 = Math.min(TERRAIN.w, x1);
-  const sy1 = Math.min(TERRAIN.h, y1);
   const sw = sx1 - sx0;
-  const sh = sy1 - sy0;
-  if (sw <= 0 || sh <= 0) return false;
+  if (sw <= 0) return false;
   const kx = VIEW.W / (x1 - x0);
-  const ky = VIEW.H / (y1 - y0);
   const dx = VIEW.X + (sx0 - x0) * kx;
-  const dy = VIEW.Y + (sy0 - y0) * ky;
   const dw = sw * kx;
-  const dh = sh * ky;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
+  if (isMercatorMap()) {
+    // Mercator rows have different world heights: draw one strip per terrain
+    // row so the depth bands line up with the projected coast.
+    const uTop = (TERRAIN.north - nw[1]) / TERRAIN.step;
+    const uBot = (TERRAIN.north - se[1]) / TERRAIN.step;
+    const rStart = Math.max(0, Math.floor(uTop));
+    const rEnd = Math.min(TERRAIN.h - 1, Math.ceil(uBot) - 1);
+    for (let r = rStart; r <= rEnd; r++) {
+      const yTop = terrainRowWorldY(r);
+      const yBot = terrainRowWorldY(r + 1);
+      ctx.drawImage(TERRAIN.seaCanvas, sx0, r, sw, 1, dx, VIEW.Y + (yTop - viewTop), dw, yBot - yTop);
+    }
+    ctx.restore();
+    return true;
+  }
+  // Equirectangular: one scaled blit exactly as before.
+  const y0 = (TERRAIN.north - nw[1]) / TERRAIN.step + 0.5;
+  const y1 = (TERRAIN.north - se[1]) / TERRAIN.step + 0.5;
+  if (y1 <= 0 || y0 >= TERRAIN.h) {
+    ctx.restore();
+    return false;
+  }
+  // Clamp the source rect to the grid, then build the destination rect from
+  // that clamped rect so off-grid sea keeps its normal pixel scale.
+  const sy0 = Math.max(0, y0);
+  const sy1 = Math.min(TERRAIN.h, y1);
+  const sh = sy1 - sy0;
+  if (sh <= 0) {
+    ctx.restore();
+    return false;
+  }
+  const ky = VIEW.H / (y1 - y0);
+  const dy = VIEW.Y + (sy0 - y0) * ky;
+  const dh = sh * ky;
   ctx.drawImage(TERRAIN.seaCanvas, sx0, sy0, sw, sh, dx, dy, dw, dh);
   ctx.restore();
   return true;
@@ -3488,25 +3580,55 @@ function buildLandCollisionGrid() {
   const cs = LAND_GRID.CELL_SIZE;
   LAND_GRID.cols = Math.ceil(WORLD.WIDTH / cs) + 1;
   LAND_GRID.rows = Math.ceil(WORLD.HEIGHT / cs) + 1;
-  const total = LAND_GRID.cols * LAND_GRID.rows;
-  LAND_GRID.cells = new Array(total);
-  for (let i = 0; i < total; i++) {
-    LAND_GRID.cells[i] = [];
-  }
+  const cols = LAND_GRID.cols;
+  const rows = LAND_GRID.rows;
+  const cells = new Uint8Array(cols * rows);
 
+  // Rasterize the coast polygons straight into the byte grid with an 8 px
+  // scanline fill: no world-sized canvas is allocated, so the Europe map
+  // (about 15,500 x 16,800 px) needs only ~4 MB for the whole land mask.
+  const xs = [];
   for (let pIdx = 0; pIdx < COAST_POLYGONS.length; pIdx++) {
     const poly = COAST_POLYGONS[pIdx];
-    const c0 = Math.max(0, Math.floor(poly.minX / cs));
-    const c1 = Math.min(LAND_GRID.cols - 1, Math.floor(poly.maxX / cs));
+    const pts = poly.points;
+    if (pts.length < 3) continue;
     const r0 = Math.max(0, Math.floor(poly.minY / cs));
-    const r1 = Math.min(LAND_GRID.rows - 1, Math.floor(poly.maxY / cs));
+    const r1 = Math.min(rows - 1, Math.floor(poly.maxY / cs));
+    const cMin = Math.max(0, Math.floor(poly.minX / cs));
+    const cMax = Math.min(cols - 1, Math.floor(poly.maxX / cs));
     for (let r = r0; r <= r1; r++) {
-      const rowOffset = r * LAND_GRID.cols;
-      for (let c = c0; c <= c1; c++) {
-        LAND_GRID.cells[rowOffset + c].push(poly);
+      const y = (r + 0.5) * cs;
+      xs.length = 0;
+      for (let j = 0, k = pts.length - 1; j < pts.length; k = j++) {
+        const yi = pts[j][1], yj = pts[k][1];
+        if ((yi > y) === (yj > y)) continue;
+        const xi = pts[j][0], xj = pts[k][0];
+        xs.push(xi + (y - yi) * (xj - xi) / ((yj - yi) || 1e-7));
+      }
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+      const rowOffset = r * cols;
+      for (let s = 0; s + 1 < xs.length; s += 2) {
+        const c0 = Math.max(cMin, Math.ceil(xs[s] / cs - 0.5));
+        const c1 = Math.min(cMax, Math.floor(xs[s + 1] / cs - 0.5));
+        // Interior cells are solid land; edge cells (and the ring just outside)
+        // fall back to the exact polygon test, so coastlines and narrow straits
+        // collide exactly as before.
+        const mark = (c) => {
+          if (c < 0 || c >= cols) return;
+          if (cells[rowOffset + c] !== 2) cells[rowOffset + c] = 2;
+        };
+        mark(c0 - 1);
+        mark(c0);
+        mark(c1);
+        mark(c1 + 1);
+        for (let c = c0 + 1; c < c1; c++) {
+          if (cells[rowOffset + c] === 0) cells[rowOffset + c] = 1;
+        }
       }
     }
   }
+  LAND_GRID.cells = cells;
 
   // Ensure every port's sea anchor has hull clearance in water
   for (let i = 0; i < PORTS.length; i++) {
@@ -3560,7 +3682,9 @@ function buildLandCollisionGrid() {
     const ady = ty - p.y;
     const adist = Math.hypot(adx, ady);
 
-    if (adist >= MIN_TOWN_DIST && isPointOnLand(tx, ty)) continue;
+    // Towns are placed with the exact polygon test so their positions never
+    // depend on the 8 px collision mask's cell grid.
+    if (adist >= MIN_TOWN_DIST && isPointOnLandPrecise(tx, ty)) continue;
 
     const ux = adist > 0.01 ? adx / adist : 0;
     const uy = adist > 0.01 ? ady / adist : -1;
@@ -3570,7 +3694,7 @@ function buildLandCollisionGrid() {
     for (let d = MIN_TOWN_DIST; d <= MIN_TOWN_DIST + 28 && !placedTown; d += 1) {
       const nx = Math.round((p.x + ux * d) * 10) / 10;
       const ny = Math.round((p.y + uy * d) * 10) / 10;
-      if (isPointOnLand(nx, ny)) {
+      if (isPointOnLandPrecise(nx, ny)) {
         p.townX = nx;
         p.townY = ny;
         placedTown = true;
@@ -3584,7 +3708,7 @@ function buildLandCollisionGrid() {
           const ang = (a / 24) * Math.PI * 2;
           const nx = Math.round((p.x + Math.cos(ang) * d) * 10) / 10;
           const ny = Math.round((p.y + Math.sin(ang) * d) * 10) / 10;
-          if (isPointOnLand(nx, ny)) {
+          if (isPointOnLandPrecise(nx, ny)) {
             p.townX = nx;
             p.townY = ny;
             placedTown = true;
@@ -3596,6 +3720,17 @@ function buildLandCollisionGrid() {
   }
 }
 
+// Exact polygon test, used for the 8 px mask's boundary cells and for placing
+// ports, so the coast behaves exactly like the old bucketed polygon test.
+function isPointOnLandPrecise(x, y) {
+  for (let i = 0; i < COAST_POLYGONS.length; i++) {
+    const poly = COAST_POLYGONS[i];
+    if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
+    if (pointInPolygon(x, y, poly.points)) return true;
+  }
+  return false;
+}
+
 function isPointOnLand(x, y) {
   if (x < 8 || x > WORLD.WIDTH - 8 || y < 8 || y > WORLD.HEIGHT - 8) {
     return true;
@@ -3605,16 +3740,9 @@ function isPointOnLand(x, y) {
   if (c < 0 || c >= LAND_GRID.cols || r < 0 || r >= LAND_GRID.rows) {
     return true;
   }
-  const bucket = LAND_GRID.cells[r * LAND_GRID.cols + c];
-  if (!bucket || bucket.length === 0) return false;
-  for (let i = 0; i < bucket.length; i++) {
-    const poly = bucket[i];
-    if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
-    if (pointInPolygon(x, y, poly.points)) {
-      return true;
-    }
-  }
-  return false;
+  const v = LAND_GRID.cells[r * LAND_GRID.cols + c];
+  if (v === 2) return isPointOnLandPrecise(x, y);
+  return v !== 0;
 }
 
 function isHullOnLand(x, y, angle) {
@@ -4056,7 +4184,7 @@ function updateAiShips(dt) {
 
     const windEff = computeWindEfficiency(ai.angle, state.wind.angle).factor;
     const eff = spec.hasOars ? Math.max(0.28, windEff) : Math.max(0.18, windEff);
-    ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff;
+    ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff * getLatitudeSpeedFactor(ai.x, ai.y);
 
     const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
     const ny = ai.y + Math.sin(ai.angle) * ai.speed * dt;
@@ -4390,7 +4518,7 @@ function updateSimulation(dt) {
   const crewSpeedFactor = state.crew < CONFIG.MIN_CREW_TO_SAIL
     ? 0.25
     : state.crew < CONFIG.MIN_CREW_TO_FIGHT ? 0.45 : 1.0;
-  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor * getCaptainSkillFactor("navigation");
+  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor * getCaptainSkillFactor("navigation") * getLatitudeSpeedFactor(state.ship.x, state.ship.y);
   const accelRate = targetSpeed > state.ship.speed ? 1.7 : 2.3;
   state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * accelRate);
   if (state.ship.sailLevel === 0 && state.ship.speed < 0.15) {
@@ -4654,24 +4782,60 @@ function nearPortOrLabel(x, y, pad, rects) {
 }
 
 // Draw the soft biome tint over the land fill, clipped to one coastline polygon.
-function drawLandTintInto(c, poly) {
+function drawLandTintInto(c, poly, bounds) {
   if (!TERRAIN.landTint) return;
-  const S = CONFIG.MAP_SCALE;
-  const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
-  const px = TERRAIN.step * lonScale * S;
-  const py = TERRAIN.step * S;
+  // Pixel size and origin always come from projectLonLat, so Mercator lines up.
+  const px = projectLonLat(TERRAIN.west + TERRAIN.step, 0)[0] - projectLonLat(TERRAIN.west, 0)[0];
+  const originX = projectLonLat(TERRAIN.west - TERRAIN.step * 0.5, 0)[0];
   const nw = projectLonLat(TERRAIN.west, TERRAIN.north);
-  const originX = nw[0] - px * 0.5;
+  const py = TERRAIN.step * CONFIG.MAP_SCALE;
   const originY = nw[1] - py * 0.5;
   let sx0 = Math.floor((poly.minX - originX) / px);
-  let sy0 = Math.floor((poly.minY - originY) / py);
+  let sy0, sy1;
+  if (isMercatorMap()) {
+    sy0 = Math.floor((TERRAIN.north - worldToLonLat(0, poly.minY)[1]) / TERRAIN.step);
+    sy1 = Math.ceil((TERRAIN.north - worldToLonLat(0, poly.maxY)[1]) / TERRAIN.step);
+  } else {
+    sy0 = Math.floor((poly.minY - originY) / py);
+    sy1 = Math.ceil((poly.maxY - originY) / py);
+  }
   let sx1 = Math.ceil((poly.maxX - originX) / px);
-  let sy1 = Math.ceil((poly.maxY - originY) / py);
   sx0 = Math.max(0, sx0);
   sy0 = Math.max(0, sy0);
   sx1 = Math.min(TERRAIN.w, sx1);
   sy1 = Math.min(TERRAIN.h, sy1);
   if (sx1 <= sx0 || sy1 <= sy0) return;
+
+  if (isMercatorMap()) {
+    // Keep a huge continent polygon from tinting the whole world on every tile:
+    // only the rows/columns under this tile are drawn, as 1 px row strips.
+    let mx0 = sx0;
+    let mx1 = sx1;
+    let mr0 = sy0;
+    let mr1 = sy1;
+    if (bounds) {
+      mx0 = Math.max(mx0, Math.floor((bounds.x0 - originX) / px) - 1);
+      mx1 = Math.min(mx1, Math.ceil((bounds.x1 - originX) / px) + 1);
+      const uTop = (TERRAIN.north - worldToLonLat(0, bounds.y0)[1]) / TERRAIN.step;
+      const uBot = (TERRAIN.north - worldToLonLat(0, bounds.y1)[1]) / TERRAIN.step;
+      mr0 = Math.max(mr0, Math.floor(uTop) - 1);
+      mr1 = Math.min(mr1, Math.ceil(uBot) + 1);
+    }
+    if (mx1 <= mx0 || mr1 <= mr0) return;
+    const destX = originX + mx0 * px;
+    const destW = (mx1 - mx0) * px;
+    c.save();
+    c.globalAlpha = 0.55;
+    c.imageSmoothingEnabled = true;
+    for (let r = mr0; r < mr1; r++) {
+      const yTop = terrainRowWorldY(r);
+      const yBot = terrainRowWorldY(r + 1);
+      c.drawImage(TERRAIN.landTint, mx0, r, mx1 - mx0, 1, destX, yTop, destW, yBot - yTop);
+    }
+    c.restore();
+    return;
+  }
+
   c.save();
   c.globalAlpha = 0.55;
   c.imageSmoothingEnabled = true;
@@ -5013,9 +5177,7 @@ function drawVegetationGlyph(c, x, baseY, hash, biome, v, cw, nearCoast) {
 function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
   if ((!CONFIG.TERRAIN_GLYPHS && !CONFIG.VEGETATION) || !TERRAIN.cells) return;
   const S = CONFIG.MAP_SCALE;
-  const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
-  const cellX = TERRAIN.step * lonScale * S;
-  const cellY = TERRAIN.step * S;
+  const cellX = projectLonLat(TERRAIN.west + TERRAIN.step, TERRAIN.north)[0] - projectLonLat(TERRAIN.west, TERRAIN.north)[0];
   const glyphScale = CONFIG.TERRAIN_GLYPH_SCALE * (S / 360);
 
   // Only the grid cells that overlap the drawn world (or the current tile).
@@ -5052,6 +5214,8 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
   // North rows first, so southern glyphs overlap them nicely.
   for (let row = r0; row <= r1; row++) {
     const lat = TERRAIN.north - row * TERRAIN.step;
+    // Row height follows the projection, so glyphs sit right on Mercator too.
+    const cellY = terrainRowWorldY(row + 1) - terrainRowWorldY(row);
     for (let col = c0; col <= c1; col++) {
       const byte = TERRAIN.cells[row * TERRAIN.w + col];
       const height = TERRAIN.height(byte);
@@ -5177,7 +5341,7 @@ function buildLandTile(tx, ty) {
     c.clip();
 
     // Soft terrain biome tint, keeping the old-book land colour underneath
-    drawLandTintInto(c, poly);
+    drawLandTintInto(c, poly, { x0: mx0, y0: my0, x1: mx1, y1: my1 });
 
     // Soft hill shading bands and small hills/trees on larger islands & mainland
     if (poly.area > 350) {

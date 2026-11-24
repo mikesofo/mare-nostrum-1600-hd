@@ -35,3 +35,9 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - Never read or edit the FONTS block in index.html. Use font-family "EBG".
 - Never read or edit the MAP DATA block in index.html. Use window.MAP_DATA (coast, ports, bbox, lonScale).
 - Debug mode: report bugs only (max 10, with line numbers). Code mode does the fixes.
+
+## Embedded data blocks (never read them)
+- index.html contains big generated blocks: FONTS, MAP DATA and TERRAIN DATA, each between
+  `<!-- === NAME ... === -->` and `<!-- === END NAME === -->`. Never read, grep the inside of,
+  or edit these blocks. Use window.MAP_DATA / window.TERRAIN_DATA and the helper functions.
+- They are replaced only by the scripts in docs/ (insert-fonts.py, insert-map*.py, insert-terrain.py).

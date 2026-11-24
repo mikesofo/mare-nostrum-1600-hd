@@ -79,7 +79,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
     - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -91,7 +91,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 // === SECTION: CONFIG ===
 // Fixed VGA Cartoon/Arcade Master Palette (all drawing uses only these colours;
-// 256 core colours plus appended sea, land tint and terrain glyph colours)
+// 256 core colours plus appended sea, land tint, terrain glyph and vegetation colours)
 const PALETTE = [
   // 0..15: Core UI, Ink & Faction Base Colours
   "#000000", "#000080", "#008080", "#00FFFF", "#80FFFF", "#008000", "#80FF80", "#808000",
@@ -139,7 +139,10 @@ const PALETTE = [
   "#B9AD74", "#96A062", "#6F9A5A", "#63905E", "#4F7A58", "#C8BB84",
   "#DCC590", "#8F8A74", "#E6E2D6", "#7F9C82", "#A39F86", "#B5B36C",
   // 274..276: Cartoon terrain glyph light, shadow and outline
-  "#CFC3A0", "#8A7D62", "#4A3F30"
+  "#CFC3A0", "#8A7D62", "#4A3F30",
+  // 277..288: Vegetation glyph colours (docs/MAP-EYECANDY.md Part C)
+  "#8D8F4F", "#A8AD79", "#7E8560", "#3F5A3A", "#5B8A44", "#7FAE5E",
+  "#3B5E44", "#A49A5C", "#C9AD74", "#7FA5A0", "#6E7A5C", "#C4B874"
 ];
 
 // Core palette aliases mapped into PALETTE
@@ -176,6 +179,7 @@ const CONFIG = {
   SEA_DEPTH_COLOURS: true,    // depth-tinted sea from TERRAIN_DATA (false = old gradient)
   TERRAIN_GLYPHS: true,       // mountains and hills from TERRAIN_DATA (G toggles)
   TERRAIN_GLYPH_SCALE: 1.0,   // size of the drawn mountain/hill glyphs
+  VEGETATION: true,           // low-ground vegetation glyphs (G toggles with the glyphs)
   SHIP_SCALE: 0.5,            // ship sprites on the map
   BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
   HUD_SCALE: 0.5,             // HUD sizing multiplier
@@ -2610,9 +2614,11 @@ function togglePortLabels() {
 }
 
 function toggleTerrainGlyphs() {
-  CONFIG.TERRAIN_GLYPHS = !CONFIG.TERRAIN_GLYPHS;
+  const on = !CONFIG.TERRAIN_GLYPHS;
+  CONFIG.TERRAIN_GLYPHS = on;
+  CONFIG.VEGETATION = on;
   landCacheCanvas = null;
-  playBeep(CONFIG.TERRAIN_GLYPHS ? 587 : 440, 0.05);
+  playBeep(on ? 587 : 440, 0.05);
 }
 
 function toggleScreenShake() {
@@ -2736,6 +2742,21 @@ const TERRAIN_GLYPH_COLOURS = {
   shadow: PALETTE[275],
   outline: PALETTE[276],
   snow: PALETTE[250]
+};
+
+const VEGETATION_COLOURS = {
+  bush: PALETTE[277],
+  oliveLight: PALETTE[278],
+  oliveShade: PALETTE[279],
+  cypress: PALETTE[280],
+  crown: PALETTE[281],
+  crownLight: PALETTE[282],
+  conifer: PALETTE[283],
+  grass: PALETTE[284],
+  dune: PALETTE[285],
+  marsh: PALETTE[286],
+  moss: PALETTE[287],
+  fieldLight: PALETTE[288]
 };
 
 function decodeTerrainData() {
@@ -4025,8 +4046,271 @@ function drawHillsGlyph(c, x, baseY, w, h, seed) {
   c.stroke();
 }
 
+// Small vegetation glyphs for low ground (docs/MAP-EYECANDY.md Part C).
+function vegOutline(c, width) {
+  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
+  c.lineWidth = Math.max(0.8, width * 0.13);
+}
+
+function drawBushGlyph(c, x, baseY, r, seed) {
+  const n = 1 + (seed & 1);
+  for (let i = 0; i < n; i++) {
+    const bx = x + (i - (n - 1) * 0.5) * r * 1.5;
+    const br = r * (1 - i * 0.14);
+    c.beginPath();
+    c.arc(bx, baseY - br, br, 0, Math.PI * 2);
+    c.fillStyle = VEGETATION_COLOURS.bush;
+    c.fill();
+    vegOutline(c, br);
+    c.stroke();
+  }
+}
+
+function drawRoundTreeGlyph(c, x, baseY, r, shade, light) {
+  c.beginPath();
+  c.arc(x, baseY - r, r, 0, Math.PI * 2);
+  c.fillStyle = shade;
+  c.fill();
+  c.beginPath();
+  c.arc(x - r * 0.3, baseY - r * 1.3, r * 0.52, 0, Math.PI * 2);
+  c.fillStyle = light;
+  c.fill();
+  c.beginPath();
+  c.arc(x, baseY - r, r, 0, Math.PI * 2);
+  vegOutline(c, r);
+  c.stroke();
+}
+
+function drawCypressGlyph(c, x, baseY, w, h) {
+  c.beginPath();
+  c.moveTo(x, baseY - h);
+  c.quadraticCurveTo(x + w * 0.75, baseY - h * 0.4, x + w * 0.1, baseY);
+  c.lineTo(x - w * 0.1, baseY);
+  c.quadraticCurveTo(x - w * 0.75, baseY - h * 0.4, x, baseY - h);
+  c.closePath();
+  c.fillStyle = VEGETATION_COLOURS.cypress;
+  c.fill();
+  vegOutline(c, w * 0.4);
+  c.stroke();
+}
+
+function drawConiferGlyph(c, x, baseY, w, h) {
+  c.beginPath();
+  c.moveTo(x, baseY - h);
+  c.lineTo(x + w * 0.5, baseY);
+  c.lineTo(x - w * 0.5, baseY);
+  c.closePath();
+  c.fillStyle = VEGETATION_COLOURS.conifer;
+  c.fill();
+  vegOutline(c, w);
+  c.stroke();
+}
+
+function drawPineGlyph(c, x, baseY, w, h) {
+  c.strokeStyle = VEGETATION_COLOURS.oliveShade;
+  c.lineWidth = Math.max(1, w * 0.12);
+  c.beginPath();
+  c.moveTo(x, baseY);
+  c.lineTo(x, baseY - h * 0.55);
+  c.stroke();
+  c.beginPath();
+  c.ellipse(x, baseY - h * 0.62, w * 0.55, h * 0.22, 0, 0, Math.PI * 2);
+  c.fillStyle = VEGETATION_COLOURS.cypress;
+  c.fill();
+  vegOutline(c, w);
+  c.stroke();
+}
+
+function drawTuftGlyph(c, x, baseY, h, seed) {
+  c.strokeStyle = VEGETATION_COLOURS.grass;
+  c.lineWidth = Math.max(0.8, h * 0.13);
+  c.lineCap = "round";
+  c.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const ox = (i - 1) * h * 0.3;
+    c.moveTo(x + ox, baseY);
+    c.lineTo(x + ox + (((seed >>> i) & 3) - 1.5) * h * 0.12, baseY - h * (0.65 + i * 0.12));
+  }
+  c.stroke();
+}
+
+function drawDuneGlyph(c, x, baseY, w, h, seed) {
+  c.strokeStyle = VEGETATION_COLOURS.dune;
+  c.lineWidth = Math.max(1, w * 0.09);
+  c.lineCap = "round";
+  const n = 2 + (seed & 1);
+  for (let i = 0; i < n; i++) {
+    const off = (i - (n - 1) * 0.5) * w * 0.6;
+    const yy = baseY - i * h * 0.4;
+    c.beginPath();
+    c.moveTo(x + off - w * 0.3, yy);
+    c.quadraticCurveTo(x + off, yy - h * 0.8, x + off + w * 0.3, yy);
+    c.stroke();
+  }
+}
+
+function drawPalmGlyph(c, x, baseY, w, h) {
+  c.strokeStyle = VEGETATION_COLOURS.oliveShade;
+  c.lineWidth = Math.max(0.9, w * 0.1);
+  c.beginPath();
+  c.moveTo(x, baseY);
+  c.quadraticCurveTo(x + w * 0.12, baseY - h * 0.55, x, baseY - h);
+  c.stroke();
+  c.strokeStyle = VEGETATION_COLOURS.crown;
+  c.lineWidth = Math.max(0.8, w * 0.09);
+  c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI * (0.15 + i * 0.9);
+    c.moveTo(x, baseY - h);
+    c.quadraticCurveTo(x + Math.cos(a) * w * 0.4, baseY - h - h * 0.18, x + Math.cos(a) * w * 0.65, baseY - h + h * 0.12);
+  }
+  c.stroke();
+}
+
+function drawReedsGlyph(c, x, baseY, h, seed) {
+  c.strokeStyle = VEGETATION_COLOURS.cypress;
+  c.lineWidth = Math.max(0.8, h * 0.1);
+  c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const ox = (i - 1.5) * h * 0.22;
+    const lean = ((seed >>> i) & 1) ? h * 0.12 : -h * 0.12;
+    c.moveTo(x + ox, baseY);
+    c.lineTo(x + ox + lean, baseY - h * (0.65 + ((seed >>> i) & 3) * 0.1));
+  }
+  c.stroke();
+  c.fillStyle = VEGETATION_COLOURS.marsh;
+  c.beginPath();
+  c.arc(x + h * 0.5, baseY - h * 0.12, h * 0.12, 0, Math.PI * 2);
+  c.fill();
+}
+
+function drawStoneGlyph(c, x, baseY, w, h, seed) {
+  c.fillStyle = VEGETATION_COLOURS.moss;
+  c.beginPath();
+  c.ellipse(x, baseY - h * 0.3, w * 0.35, h * 0.3, 0, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
+  c.lineWidth = Math.max(0.7, w * 0.06);
+  c.stroke();
+  if (seed & 1) {
+    c.fillStyle = PALETTE[15];
+    c.beginPath();
+    c.ellipse(x + w * 0.5, baseY - h * 0.25, w * 0.18, h * 0.16, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+function drawFieldGlyph(c, x, baseY, cw, seed) {
+  c.save();
+  c.globalAlpha = 0.5;
+  c.fillStyle = (seed & 1) ? BIOME_TINTS[12] : VEGETATION_COLOURS.fieldLight;
+  const fw = Math.min(cw * 0.45, 11);
+  c.beginPath();
+  c.moveTo(x - fw, baseY);
+  c.lineTo(x + fw, baseY - fw * 0.4);
+  c.lineTo(x + fw * 0.75, baseY - fw * 1.0);
+  c.lineTo(x - fw * 0.85, baseY - fw * 0.55);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+function drawFarmGlyph(c, x, baseY, w) {
+  const bw = Math.max(3, w * 0.22);
+  const bh = bw * 1.2;
+  c.fillStyle = PALETTE[249];
+  c.fillRect(x - bw * 0.5, baseY - bh, bw, bh);
+  c.fillStyle = TERRAIN_GLYPH_COLOURS.shadow;
+  c.beginPath();
+  c.moveTo(x - bw * 0.7, baseY - bh);
+  c.lineTo(x, baseY - bh * 1.7);
+  c.lineTo(x + bw * 0.7, baseY - bh);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
+  c.lineWidth = Math.max(0.6, w * 0.04);
+  c.strokeRect(x - bw * 0.5, baseY - bh, bw, bh);
+}
+
+function vegetationDensity(biome) {
+  if (biome === 2 || biome === 3 || biome === 4 || biome === 5 || biome === 12) return 2;
+  if (biome === 8 || biome === 10) return 3;
+  return 5;
+}
+
+function isNearCoastCell(row, col) {
+  for (let dr = -3; dr <= 3; dr += 3) {
+    for (let dc = -3; dc <= 3; dc += 3) {
+      const r = row + dr;
+      const cx = col + dc;
+      if (r < 0 || r >= TERRAIN.h || cx < 0 || cx >= TERRAIN.w) continue;
+      if (TERRAIN.height(TERRAIN.cells[r * TERRAIN.w + cx]) <= 5) return true;
+    }
+  }
+  return false;
+}
+
+function drawVegetationGlyph(c, x, baseY, hash, biome, v, cw, nearCoast) {
+  const r = (3.5 + (hash & 3) * 1.0) * v;
+  switch (biome) {
+    case 1: // Med scrub: bushes, sometimes a small olive tree
+      if ((hash & 7) === 0) drawRoundTreeGlyph(c, x, baseY, r * 1.1, VEGETATION_COLOURS.oliveShade, VEGETATION_COLOURS.oliveLight);
+      else drawBushGlyph(c, x, baseY, r, hash);
+      break;
+    case 2: { // Med woodland: olive, cypress or umbrella pine
+      const pick = hash % 3;
+      if (pick === 0) drawCypressGlyph(c, x, baseY, r * 1.1, r * 3.0);
+      else if (pick === 1) drawPineGlyph(c, x, baseY, r * 2.1, r * 2.4);
+      else drawRoundTreeGlyph(c, x, baseY, r * 1.15, VEGETATION_COLOURS.oliveShade, VEGETATION_COLOURS.oliveLight);
+      break;
+    }
+    case 3: { // deciduous woodland: small groups of round crowns
+      const n = 2 + ((hash >>> 1) & 1) + ((hash >>> 2) & 1);
+      for (let i = 0; i < n; i++) {
+        const ox = (i - (n - 1) * 0.5) * r * 1.5 + (((hash >>> (3 + i)) & 3) - 1.5) * r * 0.4;
+        const oy = (((hash >>> (6 + i)) & 3) - 1.5) * r * 0.35;
+        drawRoundTreeGlyph(c, x + ox, baseY + oy, r * (0.75 + ((hash >>> i) & 3) * 0.08), VEGETATION_COLOURS.crown, VEGETATION_COLOURS.crownLight);
+      }
+      break;
+    }
+    case 4: // mixed: round crowns and small conifers
+      if (hash & 1) drawRoundTreeGlyph(c, x, baseY, r * 1.1, VEGETATION_COLOURS.crown, VEGETATION_COLOURS.crownLight);
+      else drawConiferGlyph(c, x, baseY, r * 1.5, r * 2.4);
+      break;
+    case 5: { // boreal: dense small dark conifers in groups
+      const n = 3 + ((hash >>> 1) & 1) + ((hash >>> 2) & 1);
+      for (let i = 0; i < n; i++) {
+        const ox = (i - (n - 1) * 0.5) * r * 0.9;
+        const oy = ((hash >>> i) & 1) ? -r * 0.2 : 0;
+        drawConiferGlyph(c, x + ox, baseY + oy, r * 0.9, r * (1.8 + ((hash >>> (i + 2)) & 3) * 0.3));
+      }
+      break;
+    }
+    case 6: // steppe: a few short grass tufts
+      drawTuftGlyph(c, x, baseY, r * 1.4, hash);
+      break;
+    case 7: // desert: dune curves, rare palm near the coast
+      if (nearCoast && (hash % 7) === 0) drawPalmGlyph(c, x, baseY, r * 2.0, r * 2.6);
+      else drawDuneGlyph(c, x, baseY, r * 2.4, r * 1.6, hash);
+      break;
+    case 8: // alpine: small conifers between the mountains
+      drawConiferGlyph(c, x, baseY, r * 1.2, r * 2.2);
+      break;
+    case 10: // marsh: reeds and small water dots
+      drawReedsGlyph(c, x, baseY, r * 2.2, hash);
+      break;
+    case 11: // tundra: sparse stones and moss
+      drawStoneGlyph(c, x, baseY, r * 1.6, r * 1.2, hash);
+      break;
+    case 12: // farmland: soft field patches, rarely a farmhouse
+      drawFieldGlyph(c, x, baseY, cw, hash);
+      if ((hash % 29) === 0) drawFarmGlyph(c, x + cw * 0.15, baseY, cw * 0.5);
+      break;
+  }
+}
+
 function drawTerrainGlyphs(c) {
-  if (!CONFIG.TERRAIN_GLYPHS || !TERRAIN.cells) return;
+  if ((!CONFIG.TERRAIN_GLYPHS && !CONFIG.VEGETATION) || !TERRAIN.cells) return;
   const S = CONFIG.MAP_SCALE;
   const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
   const cellX = TERRAIN.step * lonScale * S;
@@ -4057,16 +4341,28 @@ function drawTerrainGlyphs(c) {
   for (let row = r0; row <= r1; row++) {
     const lat = TERRAIN.north - row * TERRAIN.step;
     for (let col = c0; col <= c1; col++) {
-      const height = TERRAIN.height(TERRAIN.cells[row * TERRAIN.w + col]);
-      if (height < 8) continue;
+      const byte = TERRAIN.cells[row * TERRAIN.w + col];
+      const height = TERRAIN.height(byte);
+      if (height < 6) continue;
+      const biome = TERRAIN.biome(byte);
       const hash = terrainHash(row, col);
-      if (height === 8 && (hash & 3) !== 0) continue;
-      if ((height === 9 || height === 10) && (hash & 1) !== 0) continue;
+      let glyph = true;
+      if (height === 8) glyph = (hash & 3) === 0;
+      else if (height === 9 || height === 10) glyph = (hash & 1) === 0;
+      else if (height < 8) glyph = false;
 
       const at = projectLonLat(TERRAIN.west + col * TERRAIN.step, lat);
       const x = at[0] + ((((hash >>> 3) & 15) / 15) - 0.5) * cellX * 0.8;
       const y = at[1] + ((((hash >>> 7) & 15) / 15) - 0.5) * cellY * 0.65;
       if (!isPointOnLand(x, y) || nearPortOrLabel(x, y, 28)) continue;
+
+      if (!glyph || !CONFIG.TERRAIN_GLYPHS) {
+        if (CONFIG.VEGETATION && height <= 9 && (hash % vegetationDensity(biome)) === 0) {
+          const nearCoast = biome === 7 && isNearCoastCell(row, col);
+          drawVegetationGlyph(c, x, y + cellY * 0.35, hash, biome, glyphScale, cellX, nearCoast);
+        }
+        continue;
+      }
 
       let w;
       let gh;

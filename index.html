@@ -71,7 +71,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, worldToLonLat, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -79,7 +79,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+   - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
     - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -91,7 +91,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 // === SECTION: CONFIG ===
 // Fixed VGA Cartoon/Arcade Master Palette (all drawing uses only these colours;
-// 256 core colours plus 6 appended sea depth tints for docs/MAP-EYECANDY.md Part A)
+// 256 core colours plus appended sea, land tint and terrain glyph colours)
 const PALETTE = [
   // 0..15: Core UI, Ink & Faction Base Colours
   "#000000", "#000080", "#008080", "#00FFFF", "#80FFFF", "#008000", "#80FF80", "#808000",
@@ -134,7 +134,12 @@ const PALETTE = [
   "#3B3B3B", "#474747", "#545454", "#616161", "#6E6E6E", "#7C7C7C", "#8A8A8A", "#999999",
   "#A8A8A8", "#F3E9D2", "#E6D5B0", "#3B2F2A", "#6B4A2B", "#8B3A3A", "#2F3E5C", "#A8874E",
   // 256..261: Soft old-book sea depth tints, deep -> shallow (docs/MAP-EYECANDY.md Part A)
-  "#1D3F5E", "#23496A", "#2B5878", "#3A6E8C", "#5A8FA3", "#86B4B4"
+  "#1D3F5E", "#23496A", "#2B5878", "#3A6E8C", "#5A8FA3", "#86B4B4",
+  // 262..273: Soft biome land tints, index 1..12 (docs/MAP-EYECANDY.md Part B)
+  "#B9AD74", "#96A062", "#6F9A5A", "#63905E", "#4F7A58", "#C8BB84",
+  "#DCC590", "#8F8A74", "#E6E2D6", "#7F9C82", "#A39F86", "#B5B36C",
+  // 274..276: Cartoon terrain glyph light, shadow and outline
+  "#CFC3A0", "#8A7D62", "#4A3F30"
 ];
 
 // Core palette aliases mapped into PALETTE
@@ -169,6 +174,8 @@ const CONFIG = {
   MAP_SCALE: 360,             // world pixels per degree of latitude
   LON_SCALE: 0.788,           // longitude compression (cos of Aegean latitude)
   SEA_DEPTH_COLOURS: true,    // depth-tinted sea from TERRAIN_DATA (false = old gradient)
+  TERRAIN_GLYPHS: true,       // mountains and hills from TERRAIN_DATA (G toggles)
+  TERRAIN_GLYPH_SCALE: 1.0,   // size of the drawn mountain/hill glyphs
   SHIP_SCALE: 0.5,            // ship sprites on the map
   BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
   HUD_SCALE: 0.5,             // HUD sizing multiplier
@@ -269,7 +276,7 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ J:ΗΜΕΡΟΛΟΓΙΟ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ G:ΑΝΑΓΛΥΦΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ J:ΗΜΕΡΟΛΟΓΙΟ",
     PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
     PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
@@ -487,7 +494,7 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES C:CAMERA K:SHAKE J:LOG",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES G:TERRAIN C:CAMERA K:SHAKE J:LOG",
     PORT_LABELS_ON: "NAMES:ON",
     PORT_LABELS_OFF: "NAMES:OFF",
     LANG_NAME: "ENGLISH",
@@ -2602,6 +2609,12 @@ function togglePortLabels() {
   playBeep(state.showPortLabels ? 587 : 440, 0.05);
 }
 
+function toggleTerrainGlyphs() {
+  CONFIG.TERRAIN_GLYPHS = !CONFIG.TERRAIN_GLYPHS;
+  landCacheCanvas = null;
+  playBeep(CONFIG.TERRAIN_GLYPHS ? 587 : 440, 0.05);
+}
+
 function toggleScreenShake() {
   state.screenShake = !state.screenShake;
   savePref("mn1600_shake", state.screenShake ? "1" : "0");
@@ -2690,6 +2703,7 @@ const TERRAIN = {
   north: 0,
   step: 0.05,
   seaCanvas: null,
+  landTint: null,
   loading: false,
   failed: false,
   at(lon, lat) {
@@ -2709,6 +2723,20 @@ const TERRAIN = {
 const SEA_DEPTH_COLOURS = [
   PALETTE[256], PALETTE[257], PALETTE[258], PALETTE[259], PALETTE[260], PALETTE[261]
 ];
+
+// Biome tint by high nibble; index 0 (grid water) falls back to Med scrub lowland.
+const BIOME_TINTS = [
+  PALETTE[262], PALETTE[262], PALETTE[263], PALETTE[264], PALETTE[265], PALETTE[266],
+  PALETTE[267], PALETTE[268], PALETTE[269], PALETTE[270], PALETTE[271], PALETTE[272],
+  PALETTE[273]
+];
+
+const TERRAIN_GLYPH_COLOURS = {
+  light: PALETTE[274],
+  shadow: PALETTE[275],
+  outline: PALETTE[276],
+  snow: PALETTE[250]
+};
 
 function decodeTerrainData() {
   const data = window.TERRAIN_DATA;
@@ -2734,6 +2762,8 @@ function decodeTerrainData() {
         TERRAIN.cells = cells;
         TERRAIN.loading = false;
         buildSeaDepthCanvas();
+        buildLandTintCanvas();
+        landCacheCanvas = null;
       })
       .catch(() => {
         TERRAIN.loading = false;
@@ -2768,6 +2798,33 @@ function buildSeaDepthCanvas() {
   }
   c.putImageData(img, 0, 0);
   TERRAIN.seaCanvas = canvas;
+}
+
+function buildLandTintCanvas() {
+  if (!TERRAIN.cells) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = TERRAIN.w;
+  canvas.height = TERRAIN.h;
+  const c = canvas.getContext("2d");
+  const img = c.createImageData(TERRAIN.w, TERRAIN.h);
+  const rgb = BIOME_TINTS.map((hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  });
+  for (let i = 0; i < TERRAIN.cells.length; i++) {
+    const byte = TERRAIN.cells[i];
+    const biome = TERRAIN.biome(byte);
+    const height = TERRAIN.height(byte);
+    const colour = rgb[biome < 1 || biome > 12 ? 0 : biome];
+    const darken = height >= 13 ? 0.75 : height >= 11 ? 0.82 : height >= 9 ? 0.88 : 1.0;
+    const o = i * 4;
+    img.data[o] = Math.round(colour[0] * darken);
+    img.data[o + 1] = Math.round(colour[1] * darken);
+    img.data[o + 2] = Math.round(colour[2] * darken);
+    img.data[o + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  TERRAIN.landTint = canvas;
 }
 
 function drawSeaDepth() {
@@ -2994,7 +3051,7 @@ window.addEventListener("keydown", (e) => {
   // Require a fresh confirmation press across screens and for each trade.
   const isEnter = code === "Enter" || code === "NumpadEnter";
   const isToggleKey = code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
-    code === "KeyP" || code === "KeyC" || code === "KeyK" || code === "KeyJ" || code === "F2" || code === "Escape";
+    code === "KeyG" || code === "KeyP" || code === "KeyC" || code === "KeyK" || code === "KeyJ" || code === "F2" || code === "Escape";
   if (e.repeat && (isEnter || code === "Space" || isToggleKey)) return;
 
   // Language toggle (L)
@@ -3012,6 +3069,12 @@ window.addEventListener("keydown", (e) => {
   // Port name labels toggle (N)
   if (code === "KeyN" || k === "n" || k === "ν") {
     togglePortLabels();
+    return;
+  }
+
+  // Terrain glyphs toggle (G; Shift+G is the debug gold cheat)
+  if (!e.shiftKey && (code === "KeyG" || k === "g" || k === "γ")) {
+    toggleTerrainGlyphs();
     return;
   }
 
@@ -3272,7 +3335,7 @@ window.addEventListener("keydown", (e) => {
 
   // Debug keys (only active when URL ends in #debug)
   if (window.location.hash === "#debug") {
-    if (code === "KeyG") {
+    if (code === "KeyG" && e.shiftKey) {
       state.gold += 1000;
       playBeep(880, 0.06);
     } else if (code === "KeyP") {
@@ -3844,6 +3907,190 @@ function tracePolygonPath(c, pts) {
   c.closePath();
 }
 
+// Deterministic terrain hash (no Math.random) so the map is identical every run.
+function terrainHash(row, col) {
+  let h = Math.imul(col + 101, 374761393) ^ Math.imul(row + 211, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function nearPortOrLabel(x, y, radius) {
+  const r2 = radius * radius;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const tx = p.townX !== undefined ? p.townX : p.x;
+    const ty = p.townY !== undefined ? p.townY : p.y;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    if (dx * dx + dy * dy < r2) return true;
+    const tdx = tx - x;
+    const tdy = ty - y;
+    if (tdx * tdx + tdy * tdy < r2) return true;
+    const ldy = ty - 16 - y;
+    if (tdx * tdx + ldy * ldy < r2) return true;
+  }
+  return false;
+}
+
+// Draw the soft biome tint over the land fill, clipped to one coastline polygon.
+function drawLandTintInto(c, poly) {
+  if (!TERRAIN.landTint) return;
+  const S = CONFIG.MAP_SCALE;
+  const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
+  const px = TERRAIN.step * lonScale * S;
+  const py = TERRAIN.step * S;
+  const originX = (TERRAIN.west - 21.0) * lonScale * S - px * 0.5;
+  const originY = (41.4 - TERRAIN.north) * S - py * 0.5;
+  let sx0 = Math.floor((poly.minX - originX) / px);
+  let sy0 = Math.floor((poly.minY - originY) / py);
+  let sx1 = Math.ceil((poly.maxX - originX) / px);
+  let sy1 = Math.ceil((poly.maxY - originY) / py);
+  sx0 = Math.max(0, sx0);
+  sy0 = Math.max(0, sy0);
+  sx1 = Math.min(TERRAIN.w, sx1);
+  sy1 = Math.min(TERRAIN.h, sy1);
+  if (sx1 <= sx0 || sy1 <= sy0) return;
+  c.save();
+  c.globalAlpha = 0.55;
+  c.imageSmoothingEnabled = true;
+  c.drawImage(
+    TERRAIN.landTint,
+    sx0, sy0, sx1 - sx0, sy1 - sy0,
+    originX + sx0 * px, originY + sy0 * py, (sx1 - sx0) * px, (sy1 - sy0) * py
+  );
+  c.restore();
+}
+
+function drawPeakGlyph(c, x, baseY, w, h, seed, snow) {
+  const half = w * 0.5;
+  const peakX = x + ((seed % 7) - 3) * (w * 0.02);
+  const peakY = baseY - h;
+  c.lineJoin = "round";
+  c.lineCap = "round";
+
+  c.beginPath();
+  c.moveTo(x - half, baseY);
+  c.lineTo(peakX, peakY);
+  c.lineTo(x + half, baseY);
+  c.closePath();
+  c.fillStyle = TERRAIN_GLYPH_COLOURS.shadow;
+  c.fill();
+  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
+  c.lineWidth = Math.max(1.1, w * 0.07);
+  c.stroke();
+
+  // Sunlit western face
+  c.beginPath();
+  c.moveTo(x - half + 1.2, baseY - 0.6);
+  c.lineTo(peakX - 0.5, peakY + 1.4);
+  c.lineTo(x - half * 0.06, baseY - 0.6);
+  c.closePath();
+  c.fillStyle = TERRAIN_GLYPH_COLOURS.light;
+  c.fill();
+
+  if (snow) {
+    const t = 0.34;
+    const capY = peakY + h * t;
+    const leftX = peakX + (x - half - peakX) * t;
+    const rightX = peakX + (x + half - peakX) * t;
+    c.beginPath();
+    c.moveTo(peakX, peakY);
+    c.lineTo(leftX, capY);
+    c.lineTo(peakX - w * 0.09, capY - h * 0.05);
+    c.lineTo(peakX + w * 0.02, capY + h * 0.06);
+    c.lineTo(rightX, capY);
+    c.closePath();
+    c.fillStyle = TERRAIN_GLYPH_COLOURS.snow;
+    c.fill();
+  }
+}
+
+function drawHillsGlyph(c, x, baseY, w, h, seed) {
+  const n = 2 + (seed % 2);
+  const half = w * 0.5;
+  const stepW = w / n;
+  c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(x - half, baseY);
+  for (let i = 0; i < n; i++) {
+    const right = x - half + (i + 1) * stepW;
+    const bump = h * (0.55 + ((seed >>> (i + 1)) & 7) / 20);
+    c.quadraticCurveTo(x - half + (i + 0.5) * stepW, baseY - bump * 2, right, baseY);
+  }
+  c.closePath();
+  c.fillStyle = (seed & 1) ? TERRAIN_GLYPH_COLOURS.light : TERRAIN_GLYPH_COLOURS.shadow;
+  c.fill();
+  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
+  c.lineWidth = Math.max(1.0, w * 0.07);
+  c.stroke();
+}
+
+function drawTerrainGlyphs(c) {
+  if (!CONFIG.TERRAIN_GLYPHS || !TERRAIN.cells) return;
+  const S = CONFIG.MAP_SCALE;
+  const lonScale = (window.MAP_DATA && window.MAP_DATA.lonScale) || CONFIG.LON_SCALE;
+  const cellX = TERRAIN.step * lonScale * S;
+  const cellY = TERRAIN.step * S;
+  const glyphScale = CONFIG.TERRAIN_GLYPH_SCALE * (S / 360);
+
+  // Only the grid cells that overlap the drawn Aegean world.
+  const nw = worldToLonLat(0, 0);
+  const se = worldToLonLat(WORLD.WIDTH, WORLD.HEIGHT);
+  const c0 = Math.max(0, Math.floor((nw[0] - TERRAIN.west) / TERRAIN.step));
+  const c1 = Math.min(TERRAIN.w - 1, Math.ceil((se[0] - TERRAIN.west) / TERRAIN.step));
+  const r0 = Math.max(0, Math.floor((TERRAIN.north - nw[1]) / TERRAIN.step));
+  const r1 = Math.min(TERRAIN.h - 1, Math.ceil((TERRAIN.north - se[1]) / TERRAIN.step));
+
+  c.save();
+  c.beginPath();
+  for (let i = 0; i < COAST_POLYGONS.length; i++) {
+    const pts = COAST_POLYGONS[i].points;
+    for (let j = 0; j < pts.length; j++) {
+      if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
+      else c.lineTo(pts[j][0], pts[j][1]);
+    }
+    c.closePath();
+  }
+  c.clip();
+
+  // North rows first, so southern glyphs overlap them nicely.
+  for (let row = r0; row <= r1; row++) {
+    const lat = TERRAIN.north - row * TERRAIN.step;
+    for (let col = c0; col <= c1; col++) {
+      const height = TERRAIN.height(TERRAIN.cells[row * TERRAIN.w + col]);
+      if (height < 8) continue;
+      const hash = terrainHash(row, col);
+      if (height === 8 && (hash & 3) !== 0) continue;
+      if ((height === 9 || height === 10) && (hash & 1) !== 0) continue;
+
+      const at = projectLonLat(TERRAIN.west + col * TERRAIN.step, lat);
+      const x = at[0] + ((((hash >>> 3) & 15) / 15) - 0.5) * cellX * 0.8;
+      const y = at[1] + ((((hash >>> 7) & 15) / 15) - 0.5) * cellY * 0.65;
+      if (!isPointOnLand(x, y) || nearPortOrLabel(x, y, 28)) continue;
+
+      let w;
+      let gh;
+      if (height >= 13) {
+        w = (17 + (hash % 6)) * glyphScale;
+        gh = w * 0.95;
+      } else if (height >= 11) {
+        w = (16 + (hash % 6)) * glyphScale;
+        gh = w * 0.85;
+      } else if (height === 10) {
+        w = (12 + (hash % 5)) * glyphScale;
+        gh = w * 0.8;
+      } else {
+        w = (11 + (hash % 5)) * glyphScale;
+        gh = w * 0.55;
+      }
+      const baseY = y + cellY * 0.5;
+      if (height <= 9) drawHillsGlyph(c, x, baseY, w, gh, hash);
+      else drawPeakGlyph(c, x, baseY, w, gh, hash, height >= 13);
+    }
+  }
+  c.restore();
+}
+
 function buildLandCacheCanvas() {
   const off = document.createElement("canvas");
   off.width = WORLD.WIDTH;
@@ -3890,6 +4137,9 @@ function buildLandCacheCanvas() {
 
     c.save();
     c.clip();
+
+    // Soft terrain biome tint, keeping the old-book land colour underneath
+    drawLandTintInto(c, poly);
 
     // Soft hill shading bands and small hills/trees on larger islands & mainland
     if (poly.area > 350) {
@@ -3960,9 +4210,14 @@ function buildLandCacheCanvas() {
     c.stroke();
 
     c.restore();
+  }
 
-    // Pass 3: Dark cartoon outline around every island and coast
-    tracePolygonPath(c, pts);
+  // Pass 3: mountains and hills, clipped to land, before the coastline outline
+  drawTerrainGlyphs(c);
+
+  // Pass 4: Dark cartoon outline around every island and coast
+  for (let i = 0; i < COAST_POLYGONS.length; i++) {
+    tracePolygonPath(c, COAST_POLYGONS[i].points);
     c.strokeStyle = PALETTE[216];
     c.lineWidth = 1.3;
     c.stroke();

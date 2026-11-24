@@ -71,9 +71,9 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, worldToLonLat, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, worldToLonLat, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
@@ -235,6 +235,14 @@ const CONFIG = {
   DAYS_PER_YEAR: 365,         // game days per birthday
   HEALTH_PORT_RECOVERY: 5,    // health regained on entering port before AGEING_START
   HEALTH_PORT_RECOVERY_OLD: 2, // ... and after it
+
+  // Venetian ranks & deeds (Step 5B). Threshold arrays follow VENICE_RANKS order.
+  RANK_REP_THRESHOLDS: [0, 65, 75, 85, 95],  // Venetian relation needed per rank
+  RANK_DEED_THRESHOLDS: [0, 5, 20, 45, 90],  // deed points needed per rank
+  DEED_POINTS: { corsair: 4, captive: 1, prize: 3 }, // points per deed
+  DISGRACE_LIMIT: 3,          // disgrace that costs one rank
+  DISGRACE_VENETIAN: 2,       // disgrace for attacking a Venetian ship
+  DISGRACE_NEUTRAL: 1,        // disgrace for attacking a neutral ship
 
   // Ship base speeds in world px/sec (before sail, wind and crew factors)
   SHIP_SPEED: { fusta: 54, galiot: 52, brigantine: 48, nave: 38, galley: 50 },
@@ -452,6 +460,17 @@ const STRINGS = {
     LOG_FRIENDLY: "ΦΙΛΙΚΗ",
     LOG_LETTER: "ΓΡΑΜΜΑ ΠΕΡΑΤΕΙΑΣ ΒΕΝΕΤΙΑΣ",
     LOG_LETTER_TEXT: "Σου επιτρέπει να επιτίθεσαι σε οθωμανικά πλοία και κουρσάρους χωρίς να χάνεις την εύνοια της Βενετίας.",
+    RANKS: {
+      patron: "ΠΑΤΡΩΝ",
+      sopracomito: "ΣΟΠΡΑΚΟΜΙΤΟΣ",
+      capitano: "ΚΑΠΕΤΑΝΙΟΣ",
+      provveditore: "ΠΡΟΒΛΕΠΤΗΣ",
+      capitano_generale: "ΚΑΠΕΤΑΝΙΟΣ ΓΕΝΙΚΟΣ ΤΗΣ ΘΑΛΑΣΣΑΣ"
+    },
+    LOG_RANK: "ΒΑΘΜΟΣ",
+    LOG_DEEDS: "ΚΑΤΟΡΘΩΜΑΤΑ",
+    RANK_PENDING: "ΠΡΟΑΓΩΓΗ ΣΕ ΑΝΑΜΟΝΗ",
+    RANK_DEMOTED: "Η ΒΕΝΕΤΙΑ ΣΟΥ ΑΦΑΙΡΕΣΕ ΕΝΑΝ ΒΑΘΜΟ.",
     LOG_HINT: "J ή ESC: ΚΛΕΙΣΙΜΟ",
     LOG_CLOSE: "ΚΛΕΙΣΙΜΟ",
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
@@ -700,6 +719,17 @@ const STRINGS = {
     LOG_FRIENDLY: "FRIENDLY",
     LOG_LETTER: "VENETIAN LETTER OF MARQUE",
     LOG_LETTER_TEXT: "It lets you attack Ottoman ships and corsairs without losing Venice's favour.",
+    RANKS: {
+      patron: "PATRON",
+      sopracomito: "SOPRACOMITO",
+      capitano: "CAPITANO",
+      provveditore: "PROVVEDITORE",
+      capitano_generale: "CAPITANO GENERALE DA MAR"
+    },
+    LOG_RANK: "RANK",
+    LOG_DEEDS: "DEEDS",
+    RANK_PENDING: "PROMOTION PENDING",
+    RANK_DEMOTED: "VENICE HAS TAKEN ONE RANK FROM YOU.",
     LOG_HINT: "J or ESC: CLOSE",
     LOG_CLOSE: "CLOSE",
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
@@ -835,6 +865,9 @@ const CAPTAIN_SPECIALTIES = {
   leader:    { id: "leader",    skill: "leadership" }
 };
 const CAPTAIN_SPECIALTY_ORDER = ["navigator", "gunner", "fencer", "merchant", "leader"];
+
+// Venetian ranks, lowest to highest (Step 5B). Names live in STRINGS.RANKS.
+const VENICE_RANKS = ["patron", "sopracomito", "capitano", "provveditore", "capitano_generale"];
 
 // Ship types data (fusta, galiot, brigantine, merchant round ship / nave, Ottoman galley)
 const SHIPS = {
@@ -1345,6 +1378,9 @@ function saveGame() {
       nextAgeDay: state.captain.nextAgeDay,
       skills: state.captain.skills
     },
+    rank: state.rank,
+    disgrace: state.disgrace,
+    deeds: state.deeds,
     playTime: state.playTime,
     ship: {
       type: state.ship.type,
@@ -1411,6 +1447,13 @@ function loadGame() {
       state.captain.skills[skillId] = Math.max(1, Math.min(10, Math.round(Number(savedSkill))));
     }
   }
+  state.rank = Math.max(0, Math.min(VENICE_RANKS.length - 1, Math.floor(Number(data.rank) || 0)));
+  state.disgrace = Math.max(0, Math.floor(Number(data.disgrace) || 0));
+  const savedDeeds = data.deeds || {};
+  state.deeds.corsairsDefeated = Math.max(0, Math.floor(Number(savedDeeds.corsairsDefeated) || 0));
+  state.deeds.captivesFreed = Math.max(0, Math.floor(Number(savedDeeds.captivesFreed) || 0));
+  state.deeds.enemyShipsTaken = Math.max(0, Math.floor(Number(savedDeeds.enemyShipsTaken) || 0));
+
   state.day = Math.max(1, Number(data.day) || 1);
   const yearsDone = Math.floor((state.day - 1) / CONFIG.DAYS_PER_YEAR);
   const savedNextAgeDay = Number(cd.nextAgeDay);
@@ -1484,6 +1527,8 @@ function loadGame() {
       }
     }
   }
+
+  updateVeniceRank();
 
   if (state.sailorPools) {
     for (const pId in state.sailorPools) {
@@ -1571,6 +1616,57 @@ function recoverCaptainHealthInPort() {
   captain.health = Math.min(100, captain.health + amount);
 }
 
+// Venetian rank helpers (Step 5B): rank grows with relation and weighted deeds.
+function getDeedPoints() {
+  const d = state.deeds || {};
+  const w = CONFIG.DEED_POINTS;
+  return (Number(d.corsairsDefeated) || 0) * w.corsair
+    + (Number(d.captivesFreed) || 0) * w.captive
+    + (Number(d.enemyShipsTaken) || 0) * w.prize;
+}
+
+function getEarnedVeniceRank() {
+  const rep = Number(state.relations.venice) || 0;
+  const points = getDeedPoints();
+  let earned = 0;
+  for (let i = 1; i < VENICE_RANKS.length; i++) {
+    if (rep >= CONFIG.RANK_REP_THRESHOLDS[i] && points >= CONFIG.RANK_DEED_THRESHOLDS[i]) {
+      earned = i;
+    } else {
+      break;
+    }
+  }
+  return earned;
+}
+
+// Promotions are pending only for now; the ceremony arrives in the second half of 5B.
+function updateVeniceRank() {
+  const earned = getEarnedVeniceRank();
+  state.pendingRank = earned > state.rank ? earned : -1;
+}
+
+function getVeniceRankName(index) {
+  const i = Math.max(0, Math.min(VENICE_RANKS.length - 1, Math.floor(Number(index) || 0)));
+  const names = t("RANKS");
+  return (names && names[VENICE_RANKS[i]]) || VENICE_RANKS[i];
+}
+
+// Attacking Venice or neutral shipping adds disgrace; enough of it costs one rank.
+function addDisgrace(amount) {
+  state.disgrace += amount;
+  if (state.disgrace >= CONFIG.DISGRACE_LIMIT) {
+    state.disgrace = 0;
+    if (state.rank > 0) {
+      state.rank--;
+      state.hudNoticeKey = "RANK_DEMOTED";
+      state.hudNoticeText = t("RANK_DEMOTED");
+      state.hudNoticeUntil = performance.now() + 2600;
+      playArcadeSound("warning");
+    }
+  }
+  updateVeniceRank();
+}
+
 const state = {
   lang: loadPref("mn1600_lang", "el") === "en" ? "en" : "el",
   muted: loadPref("mn1600_mute", "0") === "1",
@@ -1607,6 +1703,12 @@ const state = {
   crew: 30,
   morale: 100,
   captain: createCaptain("merchant"),
+
+  // Venetian standing (Step 5B)
+  rank: 0,
+  pendingRank: -1,
+  disgrace: 0,
+  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0 },
 
   // Player ship starting at Candia harbor entrance
   ship: {
@@ -1935,11 +2037,14 @@ function startSeaBattle(aiShip) {
   } else if (target.faction === "venice") {
     veniceDelta = -18;
     adjustRelation("venice", veniceDelta);
+    addDisgrace(CONFIG.DISGRACE_VENETIAN);
   } else {
     veniceDelta = target.isMerchant ? -12 : -8;
     adjustRelation("venice", veniceDelta);
     adjustRelation(target.faction, -14);
+    addDisgrace(CONFIG.DISGRACE_NEUTRAL);
   }
+  updateVeniceRank();
 
   state.battle = {
     veniceDelta,
@@ -2049,6 +2154,14 @@ function resolveSeaBattle(outcome) {
       state.cargo[summary.cargoGood] = (state.cargo[summary.cargoGood] || 0) + lootQty;
     }
     state.crew += joinedCrew;
+
+    // Deeds: every victory takes a prize; corsairs and Ottoman crews leave captives behind.
+    state.deeds.enemyShipsTaken++;
+    if (b.enemy.faction === "corsairs") state.deeds.corsairsDefeated++;
+    if (b.enemy.faction === "corsairs" || b.enemy.faction === "ottoman") {
+      state.deeds.captivesFreed += 1 + Math.floor(Math.random() * 3);
+    }
+    updateVeniceRank();
 
     summary.goldDelta = lootGold;
     summary.cargoDelta = lootQty;
@@ -2740,6 +2853,12 @@ function resetNewGame(specialtyId = "merchant") {
   shipWakeTrail.length = 0;
   wakeSpawnAccum = 0;
   state.captain = createCaptain(specialtyId);
+  state.rank = 0;
+  state.pendingRank = -1;
+  state.disgrace = 0;
+  state.deeds.corsairsDefeated = 0;
+  state.deeds.captivesFreed = 0;
+  state.deeds.enemyShipsTaken = 0;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
   state.battle = null;
@@ -5861,8 +5980,16 @@ function drawHUD() {
   drawRoundedPanel(3, speedY, speedW, speedH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
   drawText(ctx, speedText, 3 + padX, speedY + padY - 0.3, CPC.INK_BROWN, null, fSub);
 
-  // 3. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
-  const warnY = speedY + speedH + Math.max(1.5, 2.5 * hs);
+  // 3. Small Venetian rank badge (Step 5B)
+  const rankText = `${t("LOG_RANK")}: ${getVeniceRankName(state.rank)}`;
+  const rankH = Math.ceil(fSub + padY * 2);
+  const rankW = Math.ceil(measureTextWidth(ctx, rankText, fSub) + padX * 2);
+  const rankY = speedY + speedH + Math.max(1.5, 2.5 * hs);
+  drawRoundedPanel(3, rankY, rankW, rankH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs);
+  drawText(ctx, rankText, 3 + padX, rankY + padY - 0.3, CPC.SEPIA, null, fSub);
+
+  // 4. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
+  const warnY = rankY + rankH + Math.max(1.5, 2.5 * hs);
   const warnH = Math.ceil(fSub + padY * 2);
   let warnMsg = "";
   let warnTrim = CPC.FADED_RED;
@@ -5882,7 +6009,7 @@ function drawHUD() {
     drawText(ctx, warnMsg, 3 + padX, warnY + padY - 0.3, CPC.FADED_RED, null, fSub);
   }
 
-  // 4. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
+  // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
   const showHint = state.playTime < 60 || state.showControlsHint;
   const hintStr = t("CONTROLS_HINT");
 
@@ -6635,7 +6762,13 @@ function drawLogScreen() {
   drawText(ctx, t("LOG_TITLE"), 24, 15, CPC.SEPIA, null, fTitle, true);
   drawHeadingRule(24, 26, 272, CPC.SEPIA);
 
-  drawText(ctx, `${t("CAPTAIN_AGE")}: ${captain.age}   ${t("CAPTAIN_HEALTH")}: ${captain.health}   ${t("CAPTAIN_SPECIALTY")}: ${specialtyName}`, 24, 32, CPC.INK_BROWN, null, fBody);
+  const rankName = getVeniceRankName(state.rank);
+  const pendingStr = state.pendingRank > state.rank ? `  (${t("RANK_PENDING")})` : "";
+  const captainLine = `${t("CAPTAIN_AGE")}: ${captain.age}   ${t("CAPTAIN_HEALTH")}: ${captain.health}   ${t("CAPTAIN_SPECIALTY")}: ${specialtyName}   ${t("LOG_RANK")}: ${rankName}${pendingStr}`;
+  let fCaptainLine = fBody;
+  const captainW = measureTextWidth(ctx, captainLine, fCaptainLine);
+  if (captainW > 272) fCaptainLine = Math.max(4.6, fCaptainLine * (272 / captainW));
+  drawText(ctx, captainLine, 24, 32, CPC.INK_BROWN, null, fCaptainLine);
   const skillStr = CAPTAIN_SKILLS.map((id) => `${t("SKILL_" + id.toUpperCase())} ${captain.skills[id]}`).join("  ");
   let fSkillLine = fSkills;
   const skillW = measureTextWidth(ctx, skillStr, fSkillLine);
@@ -6643,7 +6776,7 @@ function drawLogScreen() {
   drawText(ctx, skillStr, 24, 40, CPC.SEPIA, null, fSkillLine);
   drawText(ctx, `${t("LOG_DAYS_AT_SEA")}: ${state.day}   ${t("GOLD")}: ${state.gold}   ${t("FOOD")}: ${state.food}`, 24, 48, CPC.INK_BROWN, null, fBody);
   drawText(ctx, `${t("SHIP")}: ${getShipTypeName(state.ship.type)}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}`, 24, 56, CPC.INK_BROWN, null, fBody);
-  const cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "");
+  const cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "") + `   ${t("LOG_DEEDS")}: ${getDeedPoints()}`;
   drawText(ctx, cargoStr, 24, 64, state.debt > 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fBody);
 
   drawHeadingRule(24, 68, 272, CPC.SEPIA);

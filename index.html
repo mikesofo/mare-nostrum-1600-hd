@@ -244,6 +244,19 @@ const CONFIG = {
   DISGRACE_VENETIAN: 2,       // disgrace for attacking a Venetian ship
   DISGRACE_NEUTRAL: 1,        // disgrace for attacking a neutral ship
 
+  // Promotion ceremony & rewards (Step 5B). Index follows VENICE_RANKS.
+  PROMOTION_PORT_IDS: ["candia", "canea", "corfu", "zante"], // Venice joins in Step 6
+  RANK_REWARDS: [
+    null,
+    { type: "gold", gold: 400 },
+    { type: "ship", ship: "galley", price: 900, discount: 0.5 },
+    { type: "land", income: 90 },
+    { type: "gold", gold: 1200 }
+  ],
+  RANK_SHIP_FALLBACK_GOLD: 500, // if the offered ship is not an upgrade
+  SHIP_OFFER_DAYS: 60,          // days the arsenal discount stays open
+  LAND_INCOME_FIRST_DAY: 365,   // estates pay at the close of each game year
+
   // Ship base speeds in world px/sec (before sail, wind and crew factors)
   SHIP_SPEED: { fusta: 54, galiot: 52, brigantine: 48, nave: 38, galley: 50 },
 
@@ -471,6 +484,23 @@ const STRINGS = {
     LOG_DEEDS: "ΚΑΤΟΡΘΩΜΑΤΑ",
     RANK_PENDING: "ΠΡΟΑΓΩΓΗ ΣΕ ΑΝΑΜΟΝΗ",
     RANK_DEMOTED: "Η ΒΕΝΕΤΙΑ ΣΟΥ ΑΦΑΙΡΕΣΕ ΕΝΑΝ ΒΑΘΜΟ.",
+    PROMOTION_TITLE: "ΓΡΑΜΜΑ ΤΗΣ ΓΕΡΟΥΣΙΑΣ",
+    PROMOTION_RANK_UP: "Η Βενετία σε υψώνει στον βαθμό του {rank}.",
+    PROMOTION_BODY: "Στο όνομα του Αγίου Μάρκου, η Γαληνοτάτη Δημοκρατία αναγνωρίζει τις υπηρεσίες σου στη θάλασσα.",
+    PROMOTION_REWARD: "Η ΑΜΟΙΒΗ ΣΟΥ",
+    PROMOTION_REWARD_GOLD: "Δώρο: {gold} χρυσά δουκάτα.",
+    PROMOTION_REWARD_SHIP: "Το οπλοστάσιο προσφέρει μια {ship} για {gold} δουκάτα, στη μισή τιμή.",
+    PROMOTION_REWARD_LAND: "Σου παραχωρείται γη κοντά στην {port}: {gold} δουκάτα τον χρόνο.",
+    PROMOTION_HINT: "ENTER: ΣΥΝΕΧΕΙΑ",
+    PROMOTION_ACCEPTED: "Η προαγωγή καταχωρήθηκε στο ημερολόγιό σου.",
+    BTN_ACCEPT: "ΑΠΟΔΟΧΗ",
+    SHIP_OFFER_WAITING: "Το ναυπηγείο έχει εντολή της Γερουσίας: καλύτερο σκάφος στη μισή τιμή.",
+    SHIP_OFFER_LINE: "Προσφορά οπλοστασίου: {ship} για {gold} δουκάτα.",
+    SHIP_BOUGHT: "Το νέο σκάφος υψώνει τη σημαία σου!",
+    BTN_BUY_SHIP: "ΑΓΟΡΑ ΠΛΟΙΟΥ",
+    LOG_LAND_GRANTS: "ΚΤΗΜΑΤΑ: {list} ({gold}/έτος)",
+    LOG_LAND_GRANTS_NONE: "ΚΤΗΜΑΤΑ: κανένα ακόμη",
+    LAND_INCOME_PAID: "Τα κτήματά σου απέφεραν {gold} δουκάτα.",
     LOG_HINT: "J ή ESC: ΚΛΕΙΣΙΜΟ",
     LOG_CLOSE: "ΚΛΕΙΣΙΜΟ",
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
@@ -730,6 +760,23 @@ const STRINGS = {
     LOG_DEEDS: "DEEDS",
     RANK_PENDING: "PROMOTION PENDING",
     RANK_DEMOTED: "VENICE HAS TAKEN ONE RANK FROM YOU.",
+    PROMOTION_TITLE: "LETTER FROM THE SIGNORIA",
+    PROMOTION_RANK_UP: "Venice raises you to the rank of {rank}.",
+    PROMOTION_BODY: "In the name of Saint Mark, the Most Serene Republic acknowledges your service at sea.",
+    PROMOTION_REWARD: "YOUR REWARD",
+    PROMOTION_REWARD_GOLD: "Reward: {gold} gold ducats.",
+    PROMOTION_REWARD_SHIP: "The arsenal offers a {ship} for {gold} ducats, at half price.",
+    PROMOTION_REWARD_LAND: "You are granted land near {port}: {gold} ducats a year.",
+    PROMOTION_HINT: "ENTER: CONTINUE",
+    PROMOTION_ACCEPTED: "The promotion is entered in your log.",
+    BTN_ACCEPT: "ACCEPT",
+    SHIP_OFFER_WAITING: "The shipyard holds an order from the Senate: a better ship at half price.",
+    SHIP_OFFER_LINE: "Arsenal offer: a {ship} for {gold} ducats.",
+    SHIP_BOUGHT: "Your new ship raises your flag!",
+    BTN_BUY_SHIP: "BUY SHIP",
+    LOG_LAND_GRANTS: "ESTATES: {list} ({gold}/yr)",
+    LOG_LAND_GRANTS_NONE: "ESTATES: none yet",
+    LAND_INCOME_PAID: "Your estates yielded {gold} ducats.",
     LOG_HINT: "J or ESC: CLOSE",
     LOG_CLOSE: "CLOSE",
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
@@ -1381,6 +1428,9 @@ function saveGame() {
     rank: state.rank,
     disgrace: state.disgrace,
     deeds: state.deeds,
+    shipOffer: state.shipOffer,
+    landGrants: state.landGrants,
+    nextLandIncomeDay: state.nextLandIncomeDay,
     playTime: state.playTime,
     ship: {
       type: state.ship.type,
@@ -1453,8 +1503,32 @@ function loadGame() {
   state.deeds.corsairsDefeated = Math.max(0, Math.floor(Number(savedDeeds.corsairsDefeated) || 0));
   state.deeds.captivesFreed = Math.max(0, Math.floor(Number(savedDeeds.captivesFreed) || 0));
   state.deeds.enemyShipsTaken = Math.max(0, Math.floor(Number(savedDeeds.enemyShipsTaken) || 0));
+  state.nextLandIncomeDay = Math.max(1, Math.floor(Number(data.nextLandIncomeDay) || CONFIG.LAND_INCOME_FIRST_DAY));
+  state.landGrants = [];
+  if (Array.isArray(data.landGrants)) {
+    for (let i = 0; i < data.landGrants.length; i++) {
+      const grant = data.landGrants[i];
+      if (!grant || state.landGrants.length >= 12) continue;
+      state.landGrants.push({
+        portId: String(grant.portId || ""),
+        income: Math.max(0, Math.floor(Number(grant.income) || 0)),
+        day: Math.max(1, Math.floor(Number(grant.day) || 1))
+      });
+    }
+  }
 
   state.day = Math.max(1, Number(data.day) || 1);
+  const savedOffer = data.shipOffer;
+  if (savedOffer && SHIPS[savedOffer.type] && Number(savedOffer.expiresDay) >= state.day) {
+    state.shipOffer = {
+      type: savedOffer.type,
+      price: Math.max(1, Math.floor(Number(savedOffer.price) || 1)),
+      portId: String(savedOffer.portId || ""),
+      expiresDay: Math.max(state.day, Math.floor(Number(savedOffer.expiresDay) || state.day))
+    };
+  } else {
+    state.shipOffer = null;
+  }
   const yearsDone = Math.floor((state.day - 1) / CONFIG.DAYS_PER_YEAR);
   const savedNextAgeDay = Number(cd.nextAgeDay);
   state.captain.nextAgeDay = Number.isFinite(savedNextAgeDay) && savedNextAgeDay > 0
@@ -1667,6 +1741,145 @@ function addDisgrace(amount) {
   updateVeniceRank();
 }
 
+// Promotion ceremony & rewards (Step 5B, second half).
+function getRankReward(rank) {
+  const reward = CONFIG.RANK_REWARDS[rank];
+  if (!reward) return { type: "gold", gold: 0 };
+  if (reward.type === "ship") {
+    const offered = SHIPS[reward.ship];
+    const current = SHIPS[state.ship.type] || SHIPS.brigantine;
+    const isUpgrade = offered && (offered.maxHull > current.maxHull ||
+      offered.maxCrew > current.maxCrew || offered.cargo > current.cargo);
+    if (!isUpgrade) return { type: "gold", gold: CONFIG.RANK_SHIP_FALLBACK_GOLD };
+  }
+  return reward;
+}
+
+function getRankShipPrice(reward) {
+  const base = Number(reward.price) || 0;
+  const discount = Math.max(0, Math.min(0.9, Number(reward.discount) || 0));
+  return Math.max(1, Math.round(base * (1 - discount)));
+}
+
+function getActiveShipOffer() {
+  const offer = state.shipOffer;
+  if (!offer || !SHIPS[offer.type]) return null;
+  if (state.day > Number(offer.expiresDay)) {
+    state.shipOffer = null;
+    return null;
+  }
+  return offer;
+}
+
+function buyOfferedShip() {
+  const offer = getActiveShipOffer();
+  if (!offer) return repairHullAtShipyard();
+  if (state.gold < offer.price) {
+    setPortNotice("ERR_NO_GOLD");
+    playArcadeSound("warning");
+    return false;
+  }
+  state.gold -= offer.price;
+  state.ship.type = offer.type;
+  const spec = SHIPS[offer.type];
+  state.ship.maxHull = spec.maxHull;
+  state.ship.hull = spec.maxHull;
+  state.shipOffer = null;
+  setPortNotice("SHIP_BOUGHT");
+  addGoldFloat(-offer.price, 124, 142);
+  addUiFlash(93, 148, 69, 20, CPC.MUTED_GOLD, 380);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function getLandGrantIncome() {
+  let total = 0;
+  for (let i = 0; i < state.landGrants.length; i++) {
+    total += Math.max(0, Number(state.landGrants[i].income) || 0);
+  }
+  return total;
+}
+
+// Estates pay at the close of every game year, even if several years pass at once.
+function payLandIncomeIfDue() {
+  let paid = 0;
+  let guard = 0;
+  while (state.day >= state.nextLandIncomeDay && guard < 50) {
+    paid += getLandGrantIncome();
+    state.nextLandIncomeDay += CONFIG.DAYS_PER_YEAR;
+    guard++;
+  }
+  if (paid > 0) {
+    state.gold += paid;
+    state.hudNoticeKey = "LAND_INCOME_PAID";
+    state.hudNoticeText = t("LAND_INCOME_PAID").replace("{gold}", String(paid));
+    state.hudNoticeUntil = performance.now() + 3400;
+    addGoldFloat(paid, 74, 152);
+    playArcadeSound("sell");
+  }
+}
+
+function maybeStartPromotion(port) {
+  updateVeniceRank();
+  if (!port || state.pendingRank <= state.rank) return false;
+  if (CONFIG.PROMOTION_PORT_IDS.indexOf(port.id) < 0) return false;
+  const rank = state.pendingRank;
+  state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank) };
+  state.promotionBtnIndex = 0;
+  state.screen = "PROMOTION";
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+  return true;
+}
+
+function acceptPromotion() {
+  const promo = state.promotion;
+  if (!promo) return;
+  state.rank = Math.max(state.rank, promo.rank);
+  const reward = promo.reward || { type: "gold", gold: 0 };
+  if (reward.type === "gold") {
+    state.gold += Math.max(0, Number(reward.gold) || 0);
+    addGoldFloat(Number(reward.gold) || 0, 160, 90);
+  } else if (reward.type === "ship" && SHIPS[reward.ship]) {
+    state.shipOffer = {
+      type: reward.ship,
+      price: getRankShipPrice(reward),
+      portId: promo.portId,
+      expiresDay: state.day + CONFIG.SHIP_OFFER_DAYS
+    };
+  } else if (reward.type === "land") {
+    state.landGrants.push({
+      portId: promo.portId,
+      income: Math.max(0, Number(reward.income) || 0),
+      day: state.day
+    });
+  }
+  state.promotion = null;
+  state.pendingRank = -1;
+  updateVeniceRank();
+  saveGame();
+  playArcadeSound("sell");
+
+  // A large jump in standing can leave another promotion pending; honour it here.
+  if (!maybeStartPromotion(state.currentPort)) {
+    state.screen = "PORT";
+    const offer = getActiveShipOffer();
+    if (offer) {
+      setPortNotice("SHIP_OFFER_WAITING", t("SHIP_OFFER_LINE")
+        .replace("{ship}", getShipTypeName(offer.type))
+        .replace("{gold}", String(offer.price)));
+    } else {
+      setPortNotice("PROMOTION_ACCEPTED");
+    }
+  }
+}
+
+function setPortNotice(key, text = "") {
+  state.portNoticeKey = key;
+  state.portNoticeText = text || "";
+}
+
 const state = {
   lang: loadPref("mn1600_lang", "el") === "en" ? "en" : "el",
   muted: loadPref("mn1600_mute", "0") === "1",
@@ -1709,6 +1922,11 @@ const state = {
   pendingRank: -1,
   disgrace: 0,
   deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0 },
+  promotion: null,          // { rank, portId, reward } while the ceremony is open
+  promotionBtnIndex: 0,
+  shipOffer: null,          // { type, price, portId, expiresDay } from a promotion
+  landGrants: [],           // [{ portId, income, day }] paid every game year
+  nextLandIncomeDay: CONFIG.LAND_INCOME_FIRST_DAY,
 
   // Player ship starting at Candia harbor entrance
   ship: {
@@ -1753,6 +1971,7 @@ const state = {
   currentPort: null,
   portBtnIndex: 0,
   portNoticeKey: "",
+  portNoticeText: "",
   cargo: Object.create(null),
   markets: Object.create(null),
   sailorPools: null,
@@ -2437,12 +2656,19 @@ function openPortScreen(port) {
   state.currentPort = port;
   state.screen = "PORT";
   state.portBtnIndex = 0;
-  state.portNoticeKey = "";
+  setPortNotice("");
   state.portArriveAnimUntil = performance.now() + 700;
   clearHeldKeys();
   recoverCaptainHealthInPort();
+  const offer = getActiveShipOffer();
+  if (offer) {
+    setPortNotice("SHIP_OFFER_WAITING", t("SHIP_OFFER_LINE")
+      .replace("{ship}", getShipTypeName(offer.type))
+      .replace("{gold}", String(offer.price)));
+  }
   saveGame(); // autosave on entering any port
   playArcadeSound("portArrive");
+  maybeStartPromotion(port);
   return true;
 }
 
@@ -2619,13 +2845,13 @@ function tradeGood(goodId, action, requestedQty = 1) {
 function repairHullAtShipyard() {
   const missing = state.ship.maxHull - state.ship.hull;
   if (missing <= 0) {
-    state.portNoticeKey = "SHIPYARD_FULL";
+    setPortNotice("SHIPYARD_FULL");
     playBeep(440, 0.05);
     return false;
   }
   const costPerPoint = 1;
   if (state.gold < costPerPoint) {
-    state.portNoticeKey = "ERR_NO_GOLD";
+    setPortNotice("ERR_NO_GOLD");
     playArcadeSound("warning");
     return false;
   }
@@ -2633,7 +2859,7 @@ function repairHullAtShipyard() {
   const cost = points * costPerPoint;
   state.gold -= cost;
   state.ship.hull += points;
-  state.portNoticeKey = "SHIPYARD_REPAIRED";
+  setPortNotice("SHIPYARD_REPAIRED");
   addGoldFloat(-cost, 124, 142);
   addUiFlash(93, 148, 69, 20, CPC.MUTED_GOLD, 380);
   playArcadeSound("buy");
@@ -2834,10 +3060,11 @@ function activatePortButton(idx) {
   } else if (idx === 1) {
     openTavernScreen();
   } else if (idx === 2) {
-    repairHullAtShipyard();
+    if (getActiveShipOffer()) buyOfferedShip();
+    else repairHullAtShipyard();
   } else if (idx === 3) {
     state.screen = "MAP";
-    state.portNoticeKey = "";
+    setPortNotice("");
     clearHeldKeys();
     playBeep(440, 0.06, 330);
   }
@@ -2859,6 +3086,11 @@ function resetNewGame(specialtyId = "merchant") {
   state.deeds.corsairsDefeated = 0;
   state.deeds.captivesFreed = 0;
   state.deeds.enemyShipsTaken = 0;
+  state.promotion = null;
+  state.promotionBtnIndex = 0;
+  state.shipOffer = null;
+  state.landGrants.length = 0;
+  state.nextLandIncomeDay = CONFIG.LAND_INCOME_FIRST_DAY;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
   state.battle = null;
@@ -2906,6 +3138,7 @@ function resetNewGame(specialtyId = "merchant") {
   state.navTarget = null;
   state.currentPort = null;
   state.portNoticeKey = "";
+  state.portNoticeText = "";
   state.marketMsgKey = "";
   state.hudNoticeKey = "";
   state.hudNoticeText = "";
@@ -3529,6 +3762,10 @@ window.addEventListener("keydown", (e) => {
       playBeep(440, 0.05);
       return;
     }
+    if (state.screen === "PROMOTION") {
+      acceptPromotion();
+      return;
+    }
     if (state.screen === "BATTLE") {
       escapeSeaBattle();
       return;
@@ -3551,7 +3788,7 @@ window.addEventListener("keydown", (e) => {
     }
     if (state.screen === "PORT") {
       state.screen = "MAP";
-      state.portNoticeKey = "";
+      setPortNotice("");
       clearHeldKeys();
       playBeep(440, 0.05);
       return;
@@ -3567,6 +3804,11 @@ window.addEventListener("keydown", (e) => {
   // Captain's log (J)
   if (code === "KeyJ" || k === "j" || k === "ξ") {
     toggleLogScreen();
+    return;
+  }
+
+  if (state.screen === "PROMOTION") {
+    if (isEnter || code === "Space") acceptPromotion();
     return;
   }
 
@@ -4182,6 +4424,7 @@ function updateSimulation(dt) {
       recoverMarketsDaily();
       refillSailorPoolsDaily();
       updateCaptainDaily();
+      payLandIncomeIfDue();
 
       const dailyFood = getDailyFoodRations();
       const dailyGoldCost = getDailyTotalGoldCost();
@@ -6286,6 +6529,8 @@ const ENCOUNTER_BTN_RECTS = [
   { x: 168, y: 132, w: 88, h: 20 }
 ];
 
+const PROMOTION_BTN_RECT = { x: 120, y: 145, w: 80, h: 14 };
+
 // Small mouse-only Save button in the port screen header
 const PORT_SAVE_RECT = { x: 236, y: 21.5, w: 58, h: 13 };
 
@@ -6464,6 +6709,15 @@ canvas.addEventListener("click", (e) => {
     return;
   }
 
+  if (state.screen === "PROMOTION") {
+    const b = PROMOTION_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      state.promotionBtnIndex = 0;
+      acceptPromotion();
+    }
+    return;
+  }
+
   if (state.screen === "ENCOUNTER") {
     for (let i = 0; i < ENCOUNTER_BTN_RECTS.length; i++) {
       const b = ENCOUNTER_BTN_RECTS[i];
@@ -6499,7 +6753,7 @@ canvas.addEventListener("click", (e) => {
     if (vx >= PORT_SAVE_RECT.x && vx <= PORT_SAVE_RECT.x + PORT_SAVE_RECT.w &&
         vy >= PORT_SAVE_RECT.y && vy <= PORT_SAVE_RECT.y + PORT_SAVE_RECT.h) {
       saveGame();
-      state.portNoticeKey = "SAVE_DONE";
+      setPortNotice("SAVE_DONE");
       playBeep(660, 0.05, 880);
       return;
     }
@@ -6714,12 +6968,19 @@ function drawPortScreen() {
 
   // 3. Flavour text panel
   drawRoundedPanel(28, 106, 264, 36, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
-  const flavour = state.portNoticeKey ? t(state.portNoticeKey) : getPortFlavourText(p);
+  const flavour = state.portNoticeKey
+    ? (state.portNoticeText || t(state.portNoticeKey))
+    : getPortFlavourText(p);
   const textCol = state.portNoticeKey ? CPC.FADED_RED : CPC.INK_BROWN;
   drawWrappedText(ctx, flavour, 34, 110, 252, 9.2, textCol, null, 6.2);
 
-  // 4. Buttons: Market, Tavern, Shipyard, Leave
-  const btnLabels = [t("BTN_MARKET"), t("BTN_TAVERN"), t("BTN_SHIPYARD"), t("BTN_LEAVE")];
+  // 4. Buttons: Market, Tavern, Shipyard (or the arsenal offer), Leave
+  const btnLabels = [
+    t("BTN_MARKET"),
+    t("BTN_TAVERN"),
+    getActiveShipOffer() ? t("BTN_BUY_SHIP") : t("BTN_SHIPYARD"),
+    t("BTN_LEAVE")
+  ];
   for (let i = 0; i < 4; i++) {
     const b = PORT_BTN_RECTS[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, 6.0);
@@ -6801,6 +7062,21 @@ function drawLogScreen() {
   drawRoundedPanel(24, 131, 272, 34, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.7);
   drawText(ctx, t("LOG_LETTER"), 30, 135.5, CPC.SEPIA, null, fSmall, true);
   drawWrappedText(ctx, t("LOG_LETTER_TEXT"), 30, 143.5, 258, 7.6, CPC.INK_BROWN, null, fSmall - 0.2);
+
+  let grantLine = t("LOG_LAND_GRANTS_NONE");
+  if (state.landGrants.length > 0) {
+    const names = state.landGrants.map((g) => {
+      const gp = PORTS.find((port) => port.id === g.portId);
+      return gp ? getPortDisplayName(gp, false) : String(g.portId || "");
+    }).join(", ");
+    grantLine = t("LOG_LAND_GRANTS")
+      .replace("{list}", names)
+      .replace("{gold}", String(getLandGrantIncome()));
+  }
+  let fGrant = fSmall - 1.0;
+  const grantW = measureTextWidth(ctx, grantLine, fGrant, true);
+  if (grantW > 258) fGrant = Math.max(3.4, fGrant * (258 / grantW));
+  drawText(ctx, grantLine, 30, 160.5, CPC.SEPIA, null, fGrant, true);
 
   drawUiButton(LOG_CLOSE_RECT.x, LOG_CLOSE_RECT.y, LOG_CLOSE_RECT.w, LOG_CLOSE_RECT.h, t("LOG_CLOSE"), true, 5.4);
   const hintStr = t("LOG_HINT");
@@ -6985,6 +7261,50 @@ function drawMarketScreen() {
 
   const backSelected = state.marketRow === goodList.length + 1;
   drawUiButton(215, 173, 87, 16, t("BTN_BACK_PORT"), backSelected, 5.8);
+}
+
+// Old-book promotion ceremony: a letter from the Signoria and its reward.
+function drawPromotionScreen() {
+  const promo = state.promotion;
+  if (!promo) return;
+  const px = 38, py = 18, pw = 244, ph = 144;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawRoundedPanel(px + 3, py + 3, pw - 6, ph - 6, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.6);
+
+  const titleStr = t("PROMOTION_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 9.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 8, CPC.SEPIA, null, 9.6, true);
+  drawHeadingRule(px + 28, py + 18, pw - 56, CPC.SEPIA);
+
+  const rankStr = t("PROMOTION_RANK_UP").replace("{rank}", getVeniceRankName(promo.rank));
+  drawWrappedText(ctx, rankStr, px + 16, py + 26, pw - 32, 8, CPC.INK_BROWN, null, 7.0, true);
+  drawWrappedText(ctx, t("PROMOTION_BODY"), px + 16, py + 46, pw - 32, 7.2, CPC.INK_BROWN, null, 5.8, true);
+
+  const reward = promo.reward || { type: "gold", gold: 0 };
+  let rewardStr = "";
+  if (reward.type === "gold") {
+    rewardStr = t("PROMOTION_REWARD_GOLD").replace("{gold}", String(reward.gold || 0));
+  } else if (reward.type === "ship") {
+    rewardStr = t("PROMOTION_REWARD_SHIP")
+      .replace("{ship}", getShipTypeName(reward.ship))
+      .replace("{gold}", String(getRankShipPrice(reward)));
+  } else if (reward.type === "land") {
+    const port = PORTS.find((p) => p.id === promo.portId);
+    rewardStr = t("PROMOTION_REWARD_LAND")
+      .replace("{port}", port ? getPortDisplayName(port, false) : promo.portId)
+      .replace("{gold}", String(reward.income || 0));
+  }
+
+  drawRoundedPanel(px + 22, py + 68, pw - 44, 30, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.7);
+  drawText(ctx, t("PROMOTION_REWARD"), px + 30, py + 72, CPC.SEPIA, null, 5.2, true);
+  drawWrappedText(ctx, rewardStr, px + 30, py + 80, pw - 60, 7.0, CPC.SEPIA, null, 6.0, true);
+
+  drawUiButton(PROMOTION_BTN_RECT.x, PROMOTION_BTN_RECT.y, PROMOTION_BTN_RECT.w,
+    PROMOTION_BTN_RECT.h, t("BTN_ACCEPT"), true, 6.2);
+
+  const hintStr = t("PROMOTION_HINT");
+  const hintW = measureTextWidth(ctx, hintStr, 4.8);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, py + ph + 4, CPC.SEPIA, null, 4.8);
 }
 
 function drawEncounterModal() {
@@ -7492,7 +7812,7 @@ function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "MENU" ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT" ||
-    state.screen === "LOG";
+    state.screen === "LOG" || state.screen === "PROMOTION";
 }
 
 function getModalBgKey() {
@@ -7630,6 +7950,8 @@ function render() {
       drawBattleResultModal();
     } else if (state.screen === "LOG") {
       drawLogScreen();
+    } else if (state.screen === "PROMOTION") {
+      drawPromotionScreen();
     } else if (state.screen === "MENU") {
       drawMenuModal();
     }

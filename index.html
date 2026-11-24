@@ -4671,6 +4671,31 @@ window.addEventListener("keydown", (e) => {
 
   if (state.paused) return;
 
+  // Ship's chart (V): opens on the map, closes while reading it
+  if (code === "KeyV" || k === "v" || k === "ω") {
+    openChartScreen();
+    return;
+  }
+
+  // On the chart: +/- and the wheel zoom, arrows pan the view
+  if (state.screen === "CHART") {
+    const zoomStep = 1.25;
+    if (code === "Equal" || code === "NumpadAdd") {
+      zoomChartAt(zoomStep);
+    } else if (code === "Minus" || code === "NumpadSubtract") {
+      zoomChartAt(1 / zoomStep);
+    } else if (code === "ArrowLeft" || code === "KeyA") {
+      panChartBy(-40, 0);
+    } else if (code === "ArrowRight" || code === "KeyD") {
+      panChartBy(40, 0);
+    } else if (code === "ArrowUp" || code === "KeyW") {
+      panChartBy(0, -40);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      panChartBy(0, 40);
+    }
+    return;
+  }
+
   // Captain's log (J)
   if (code === "KeyJ" || k === "j" || k === "ξ") {
     toggleLogScreen();
@@ -7302,13 +7327,21 @@ function panChartBy(dxPx, dyPx) {
   clampChartView();
 }
 
+// Valid defaults for a fresh look at the whole chart.
+function resetChartView() {
+  const cv = state.chartView;
+  cv.scale = getChartFitScale();
+  cv.cx = WORLD.WIDTH * 0.5;
+  cv.cy = WORLD.HEIGHT * 0.5;
+  cv.dragging = false;
+  cv.lastX = 0;
+  cv.lastY = 0;
+}
+
 function openChartScreen() {
   if (state.screen === "MAP") {
     state.screen = "CHART";
-    state.chartView.scale = getChartFitScale();
-    state.chartView.cx = WORLD.WIDTH * 0.5;
-    state.chartView.cy = WORLD.HEIGHT * 0.5;
-    state.chartView.dragging = false;
+    resetChartView();
     clearHeldKeys();
     playBeep(587, 0.06, 784);
   } else if (state.screen === "CHART") {
@@ -7829,6 +7862,40 @@ const SPECIALTY_BTN_RECTS = [
 
 const BATTLE_RESULT_BTN_RECT = { x: 96, y: 134, w: 128, h: 20 };
 
+function getCanvasViewPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const px = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
+  const py = ((e.clientY - rect.top) / rect.height) * SCREEN_H;
+  if (px < VIEW_OFFSET_X || px > VIEW_OFFSET_X + VIEW.W * VIEW_SCALE) return null;
+  return { x: (px - VIEW_OFFSET_X) / VIEW_SCALE, y: py / VIEW_SCALE };
+}
+
+canvas.addEventListener("mousedown", (e) => {
+  if (state.screen !== "CHART" || e.button !== 0) return;
+  const p = getCanvasViewPoint(e);
+  if (!p) return;
+  state.chartView.dragging = true;
+  state.chartView.lastX = p.x;
+  state.chartView.lastY = p.y;
+});
+
+canvas.addEventListener("mouseup", () => {
+  state.chartView.dragging = false;
+});
+
+canvas.addEventListener("mouseleave", () => {
+  state.chartView.dragging = false;
+});
+
+canvas.addEventListener("wheel", (e) => {
+  if (state.screen !== "CHART") return;
+  const p = getCanvasViewPoint(e);
+  if (!p) return;
+  e.preventDefault();
+  zoomChartAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y);
+}, { passive: false });
+
 canvas.addEventListener("mousemove", (e) => {
   if (state.paused) return;
   const rect = canvas.getBoundingClientRect();
@@ -7838,6 +7905,16 @@ canvas.addEventListener("mousemove", (e) => {
   if (px < VIEW_OFFSET_X || px > VIEW_OFFSET_X + VIEW.W * VIEW_SCALE) return;
   const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
   const vy = py / VIEW_SCALE;
+
+  if (state.screen === "CHART") {
+    const cv = state.chartView;
+    if (cv.dragging) {
+      panChartBy(cv.lastX - vx, cv.lastY - vy);
+      cv.lastX = vx;
+      cv.lastY = vy;
+    }
+    return;
+  }
 
   if (state.screen === "TITLE") {
     const items = getTitleItems();
@@ -8089,8 +8166,9 @@ canvas.addEventListener("click", (e) => {
     // Minimap click pans camera in chartMode or steers toward that world position
     const mm = getMinimapRect();
     if (state.showMinimap && vx >= mm.mx - 2 && vx <= mm.mx + mm.mw + 2 && vy >= mm.my - 2 && vy <= mm.my + mm.mh + 2) {
-      const mwx = Math.max(20, Math.min(WORLD.WIDTH - 20, ((vx - mm.mx) / mm.mw) * WORLD.WIDTH));
-      const mwy = Math.max(20, Math.min(WORLD.HEIGHT - 20, ((vy - mm.my) / mm.mh) * WORLD.HEIGHT));
+      const mw = minimapToWorld(vx, vy);
+      const mwx = mw.x;
+      const mwy = mw.y;
       if (state.chartMode) {
         state.camera.x = mwx;
         state.camera.y = mwy;
@@ -9191,7 +9269,14 @@ function buildModalBackground() {
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
     ctx.translate(VIEW_OFFSET_X, 0);
     ctx.scale(VIEW_SCALE, VIEW_SCALE);
-    drawMapAndHud();
+  if (state.screen === "CHART") {
+    drawChartScreen();
+    drawDebugOverlay();
+    ctx.restore();
+    return;
+  }
+
+  drawMapAndHud();
     ctx.restore();
   } finally {
     ctx = mainCtx;

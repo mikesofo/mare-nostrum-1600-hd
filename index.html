@@ -71,7 +71,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, worldToLonLat, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -91,18 +91,18 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 // === SECTION: CONFIG ===
 // Fixed VGA Cartoon/Arcade Master Palette (all drawing uses only these colours;
-// 256 core colours plus appended sea, land tint, terrain glyph and vegetation colours)
+// exactly 256 colours)
 const PALETTE = [
   // 0..15: Core UI, Ink & Faction Base Colours
   "#000000", "#000080", "#008080", "#00FFFF", "#80FFFF", "#008000", "#80FF80", "#808000",
   "#FFFF80", "#FFFF00", "#FF8000", "#800000", "#FF0000", "#FF0080", "#FFFFFF", "#808080",
   // 16..47: Aegean Sea, Deep Water, Turquoise Shallows & Foam Ramp
-  "#051329", "#071B3B", "#0A244D", "#0D2E61", "#103975", "#13448A", "#17509E", "#1B5CB3",
-  "#1F69C7", "#2577D8", "#2D85E4", "#3894EE", "#46A3F5", "#56B2FA", "#68C1FD", "#7CD0FF",
-  "#0A4B5C", "#0E5D70", "#137085", "#188399", "#1F97AD", "#28ABC0", "#35BFD2", "#45D2E2",
-  "#58E2EE", "#6EEFF7", "#87F6FC", "#A1FAFF", "#BAFCFA", "#CEFDFF", "#E3FEFF", "#F4FFFF",
+  "#1D3F5E", "#23496A", "#0A244D", "#0D2E61", "#103975", "#2B5878", "#3A6E8C", "#1B5CB3",
+  "#5A8FA3", "#2577D8", "#86B4B4", "#B9AD74", "#96A062", "#56B2FA", "#6F9A5A", "#63905E",
+  "#4F7A58", "#7F9C82", "#B5B36C", "#188399", "#1F97AD", "#4A3F30", "#35BFD2", "#8D8F4F",
+  "#A8AD79", "#6EEFF7", "#87F6FC", "#3F5A3A", "#BAFCFA", "#5B8A44", "#E3FEFF", "#F4FFFF",
   // 48..79: Sandy Beaches, Warm Limestone, Parchment & Stucco Ramp
-  "#5C4320", "#6E5127", "#805F2E", "#946F37", "#A88042", "#BC914E", "#CFA35C", "#E0B46B",
+  "#7FAE5E", "#A49A5C", "#C9AD74", "#7FA5A0", "#6E7A5C", "#C4B874", "#CFA35C", "#E0B46B",
   "#EDC47B", "#F5D28C", "#FAE09E", "#FDEBB2", "#FFF3C7", "#FFF8DB", "#FFFCEE", "#FFFFF8",
   "#5E5448", "#6E6355", "#7F7364", "#918373", "#A39584", "#B5A795", "#C7B9A8", "#D8CCBC",
   "#E5DDD0", "#EFE8DE", "#F6F1EA", "#FAF7F2", "#D9B382", "#E6C79C", "#F2DAB8", "#FCECD4",
@@ -132,18 +132,53 @@ const PALETTE = [
   "#47506A", "#525C78", "#5E6987", "#6B7796", "#7985A5", "#8894B4", "#98A4C2", "#A9B4CF",
   "#BAC4DC", "#CCD4E8", "#DEE4F2", "#F0F4FA", "#121212", "#1C1C1C", "#262626", "#303030",
   "#3B3B3B", "#474747", "#545454", "#616161", "#6E6E6E", "#7C7C7C", "#8A8A8A", "#999999",
-  "#A8A8A8", "#F3E9D2", "#E6D5B0", "#3B2F2A", "#6B4A2B", "#8B3A3A", "#2F3E5C", "#A8874E",
-  // 256..261: Soft old-book sea depth tints, deep -> shallow (docs/MAP-EYECANDY.md Part A)
-  "#1D3F5E", "#23496A", "#2B5878", "#3A6E8C", "#5A8FA3", "#86B4B4",
-  // 262..273: Soft biome land tints, index 1..12 (docs/MAP-EYECANDY.md Part B)
-  "#B9AD74", "#96A062", "#6F9A5A", "#63905E", "#4F7A58", "#C8BB84",
-  "#DCC590", "#8F8A74", "#E6E2D6", "#7F9C82", "#A39F86", "#B5B36C",
-  // 274..276: Cartoon terrain glyph light, shadow and outline
-  "#CFC3A0", "#8A7D62", "#4A3F30",
-  // 277..288: Vegetation glyph colours (docs/MAP-EYECANDY.md Part C)
-  "#8D8F4F", "#A8AD79", "#7E8560", "#3F5A3A", "#5B8A44", "#7FAE5E",
-  "#3B5E44", "#A49A5C", "#C9AD74", "#7FA5A0", "#6E7A5C", "#C4B874"
+  "#A8A8A8", "#F3E9D2", "#E6D5B0", "#3B2F2A", "#6B4A2B", "#8B3A3A", "#2F3E5C", "#A8874E"
 ];
+
+// Named terrain palette slots (all colours live inside the 256-entry PALETTE)
+const PAL = {
+  // Sea depth bands, deep -> shallow
+  SEA_DEEPEST:    PALETTE[16],
+  SEA_DEEP:       PALETTE[17],
+  SEA_MID:        PALETTE[21],
+  SEA_MID_LIGHT:  PALETTE[22],
+  SEA_SHALLOW:    PALETTE[24],
+  SEA_SHORE:      PALETTE[26],
+  // Biome tints (index 1..12; index 0 falls back to scrub)
+  BIOME_SCRUB:    PALETTE[27],
+  BIOME_WOODLAND: PALETTE[28],
+  BIOME_DECIDUOUS: PALETTE[30],
+  BIOME_MIXED:    PALETTE[31],
+  BIOME_BOREAL:   PALETTE[32],
+  BIOME_STEPPE:   PALETTE[76],
+  BIOME_DESERT:   PALETTE[77],
+  BIOME_ALPINE:   PALETTE[67],
+  BIOME_SNOW:     PALETTE[72],
+  BIOME_MARSH:    PALETTE[33],
+  BIOME_TUNDRA:   PALETTE[68],
+  BIOME_FARMLAND: PALETTE[34],
+  // Cartoon terrain glyph light, shadow and outline
+  GLYPH_LIGHT:    PALETTE[70],
+  GLYPH_SHADOW:   PALETTE[66],
+  GLYPH_OUTLINE:  PALETTE[37],
+  // Vegetation glyph colours
+  VEG_BUSH:         PALETTE[39],
+  VEG_OLIVE_LIGHT:  PALETTE[40],
+  VEG_OLIVE_SHADE:  PALETTE[66],
+  VEG_CYPRESS:      PALETTE[43],
+  VEG_CROWN:        PALETTE[45],
+  VEG_CROWN_LIGHT:  PALETTE[48],
+  VEG_CONIFER:      PALETTE[84],
+  VEG_GRASS:        PALETTE[49],
+  VEG_DUNE:         PALETTE[50],
+  VEG_MARSH:        PALETTE[51],
+  VEG_MOSS:         PALETTE[52],
+  VEG_FIELD_LIGHT:  PALETTE[53]
+};
+
+if (PALETTE.length !== 256) {
+  console.error("PALETTE must have exactly 256 colours, found " + PALETTE.length);
+}
 
 // Core palette aliases mapped into PALETTE
 const CPC = {
@@ -2727,36 +2762,36 @@ const TERRAIN = {
 };
 
 const SEA_DEPTH_COLOURS = [
-  PALETTE[256], PALETTE[257], PALETTE[258], PALETTE[259], PALETTE[260], PALETTE[261]
+  PAL.SEA_DEEPEST, PAL.SEA_DEEP, PAL.SEA_MID, PAL.SEA_MID_LIGHT, PAL.SEA_SHALLOW, PAL.SEA_SHORE
 ];
 
 // Biome tint by high nibble; index 0 (grid water) falls back to Med scrub lowland.
 const BIOME_TINTS = [
-  PALETTE[262], PALETTE[262], PALETTE[263], PALETTE[264], PALETTE[265], PALETTE[266],
-  PALETTE[267], PALETTE[268], PALETTE[269], PALETTE[270], PALETTE[271], PALETTE[272],
-  PALETTE[273]
+  PAL.BIOME_SCRUB, PAL.BIOME_SCRUB, PAL.BIOME_WOODLAND, PAL.BIOME_DECIDUOUS, PAL.BIOME_MIXED, PAL.BIOME_BOREAL,
+  PAL.BIOME_STEPPE, PAL.BIOME_DESERT, PAL.BIOME_ALPINE, PAL.BIOME_SNOW, PAL.BIOME_MARSH, PAL.BIOME_TUNDRA,
+  PAL.BIOME_FARMLAND
 ];
 
 const TERRAIN_GLYPH_COLOURS = {
-  light: PALETTE[274],
-  shadow: PALETTE[275],
-  outline: PALETTE[276],
+  light: PAL.GLYPH_LIGHT,
+  shadow: PAL.GLYPH_SHADOW,
+  outline: PAL.GLYPH_OUTLINE,
   snow: PALETTE[250]
 };
 
 const VEGETATION_COLOURS = {
-  bush: PALETTE[277],
-  oliveLight: PALETTE[278],
-  oliveShade: PALETTE[279],
-  cypress: PALETTE[280],
-  crown: PALETTE[281],
-  crownLight: PALETTE[282],
-  conifer: PALETTE[283],
-  grass: PALETTE[284],
-  dune: PALETTE[285],
-  marsh: PALETTE[286],
-  moss: PALETTE[287],
-  fieldLight: PALETTE[288]
+  bush: PAL.VEG_BUSH,
+  oliveLight: PAL.VEG_OLIVE_LIGHT,
+  oliveShade: PAL.VEG_OLIVE_SHADE,
+  cypress: PAL.VEG_CYPRESS,
+  crown: PAL.VEG_CROWN,
+  crownLight: PAL.VEG_CROWN_LIGHT,
+  conifer: PAL.VEG_CONIFER,
+  grass: PAL.VEG_GRASS,
+  dune: PAL.VEG_DUNE,
+  marsh: PAL.VEG_MARSH,
+  moss: PAL.VEG_MOSS,
+  fieldLight: PAL.VEG_FIELD_LIGHT
 };
 
 function decodeTerrainData() {

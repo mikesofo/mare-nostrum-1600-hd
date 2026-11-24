@@ -62,11 +62,11 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, activatePortButton)
+   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
+    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -250,7 +250,7 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ J:ΗΜΕΡΟΛΟΓΙΟ",
     PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
     PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
@@ -336,6 +336,16 @@ const STRINGS = {
       "Στο Ναύπλιο το βαμβάκι φεύγει ακριβά με τα καραβάνια."
     ],
     TAVERN_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER:ΕΝΕΡΓΕΙΑ  ESC:ΠΙΣΩ",
+    LOG_TITLE: "ΗΜΕΡΟΛΟΓΙΟ ΚΑΠΕΤΑΝΙΟΥ",
+    LOG_DAYS_AT_SEA: "ΗΜΕΡΕΣ ΣΤΟ ΠΕΛΑΓΟΣ",
+    LOG_REPUTATION: "ΦΗΜΗ ΣΤΟ ΑΙΓΑΙΟ",
+    LOG_HOSTILE: "ΕΧΘΡΙΚΗ",
+    LOG_FRIENDLY: "ΦΙΛΙΚΗ",
+    LOG_LETTER: "ΓΡΑΜΜΑ ΠΕΡΑΤΕΙΑΣ ΒΕΝΕΤΙΑΣ",
+    LOG_LETTER_TEXT: "Σου επιτρέπει να επιτίθεσαι σε οθωμανικά πλοία και κουρσάρους χωρίς να χάνεις την εύνοια της Βενετίας.",
+    LOG_HINT: "J ή ESC: ΚΛΕΙΣΙΜΟ",
+    LOG_CLOSE: "ΚΛΕΙΣΙΜΟ",
+    PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
     MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
     ENCOUNTER_TITLE: "ΠΛΟΙΟ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
     BTN_ATTACK: "ΕΠΙΘΕΣΗ",
@@ -458,7 +468,7 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES C:CAMERA K:SHAKE",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINIMAP N:NAMES C:CAMERA K:SHAKE J:LOG",
     PORT_LABELS_ON: "NAMES:ON",
     PORT_LABELS_OFF: "NAMES:OFF",
     LANG_NAME: "ENGLISH",
@@ -544,6 +554,16 @@ const STRINGS = {
       "Cotton fetches a high price in Nafplio with the caravans."
     ],
     TAVERN_HINT: "ARROWS:SELECT  ENTER:ACTION  ESC:BACK",
+    LOG_TITLE: "CAPTAIN'S LOG",
+    LOG_DAYS_AT_SEA: "DAYS AT SEA",
+    LOG_REPUTATION: "REPUTATION IN THE AEGEAN",
+    LOG_HOSTILE: "HOSTILE",
+    LOG_FRIENDLY: "FRIENDLY",
+    LOG_LETTER: "VENETIAN LETTER OF MARQUE",
+    LOG_LETTER_TEXT: "It lets you attack Ottoman ships and corsairs without losing Venice's favour.",
+    LOG_HINT: "J or ESC: CLOSE",
+    LOG_CLOSE: "CLOSE",
+    PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
     MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
     ENCOUNTER_TITLE: "SAIL ON THE HORIZON!",
     BTN_ATTACK: "ATTACK",
@@ -1328,6 +1348,7 @@ const state = {
   dayProgress: 0,
   nextEncounterDay: 3,
   showDebug: false,
+  logReturnScreen: "MAP",
   gold: 200,
   debt: 0,
   food: 60,
@@ -2037,6 +2058,16 @@ function getPortFlavourText(port) {
 }
 
 function openPortScreen(port) {
+  // Very hostile ports bar the harbour to Venetian privateers.
+  if (state.relations[port.owner] <= CONFIG.HOSTILE_REFUSE_AT) {
+    state.nearPort = port;
+    state.hudNoticeKey = "PORT_REFUSED";
+    state.hudNoticeText = t("PORT_REFUSED");
+    state.hudNoticeUntil = performance.now() + 2800;
+    clearHeldKeys();
+    playArcadeSound("warning");
+    return false;
+  }
   state.currentPort = port;
   state.screen = "PORT";
   state.portBtnIndex = 0;
@@ -2045,6 +2076,7 @@ function openPortScreen(port) {
   clearHeldKeys();
   saveGame(); // autosave on entering any port
   playArcadeSound("portArrive");
+  return true;
 }
 
 function getDailyWageCost() {
@@ -2093,7 +2125,12 @@ function buyProvisions(requestedQty = 1) {
 
 // === SECTION: TRADE ===
 function getBuyPrice(port, good) {
-  return getPrice(port, good);
+  const p = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
+  const base = getPrice(port, good);
+  if (p && isHostilePort(p)) {
+    return Math.round(base * CONFIG.HOSTILE_PRICE_SURCHARGE);
+  }
+  return base;
 }
 
 function getSellPrice(port, good) {
@@ -2394,6 +2431,23 @@ function activateTavernButton(idx) {
     state.tavernMsgKey = "";
     playBeep(440, 0.05);
   }
+}
+
+function toggleLogScreen() {
+  if (state.screen === "LOG") {
+    state.screen = state.logReturnScreen || "MAP";
+    clearHeldKeys();
+    playBeep(440, 0.05);
+    return;
+  }
+  const allowed = state.screen === "MAP" || state.screen === "PORT" ||
+    state.screen === "TAVERN" || state.screen === "MARKET" || state.screen === "MENU";
+  if (!allowed) return;
+  state.logReturnScreen = state.screen;
+  state.screen = "LOG";
+  state.paused = false;
+  clearHeldKeys();
+  playBeep(587, 0.06, 784);
 }
 
 function openMarketScreen() {
@@ -2850,19 +2904,7 @@ window.addEventListener("keydown", (e) => {
       togglePause();
       return;
     }
-  if (state.screen === "TITLE") {
-    const items = getTitleItems();
-    for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
-      const b = TITLE_BTN_RECTS[i];
-      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-        state.titleIndex = i;
-        return;
-      }
-    }
-    return;
-  }
-
-  if (state.screen === "MENU") {
+    if (state.screen === "MENU") {
       state.screen = "MAP";
       clearHeldKeys();
       playBeep(587, 0.05);
@@ -2880,19 +2922,12 @@ window.addEventListener("keydown", (e) => {
       togglePause();
       return;
     }
-  if (state.screen === "TITLE") {
-    const items = getTitleItems();
-    for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
-      const b = TITLE_BTN_RECTS[i];
-      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-        activateTitleButton(i);
-        return;
-      }
+    if (state.screen === "TITLE") return;
+    if (state.screen === "LOG") {
+      toggleLogScreen();
+      return;
     }
-    return;
-  }
-
-  if (state.screen === "BATTLE_RESULT") {
+    if (state.screen === "BATTLE_RESULT") {
       state.battleResult = null;
       state.screen = "MAP";
       clearHeldKeys();
@@ -2933,6 +2968,17 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.paused) return;
+
+  // Captain's log (J)
+  if (code === "KeyJ" || k === "j" || k === "ξ") {
+    toggleLogScreen();
+    return;
+  }
+
+  if (state.screen === "LOG") {
+    if (isEnter || code === "Space") toggleLogScreen();
+    return;
+  }
 
   if (state.screen === "BATTLE_RESULT") {
     if (isEnter || code === "Space") {
@@ -5065,6 +5111,8 @@ const TAVERN_BTN_RECTS = [
   { x: 208, y: 148, w: 84, h: 16 }
 ];
 
+const LOG_CLOSE_RECT = { x: 120, y: 168, w: 80, h: 14 };
+
 const ENCOUNTER_BTN_RECTS = [
   { x: 64,  y: 132, w: 88, h: 20 },
   { x: 168, y: 132, w: 88, h: 20 }
@@ -5091,6 +5139,18 @@ canvas.addEventListener("mousemove", (e) => {
   if (px < VIEW_OFFSET_X || px > VIEW_OFFSET_X + VIEW.W * VIEW_SCALE) return;
   const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
   const vy = py / VIEW_SCALE;
+
+  if (state.screen === "TITLE") {
+    const items = getTitleItems();
+    for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
+      const b = TITLE_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.titleIndex = i;
+        return;
+      }
+    }
+    return;
+  }
 
   if (state.screen === "MENU") {
     for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
@@ -5172,6 +5232,18 @@ canvas.addEventListener("click", (e) => {
   const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
   const vy = py / VIEW_SCALE;
 
+  if (state.screen === "TITLE") {
+    const items = getTitleItems();
+    for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
+      const b = TITLE_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        activateTitleButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "MENU") {
     for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
       const b = MENU_BTN_RECTS[i];
@@ -5201,6 +5273,14 @@ canvas.addEventListener("click", (e) => {
         activateEncounterButton(i);
         return;
       }
+    }
+    return;
+  }
+
+  if (state.screen === "LOG") {
+    const b = LOG_CLOSE_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      toggleLogScreen();
     }
     return;
   }
@@ -5446,6 +5526,74 @@ function drawPortScreen() {
     const b = PORT_BTN_RECTS[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, 6.0);
   }
+}
+
+function drawRelationBar(x, y, w, h, value, color) {
+  const v = Math.max(-100, Math.min(100, value));
+  traceRoundedRect(x, y, w, h, 2);
+  ctx.fillStyle = CPC.AGED_PAPER;
+  ctx.fill();
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+
+  const mid = x + w * 0.5;
+  const px = x + ((v + 100) / 200) * w;
+  ctx.fillStyle = color;
+  if (px >= mid) ctx.fillRect(mid, y + 0.6, Math.max(0, px - mid), h - 1.2);
+  else ctx.fillRect(px, y + 0.6, Math.max(0, mid - px), h - 1.2);
+
+  ctx.beginPath();
+  ctx.moveTo(mid, y);
+  ctx.lineTo(mid, y + h);
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+}
+
+function drawLogScreen() {
+  const hs = getHudScale();
+  const fTitle = getHudFontSize(20, hs);
+  const fBody = getHudFontSize(11.2, hs);
+  const fSmall = getHudFontSize(10.0, hs);
+  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
+
+  drawRoundedPanel(12, 8, 296, 184, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawText(ctx, t("LOG_TITLE"), 24, 15, CPC.SEPIA, null, fTitle, true);
+  drawHeadingRule(24, 26, 272, CPC.SEPIA);
+
+  drawText(ctx, `${t("LOG_DAYS_AT_SEA")}: ${state.day}   ${t("GOLD")}: ${state.gold}   ${t("FOOD")}: ${state.food}`, 24, 32, CPC.INK_BROWN, null, fBody);
+  drawText(ctx, `${t("SHIP")}: ${getShipTypeName(state.ship.type)}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${spec.maxCrew}`, 24, 41, CPC.INK_BROWN, null, fBody);
+  const cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "");
+  drawText(ctx, cargoStr, 24, 50, state.debt > 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fBody);
+
+  drawHeadingRule(24, 56, 272, CPC.SEPIA);
+  drawText(ctx, t("LOG_REPUTATION"), 24, 61, CPC.SEPIA, null, getHudFontSize(12.8, hs), true);
+  drawText(ctx, t("LOG_HOSTILE"), 108, 62, CPC.FADED_RED, null, fSmall);
+  const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
+  drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 62, CPC.MUTED_GOLD, null, fSmall);
+
+  const fKeys = Object.keys(FACTIONS);
+  for (let i = 0; i < fKeys.length; i++) {
+    const fk = fKeys[i];
+    const faction = FACTIONS[fk];
+    const rel = state.relations[fk] || 0;
+    const rowY = 72 + i * 11;
+    drawText(ctx, t("FACTIONS")[fk], 24, rowY, CPC.INK_BROWN, null, fSmall);
+    const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
+    drawRelationBar(108, rowY + 1, 124, 5, rel, barColor);
+    drawText(ctx, String(rel), 238, rowY, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall);
+  }
+
+  drawHeadingRule(24, 126, 272, CPC.SEPIA);
+  drawRoundedPanel(24, 131, 272, 34, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.7);
+  drawText(ctx, t("LOG_LETTER"), 30, 135.5, CPC.SEPIA, null, fSmall, true);
+  drawWrappedText(ctx, t("LOG_LETTER_TEXT"), 30, 143.5, 258, 7.6, CPC.INK_BROWN, null, fSmall - 0.2);
+
+  drawUiButton(LOG_CLOSE_RECT.x, LOG_CLOSE_RECT.y, LOG_CLOSE_RECT.w, LOG_CLOSE_RECT.h, t("LOG_CLOSE"), true, 5.4);
+  const hintStr = t("LOG_HINT");
+  const hintW = measureTextWidth(ctx, hintStr, 4.8);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 186, CPC.SEPIA, null, 4.8);
 }
 
 function drawTavernScreen() {
@@ -6133,7 +6281,8 @@ let modalBgKey = "";
 function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "MENU" ||
-    state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT";
+    state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT" ||
+    state.screen === "LOG";
 }
 
 function getModalBgKey() {
@@ -6264,6 +6413,8 @@ function render() {
       drawEncounterModal();
     } else if (state.screen === "BATTLE_RESULT") {
       drawBattleResultModal();
+    } else if (state.screen === "LOG") {
+      drawLogScreen();
     } else if (state.screen === "MENU") {
       drawMenuModal();
     }

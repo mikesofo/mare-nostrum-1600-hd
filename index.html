@@ -599,7 +599,16 @@ const STRINGS = {
       weapons: "ΟΠΛΑ",
       pitch: "ΠΙΣΣΑ/ΡΗΤΙΝΗ",
       honey: "ΜΕΛΙ",
-      cloth: "ΥΦΑΣΜΑ"
+      cloth: "ΥΦΑΣΜΑ",
+      herring: "ΡΕΓΓΑ",
+      furs: "ΓΟΥΝΕΣ",
+      amber: "ΚΕΧΡΙΜΠΑΡΙ",
+      tin: "ΚΑΣΣΙΤΕΡΟΣ",
+      wool: "ΜΑΛΛΙ",
+      caviar: "ΧΑΒΙΑΡΙ",
+      silver: "ΑΣΗΜΙ",
+      books: "ΒΙΒΛΙΑ",
+      coffee: "ΚΑΦΕΣ"
     },
     SHIPS: {
       fusta: "ΦΟΥΣΤΑ",
@@ -900,7 +909,16 @@ const STRINGS = {
       weapons: "WEAPONS",
       pitch: "PITCH/RESIN",
       honey: "HONEY",
-      cloth: "CLOTH"
+      cloth: "CLOTH",
+      herring: "HERRING",
+      furs: "FURS",
+      amber: "AMBER",
+      tin: "TIN",
+      wool: "WOOL",
+      caviar: "CAVIAR",
+      silver: "SILVER",
+      books: "BOOKS",
+      coffee: "COFFEE"
     },
     SHIPS: {
       fusta: "FUSTA",
@@ -1015,13 +1033,14 @@ const OWNER_TO_FACTION = {
   "Wallachia-Moldavia": "wallachia"
 };
 
-// Geographic regions used by the generated ports: only lon/lat boxes and one
-// flavour line per region. Order matters: the first matching box wins.
+// Geographic regions used by the generated ports: lon/lat boxes, one goods
+// table (cheap = produced, dear = wanted) and one flavour line per region.
+// Order matters: the first matching box wins.
 const REGIONS = [
   {
     id: "atlantic_iberia", name: { el: "ΑΤΛΑΝΤΙΚΗ ΙΒΗΡΙΑ", en: "ATLANTIC IBERIA" },
     boxes: [[-12, 35, -5.5, 44.5], [-12, 42, -1.5, 44.5], [-6, 36.4, 3, 42.5], [1, 38, 4.5, 40.5], [-5.6, 35.7, -5, 36.2], [3, 42, 3.3, 42.4]],
-    produces: ["wine", "oil", "honey", "cheese"], wants: ["timber", "cloth", "grain", "silk"],
+    produces: ["wine", "oil", "wool", "spices"], wants: ["cloth", "grain", "timber", "books"],
     flavour: {
       el: "Το λιμάνι της {port} μυρίζει κρασί, αλάτι και πίσσα, με καράβια φορτωμένα πλούτη από τις Ινδίες.",
       en: "The harbour of {port} smells of wine, salt and pitch, with ships laden with riches from the Indies."
@@ -1030,7 +1049,7 @@ const REGIONS = [
   {
     id: "france_atlantic", name: { el: "ΓΑΛΛΙΑ (ΑΤΛΑΝΤΙΚΟΣ)", en: "FRANCE (ATLANTIC)" },
     boxes: [[-6, 42, 0, 48.8], [0.5, 43, 3.5, 49.5], [3, 42, 7.6, 47.5]],
-    produces: ["wine", "cheese", "cloth", "grain"], wants: ["timber", "spices", "weapons", "oil"],
+    produces: ["wine", "cheese", "cloth", "grain"], wants: ["timber", "spices", "weapons", "tin"],
     flavour: {
       el: "Η {port} στέλνει κρασί, αλάτι και υφάσματα στα λιμάνια του Βορρά.",
       en: "{port} sends wine, salt and cloth to the harbours of the north."
@@ -1039,7 +1058,7 @@ const REGIONS = [
   {
     id: "italy", name: { el: "ΙΤΑΛΙΑ", en: "ITALY" },
     boxes: [[6, 38, 12.5, 47], [12, 36.4, 15.8, 38.5], [8, 38.3, 10, 41.5], [12.5, 39, 19.2, 45.8], [14, 35.5, 14.9, 36.2]],
-    produces: ["silk", "cheese", "wine", "cloth"], wants: ["timber", "grain", "weapons", "pitch"],
+    produces: ["silk", "cheese", "wine", "cloth"], wants: ["timber", "grain", "weapons", "wool"],
     flavour: {
       el: "Η {port} λάμπει από μετάξι, τυρί και τραπεζικά κέρδη κάτω από τον ιταλικό ήλιο.",
       en: "{port} gleams with silk, cheese and banking profits under the Italian sun."
@@ -1057,7 +1076,7 @@ const REGIONS = [
   {
     id: "levant_egypt", name: { el: "ΛΕΒΑΝΤΗΣ & ΑΙΓΥΠΤΟΣ", en: "LEVANT & EGYPT" },
     boxes: [[25, 29.5, 42.5, 37.5]],
-    produces: ["spices", "silk", "cotton", "honey"], wants: ["timber", "wine", "cloth", "cheese"],
+    produces: ["spices", "silk", "cotton", "coffee"], wants: ["timber", "wine", "cloth", "cheese"],
     flavour: {
       el: "Η {port} μυρίζει μπαχαρικά, καφέ και λινάρι, με καραβάνια από την Ανατολή.",
       en: "{port} smells of spices, coffee and linen, with caravans from the East."
@@ -1066,7 +1085,7 @@ const REGIONS = [
   {
     id: "barbary", name: { el: "ΒΑΡΒΑΡΙΑ", en: "BARBARY" },
     boxes: [[-12, 29.5, 25, 37.5]],
-    produces: ["honey", "wine", "oil", "cheese"], wants: ["timber", "cloth", "weapons", "grain"],
+    produces: ["oil", "honey", "wine", "cheese"], wants: ["timber", "cloth", "weapons", "grain"],
     flavour: {
       el: "Στην {port} πουλιούνται ζάχαρη, δέρματα και άλογα, και οι κουρσάροι μετράνε τη λεία τους.",
       en: "At {port}, sugar, hides and horses are sold, and corsairs count their plunder."
@@ -1084,7 +1103,7 @@ const REGIONS = [
   {
     id: "black_sea", name: { el: "ΜΑΥΡΗ ΘΑΛΑΣΣΑ", en: "BLACK SEA" },
     boxes: [[26, 40, 42.5, 48.3]],
-    produces: ["grain", "honey", "cheese", "wine"], wants: ["cloth", "weapons", "silk", "spices"],
+    produces: ["grain", "caviar", "honey", "furs"], wants: ["cloth", "weapons", "silk", "spices"],
     flavour: {
       el: "Η {port} εμπορεύεται σιτάρι, κερί και χαβιάρι ανάμεσα σε δύο αυτοκρατορίες.",
       en: "{port} trades grain, wax and caviar between two empires."
@@ -1093,7 +1112,7 @@ const REGIONS = [
   {
     id: "channel", name: { el: "ΜΑΓΧΗ", en: "THE CHANNEL" },
     boxes: [[-5.5, 48.5, 2.2, 51.2]],
-    produces: ["cloth", "cheese", "pitch", "wine"], wants: ["wine", "oil", "spices", "silk"],
+    produces: ["cloth", "cheese", "herring", "pitch"], wants: ["wine", "oil", "spices", "silk"],
     flavour: {
       el: "Στη {port} τα πλοία περιμένουν άνεμο και παλίρροια πριν περάσουν τη Μάγχη.",
       en: "At {port}, ships wait for wind and tide before braving the Channel."
@@ -1102,7 +1121,7 @@ const REGIONS = [
   {
     id: "british_isles", name: { el: "ΒΡΕΤΑΝΙΚΑ ΝΗΣΙΑ", en: "BRITISH ISLES" },
     boxes: [[-11, 49.5, 2, 61]],
-    produces: ["cloth", "timber", "pitch", "cheese"], wants: ["wine", "silk", "spices", "oil"],
+    produces: ["wool", "cloth", "tin", "herring"], wants: ["wine", "silk", "spices", "oil"],
     flavour: {
       el: "Στη {port} μαλλί, ύφασμα και μπύρα αλλάζουν χέρια κάτω από βροχερό ουρανό.",
       en: "At {port}, wool, cloth and ale change hands beneath a rainy sky."
@@ -1111,7 +1130,7 @@ const REGIONS = [
   {
     id: "low_countries", name: { el: "ΚΑΤΩ ΧΩΡΕΣ", en: "LOW COUNTRIES" },
     boxes: [[2.2, 50, 7.5, 54]],
-    produces: ["cloth", "cheese", "spices", "honey"], wants: ["grain", "timber", "wine", "oil"],
+    produces: ["herring", "cloth", "books", "spices"], wants: ["grain", "timber", "wine", "oil"],
     flavour: {
       el: "Η {port} ζει από ρέγγα, ύφασμα και τραπεζικά γράμματα.",
       en: "{port} lives on herring, cloth and letters of credit."
@@ -1120,7 +1139,7 @@ const REGIONS = [
   {
     id: "north_sea", name: { el: "ΒΟΡΕΙΑ ΘΑΛΑΣΣΑ", en: "NORTH SEA" },
     boxes: [[-2, 53, 10, 57.4]],
-    produces: ["timber", "pitch", "cheese", "cloth"], wants: ["wine", "cloth", "oil", "silk"],
+    produces: ["herring", "timber", "pitch", "furs"], wants: ["wine", "cloth", "oil", "silk"],
     flavour: {
       el: "Στη {port} μυρίζει πίσσα και ψάρι· τα μουσκεμένα σχοινιά δεν στεγνώνουν ποτέ.",
       en: "At {port} the air smells of tar and fish; the wet ropes never dry."
@@ -1129,7 +1148,7 @@ const REGIONS = [
   {
     id: "baltic", name: { el: "ΒΑΛΤΙΚΗ", en: "BALTIC" },
     boxes: [[9, 53.2, 30, 59.5], [12, 59.5, 32, 66]],
-    produces: ["grain", "timber", "pitch", "honey"], wants: ["wine", "cloth", "weapons", "silk"],
+    produces: ["grain", "timber", "pitch", "amber"], wants: ["wine", "cloth", "weapons", "silk"],
     flavour: {
       el: "Η {port} φορτώνει σιτάρι, ξυλεία και κεχριμπάρι για τη Δύση.",
       en: "{port} loads grain, timber and amber for the West."
@@ -1138,7 +1157,7 @@ const REGIONS = [
   {
     id: "scandinavia", name: { el: "ΣΚΑΝΔΙΝΑΒΙΑ", en: "SCANDINAVIA" },
     boxes: [[3, 55, 32, 71]],
-    produces: ["timber", "pitch", "cheese", "honey"], wants: ["grain", "wine", "cloth", "weapons"],
+    produces: ["timber", "pitch", "furs", "herring"], wants: ["grain", "wine", "cloth", "weapons"],
     flavour: {
       el: "Στη {port} ξυλεία, μπακαλιάρος και σίδερο περιμένουν τα καλοκαιρινά ταξίδια.",
       en: "At {port}, timber, stockfish and iron await the summer voyages."
@@ -1147,7 +1166,7 @@ const REGIONS = [
   {
     id: "rhine_main", name: { el: "ΡΗΝΟΣ & ΜΑΙΝ", en: "RHINE & MAIN" },
     boxes: [[5.5, 47, 11.5, 52]],
-    produces: ["wine", "cloth", "weapons", "cheese"], wants: ["timber", "grain", "spices", "oil"],
+    produces: ["wine", "books", "weapons", "cloth"], wants: ["timber", "grain", "spices", "oil"],
     flavour: {
       el: "Στη {port} κρασί, βιβλία και όπλα ταξιδεύουν με τις φορτηγίδες του Ρήνου.",
       en: "At {port}, wine, books and arms travel on the Rhine barges."
@@ -1156,7 +1175,7 @@ const REGIONS = [
   {
     id: "central_rivers", name: { el: "ΚΕΝΤΡΙΚΑ ΠΟΤΑΜΙΑ", en: "CENTRAL RIVERS" },
     boxes: [[9, 48, 24, 53.2], [24, 48, 32, 56]],
-    produces: ["grain", "timber", "cloth", "honey"], wants: ["wine", "silk", "weapons", "spices"],
+    produces: ["grain", "silver", "timber", "furs"], wants: ["wine", "silk", "weapons", "spices"],
     flavour: {
       el: "Η {port} είναι σταθμός στα ποτάμια του Βορρά: σιτάρι, ξυλεία, γούνες και κερί.",
       en: "{port} is a stop on the northern rivers: grain, timber, furs and wax."
@@ -1206,7 +1225,16 @@ const GOODS = {
   silk:    { id: "silk",    name: { el: "ΜΕΤΑΞΙ",       en: "SILK" },        basePrice: 65 },
   spices:  { id: "spices",  name: { el: "ΜΠΑΧΑΡΙΚΑ",    en: "SPICES" },      basePrice: 80 },
   cloth:   { id: "cloth",   name: { el: "ΥΦΑΣΜΑ",       en: "CLOTH" },       basePrice: 34 },
-  weapons: { id: "weapons", name: { el: "ΟΠΛΑ",         en: "WEAPONS" },     basePrice: 55 }
+  weapons: { id: "weapons", name: { el: "ΟΠΛΑ",         en: "WEAPONS" },     basePrice: 55 },
+  herring: { id: "herring", name: { el: "ΡΕΓΓΑ",        en: "HERRING" },     basePrice: 14 },
+  furs:    { id: "furs",    name: { el: "ΓΟΥΝΕΣ",       en: "FURS" },        basePrice: 50 },
+  amber:   { id: "amber",   name: { el: "ΚΕΧΡΙΜΠΑΡΙ",   en: "AMBER" },       basePrice: 70 },
+  tin:     { id: "tin",     name: { el: "ΚΑΣΣΙΤΕΡΟΣ",   en: "TIN" },         basePrice: 40 },
+  wool:    { id: "wool",    name: { el: "ΜΑΛΛΙ",        en: "WOOL" },        basePrice: 26 },
+  caviar:  { id: "caviar",  name: { el: "ΧΑΒΙΑΡΙ",      en: "CAVIAR" },      basePrice: 60 },
+  silver:  { id: "silver",  name: { el: "ΑΣΗΜΙ",        en: "SILVER" },      basePrice: 110 },
+  books:   { id: "books",   name: { el: "ΒΙΒΛΙΑ",       en: "BOOKS" },       basePrice: 45 },
+  coffee:  { id: "coffee",  name: { el: "ΚΑΦΕΣ",        en: "COFFEE" },      basePrice: 55 }
 };
 
 // Captain specialties chosen when starting a new voyage (skills are 1..10)
@@ -3164,7 +3192,16 @@ function getPrice(port, good) {
   if (portCache[gId] !== undefined) return portCache[gId];
 
   let modifier = 1.0;
-  if (pObj.produces && pObj.produces.includes(gId)) {
+  const region = pObj.region ? REGIONS.find((r) => r.id === pObj.region) : null;
+  if (region) {
+    // Generated ports: price comes from the region goods table, port size and
+    // a small deterministic per-port variation.
+    if (region.produces.indexOf(gId) >= 0) modifier = CONFIG.PRICE_PRODUCE_MOD;
+    else if (region.wants.indexOf(gId) >= 0) modifier = CONFIG.PRICE_WANT_MOD;
+    modifier *= 1.08 - 0.04 * Math.min(3, pObj.size || 1); // big ports trade cheaper
+    const portVar = portHash(pObj.id + ":" + gId);
+    modifier *= 0.92 + ((portVar % 100) / 100) * 0.16; // 0.92 .. 1.08
+  } else if (pObj.produces && pObj.produces.includes(gId)) {
     modifier = CONFIG.PRICE_PRODUCE_MOD; // Produced locally (cheap)
   } else if (pObj.wants && pObj.wants.includes(gId)) {
     modifier = CONFIG.PRICE_WANT_MOD; // Wanted locally (expensive)

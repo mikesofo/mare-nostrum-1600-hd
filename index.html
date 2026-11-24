@@ -60,13 +60,13 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
+    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -146,16 +146,69 @@ const CPC = {
   MUTED_GOLD:    PALETTE[255]
 };
 
-// Game tuning & sprite scaling settings
+// Game tuning & sprite scaling settings (all balance numbers live here)
 const CONFIG = {
-  MAP_SCALE: 360,
-  LON_SCALE: 0.788,
-  SHIP_SCALE: 0.5,
-  BATTLE_SHIP_SCALE: 0.7,
-  HUD_SCALE: 0.5,
-  MIN_CREW_TO_FIGHT: 6,
-  MIN_CREW_TO_SAIL: 3,
-  SAVE_VERSION: 1 // bump when the saved game format changes (old saves start a new game)
+  MAP_SCALE: 360,             // world pixels per degree of latitude
+  LON_SCALE: 0.788,           // longitude compression (cos of Aegean latitude)
+  SHIP_SCALE: 0.5,            // ship sprites on the map
+  BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
+  HUD_SCALE: 0.5,             // HUD sizing multiplier
+  MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
+  MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
+  SAVE_VERSION: 1,            // bump when the saved game format changes (old saves start a new game)
+
+  // Ship base speeds in world px/sec (before sail, wind and crew factors)
+  SHIP_SPEED: { fusta: 54, galiot: 52, brigantine: 48, nave: 38, galley: 50 },
+
+  // Wind & time
+  WIND_DRIFT_SECONDS: 4.5,    // seconds between random wind shifts
+  WIND_ANGLE_STEP: 0.55,      // max radians of direction change per shift at sea
+  WIND_ANGLE_STEP_BATTLE: 0.45, // gentler shifts during battle
+  WIND_STRENGTH_STEP: 0.22,   // max change of wind strength per shift
+  WIND_STRENGTH_MIN: 0.4,     // calmest wind
+  WIND_STRENGTH_MAX: 1.0,     // strongest wind
+  WIND_EASE: 0.25,            // how fast the wind turns toward its target
+  WIND_STRENGTH_EASE: 0.3,    // how fast wind strength follows its target
+  WIND_WAVE_EASE: 0.55,       // how fast waves follow the wind
+  DAYS_PER_SEC_BASE: 0.065,   // game days per second under sail
+  DAYS_PER_SEC_PER_SAIL: 0.022, // extra days per second per sail level
+
+  // Trade & economy
+  PRICE_PRODUCE_MOD: 0.65,    // local produce is cheap
+  PRICE_WANT_MOD: 1.45,       // locally wanted goods are dear
+  PRICE_VARIATION: 0.07,      // +/- daily price variation
+  PRICE_SUPPLY_MIN: 0.55,     // max discount from glut
+  PRICE_SUPPLY_MAX: 1.85,     // max markup from shortage
+  PRICE_RECOVERY: 0.82,       // price delta decay per day
+  PRICE_STEP: 0.035,          // price delta per unit bought or sold
+  SELL_SPREAD: 0.9,           // sell price is 90% of buy price
+  PROVISIONS_FRACTION: 0.25,  // provisions cost as a share of grain price
+  WAGE_CREW_DIVISOR: 10,      // daily wages = crew / this
+  FOOD_CREW_DIVISOR: 15,      // daily food = crew / this
+  FOOD_GOLD_DIVISOR: 30,      // gold spent on food when provisions run low
+
+  // Encounters
+  ENCOUNTER_MIN_DAYS: 2,      // guaranteed ocean encounter cadence: min days
+  ENCOUNTER_MAX_DAYS: 4,      // ... max days
+  ENCOUNTER_RADIUS: 6.5,      // proximity trigger radius at sea
+  AI_SAIL_SPEED: 0.55,        // AI ships sail at this fraction of their top speed
+
+  // Battle (tuned so an even fight lasts roughly 1-2 minutes)
+  BATTLE_RELOAD_PLAYER: 2.4,  // seconds between player broadsides
+  BATTLE_RELOAD_ENEMY: 2.8,   // seconds between enemy broadsides
+  BATTLE_HULL_DAMAGE: 3,      // base hull damage per cannonball
+  BATTLE_HULL_DAMAGE_PER_CANNON: 0.6, // extra hull damage per broadside cannon
+  BATTLE_CREW_HIT_ENEMY: 0.55, // chance a player hit also kills an enemy sailor
+  BATTLE_CREW_HIT_PLAYER: 0.50, // chance an enemy hit also kills one of your crew
+  BATTLE_END_HULL_FRAC: 0.15, // battle ends at this fraction of hull
+  BATTLE_END_CREW_FRAC: 0.18, // ... or this fraction of crew
+  BATTLE_PLAYER_SPEED: 0.52,  // player speed factor inside battle
+  BATTLE_ENEMY_SPEED: 0.48,   // enemy speed factor inside battle
+  BATTLE_LOOT_GOLD: 0.8,      // share of enemy gold captured
+  BATTLE_LOOT_CARGO: 0.7,     // share of enemy cargo captured
+  BATTLE_LOSS_GOLD: 0.35,     // share of gold lost when defeated
+  BATTLE_LOSS_CARGO: 0.4,     // share of cargo lost when defeated
+  BATTLE_ESCAPE_COOLDOWN: 6.0 // seconds before an escaped ship can engage again
 };
 
 // === SECTION: STRINGS ===
@@ -570,7 +623,7 @@ const SHIPS = {
   fusta: {
     id: "fusta",
     name: { el: "ΦΟΥΣΤΑ", en: "FUSTA" },
-    maxSpeed: 54,
+    maxSpeed: CONFIG.SHIP_SPEED.fusta,
     turnRate: 2.35,
     maxHull: 65,
     cannonsPerSide: 3,
@@ -582,7 +635,7 @@ const SHIPS = {
   galiot: {
     id: "galiot",
     name: { el: "ΓΑΛΙΟΤΑ", en: "GALIOT" },
-    maxSpeed: 52,
+    maxSpeed: CONFIG.SHIP_SPEED.galiot,
     turnRate: 2.15,
     maxHull: 80,
     cannonsPerSide: 4,
@@ -594,7 +647,7 @@ const SHIPS = {
   brigantine: {
     id: "brigantine",
     name: { el: "ΜΠΡΙΓΑΝΤΙΝΟ", en: "BRIGANTINE" },
-    maxSpeed: 48,
+    maxSpeed: CONFIG.SHIP_SPEED.brigantine,
     turnRate: 2.0,
     maxHull: 100,
     cannonsPerSide: 5,
@@ -606,7 +659,7 @@ const SHIPS = {
   nave: {
     id: "nave",
     name: { el: "ΝΑΒΑ (ΕΜΠΟΡΙΚΟ)", en: "NAVE (MERCHANT)" },
-    maxSpeed: 38,
+    maxSpeed: CONFIG.SHIP_SPEED.nave,
     turnRate: 1.35,
     maxHull: 120,
     cannonsPerSide: 4,
@@ -618,7 +671,7 @@ const SHIPS = {
   galley: {
     id: "galley",
     name: { el: "ΟΘΩΜΑΝΙΚΗ ΓΑΛΕΡΑ", en: "OTTOMAN GALLEY" },
-    maxSpeed: 50,
+    maxSpeed: CONFIG.SHIP_SPEED.galley,
     turnRate: 1.75,
     maxHull: 135,
     cannonsPerSide: 7,
@@ -663,9 +716,9 @@ const PORTS = [
   { id: "tenedo", period: "Tenedo", modernEl: "Τένεδος", modernEn: "Bozcaada", x: 444, y: 205, seaX: 444, seaY: 193, owner: "ottoman", size: 1, prosperity: 2, produces: ["wine"], wants: ["grain", "timber", "cloth"], garrison: 45 },
 
   // Western Anatolia & Eastern Aegean Islands
-  { id: "smyrna", period: "Smyrna", modernEl: "Σμύρνη", modernEn: "Izmir", x: 552, y: 400, seaX: 538, seaY: 394, owner: "ottoman", size: 3, prosperity: 3, produces: ["cotton", "silk", "spices", "cloth"], wants: ["oil", "cheese", "timber"], garrison: 75 },
+  { id: "smyrna", period: "Smyrna", modernEl: "Σμύρνη", modernEn: "Izmir", x: 552, y: 400, seaX: 538, seaY: 394, owner: "ottoman", size: 3, prosperity: 3, produces: ["cotton", "silk", "spices", "cloth"], wants: ["oil", "cheese", "timber", "wine"], garrison: 75 },
   { id: "scio", period: "Scio", modernEl: "Χίος", modernEn: "Chios", x: 452, y: 407, seaX: 464, seaY: 407, owner: "ottoman", size: 3, prosperity: 3, produces: ["spices", "silk", "wine", "pitch"], wants: ["grain", "timber", "cheese"], garrison: 65 },
-  { id: "rodi", period: "Rodi", modernEl: "Ρόδος", modernEn: "Rhodes", x: 667, y: 665, seaX: 667, seaY: 651, owner: "ottoman", size: 3, prosperity: 3, produces: ["weapons", "wine", "cloth"], wants: ["grain", "cotton", "pitch"], garrison: 95 },
+  { id: "rodi", period: "Rodi", modernEl: "Ρόδος", modernEn: "Rhodes", x: 667, y: 665, seaX: 667, seaY: 651, owner: "ottoman", size: 3, prosperity: 3, produces: ["weapons", "wine", "cloth"], wants: ["grain", "cotton", "pitch", "oil"], garrison: 95 },
   { id: "stanchio", period: "Stanchio", modernEl: "Κως", modernEn: "Kos", x: 568, y: 600, seaX: 568, seaY: 587, owner: "ottoman", size: 2, prosperity: 2, produces: ["wine", "cotton", "honey"], wants: ["timber", "weapons", "pitch"], garrison: 50 },
   { id: "samo", period: "Samo", modernEl: "Σάμος", modernEn: "Samos", x: 535, y: 495, seaX: 535, seaY: 508, owner: "ottoman", size: 2, prosperity: 2, produces: ["wine", "timber", "pitch", "honey"], wants: ["grain", "weapons", "cloth"], garrison: 40 },
   { id: "metelino", period: "Metelino", modernEl: "Μυτιλήνη", modernEn: "Mytilene", x: 498, y: 308, seaX: 510, seaY: 308, owner: "ottoman", size: 2, prosperity: 2, produces: ["oil", "timber", "pitch"], wants: ["spices", "silk", "cloth"], garrison: 60 },
@@ -1052,6 +1105,7 @@ function saveGame() {
     version: CONFIG.SAVE_VERSION,
     day: state.day,
     dayProgress: state.dayProgress,
+    nextEncounterDay: state.nextEncounterDay,
     gold: state.gold,
     debt: state.debt,
     food: state.food,
@@ -1105,6 +1159,7 @@ function loadGame() {
   resetNewGame();
   state.day = Math.max(1, Number(data.day) || 1);
   state.dayProgress = Math.max(0, Math.min(0.999, Number(data.dayProgress) || 0));
+  state.nextEncounterDay = Math.max(1, Number(data.nextEncounterDay) || state.day + 3);
   state.gold = Math.max(0, Number(data.gold) || 0);
   state.debt = Math.max(0, Number(data.debt) || 0);
   state.food = Math.max(0, Number(data.food) || 0);
@@ -1218,6 +1273,8 @@ const state = {
   // Calendar & resources
   day: 1,
   dayProgress: 0,
+  nextEncounterDay: 3,
+  showDebug: false,
   gold: 200,
   debt: 0,
   food: 60,
@@ -1335,7 +1392,7 @@ function recoverMarketsDaily() {
       const entry = pMarket[goodKeys[j]];
       if (!entry) continue;
       // Decay price change back toward 0
-      entry.priceDelta *= 0.82;
+      entry.priceDelta *= CONFIG.PRICE_RECOVERY;
       if (Math.abs(entry.priceDelta) < 0.004) entry.priceDelta = 0;
       // Drift stock back toward normalStock
       if (entry.stock < entry.normalStock) {
@@ -1454,6 +1511,30 @@ function initAiShips() {
   }
 }
 
+// Bring a roaming ship alongside so ocean encounters keep a steady 2-4 day cadence.
+function forceOceanEncounter() {
+  if (!state.aiShips.length) return false;
+  const ai = state.aiShips[Math.floor(Math.random() * state.aiShips.length)];
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 11 + Math.random() * 3;
+    const nx = state.ship.x + Math.cos(a) * r;
+    const ny = state.ship.y + Math.sin(a) * r;
+    if (nx < 8 || nx > WORLD.WIDTH - 8 || ny < 8 || ny > WORLD.HEIGHT - 8) continue;
+    if (isHullOnLand(nx, ny, a)) continue;
+    ai.x = nx;
+    ai.y = ny;
+    ai.cooldown = 0;
+    ai.targetPortId = (state.nearPort || candiaPort).id;
+    ai.targetX = state.ship.x;
+    ai.targetY = state.ship.y;
+    ai.angle = Math.atan2(state.ship.y - ny, state.ship.x - nx);
+    openEncounterScreen(ai);
+    return true;
+  }
+  return false;
+}
+
 function openEncounterScreen(aiShip) {
   state.encounterShip = aiShip;
   state.screen = "ENCOUNTER";
@@ -1507,7 +1588,7 @@ function startSeaBattle(aiShip) {
       sailFill: 0.70,
       speed: 0,
       reloadTimer: 0,
-      reloadDuration: 2.4
+      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER
     },
     enemy: {
       ref: target,
@@ -1525,7 +1606,7 @@ function startSeaBattle(aiShip) {
       sailFill: 0.70,
       speed: 0,
       reloadTimer: 0.9,
-      reloadDuration: 2.8,
+      reloadDuration: CONFIG.BATTLE_RELOAD_ENEMY,
       aiMode: "ALONGSIDE"
     },
     cannonballs: [],
@@ -1563,7 +1644,7 @@ function loseCargoAndGold(goldFraction, cargoFraction) {
 }
 
 function surrenderAtSea() {
-  loseCargoAndGold(0.35, 0.4);
+  loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
   state.battle = null;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
@@ -1593,9 +1674,9 @@ function resolveSeaBattle(outcome) {
   };
 
   if (outcome === "WIN") {
-    const lootGold = Math.max(18, Math.round(((ref && ref.gold) || 60) * 0.8));
+    const lootGold = Math.max(18, Math.round(((ref && ref.gold) || 60) * CONFIG.BATTLE_LOOT_GOLD));
     const freeSpace = getFreeCargoSpace();
-    const rawCargo = Math.max(2, Math.round(((ref && ref.cargoQty) || 10) * 0.7));
+    const rawCargo = Math.max(2, Math.round(((ref && ref.cargoQty) || 10) * CONFIG.BATTLE_LOOT_CARGO));
     const lootQty = Math.min(freeSpace, rawCargo);
     const maxJoin = Math.max(0, pSpec.maxCrew - state.crew);
     const joinedCrew = Math.min(maxJoin, 1 + Math.floor(Math.random() * 4));
@@ -1622,7 +1703,7 @@ function resolveSeaBattle(outcome) {
     }
     playArcadeSound("portArrive");
   } else if (outcome === "LOSE") {
-    const lost = loseCargoAndGold(0.35, 0.4);
+    const lost = loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
     const oldCrew = state.crew;
     state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
     state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
@@ -1712,7 +1793,7 @@ function fireBroadside(isPlayer, side) {
       vy: Math.sin(fireAngle + spread) * ballSpeed,
       traveled: 0,
       maxRange: 108,
-      hullDmg: Math.max(3, Math.round(3 + spec.cannonsPerSide * 0.6)),
+      hullDmg: Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)),
       crewDmg: 1
     });
 
@@ -1749,7 +1830,7 @@ function activateEncounterButton(idx) {
     startSeaBattle(state.encounterShip);
   } else if (idx === 1) {
     if (state.encounterShip) {
-      state.encounterShip.cooldown = 6.0;
+      state.encounterShip.cooldown = CONFIG.BATTLE_ESCAPE_COOLDOWN;
     }
     state.encounterShip = null;
     state.encounterNoticeKey = "";
@@ -1829,9 +1910,9 @@ function getPrice(port, good) {
 
   let modifier = 1.0;
   if (pObj.produces && pObj.produces.includes(gId)) {
-    modifier = 0.65; // Produced locally (cheap)
+    modifier = CONFIG.PRICE_PRODUCE_MOD; // Produced locally (cheap)
   } else if (pObj.wants && pObj.wants.includes(gId)) {
-    modifier = 1.45; // Wanted locally (expensive)
+    modifier = CONFIG.PRICE_WANT_MOD; // Wanted locally (expensive)
   }
 
   // Deterministic pseudo-random daily variation (-7% to +7%) per (port, good, day)
@@ -1841,10 +1922,10 @@ function getPrice(port, good) {
     hash = ((hash ^ keyStr.charCodeAt(i)) * 16777619) & 0xffffffff;
   }
   const unit = ((hash >>> 0) % 1000) / 1000; // 0..1
-  const dailyVariation = 0.93 + unit * 0.14;
+  const dailyVariation = (1 - CONFIG.PRICE_VARIATION) + unit * (CONFIG.PRICE_VARIATION * 2);
 
   const entry = getPortMarketEntry(pObj, gId);
-  const supplyFactor = entry ? Math.max(0.55, Math.min(1.85, 1.0 + entry.priceDelta)) : 1.0;
+  const supplyFactor = entry ? Math.max(CONFIG.PRICE_SUPPLY_MIN, Math.min(CONFIG.PRICE_SUPPLY_MAX, 1.0 + entry.priceDelta)) : 1.0;
 
   const price = Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor));
   portCache[gId] = price;
@@ -1876,16 +1957,16 @@ function openPortScreen(port) {
 }
 
 function getDailyWageCost() {
-  return Math.max(1, Math.round(state.crew / 10));
+  return Math.max(1, Math.round(state.crew / CONFIG.WAGE_CREW_DIVISOR));
 }
 
 function getDailyFoodRations() {
-  return Math.max(1, Math.round(state.crew / 15));
+  return Math.max(1, Math.round(state.crew / CONFIG.FOOD_CREW_DIVISOR));
 }
 
 function getDailyFoodGoldCost() {
   return state.food >= getDailyFoodRations()
-    ? Math.max(1, Math.round(state.crew / 30))
+    ? Math.max(1, Math.round(state.crew / CONFIG.FOOD_GOLD_DIVISOR))
     : getDailyFoodRations() * 2;
 }
 
@@ -1895,7 +1976,7 @@ function getDailyTotalGoldCost() {
 
 function getProvisionsPrice(port) {
   const p = port || state.currentPort || state.nearPort || candiaPort;
-  return Math.max(2, Math.round(getBuyPrice(p, "grain") * 0.25));
+  return Math.max(2, Math.round(getBuyPrice(p, "grain") * CONFIG.PROVISIONS_FRACTION));
 }
 
 function buyProvisions(requestedQty = 1) {
@@ -1926,7 +2007,7 @@ function getBuyPrice(port, good) {
 
 function getSellPrice(port, good) {
   // Preserve the spread at low prices instead of rounding it away.
-  return Math.max(1, Math.floor(getPrice(port, good) * 0.9));
+  return Math.max(1, Math.floor(getPrice(port, good) * CONFIG.SELL_SPREAD));
 }
 
 function getCargoCapacity() {
@@ -1982,7 +2063,7 @@ function tradeGood(goodId, action, requestedQty = 1) {
       state.cargo[goodId] = (state.cargo[goodId] || 0) + 1;
       if (entry) {
         entry.stock = Math.max(0, entry.stock - 1);
-        entry.priceDelta = Math.min(0.85, entry.priceDelta + 0.035);
+        entry.priceDelta = Math.min(0.85, entry.priceDelta + CONFIG.PRICE_STEP);
       }
       bought++;
     }
@@ -2013,7 +2094,7 @@ function tradeGood(goodId, action, requestedQty = 1) {
       totalEarned += price;
       if (entry) {
         entry.stock++;
-        entry.priceDelta = Math.max(-0.45, entry.priceDelta - 0.035);
+        entry.priceDelta = Math.max(-0.45, entry.priceDelta - CONFIG.PRICE_STEP);
       }
       sold++;
     }
@@ -2147,6 +2228,7 @@ function resetNewGame() {
   state.battleResult = null;
   state.day = 1;
   state.dayProgress = 0;
+  state.nextEncounterDay = 3;
   state.gold = 200;
   state.debt = 0;
   state.food = 60;
@@ -2505,7 +2587,7 @@ window.addEventListener("keydown", (e) => {
   // Require a fresh confirmation press across screens and for each trade.
   const isEnter = code === "Enter" || code === "NumpadEnter";
   const isToggleKey = code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
-    code === "KeyP" || code === "KeyC" || code === "KeyK" || code === "Escape";
+    code === "KeyP" || code === "KeyC" || code === "KeyK" || code === "KeyJ" || code === "F2" || code === "Escape";
   if (e.repeat && (isEnter || code === "Space" || isToggleKey)) return;
 
   // Language toggle (L)
@@ -2529,6 +2611,14 @@ window.addEventListener("keydown", (e) => {
   // Controls hint toggle (H)
   if (code === "KeyH" || k === "h" || k === "η") {
     toggleControlsHint();
+    return;
+  }
+
+  // Hidden debug overlay (F2)
+  if (code === "F2") {
+    e.preventDefault();
+    state.showDebug = !state.showDebug;
+    playBeep(state.showDebug ? 660 : 440, 0.04);
     return;
   }
 
@@ -2833,7 +2923,7 @@ function updateAiShips(dt) {
 
     const windEff = computeWindEfficiency(ai.angle, state.wind.angle).factor;
     const eff = spec.hasOars ? Math.max(0.28, windEff) : Math.max(0.18, windEff);
-    ai.speed = spec.maxSpeed * 0.55 * eff;
+    ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff;
 
     const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
     const ny = ai.y + Math.sin(ai.angle) * ai.speed * dt;
@@ -2853,8 +2943,7 @@ function updateAiShips(dt) {
     // Trigger encounter panel when player gets close while sailing
     if (state.screen === "MAP" && state.ship.sailLevel > 0 && ai.cooldown <= 0) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
-      const encounterRadius = Math.max(5.5, 13 * CONFIG.SHIP_SCALE);
-      if (distToPlayer < encounterRadius) {
+      if (distToPlayer < CONFIG.ENCOUNTER_RADIUS) {
         openEncounterScreen(ai);
         return;
       }
@@ -2889,20 +2978,20 @@ function computeWindEfficiency(shipAngle, windToAngle) {
   }
 }
 
-function updateWindAndWaves(dt, angleStep = 0.55) {
+function updateWindAndWaves(dt, angleStep = CONFIG.WIND_ANGLE_STEP) {
   state.wind.driftTimer += dt;
-  if (state.wind.driftTimer > 4.5) {
+  if (state.wind.driftTimer > CONFIG.WIND_DRIFT_SECONDS) {
     state.wind.driftTimer = 0;
     state.wind.targetAngle += (Math.random() - 0.5) * angleStep;
-    state.wind.targetStrength = Math.max(0.4, Math.min(1.0, state.wind.targetStrength + (Math.random() - 0.5) * 0.22));
+    state.wind.targetStrength = Math.max(CONFIG.WIND_STRENGTH_MIN, Math.min(CONFIG.WIND_STRENGTH_MAX, state.wind.targetStrength + (Math.random() - 0.5) * CONFIG.WIND_STRENGTH_STEP));
   }
   const angleDiff = normalizeAngle(state.wind.targetAngle - state.wind.angle);
-  state.wind.angle = normalizeAngle(state.wind.angle + angleDiff * dt * 0.25);
-  state.wind.strength += (state.wind.targetStrength - state.wind.strength) * dt * 0.3;
+  state.wind.angle = normalizeAngle(state.wind.angle + angleDiff * dt * CONFIG.WIND_EASE);
+  state.wind.strength += (state.wind.targetStrength - state.wind.strength) * dt * CONFIG.WIND_STRENGTH_EASE;
 
   // Ease wave angle and strength gradually toward current wind (shortest angular difference, no snapping)
   const waveAngleDiff = normalizeAngle(state.wind.angle - state.wind.waveAngle);
-  const easeRate = Math.min(1, dt * 0.55);
+  const easeRate = Math.min(1, dt * CONFIG.WIND_WAVE_EASE);
   state.wind.waveAngle = normalizeAngle(state.wind.waveAngle + waveAngleDiff * easeRate);
   state.wind.waveStrength += (state.wind.strength - state.wind.waveStrength) * Math.min(1, dt * 0.65);
 
@@ -2917,7 +3006,7 @@ function updateBattleSimulation(dt) {
   if (!b) return;
 
   // Drift wind and ease sea waves gently during battle
-  updateWindAndWaves(dt, 0.45);
+  updateWindAndWaves(dt, CONFIG.WIND_ANGLE_STEP_BATTLE);
 
   const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
   const eSpec = SHIPS[b.enemy.type] || SHIPS.nave;
@@ -2940,7 +3029,7 @@ function updateBattleSimulation(dt) {
   b.player.sailFill = (b.player.sailFill || 0) + (pTargetSailFrac - (b.player.sailFill || 0)) * Math.min(1, dt * pFillRate);
   const pOarBoost = pSpec.hasOars ? (b.player.sailLevel > 0 ? 0.26 : 0) : 0;
   const pEff = Math.max(pOarBoost, b.player.sailFill * pWind);
-  const pTargetSpeed = pSpec.maxSpeed * 0.52 * pEff * state.wind.strength;
+  const pTargetSpeed = pSpec.maxSpeed * CONFIG.BATTLE_PLAYER_SPEED * pEff * state.wind.strength;
   const pAccelRate = pTargetSpeed > b.player.speed ? 1.8 : 2.4;
   b.player.speed += (pTargetSpeed - b.player.speed) * Math.min(1, dt * pAccelRate);
 
@@ -2982,7 +3071,7 @@ function updateBattleSimulation(dt) {
   const eSailFrac = sailFractions[b.enemy.sailLevel];
   const eOarBoost = eSpec.hasOars ? 0.28 : 0;
   const eEff = Math.max(eOarBoost, eSailFrac * eWind);
-  const eTargetSpeed = eSpec.maxSpeed * 0.48 * eEff * state.wind.strength;
+  const eTargetSpeed = eSpec.maxSpeed * CONFIG.BATTLE_ENEMY_SPEED * eEff * state.wind.strength;
   b.enemy.speed += (eTargetSpeed - b.enemy.speed) * Math.min(1, dt * 4);
 
   b.enemy.x += Math.cos(b.enemy.angle) * b.enemy.speed * dt;
@@ -3022,12 +3111,12 @@ function updateBattleSimulation(dt) {
     if (hitDist < 8.5 * CONFIG.BATTLE_SHIP_SCALE) {
       if (cb.fromPlayer) {
         b.enemy.hull = Math.max(0, b.enemy.hull - cb.hullDmg);
-        if (b.enemy.crew > 1 && Math.random() < 0.55) {
+        if (b.enemy.crew > 1 && Math.random() < CONFIG.BATTLE_CREW_HIT_ENEMY) {
           b.enemy.crew = Math.max(1, b.enemy.crew - cb.crewDmg);
         }
       } else {
         state.ship.hull = Math.max(0, state.ship.hull - cb.hullDmg);
-        if (state.crew > 5 && Math.random() < 0.50) {
+        if (state.crew > 5 && Math.random() < CONFIG.BATTLE_CREW_HIT_PLAYER) {
           state.crew = Math.max(5, state.crew - cb.crewDmg);
         }
       }
@@ -3053,9 +3142,9 @@ function updateBattleSimulation(dt) {
   }
 
   // 6. Check battle ending conditions: low hull/crew, ships touching (boarding), or screen edge escape
-  const eLowHull = Math.max(10, Math.round(b.enemy.maxHull * 0.15));
-  const eLowCrew = Math.max(4, Math.round(b.enemy.maxCrew * 0.18));
-  const pLowHull = Math.max(10, Math.round(state.ship.maxHull * 0.15));
+  const eLowHull = Math.max(10, Math.round(b.enemy.maxHull * CONFIG.BATTLE_END_HULL_FRAC));
+  const eLowCrew = Math.max(4, Math.round(b.enemy.maxCrew * CONFIG.BATTLE_END_CREW_FRAC));
+  const pLowHull = Math.max(10, Math.round(state.ship.maxHull * CONFIG.BATTLE_END_HULL_FRAC));
 
   if (b.enemy.hull <= eLowHull || b.enemy.crew <= eLowCrew) {
     resolveSeaBattle("WIN");
@@ -3103,7 +3192,7 @@ function updateSimulation(dt) {
   }
 
   // 1. Slowly drift wind direction/strength and ease sea waves
-  updateWindAndWaves(dt, 0.55);
+  updateWindAndWaves(dt, CONFIG.WIND_ANGLE_STEP);
 
   // 2. Camera free-scroll mode (Shift + Arrows or Chart mode [C])
   const shipSpec = SHIP_TYPES[state.ship.type];
@@ -3218,7 +3307,7 @@ function updateSimulation(dt) {
 
   // 7. Days pass while sailing (Candia to Rhodes takes ~3-4 game days), costing wages & food
   if (state.ship.sailLevel > 0) {
-    state.dayProgress += dt * (0.065 + 0.022 * state.ship.sailLevel);
+    state.dayProgress += dt * (CONFIG.DAYS_PER_SEC_BASE + CONFIG.DAYS_PER_SEC_PER_SAIL * state.ship.sailLevel);
     if (state.dayProgress >= 1.0) {
       state.dayProgress -= 1.0;
       state.day++;
@@ -3247,6 +3336,13 @@ function updateSimulation(dt) {
         state.morale = Math.max(0, state.morale - 10);
         state.ship.moraleWarningTimer = 2.8;
         playArcadeSound("warning");
+      }
+
+      // Guaranteed ocean encounter every 2-4 days of sailing
+      if (state.day >= state.nextEncounterDay) {
+        state.nextEncounterDay = state.day + CONFIG.ENCOUNTER_MIN_DAYS +
+          Math.floor(Math.random() * (CONFIG.ENCOUNTER_MAX_DAYS - CONFIG.ENCOUNTER_MIN_DAYS + 1));
+        if (forceOceanEncounter()) return;
       }
     }
   }
@@ -5750,6 +5846,32 @@ function getModalBgKey() {
   ].join("|");
 }
 
+// Hidden debug overlay (F2): FPS, day, wind and prices at the nearest port.
+function drawDebugOverlay() {
+  if (!state.showDebug) return;
+  let nearest = state.nearPort || candiaPort;
+  let best = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const d = Math.hypot(PORTS[i].x - state.ship.x, PORTS[i].y - state.ship.y);
+    if (d < best) {
+      best = d;
+      nearest = PORTS[i];
+    }
+  }
+  drawRoundedPanel(4, 4, 168, 88, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.INDIGO_INK, 0.5);
+  const f = 4.4;
+  const windLabel = getCompassLabel(state.wind.angle);
+  drawText(ctx, `FPS ${Math.round(debugFps)}  ${t("DAY")} ${state.day}  ${t("WIND")} ${windLabel} ${Math.round(state.wind.strength * 100)}%`, 8, 7, CPC.INDIGO_INK, null, f);
+  drawText(ctx, `${t("NEAR_PORT")}: ${getPortDisplayName(nearest, false)} (${Math.round(best)}px)`, 8, 14, CPC.INK_BROWN, null, f - 0.2);
+  const gKeys = Object.keys(GOODS);
+  for (let i = 0; i < gKeys.length; i++) {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const gId = gKeys[i];
+    drawText(ctx, `${getGoodName(gId)} ${getBuyPrice(nearest, gId)}/${getSellPrice(nearest, gId)}`, 8 + col * 80, 23 + row * 10.5, CPC.INK_BROWN, null, f - 0.2);
+  }
+}
+
 function drawMapAndHud() {
   // Clip map rendering to viewport
   ctx.save();
@@ -5832,6 +5954,7 @@ function render() {
     }
 
     drawFeedbackEffects();
+    drawDebugOverlay();
 
     if (state.paused) {
       drawPauseOverlay();
@@ -5862,6 +5985,7 @@ function render() {
   drawMapAndHud();
   drawHudNotice();
   drawFeedbackEffects();
+  drawDebugOverlay();
 
   if (state.paused) {
     drawPauseOverlay();
@@ -5876,9 +6000,11 @@ function render() {
 
 // === SECTION: MAIN LOOP ===
 let lastTime = performance.now();
+let debugFps = 60;
 
 function loop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
+  if (dt > 0) debugFps = debugFps * 0.92 + (1 / dt) * 0.08;
   lastTime = now;
   updateSimulation(dt);
   render();

@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
+   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getChartCache, getMinimapWorldSize, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -2200,6 +2200,7 @@ function loadGame() {
 
   clampShipToWorld();
   clearPriceCache();
+  resetChartView();
   lastObservedGold = state.gold;
   state.paused = false;
   state.screen = "MAP";
@@ -3848,10 +3849,7 @@ function resetNewGame(specialtyId = "merchant") {
   state.wind.wavePhaseX = 0;
   state.wind.wavePhaseY = 0;
   state.chartMode = false;
-  state.chartView.scale = 1;
-  state.chartView.cx = 0;
-  state.chartView.cy = 0;
-  state.chartView.dragging = false;
+  resetChartView();
   state.paused = false;
   state.playTime = 0;
   state.animTime = 0;
@@ -5413,6 +5411,9 @@ const SCREEN_W = 1280;
 const SCREEN_H = 720;
 const VIEW_SCALE = SCREEN_H / VIEW.H;
 const VIEW_OFFSET_X = (SCREEN_W - VIEW.W * VIEW_SCALE) / 2;
+
+// The chart must be usable from the very first V press.
+resetChartView();
 
 function worldToScreen(wx, wy) {
   return {

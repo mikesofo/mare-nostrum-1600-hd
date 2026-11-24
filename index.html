@@ -89,7 +89,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
@@ -235,6 +235,7 @@ const CONFIG = {
   SHIP_SCALE: 0.5,            // ship sprites on the map
   BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
   HUD_SCALE: 0.5,             // HUD sizing multiplier
+  LOG_REP_ROWS: 5,            // reputation rows visible at once in the captain's log
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
@@ -520,6 +521,7 @@ const STRINGS = {
     LOG_LAND_GRANTS_NONE: "ΚΤΗΜΑΤΑ: κανένα ακόμη",
     LAND_INCOME_PAID: "Τα κτήματά σου απέφεραν {gold} δουκάτα.",
     LOG_HINT: "J ή ESC: ΚΛΕΙΣΙΜΟ",
+    LOG_SCROLL: "W/S: ΚΥΛΗΣΗ",
     LOG_CLOSE: "ΚΛΕΙΣΙΜΟ",
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
     MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
@@ -557,9 +559,33 @@ const STRINGS = {
     FACTIONS: {
       venice: "ΒΕΝΕΤΙΑ",
       ottoman: "ΟΘΩΜΑΝΟΙ",
-      corsairs: "ΚΟΥΡΣΑΡΟΙ",
+      crimea: "ΧΑΝΑΤΟ ΤΗΣ ΚΡΙΜΑΙΑΣ",
+      wallachia: "ΒΛΑΧΙΑ-ΜΟΛΔΑΒΙΑ",
+      barbary: "ΒΑΡΒΑΡΕΣΚΕΣ ΠΟΛΙΤΕΙΕΣ",
+      morocco: "ΜΑΡΟΚΟ",
+      spain: "ΙΣΠΑΝΙΑ",
+      france: "ΓΑΛΛΙΑ",
+      england: "ΑΓΓΛΙΑ",
+      scotland: "ΣΚΩΤΙΑ",
+      dutch: "ΟΛΛΑΝΔΙΚΗ ΔΗΜΟΚΡΑΤΙΑ",
+      hre: "ΑΓΙΑ ΡΩΜΑΪΚΗ ΑΥΤΟΚΡΑΤΟΡΙΑ",
+      hansa: "ΧΑΝΣΕΑΤΙΚΗ ΕΝΩΣΗ",
+      denmark: "ΔΑΝΙΑ-ΝΟΡΒΗΓΙΑ",
+      sweden: "ΣΟΥΗΔΙΑ",
+      poland: "ΠΟΛΩΝΙΑ-ΛΙΘΟΥΑΝΙΑ",
+      prussia: "ΔΟΥΚΑΤΟ ΤΗΣ ΠΡΟΥΣΙΑΣ",
+      genoa: "ΓΕΝΟΒΑ",
+      savoy: "ΣΑΒΟΪΑ",
+      tuscany: "ΤΟΣΚΑΝΗ",
+      papal: "ΠΑΠΙΚΟ ΚΡΑΤΟΣ",
+      italian_duchies: "ΙΤΑΛΙΚΑ ΔΟΥΚΑΤΑ",
+      ragusa: "ΡΑΓΟΥΖΑ",
       malta: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ",
-      maniots: "ΜΑΝΙΑΤΕΣ"
+      maniots: "ΜΑΝΙΑΤΕΣ",
+      corsairs: "ΚΟΥΡΣΑΡΟΙ",
+      georgia: "ΓΕΩΡΓΙΑΝΑ ΠΡΙΓΚΙΠΑΤΑ",
+      cossacks: "ΚΟΖΑΚΟΙ",
+      swiss: "ΕΛΒΕΤΙΚΗ ΣΥΝΟΜΟΣΠΟΝΔΙΑ"
     },
     GOODS: {
       grain: "ΣΙΤΑΡΙ",
@@ -796,6 +822,7 @@ const STRINGS = {
     LOG_LAND_GRANTS_NONE: "ESTATES: none yet",
     LAND_INCOME_PAID: "Your estates yielded {gold} ducats.",
     LOG_HINT: "J or ESC: CLOSE",
+    LOG_SCROLL: "W/S: SCROLL",
     LOG_CLOSE: "CLOSE",
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
     MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
@@ -833,9 +860,33 @@ const STRINGS = {
     FACTIONS: {
       venice: "VENICE",
       ottoman: "OTTOMAN EMPIRE",
-      corsairs: "CORSAIRS",
+      crimea: "CRIMEAN KHANATE",
+      wallachia: "WALLACHIA-MOLDAVIA",
+      barbary: "BARBARY REGENCIES",
+      morocco: "MOROCCO",
+      spain: "SPAIN",
+      france: "FRANCE",
+      england: "ENGLAND",
+      scotland: "SCOTLAND",
+      dutch: "DUTCH REPUBLIC",
+      hre: "HOLY ROMAN EMPIRE",
+      hansa: "HANSEATIC LEAGUE",
+      denmark: "DENMARK-NORWAY",
+      sweden: "SWEDEN",
+      poland: "POLAND-LITHUANIA",
+      prussia: "DUCHY OF PRUSSIA",
+      genoa: "GENOA",
+      savoy: "SAVOY",
+      tuscany: "TUSCANY",
+      papal: "PAPAL STATES",
+      italian_duchies: "ITALIAN DUCHIES",
+      ragusa: "RAGUSA",
       malta: "KNIGHTS OF MALTA",
-      maniots: "MANIOTS"
+      maniots: "MANIOTS",
+      corsairs: "CORSAIRS",
+      georgia: "GEORGIAN PRINCIPALITIES",
+      cossacks: "COSSACKS",
+      swiss: "SWISS CONFEDERACY"
     },
     GOODS: {
       grain: "GRAIN",
@@ -895,14 +946,95 @@ const STRINGS = {
 };
 
 // === SECTION: DATA ===
-// 5 Factions in the 1600 Aegean prototype
+// 29 game factions in the 1600 prototype. Flag colours are existing PALETTE slots.
 const FACTIONS = {
-  venice:   { id: "venice",   color: CPC.BRIGHT_CYAN,   initialRelation: 60 },
-  ottoman:  { id: "ottoman",  color: CPC.BRIGHT_RED,    initialRelation: -40 },
-  corsairs: { id: "corsairs", color: CPC.MAGENTA,       initialRelation: -30 },
-  malta:    { id: "malta",    color: CPC.WHITE,         initialRelation: 20 },
-  maniots:  { id: "maniots",  color: CPC.ORANGE,        initialRelation: 25 }
+  venice:    { id: "venice",    name: { el: "ΒΕΝΕΤΙΑ",                en: "VENICE" },                color: CPC.BRIGHT_CYAN, initialRelation: 60 },
+  ottoman:   { id: "ottoman",   name: { el: "ΟΘΩΜΑΝΟΙ",               en: "OTTOMAN EMPIRE" },        color: CPC.BRIGHT_RED,  initialRelation: -40 },
+  crimea:    { id: "crimea",    name: { el: "ΧΑΝΑΤΟ ΤΗΣ ΚΡΙΜΑΙΑΣ",   en: "CRIMEAN KHANATE" },       color: PALETTE[167],    initialRelation: 0, overlord: "ottoman" },
+  wallachia: { id: "wallachia", name: { el: "ΒΛΑΧΙΑ-ΜΟΛΔΑΒΙΑ",       en: "WALLACHIA-MOLDAVIA" },     color: PALETTE[165],    initialRelation: 0, overlord: "ottoman" },
+  barbary:   { id: "barbary",   name: { el: "ΒΑΡΒΑΡΕΣΚΕΣ ΠΟΛΙΤΕΙΕΣ", en: "BARBARY REGENCIES" },     color: PALETTE[161],    initialRelation: 0 },
+  morocco:   { id: "morocco",   name: { el: "ΜΑΡΟΚΟ",                 en: "MOROCCO" },                color: PALETTE[166],    initialRelation: 0 },
+  spain:     { id: "spain",     name: { el: "ΙΣΠΑΝΙΑ",                en: "SPAIN" },                  color: PALETTE[152],    initialRelation: 0 },
+  france:    { id: "france",    name: { el: "ΓΑΛΛΙΑ",                 en: "FRANCE" },                 color: CPC.BLUE,        initialRelation: 0 },
+  england:   { id: "england",   name: { el: "ΑΓΓΛΙΑ",                 en: "ENGLAND" },                color: PALETTE[162],    initialRelation: 0 },
+  scotland:  { id: "scotland",  name: { el: "ΣΚΩΤΙΑ",                 en: "SCOTLAND" },               color: PALETTE[170],    initialRelation: 0 },
+  dutch:     { id: "dutch",     name: { el: "ΟΛΛΑΝΔΙΚΗ ΔΗΜΟΚΡΑΤΙΑ",  en: "DUTCH REPUBLIC" },         color: PALETTE[194],    initialRelation: 0 },
+  hre:       { id: "hre",       name: { el: "ΑΓΙΑ ΡΩΜΑΪΚΗ ΑΥΤΟΚΡΑΤΟΡΙΑ", en: "HOLY ROMAN EMPIRE" },   color: PALETTE[151],    initialRelation: 0 },
+  hansa:     { id: "hansa",     name: { el: "ΧΑΝΣΕΑΤΙΚΗ ΕΝΩΣΗ",       en: "HANSEATIC LEAGUE" },       color: PALETTE[160],    initialRelation: 0 },
+  denmark:   { id: "denmark",   name: { el: "ΔΑΝΙΑ-ΝΟΡΒΗΓΙΑ",        en: "DENMARK-NORWAY" },         color: PALETTE[164],    initialRelation: 0 },
+  sweden:    { id: "sweden",    name: { el: "ΣΟΥΗΔΙΑ",                en: "SWEDEN" },                 color: PALETTE[172],    initialRelation: 0 },
+  poland:    { id: "poland",    name: { el: "ΠΟΛΩΝΙΑ-ΛΙΘΟΥΑΝΙΑ",     en: "POLAND-LITHUANIA" },       color: PALETTE[163],    initialRelation: 0 },
+  prussia:   { id: "prussia",   name: { el: "ΔΟΥΚΑΤΟ ΤΗΣ ΠΡΟΥΣΙΑΣ",  en: "DUCHY OF PRUSSIA" },       color: PALETTE[218],    initialRelation: 0, overlord: "poland" },
+  genoa:     { id: "genoa",     name: { el: "ΓΕΝΟΒΑ",                 en: "GENOA" },                  color: PALETTE[173],    initialRelation: 0 },
+  savoy:     { id: "savoy",     name: { el: "ΣΑΒΟΪΑ",                 en: "SAVOY" },                  color: PALETTE[168],    initialRelation: 0 },
+  tuscany:   { id: "tuscany",   name: { el: "ΤΟΣΚΑΝΗ",                en: "TUSCANY" },                color: PALETTE[155],    initialRelation: 0 },
+  papal:     { id: "papal",     name: { el: "ΠΑΠΙΚΟ ΚΡΑΤΟΣ",          en: "PAPAL STATES" },           color: PALETTE[159],    initialRelation: 0 },
+  italian_duchies: { id: "italian_duchies", name: { el: "ΙΤΑΛΙΚΑ ΔΟΥΚΑΤΑ", en: "ITALIAN DUCHIES" }, color: PALETTE[171],    initialRelation: 0 },
+  ragusa:    { id: "ragusa",    name: { el: "ΡΑΓΟΥΖΑ",                en: "RAGUSA" },                 color: PALETTE[174],    initialRelation: 0 },
+  malta:     { id: "malta",     name: { el: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ",         en: "KNIGHTS OF MALTA" },       color: CPC.WHITE,       initialRelation: 20 },
+  maniots:   { id: "maniots",   name: { el: "ΜΑΝΙΑΤΕΣ",               en: "MANIOTS" },                color: CPC.ORANGE,      initialRelation: 25 },
+  corsairs:  { id: "corsairs",  name: { el: "ΚΟΥΡΣΑΡΟΙ",              en: "CORSAIRS" },               color: CPC.MAGENTA,     initialRelation: -30 },
+  georgia:   { id: "georgia",   name: { el: "ΓΕΩΡΓΙΑΝΑ ΠΡΙΓΚΙΠΑΤΑ",  en: "GEORGIAN PRINCIPALITIES" }, color: PALETTE[158],   initialRelation: 0 },
+  cossacks:  { id: "cossacks",  name: { el: "ΚΟΖΑΚΟΙ",                en: "COSSACKS" },               color: PALETTE[181],    initialRelation: 0 },
+  swiss:     { id: "swiss",     name: { el: "ΕΛΒΕΤΙΚΗ ΣΥΝΟΜΟΣΠΟΝΔΙΑ", en: "SWISS CONFEDERACY" },     color: PALETTE[196],    initialRelation: 0 }
 };
+
+// Ports keep the exact MAP_DATA owner names; this groups all 32 owners into factions.
+const OWNER_TO_FACTION = {
+  "Barbary": "barbary",
+  "Corsairs": "corsairs",
+  "Cossacks": "cossacks",
+  "Crimean Khanate": "crimea",
+  "Denmark-Norway": "denmark",
+  "Duchy of Prussia": "prussia",
+  "Dutch Republic": "dutch",
+  "England": "england",
+  "France": "france",
+  "Genoa": "genoa",
+  "Georgian principalities": "georgia",
+  "Habsburg": "hre",
+  "Hanseatic League": "hansa",
+  "Holy Roman Empire": "hre",
+  "Knights of Malta": "malta",
+  "Maniots": "maniots",
+  "Mantua": "italian_duchies",
+  "Modena": "italian_duchies",
+  "Morocco": "morocco",
+  "Ottoman": "ottoman",
+  "Papal States": "papal",
+  "Parma": "italian_duchies",
+  "Poland-Lithuania": "poland",
+  "Ragusa": "ragusa",
+  "Savoy": "savoy",
+  "Scotland": "scotland",
+  "Spain": "spain",
+  "Sweden": "sweden",
+  "Swiss Confederacy": "swiss",
+  "Tuscany": "tuscany",
+  "Venice": "venice",
+  "Wallachia-Moldavia": "wallachia"
+};
+
+function getPortFaction(port) {
+  if (!port) return "ottoman";
+  const owner = String(port.owner || "");
+  if (OWNER_TO_FACTION[owner]) return OWNER_TO_FACTION[owner];
+  if (FACTIONS[owner]) return owner;
+  const lower = owner.toLowerCase();
+  if (FACTIONS[lower]) return lower;
+  for (const key in OWNER_TO_FACTION) {
+    if (key.toLowerCase() === lower) return OWNER_TO_FACTION[key];
+  }
+  return "ottoman";
+}
+
+function markFactionMet(factionId) {
+  if (factionId && FACTIONS[factionId] && state.metFactions) state.metFactions[factionId] = true;
+}
+
+function getMetFactionKeys() {
+  return Object.keys(FACTIONS).filter((k) => !!(state.metFactions && state.metFactions[k]));
+}
 
 // 12 Tradeable Goods (Slaves are never tradeable per project rules)
 const GOODS = {
@@ -1232,8 +1364,9 @@ function syncMapAndPortsFromData() {
     if (mp.en && !p.period) p.period = mp.en;
     if (mp.el && !p.modernEl) p.modernEl = mp.el;
     if (mp.owner) {
-      const lowOwner = String(mp.owner).toLowerCase();
-      if (FACTIONS[lowOwner]) p.owner = lowOwner;
+      const ownerName = String(mp.owner);
+      p.owner = ownerName;
+      if (!OWNER_TO_FACTION[ownerName]) console.warn("Unmapped port owner: " + ownerName);
     }
     if (mp.river) p.river = mp.river;
 
@@ -1560,6 +1693,7 @@ function saveGame() {
     cargo: state.cargo,
     markets: state.markets,
     relations: state.relations,
+    metFactions: state.metFactions,
     sailorPools: state.sailorPools || null
   };
   savePref(SAVE_KEY, JSON.stringify(data));
@@ -1722,6 +1856,11 @@ function loadGame() {
       }
     }
   }
+  if (data.metFactions && typeof data.metFactions === "object") {
+    for (const k in data.metFactions) {
+      if (data.metFactions[k] && FACTIONS[k]) state.metFactions[k] = true;
+    }
+  }
 
   updateVeniceRank();
 
@@ -1736,6 +1875,7 @@ function loadGame() {
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
+  markFactionMet(getPortFaction(state.nearPort));
   state.lastNearPortId = legacyMapSave
     ? legacyHomePort.id
     : (data.lastNearPortId || (nPort ? nPort.id : null));
@@ -2123,6 +2263,8 @@ const state = {
   tavernRumours: [],
   aiShips: [],
   relations: Object.create(null),
+  metFactions: Object.create(null),
+  logScroll: 0,
   encounterShip: null,
   encounterBtnIndex: 0,
   encounterNoticeKey: "",
@@ -2137,6 +2279,8 @@ function initRelations() {
     const k = fKeys[i];
     state.relations[k] = FACTIONS[k].initialRelation || 0;
   }
+  state.metFactions = Object.create(null);
+  markFactionMet(getPortFaction(candiaPort));
 }
 
 function initCargo() {
@@ -2225,7 +2369,7 @@ function refillSailorPoolsDaily() {
 }
 
 function isHostilePort(port) {
-  const rel = state.relations[port.owner];
+  const rel = state.relations[getPortFaction(port)];
   return typeof rel === "number" && rel <= CONFIG.HOSTILE_RELATION;
 }
 
@@ -2251,7 +2395,7 @@ function chooseRegionalFactionAndType(originPort) {
       faction = "corsairs";
       type = "fusta";
     }
-  } else if (originPort.owner === "ottoman") {
+  } else if (getPortFaction(originPort) === "ottoman") {
     // Near Ottoman ports: more Ottoman ships (galleys and merchants)
     if (r < 0.62) {
       faction = "ottoman";
@@ -2362,6 +2506,7 @@ function forceOceanEncounter() {
 
 function openEncounterScreen(aiShip) {
   state.encounterShip = aiShip;
+  markFactionMet(aiShip && aiShip.faction);
   state.screen = "ENCOUNTER";
   state.encounterBtnIndex = 0;
   state.encounterNoticeKey = "";
@@ -2373,6 +2518,7 @@ function adjustRelation(factionId, delta) {
   if (typeof state.relations[factionId] !== "number") {
     state.relations[factionId] = (FACTIONS[factionId] && FACTIONS[factionId].initialRelation) || 0;
   }
+  markFactionMet(factionId);
   state.relations[factionId] = Math.max(-100, Math.min(100, state.relations[factionId] + delta));
 }
 
@@ -2779,12 +2925,13 @@ function getPortFlavourText(port) {
     return map[port.id];
   }
   const defMap = t("PORT_FLAVOUR_DEFAULT");
-  return (defMap && defMap[port.owner]) || "";
+  return (defMap && (defMap[getPortFaction(port)] || defMap[port.owner])) || "";
 }
 
 function openPortScreen(port) {
   // Very hostile ports bar the harbour to Venetian privateers.
-  if (state.relations[port.owner] <= CONFIG.HOSTILE_REFUSE_AT) {
+  markFactionMet(getPortFaction(port));
+  if (state.relations[getPortFaction(port)] <= CONFIG.HOSTILE_REFUSE_AT) {
     state.nearPort = port;
     state.hudNoticeKey = "PORT_REFUSED";
     state.hudNoticeText = t("PORT_REFUSED");
@@ -3181,6 +3328,7 @@ function toggleLogScreen() {
   state.logReturnScreen = state.screen;
   state.screen = "LOG";
   state.paused = false;
+  state.logScroll = 0;
   clearHeldKeys();
   playBeep(587, 0.06, 784);
 }
@@ -4096,7 +4244,14 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "LOG") {
-    if (isEnter || code === "Space") toggleLogScreen();
+    if (isEnter || code === "Space") {
+      toggleLogScreen();
+    } else if (code === "ArrowUp" || code === "KeyW") {
+      state.logScroll = Math.max(0, (state.logScroll || 0) - 1);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      const maxScroll = Math.max(0, getMetFactionKeys().length - CONFIG.LOG_REP_ROWS);
+      state.logScroll = Math.min(maxScroll, (state.logScroll || 0) + 1);
+    }
     return;
   }
 
@@ -5811,7 +5966,7 @@ function drawPorts() {
       continue;
     }
 
-    const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+    const faction = FACTIONS[getPortFaction(p)] || FACTIONS.ottoman;
     const isNear = state.nearPort && state.nearPort.id === p.id;
 
     // 1. Pulsing arrival halo & harbour anchor marker at p.x, p.y (anchor position)
@@ -5923,7 +6078,7 @@ function drawPortLabels() {
     const isNear = state.nearPort && state.nearPort.id === p.id;
     const distToCam = Math.hypot(p.x - state.camera.x, p.y - state.camera.y);
     if ((state.showPortLabels && distToCam < 185) || isNear) {
-      const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+      const faction = FACTIONS[getPortFaction(p)] || FACTIONS.ottoman;
       const label = getPortDisplayName(p, false);
       const r = getPortLabelRect(p, worldViewTop);
       const lx = Math.max(3, Math.min(317 - r.w, Math.round(r.x - viewLeft)));
@@ -6548,7 +6703,7 @@ function getMinimapCache(mw, mh, hs) {
     const p = PORTS[i];
     const px = (p.x / WORLD.WIDTH) * off.width;
     const py = (p.y / WORLD.HEIGHT) * off.height;
-    c.fillStyle = (FACTIONS[p.owner] && FACTIONS[p.owner].color) || CPC.SEPIA;
+    c.fillStyle = (FACTIONS[getPortFaction(p)] && FACTIONS[getPortFaction(p)].color) || CPC.SEPIA;
     c.fillRect(px - dotS * 0.5, py - dotS * 0.5, dotS, dotS);
   }
 
@@ -6695,7 +6850,7 @@ function drawHUD() {
     const p = state.nearPort;
     const portTitle = `${t("NEAR_PORT")}: ${getPortDisplayName(p, true)}`;
     const enterHint = t("ENTER_PORT_HINT");
-    const factionName = t("FACTIONS")[p.owner];
+    const factionName = t("FACTIONS")[getPortFaction(p)];
     const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
 
     let portPanelY = 0;
@@ -7288,7 +7443,7 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineCo
 
 function drawPortScreen() {
   const p = state.currentPort || state.nearPort || candiaPort;
-  const faction = FACTIONS[p.owner] || FACTIONS.ottoman;
+  const faction = FACTIONS[getPortFaction(p)] || FACTIONS.ottoman;
   const now = state.animTime;
 
   // Outer port modal frame
@@ -7308,7 +7463,7 @@ function drawPortScreen() {
   drawText(ctx, getPortDisplayName(p, true), 28, 25, CPC.SEPIA, null, 8.8, true);
 
   const sizeLabel = t("PORT_SIZES")[p.size] || t("PORT_SIZES")[1];
-  const ownerLabel = `${t("OWNER")}: ${t("FACTIONS")[p.owner]}  |  ${sizeLabel}`;
+  const ownerLabel = `${t("OWNER")}: ${t("FACTIONS")[getPortFaction(p)]}  |  ${sizeLabel}`;
   drawText(ctx, ownerLabel, 28, 37, CPC.INK_BROWN, null, 6.2);
   drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.2);
   drawHeadingRule(28, 46.5, 264, CPC.SEPIA);
@@ -7481,9 +7636,12 @@ function drawLogScreen() {
   const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
   drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 73, CPC.MUTED_GOLD, null, fSmall);
 
-  const fKeys = Object.keys(FACTIONS);
-  for (let i = 0; i < fKeys.length; i++) {
-    const fk = fKeys[i];
+  const metKeys = getMetFactionKeys();
+  const repRows = CONFIG.LOG_REP_ROWS;
+  const maxScroll = Math.max(0, metKeys.length - repRows);
+  state.logScroll = Math.max(0, Math.min(maxScroll, state.logScroll || 0));
+  for (let i = 0; i < Math.min(repRows, metKeys.length); i++) {
+    const fk = metKeys[state.logScroll + i];
     const faction = FACTIONS[fk];
     const rel = state.relations[fk] || 0;
     const rowY = 81 + i * 9.5;
@@ -7514,7 +7672,8 @@ function drawLogScreen() {
   drawText(ctx, grantLine, 30, 160.5, CPC.SEPIA, null, fGrant, true);
 
   drawUiButton(LOG_CLOSE_RECT.x, LOG_CLOSE_RECT.y, LOG_CLOSE_RECT.w, LOG_CLOSE_RECT.h, t("LOG_CLOSE"), true, 5.4);
-  const hintStr = t("LOG_HINT");
+  let hintStr = t("LOG_HINT");
+  if (metKeys.length > repRows) hintStr += "   " + t("LOG_SCROLL");
   const hintW = measureTextWidth(ctx, hintStr, 4.8);
   drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 186, CPC.SEPIA, null, 4.8);
 }

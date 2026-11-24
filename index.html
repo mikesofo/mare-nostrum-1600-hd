@@ -1833,6 +1833,23 @@ function maybeStartPromotion(port) {
   return true;
 }
 
+// Debug helper: stage the next promotion at the current port.
+function debugStagePromotion() {
+  const port = state.currentPort || state.nearPort;
+  if (!port || CONFIG.PROMOTION_PORT_IDS.indexOf(port.id) < 0 || state.rank >= VENICE_RANKS.length - 1) {
+    playArcadeSound("warning");
+    return false;
+  }
+  const rank = state.rank + 1;
+  state.pendingRank = rank;
+  state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank) };
+  state.promotionBtnIndex = 0;
+  state.screen = "PROMOTION";
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+  return true;
+}
+
 function acceptPromotion() {
   const promo = state.promotion;
   if (!promo) return;
@@ -3689,6 +3706,12 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     state.showDebug = !state.showDebug;
     playBeep(state.showDebug ? 660 : 440, 0.04);
+    return;
+  }
+
+  // Debug promotion ceremony (Shift+P, only with #debug)
+  if (window.location.hash === "#debug" && code === "KeyP" && e.shiftKey) {
+    debugStagePromotion();
     return;
   }
 

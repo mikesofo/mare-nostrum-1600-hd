@@ -71,7 +71,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, worldToLonLat, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -81,7 +81,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawLandTintInto, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
+    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -220,7 +220,21 @@ const CONFIG = {
   HUD_SCALE: 0.5,             // HUD sizing multiplier
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 1,            // bump when the saved game format changes (old saves start a new game)
+  SAVE_VERSION: 2,            // bump when the saved game format changes (older saves load with defaults)
+
+  // Captain (Step 5A)
+  CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
+  CAPTAIN_START_HEALTH: 100,  // health is 0..100
+  CAPTAIN_BASE_SKILL: 3,      // every skill starts here
+  CAPTAIN_SPECIALTY_SKILL: 6, // the chosen specialty starts here
+  SKILL_EFFECT_PER_POINT: 0.012, // each skill point above base shifts a check by 1.2%
+  LEADERSHIP_CREW_BONUS: 1,   // max crew added per leadership point above base
+  LEADERSHIP_WAGE_PER_POINT: 0.05, // daily wages fall 5% per leadership point above base
+  AGEING_START: 40,           // skills start to decline from this age
+  AGEING_RATE: 0.35,          // chance per birthday after AGEING_START to lose one skill point
+  DAYS_PER_YEAR: 365,         // game days per birthday
+  HEALTH_PORT_RECOVERY: 5,    // health regained on entering port before AGEING_START
+  HEALTH_PORT_RECOVERY_OLD: 2, // ... and after it
 
   // Ship base speeds in world px/sec (before sail, wind and crew factors)
   SHIP_SPEED: { fusta: 54, galiot: 52, brigantine: 48, nave: 38, galley: 50 },
@@ -336,8 +350,36 @@ const STRINGS = {
     SAVE_DONE: "Το παιχνίδι αποθηκεύτηκε.",
     SAVE_EMPTY: "Δεν υπάρχει αποθηκευμένο ταξίδι.",
     SAVE_OLD_VERSION: "Η αποθήκευση είναι από παλαιότερη έκδοση. Ξεκινά νέο ταξίδι.",
+    SAVE_NEWER_VERSION: "Η αποθήκευση είναι από νεότερη έκδοση. Ξεκινά νέο ταξίδι.",
     LANG_LABEL: "ΓΛΩΣΣΑ",
     TITLE_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER:ΕΠΙΛΟΓΗ",
+    CAPTAIN_TITLE: "Ο ΚΑΠΕΤΑΝΙΟΣ",
+    CAPTAIN_CHOOSE: "ΔΙΑΛΕΞΕ ΕΙΔΙΚΟΤΗΤΑ",
+    CAPTAIN_SPECIALTY: "ΕΙΔΙΚΟΤΗΤΑ",
+    CAPTAIN_AGE: "ΗΛΙΚΙΑ",
+    CAPTAIN_HEALTH: "ΥΓΕΙΑ",
+    CAPTAIN_SKILLS: "ΙΚΑΝΟΤΗΤΕΣ",
+    CAPTAIN_START: "ΑΠΟΠΛΟΥΣ",
+    CAPTAIN_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER:ΑΠΟΠΛΟΥΣ  ESC:ΠΙΣΩ",
+    SKILL_NAVIGATION: "ΠΛΟΗΓΗΣΗ",
+    SKILL_GUNNERY: "ΠΥΡΟΒΟΛΙΚΗ",
+    SKILL_FENCING: "ΞΙΦΟΜΑΧΙΑ",
+    SKILL_TRADING: "ΕΜΠΟΡΙΟ",
+    SKILL_LEADERSHIP: "ΗΓΕΣΙΑ",
+    SPECIALTY_NAMES: {
+      navigator: "ΠΛΟΗΓΟΣ",
+      gunner: "ΠΥΡΟΒΟΛΗΤΗΣ",
+      fencer: "ΞΙΦΟΜΑΧΟΣ",
+      merchant: "ΕΜΠΟΡΟΣ",
+      leader: "ΗΓΕΤΗΣ"
+    },
+    SPECIALTY_DESCS: {
+      navigator: "Διαβάζει ανέμους και ρεύματα, και το πλοίο ταξιδεύει γρηγορότερα.",
+      gunner: "Σημαδεύει σίγουρα, και οι ομοβροντίες χτυπούν σκληρότερα.",
+      fencer: "Ξέρει να κρατά το ξίφος του σε κάθε μάχη σώμα με σώμα.",
+      merchant: "Γνωρίζει αγορές και κερδίζει καλύτερες τιμές στα λιμάνια.",
+      leader: "Εμπνέει το πλήρωμα, κρατά τους μισθούς χαμηλά και μαζεύει περισσότερους ναύτες."
+    },
     ENTER_PORT_HINT: "Enter: λιμάνι",
     PAUSED_TITLE: "ΠΑΥΣΗ ΠΛΟΥ",
     PAUSED_HINT: "ΠΑΤΗΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
@@ -556,8 +598,36 @@ const STRINGS = {
     SAVE_DONE: "Game saved.",
     SAVE_EMPTY: "No saved voyage found.",
     SAVE_OLD_VERSION: "The save is from an older version. Starting a new voyage.",
+    SAVE_NEWER_VERSION: "The save is from a newer version. Starting a new voyage.",
     LANG_LABEL: "LANGUAGE",
     TITLE_HINT: "ARROWS:SELECT  ENTER:CHOOSE",
+    CAPTAIN_TITLE: "YOUR CAPTAIN",
+    CAPTAIN_CHOOSE: "CHOOSE A SPECIALTY",
+    CAPTAIN_SPECIALTY: "SPECIALTY",
+    CAPTAIN_AGE: "AGE",
+    CAPTAIN_HEALTH: "HEALTH",
+    CAPTAIN_SKILLS: "SKILLS",
+    CAPTAIN_START: "SET SAIL",
+    CAPTAIN_HINT: "ARROWS:SELECT  ENTER:SET SAIL  ESC:BACK",
+    SKILL_NAVIGATION: "NAVIGATION",
+    SKILL_GUNNERY: "GUNNERY",
+    SKILL_FENCING: "FENCING",
+    SKILL_TRADING: "TRADING",
+    SKILL_LEADERSHIP: "LEADERSHIP",
+    SPECIALTY_NAMES: {
+      navigator: "NAVIGATOR",
+      gunner: "GUNNER",
+      fencer: "FENCER",
+      merchant: "MERCHANT",
+      leader: "LEADER"
+    },
+    SPECIALTY_DESCS: {
+      navigator: "Reads winds and currents, and the ship sails faster.",
+      gunner: "Aims true, and your broadsides hit harder.",
+      fencer: "A steady blade for boarding fights.",
+      merchant: "Knows markets and bargains for better prices in port.",
+      leader: "Inspires the crew, keeps wages low and attracts more sailors."
+    },
     ENTER_PORT_HINT: "Enter: port",
     PAUSED_TITLE: "VOYAGE PAUSED",
     PAUSED_HINT: "PRESS P OR ESC TO RESUME",
@@ -754,6 +824,17 @@ const GOODS = {
   cloth:   { id: "cloth",   name: { el: "ΥΦΑΣΜΑ",       en: "CLOTH" },       basePrice: 34 },
   weapons: { id: "weapons", name: { el: "ΟΠΛΑ",         en: "WEAPONS" },     basePrice: 55 }
 };
+
+// Captain specialties chosen when starting a new voyage (skills are 1..10)
+const CAPTAIN_SKILLS = ["navigation", "gunnery", "fencing", "trading", "leadership"];
+const CAPTAIN_SPECIALTIES = {
+  navigator: { id: "navigator", skill: "navigation" },
+  gunner:    { id: "gunner",    skill: "gunnery" },
+  fencer:    { id: "fencer",    skill: "fencing" },
+  merchant:  { id: "merchant",  skill: "trading" },
+  leader:    { id: "leader",    skill: "leadership" }
+};
+const CAPTAIN_SPECIALTY_ORDER = ["navigator", "gunner", "fencer", "merchant", "leader"];
 
 // Ship types data (fusta, galiot, brigantine, merchant round ship / nave, Ottoman galley)
 const SHIPS = {
@@ -1257,6 +1338,13 @@ function saveGame() {
     food: state.food,
     crew: state.crew,
     morale: state.morale,
+    captain: {
+      specialty: state.captain.specialty,
+      age: state.captain.age,
+      health: state.captain.health,
+      nextAgeDay: state.captain.nextAgeDay,
+      skills: state.captain.skills
+    },
     playTime: state.playTime,
     ship: {
       type: state.ship.type,
@@ -1293,17 +1381,42 @@ function loadGame() {
     playArcadeSound("warning");
     return false;
   }
-  if (data.version !== CONFIG.SAVE_VERSION) {
+  // Older saves are accepted; any fields they lack keep the new-game defaults.
+  if (Number(data.version) > CONFIG.SAVE_VERSION) {
     resetNewGame();
-    state.hudNoticeKey = "SAVE_OLD_VERSION";
-    state.hudNoticeText = t("SAVE_OLD_VERSION");
+    state.hudNoticeKey = "SAVE_NEWER_VERSION";
+    state.hudNoticeText = t("SAVE_NEWER_VERSION");
     state.hudNoticeUntil = performance.now() + 4000;
     playArcadeSound("warning");
     return false;
   }
 
   resetNewGame();
+  const cd = data.captain || {};
+  const cSpec = CAPTAIN_SPECIALTIES[cd.specialty];
+  if (cSpec) {
+    state.captain.specialty = cSpec.id;
+    state.captain.age = Math.max(18, Math.min(120, Number(cd.age) || CONFIG.CAPTAIN_START_AGE));
+    state.captain.health = Math.max(0, Math.min(100, Number(cd.health) || CONFIG.CAPTAIN_START_HEALTH));
+  }
+  const savedSkills = cd.skills || {};
+  for (let i = 0; i < CAPTAIN_SKILLS.length; i++) {
+    const skillId = CAPTAIN_SKILLS[i];
+    // Saves from the first 5A draft used seamanship/commerce.
+    const savedSkill = savedSkills[skillId] !== undefined ? savedSkills[skillId]
+      : skillId === "navigation" ? savedSkills.seamanship
+      : skillId === "trading" ? savedSkills.commerce
+      : undefined;
+    if (Number.isFinite(Number(savedSkill))) {
+      state.captain.skills[skillId] = Math.max(1, Math.min(10, Math.round(Number(savedSkill))));
+    }
+  }
   state.day = Math.max(1, Number(data.day) || 1);
+  const yearsDone = Math.floor((state.day - 1) / CONFIG.DAYS_PER_YEAR);
+  const savedNextAgeDay = Number(cd.nextAgeDay);
+  state.captain.nextAgeDay = Number.isFinite(savedNextAgeDay) && savedNextAgeDay > 0
+    ? savedNextAgeDay
+    : (yearsDone + 1) * CONFIG.DAYS_PER_YEAR;
   state.dayProgress = Math.max(0, Math.min(0.999, Number(data.dayProgress) || 0));
   state.nextEncounterDay = Math.max(1, Number(data.nextEncounterDay) || state.day + 3);
   state.gold = Math.max(0, Number(data.gold) || 0);
@@ -1398,6 +1511,66 @@ function loadGame() {
 
 const candiaPort = PORTS[0];
 
+function createCaptain(specialtyId) {
+  const specialty = CAPTAIN_SPECIALTIES[specialtyId] || CAPTAIN_SPECIALTIES.merchant;
+  const skills = Object.create(null);
+  for (let i = 0; i < CAPTAIN_SKILLS.length; i++) {
+    skills[CAPTAIN_SKILLS[i]] = CONFIG.CAPTAIN_BASE_SKILL;
+  }
+  skills[specialty.skill] = CONFIG.CAPTAIN_SPECIALTY_SKILL;
+  return {
+    specialty: specialty.id,
+    age: CONFIG.CAPTAIN_START_AGE,
+    health: CONFIG.CAPTAIN_START_HEALTH,
+    nextAgeDay: CONFIG.DAYS_PER_YEAR,
+    skills: skills
+  };
+}
+
+function getCaptainSkill(id) {
+  const value = state.captain && state.captain.skills ? Number(state.captain.skills[id]) : CONFIG.CAPTAIN_BASE_SKILL;
+  return Number.isFinite(value) ? Math.max(1, Math.min(10, value)) : CONFIG.CAPTAIN_BASE_SKILL;
+}
+
+// The base skill is neutral; each point above it shifts a check by CONFIG.SKILL_EFFECT_PER_POINT.
+function getCaptainSkillFactor(id) {
+  return 1 + (getCaptainSkill(id) - CONFIG.CAPTAIN_BASE_SKILL) * CONFIG.SKILL_EFFECT_PER_POINT;
+}
+
+// Max crew grows a little with leadership, which also lowers daily wages.
+function getPlayerMaxCrew() {
+  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
+  const bonus = Math.max(0, getCaptainSkill("leadership") - CONFIG.CAPTAIN_BASE_SKILL) * CONFIG.LEADERSHIP_CREW_BONUS;
+  return spec.maxCrew + bonus;
+}
+
+// Called whenever a game day passes: birthdays and old-age decline.
+function updateCaptainDaily() {
+  const captain = state.captain;
+  if (!captain) return;
+  while (state.day >= captain.nextAgeDay) {
+    captain.age++;
+    captain.nextAgeDay += CONFIG.DAYS_PER_YEAR;
+    if (captain.age >= CONFIG.AGEING_START && Math.random() < CONFIG.AGEING_RATE) {
+      const candidates = CAPTAIN_SKILLS.filter((id) => captain.skills[id] > 1);
+      if (candidates.length > 0) {
+        const id = candidates[Math.floor(Math.random() * candidates.length)];
+        captain.skills[id]--;
+      }
+    }
+  }
+}
+
+// Ports are restful: health recovers a little on arrival, slower in old age.
+function recoverCaptainHealthInPort() {
+  const captain = state.captain;
+  if (!captain) return;
+  const amount = captain.age >= CONFIG.AGEING_START
+    ? CONFIG.HEALTH_PORT_RECOVERY_OLD
+    : CONFIG.HEALTH_PORT_RECOVERY;
+  captain.health = Math.min(100, captain.health + amount);
+}
+
 const state = {
   lang: loadPref("mn1600_lang", "el") === "en" ? "en" : "el",
   muted: loadPref("mn1600_mute", "0") === "1",
@@ -1417,6 +1590,7 @@ const state = {
   screen: "TITLE", // "TITLE", "MAP", "MENU", ...
   menuIndex: 0,
   titleIndex: 0,
+  captainIndex: 0,
   titleNoticeKey: "",
   chartMode: false,
   navTarget: null,
@@ -1432,6 +1606,7 @@ const state = {
   food: 60,
   crew: 30,
   morale: 100,
+  captain: createCaptain("merchant"),
 
   // Player ship starting at Candia harbor entrance
   ship: {
@@ -1849,7 +2024,6 @@ function resolveSeaBattle(outcome) {
   const b = state.battle;
   if (!b) return;
   const ref = b.enemy.ref;
-  const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
 
   const summary = {
     outcome, // "WIN", "LOSE", "ESCAPE"
@@ -1867,7 +2041,7 @@ function resolveSeaBattle(outcome) {
     const freeSpace = getFreeCargoSpace();
     const rawCargo = Math.max(2, Math.round(((ref && ref.cargoQty) || 10) * CONFIG.BATTLE_LOOT_CARGO));
     const lootQty = Math.min(freeSpace, rawCargo);
-    const maxJoin = Math.max(0, pSpec.maxCrew - state.crew);
+    const maxJoin = Math.max(0, getPlayerMaxCrew() - state.crew);
     const joinedCrew = Math.min(maxJoin, 1 + Math.floor(Math.random() * 4));
 
     state.gold += lootGold;
@@ -1967,6 +2141,7 @@ function fireBroadside(isPlayer, side) {
   const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
   const ballSpeed = 105;
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
+  const gunneryFactor = isPlayer ? getCaptainSkillFactor("gunnery") : 1;
 
   for (let i = 0; i < volleyCount; i++) {
     const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * 3.2 * bScale;
@@ -1982,7 +2157,7 @@ function fireBroadside(isPlayer, side) {
       vy: Math.sin(fireAngle + spread) * ballSpeed,
       traveled: 0,
       maxRange: 108,
-      hullDmg: Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)),
+      hullDmg: Math.max(1, Math.round(Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)) * gunneryFactor)),
       crewDmg: 1
     });
 
@@ -2152,13 +2327,16 @@ function openPortScreen(port) {
   state.portNoticeKey = "";
   state.portArriveAnimUntil = performance.now() + 700;
   clearHeldKeys();
+  recoverCaptainHealthInPort();
   saveGame(); // autosave on entering any port
   playArcadeSound("portArrive");
   return true;
 }
 
 function getDailyWageCost() {
-  return Math.max(1, Math.round(state.crew / CONFIG.WAGE_CREW_DIVISOR));
+  const leadership = getCaptainSkill("leadership");
+  const wageFactor = Math.max(0.5, 1 - (leadership - CONFIG.CAPTAIN_BASE_SKILL) * CONFIG.LEADERSHIP_WAGE_PER_POINT);
+  return Math.max(1, Math.round(state.crew / CONFIG.WAGE_CREW_DIVISOR * wageFactor));
 }
 
 function getDailyFoodRations() {
@@ -2205,15 +2383,16 @@ function buyProvisions(requestedQty = 1) {
 function getBuyPrice(port, good) {
   const p = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
   const base = getPrice(port, good);
+  const bargain = getCaptainSkillFactor("trading");
   if (p && isHostilePort(p)) {
-    return Math.round(base * CONFIG.HOSTILE_PRICE_SURCHARGE);
+    return Math.max(1, Math.round(base * CONFIG.HOSTILE_PRICE_SURCHARGE / bargain));
   }
-  return base;
+  return Math.max(1, Math.round(base / bargain));
 }
 
 function getSellPrice(port, good) {
   // Preserve the spread at low prices instead of rounding it away.
-  return Math.max(1, Math.floor(getPrice(port, good) * CONFIG.SELL_SPREAD));
+  return Math.max(1, Math.floor(getPrice(port, good) * CONFIG.SELL_SPREAD * getCaptainSkillFactor("trading")));
 }
 
 function getCargoCapacity() {
@@ -2355,8 +2534,7 @@ function getSailorHireCost(port) {
 
 function hireSailors() {
   const port = state.currentPort || state.nearPort || candiaPort;
-  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
-  const maxCrew = spec.maxCrew;
+  const maxCrew = getPlayerMaxCrew();
   if (state.crew >= maxCrew) {
     state.tavernMsgKey = "CREW_FULL";
     playBeep(440, 0.05);
@@ -2552,7 +2730,7 @@ function activatePortButton(idx) {
   }
 }
 
-function resetNewGame() {
+function resetNewGame(specialtyId = "merchant") {
   initCargo();
   initMarkets();
   initRelations();
@@ -2561,6 +2739,7 @@ function resetNewGame() {
   clearPriceCache();
   shipWakeTrail.length = 0;
   wakeSpawnAccum = 0;
+  state.captain = createCaptain(specialtyId);
   state.encounterShip = null;
   state.encounterNoticeKey = "";
   state.battle = null;
@@ -3172,6 +3351,25 @@ window.addEventListener("keydown", (e) => {
       playBeep(380, 0.04);
     } else if (isEnter || code === "Space") {
       activateTitleButton(state.titleIndex);
+    }
+    return;
+  }
+
+  // Specialty screen navigation
+  if (state.screen === "SPECIALTY") {
+    const count = CAPTAIN_SPECIALTY_ORDER.length;
+    if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
+      state.captainIndex = (state.captainIndex + count - 1) % count;
+      playBeep(480, 0.04);
+    } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
+      state.captainIndex = (state.captainIndex + 1) % count;
+      playBeep(380, 0.04);
+    } else if (isEnter || code === "Space") {
+      activateSpecialty(state.captainIndex);
+    } else if (code === "Escape") {
+      state.screen = "TITLE";
+      clearHeldKeys();
+      playBeep(440, 0.05);
     }
     return;
   }
@@ -3808,7 +4006,7 @@ function updateSimulation(dt) {
   const crewSpeedFactor = state.crew < CONFIG.MIN_CREW_TO_SAIL
     ? 0.25
     : state.crew < CONFIG.MIN_CREW_TO_FIGHT ? 0.45 : 1.0;
-  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor;
+  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor * getCaptainSkillFactor("navigation");
   const accelRate = targetSpeed > state.ship.speed ? 1.7 : 2.3;
   state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * accelRate);
   if (state.ship.sailLevel === 0 && state.ship.speed < 0.15) {
@@ -3864,6 +4062,7 @@ function updateSimulation(dt) {
       state.day++;
       recoverMarketsDaily();
       refillSailorPoolsDaily();
+      updateCaptainDaily();
 
       const dailyFood = getDailyFoodRations();
       const dailyGoldCost = getDailyTotalGoldCost();
@@ -5377,8 +5576,7 @@ function activateMenuButton(idx) {
     clearHeldKeys();
     playBeep(587, 0.06);
   } else if (idx === 1) {
-    resetNewGame();
-    playBeep(523, 0.08, 784);
+    openSpecialtyScreen();
   } else if (idx === 2) {
     toggleLanguage();
   } else if (idx === 3) {
@@ -5609,12 +5807,11 @@ function drawHUD() {
   const r = Math.max(1.8, 3.5 * hs);
 
   // 1. Top-left compact status panel grouping Day, Gold, Cargo, Crew (+ Hull & Food)
-  const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
   const cargoUsed = getCargoUsed();
   const cargoCap = getCargoCapacity();
   const dayStr = `${t("DAY")} ${state.day}`;
   const goldStr = `${t("GOLD")} ${state.gold}`;
-  const restStr = `  ${t("CARGO_HELD")}:${cargoUsed}/${cargoCap}  ${t("CREW")}:${state.crew}/${shipSpec.maxCrew}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("FOOD")}:${state.food}${state.debt > 0 ? `  ${t("DEBT")}:${state.debt}` : ""}`;
+  const restStr = `  ${t("CARGO_HELD")}:${cargoUsed}/${cargoCap}  ${t("CREW")}:${state.crew}/${getPlayerMaxCrew()}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("FOOD")}:${state.food}${state.debt > 0 ? `  ${t("DEBT")}:${state.debt}` : ""}`;
 
   const iconR = Math.max(1.1, 2.2 * hs);
   const dayW = measureTextWidth(ctx, dayStr, fMain);
@@ -5802,14 +5999,29 @@ function getTitleItems() {
   return items;
 }
 
+function openSpecialtyScreen() {
+  state.screen = "SPECIALTY";
+  state.captainIndex = Math.max(0, Math.min(CAPTAIN_SPECIALTY_ORDER.length - 1, state.captainIndex));
+  state.titleNoticeKey = "";
+  state.paused = false;
+  clearHeldKeys();
+  playBeep(587, 0.06, 784);
+}
+
+function activateSpecialty(idx) {
+  if (idx < 0 || idx >= CAPTAIN_SPECIALTY_ORDER.length) return;
+  state.captainIndex = idx;
+  resetNewGame(CAPTAIN_SPECIALTY_ORDER[idx]);
+  playBeep(523, 0.08, 784);
+}
+
 function activateTitleButton(idx) {
   const items = getTitleItems();
   if (idx < 0 || idx >= items.length) return;
   state.titleIndex = idx;
   const id = items[idx].id;
   if (id === "NEW") {
-    resetNewGame();
-    playBeep(523, 0.08, 784);
+    openSpecialtyScreen();
   } else if (id === "CONTINUE") {
     loadGame();
   } else if (id === "LANG") {
@@ -5848,6 +6060,51 @@ function drawTitleScreen() {
     const noteW = measureTextWidth(ctx, noteStr, 5.6, true);
     drawText(ctx, noteStr, (VIEW.W - noteW) * 0.5, 176, CPC.FADED_RED, null, 5.6, true);
   }
+}
+
+function drawSpecialtyScreen() {
+  drawRoundedPanel(16, 12, 288, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawRoundedPanel(19, 15, 282, 170, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.6);
+
+  const titleStr = t("CAPTAIN_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 12.0, true);
+  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 23, CPC.SEPIA, null, 12.0, true);
+
+  const subStr = t("CAPTAIN_CHOOSE");
+  const subW = measureTextWidth(ctx, subStr, 6.8, true);
+  drawText(ctx, subStr, (VIEW.W - subW) * 0.5, 39, CPC.INK_BROWN, null, 6.8, true);
+  drawHeadingRule(70, 50, 180, CPC.SEPIA);
+
+  const names = t("SPECIALTY_NAMES");
+  const descs = t("SPECIALTY_DESCS");
+  for (let i = 0; i < CAPTAIN_SPECIALTY_ORDER.length; i++) {
+    const id = CAPTAIN_SPECIALTY_ORDER[i];
+    const spec = CAPTAIN_SPECIALTIES[id];
+    const b = SPECIALTY_BTN_RECTS[i];
+    const selected = state.captainIndex === i;
+    const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
+    const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
+    const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
+    const textC = selected ? CPC.INDIGO_INK : CPC.INK_BROWN;
+
+    drawRoundedPanel(b.x, b.y, b.w, b.h, 3.6, topC, botC, trimC, selected ? 1.25 : 1);
+    if (selected) {
+      traceRoundedRect(b.x + 1.2, b.y + 1.2, b.w - 2.4, b.h - 2.4, 2.6);
+      ctx.lineWidth = 0.6;
+      ctx.strokeStyle = CPC.INDIGO_INK;
+      ctx.stroke();
+    }
+
+    drawText(ctx, selected ? `» ${names[id]} «` : names[id], b.x + 7, b.y + 2.4, textC, null, 6.2, selected);
+    const skillStr = `${t("SKILL_" + spec.skill.toUpperCase())} ${CONFIG.CAPTAIN_SPECIALTY_SKILL}/10`;
+    const skillW = measureTextWidth(ctx, skillStr, 4.4);
+    drawText(ctx, skillStr, b.x + b.w - 7 - skillW, b.y + 3.8, CPC.SEPIA, null, 4.4);
+    drawWrappedText(ctx, descs[id], b.x + 7, b.y + 10.0, b.w - 14, 4.6, textC, null, 3.9);
+  }
+
+  const hintStr = t("CAPTAIN_HINT");
+  const hintW = measureTextWidth(ctx, hintStr, 5.2);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 166, CPC.SEPIA, null, 5.2);
 }
 
 function drawMenuModal() {
@@ -5912,6 +6169,14 @@ const TITLE_BTN_RECTS = [
   { x: 70, y: 138, w: 180, h: 16 }
 ];
 
+const SPECIALTY_BTN_RECTS = [
+  { x: 52, y: 56,  w: 216, h: 19.2 },
+  { x: 52, y: 76.8, w: 216, h: 19.2 },
+  { x: 52, y: 97.6, w: 216, h: 19.2 },
+  { x: 52, y: 118.4, w: 216, h: 19.2 },
+  { x: 52, y: 139.2, w: 216, h: 19.2 }
+];
+
 const BATTLE_RESULT_BTN_RECT = { x: 96, y: 134, w: 128, h: 20 };
 
 canvas.addEventListener("mousemove", (e) => {
@@ -5930,6 +6195,17 @@ canvas.addEventListener("mousemove", (e) => {
       const b = TITLE_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.titleIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "SPECIALTY") {
+    for (let i = 0; i < SPECIALTY_BTN_RECTS.length; i++) {
+      const b = SPECIALTY_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.captainIndex = i;
         return;
       }
     }
@@ -6022,6 +6298,17 @@ canvas.addEventListener("click", (e) => {
       const b = TITLE_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         activateTitleButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "SPECIALTY") {
+    for (let i = 0; i < SPECIALTY_BTN_RECTS.length; i++) {
+      const b = SPECIALTY_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        activateSpecialty(i);
         return;
       }
     }
@@ -6338,31 +6625,39 @@ function drawRelationBar(x, y, w, h, value, color) {
 function drawLogScreen() {
   const hs = getHudScale();
   const fTitle = getHudFontSize(20, hs);
-  const fBody = getHudFontSize(11.2, hs);
+  const fBody = getHudFontSize(10.2, hs);
+  const fSkills = getHudFontSize(8.6, hs);
   const fSmall = getHudFontSize(10.0, hs);
-  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
+  const captain = state.captain;
+  const specialtyName = t("SPECIALTY_NAMES")[captain.specialty] || "";
 
   drawRoundedPanel(12, 8, 296, 184, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
   drawText(ctx, t("LOG_TITLE"), 24, 15, CPC.SEPIA, null, fTitle, true);
   drawHeadingRule(24, 26, 272, CPC.SEPIA);
 
-  drawText(ctx, `${t("LOG_DAYS_AT_SEA")}: ${state.day}   ${t("GOLD")}: ${state.gold}   ${t("FOOD")}: ${state.food}`, 24, 32, CPC.INK_BROWN, null, fBody);
-  drawText(ctx, `${t("SHIP")}: ${getShipTypeName(state.ship.type)}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${spec.maxCrew}`, 24, 41, CPC.INK_BROWN, null, fBody);
+  drawText(ctx, `${t("CAPTAIN_AGE")}: ${captain.age}   ${t("CAPTAIN_HEALTH")}: ${captain.health}   ${t("CAPTAIN_SPECIALTY")}: ${specialtyName}`, 24, 32, CPC.INK_BROWN, null, fBody);
+  const skillStr = CAPTAIN_SKILLS.map((id) => `${t("SKILL_" + id.toUpperCase())} ${captain.skills[id]}`).join("  ");
+  let fSkillLine = fSkills;
+  const skillW = measureTextWidth(ctx, skillStr, fSkillLine);
+  if (skillW > 272) fSkillLine = Math.max(5.6, fSkillLine * (272 / skillW));
+  drawText(ctx, skillStr, 24, 40, CPC.SEPIA, null, fSkillLine);
+  drawText(ctx, `${t("LOG_DAYS_AT_SEA")}: ${state.day}   ${t("GOLD")}: ${state.gold}   ${t("FOOD")}: ${state.food}`, 24, 48, CPC.INK_BROWN, null, fBody);
+  drawText(ctx, `${t("SHIP")}: ${getShipTypeName(state.ship.type)}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}`, 24, 56, CPC.INK_BROWN, null, fBody);
   const cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "");
-  drawText(ctx, cargoStr, 24, 50, state.debt > 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fBody);
+  drawText(ctx, cargoStr, 24, 64, state.debt > 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fBody);
 
-  drawHeadingRule(24, 56, 272, CPC.SEPIA);
-  drawText(ctx, t("LOG_REPUTATION"), 24, 61, CPC.SEPIA, null, getHudFontSize(12.8, hs), true);
-  drawText(ctx, t("LOG_HOSTILE"), 108, 62, CPC.FADED_RED, null, fSmall);
+  drawHeadingRule(24, 68, 272, CPC.SEPIA);
+  drawText(ctx, t("LOG_REPUTATION"), 24, 72, CPC.SEPIA, null, getHudFontSize(12.8, hs), true);
+  drawText(ctx, t("LOG_HOSTILE"), 108, 73, CPC.FADED_RED, null, fSmall);
   const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
-  drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 62, CPC.MUTED_GOLD, null, fSmall);
+  drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 73, CPC.MUTED_GOLD, null, fSmall);
 
   const fKeys = Object.keys(FACTIONS);
   for (let i = 0; i < fKeys.length; i++) {
     const fk = fKeys[i];
     const faction = FACTIONS[fk];
     const rel = state.relations[fk] || 0;
-    const rowY = 72 + i * 11;
+    const rowY = 81 + i * 9.5;
     drawText(ctx, t("FACTIONS")[fk], 24, rowY, CPC.INK_BROWN, null, fSmall);
     const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
     drawRelationBar(108, rowY + 1, 124, 5, rel, barColor);
@@ -6386,7 +6681,6 @@ function drawTavernScreen() {
   const fTitle = getHudFontSize(18, hs);
   const fBody = getHudFontSize(11.6, hs);
   const fSmall = getHudFontSize(10.4, hs);
-  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
   const pool = state.sailorPools ? state.sailorPools[p.id] : null;
 
   drawRoundedPanel(18, 14, 284, 172, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
@@ -6395,7 +6689,7 @@ function drawTavernScreen() {
   drawText(ctx, titleStr, 28, 20, CPC.SEPIA, null, fTitle, true);
   drawHeadingRule(28, 31, 264, CPC.SEPIA);
 
-  const statusStr = `${t("GOLD")} ${state.gold}   ${t("CREW")} ${state.crew}/${spec.maxCrew}   ${t("DAY")} ${state.day}`;
+  const statusStr = `${t("GOLD")} ${state.gold}   ${t("CREW")} ${state.crew}/${getPlayerMaxCrew()}   ${t("DAY")} ${state.day}`;
   drawText(ctx, statusStr, 28, 37, CPC.INK_BROWN, null, fBody);
   const hireStr = `${t("SAILORS_AVAILABLE")}: ${pool ? pool.count : 0}   ${t("HIRE_COST")}: ${getSailorHireCost(p)}`;
   drawText(ctx, hireStr, 28, 46, CPC.INK_BROWN, null, fBody);
@@ -6858,8 +7152,7 @@ function drawBattleScreen() {
   const r = Math.max(1.8, 3.5 * hs);
   const statH = Math.ceil(fStat + padY * 2);
 
-  const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
-  const pText = `${getShipTypeName(state.ship.type)}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("CREW")}:${state.crew}/${pSpec.maxCrew}`;
+  const pText = `${getShipTypeName(state.ship.type)}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("CREW")}:${state.crew}/${getPlayerMaxCrew()}`;
   const pW = Math.ceil(measureTextWidth(ctx, pText, fStat) + padX * 2);
   drawRoundedPanel(3, 2, pW, statH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
   drawText(ctx, pText, 3 + padX, 2 + padY - 0.3, CPC.INK_BROWN, null, fStat);
@@ -7166,13 +7459,17 @@ function buildModalBackground() {
 }
 
 function render() {
-  if (state.screen === "TITLE") {
+  if (state.screen === "TITLE" || state.screen === "SPECIALTY") {
     ctx.save();
     ctx.fillStyle = PALETTE[18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
     ctx.translate(VIEW_OFFSET_X, 0);
     ctx.scale(VIEW_SCALE, VIEW_SCALE);
-    drawTitleScreen();
+    if (state.screen === "SPECIALTY") {
+      drawSpecialtyScreen();
+    } else {
+      drawTitleScreen();
+    }
     ctx.restore();
     return;
   }

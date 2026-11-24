@@ -237,7 +237,7 @@ const CONFIG = {
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 3,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 4,            // bump when the saved game format changes (older saves load with defaults)
 
   // Captain (Step 5A)
   CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
@@ -1549,6 +1549,13 @@ function loadGame() {
   }
 
   resetNewGame();
+  // Saves before v4 store pixel coordinates from the old Aegean map, which do
+  // not exist on the Europe map: resume at the last port visited (or Candia).
+  const legacyMapSave = Number(data.version || 0) < CONFIG.SAVE_VERSION;
+  const legacyPortId = data.lastNearPortId || data.nearPortId || "";
+  const legacyHomePort = legacyMapSave
+    ? (PORTS.find((p) => p.id === legacyPortId) || candiaPort)
+    : null;
   const cd = data.captain || {};
   const cSpec = CAPTAIN_SPECIALTIES[cd.specialty];
   if (cSpec) {
@@ -1619,9 +1626,13 @@ function loadGame() {
   const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
   state.ship.maxHull = Math.max(1, Number(sd.maxHull) || spec.maxHull);
   state.ship.hull = Math.max(1, Math.min(state.ship.maxHull, Number(sd.hull) || state.ship.maxHull));
-  if (typeof sd.x === "number" && typeof sd.y === "number") {
+  if (!legacyMapSave && typeof sd.x === "number" && typeof sd.y === "number") {
     state.ship.x = sd.x;
     state.ship.y = sd.y;
+  }
+  if (legacyMapSave) {
+    state.ship.x = legacyHomePort.seaX;
+    state.ship.y = legacyHomePort.seaY;
   }
   if (typeof sd.angle === "number") state.ship.angle = sd.angle;
   const sailLevels = [0, 1, 2, 3];
@@ -1637,7 +1648,10 @@ function loadGame() {
   state.wind.waveAngle = state.wind.angle;
   state.wind.waveStrength = state.wind.strength;
 
-  if (data.camera) {
+  if (legacyMapSave) {
+    state.camera.x = state.ship.x;
+    state.camera.y = state.ship.y;
+  } else if (data.camera) {
     state.camera.x = Number(data.camera.x) || state.ship.x;
     state.camera.y = Number(data.camera.y) || state.ship.y;
   }
@@ -1685,8 +1699,10 @@ function loadGame() {
   }
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
-  state.nearPort = nPort || null;
-  state.lastNearPortId = data.lastNearPortId || (nPort ? nPort.id : null);
+  state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
+  state.lastNearPortId = legacyMapSave
+    ? legacyHomePort.id
+    : (data.lastNearPortId || (nPort ? nPort.id : null));
 
   clampShipToWorld();
   clearPriceCache();

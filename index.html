@@ -1644,8 +1644,47 @@ generatePortsFromMapData();
 
 // Projected Aegean coastline polygons from window.MAP_DATA.coast
 let COAST_POLYGONS = [];
+// Large coastline rings get an edge bucket per 128 px latitude band, so the
+// exact point test only scans edges that can cross the point's latitude.
+const COAST_EDGE_BUCKET = 128;
 // Navigable rivers and estuary channels, projected once to world coordinates.
 let RIVER_LINES = [];
+// Coarse 256 px spatial index of river segments. Each cell lists every segment
+// whose box (inflated by the widest query radius) overlaps it, so per-point
+// river tests only inspect a handful of segments.
+const RIVER_SEGMENT_CELL = 256;
+const RIVER_SEGMENT_KEY_STRIDE = 4096;
+let RIVER_SEGMENT_GRID = new Map();
+
+function riverSegmentKey(cx, cy) {
+  return cy * RIVER_SEGMENT_KEY_STRIDE + cx;
+}
+
+function buildRiverSegmentIndex() {
+  RIVER_SEGMENT_GRID = new Map();
+  const pad = CONFIG.RIVER_WIDTH_PX + 2;
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const segs = RIVER_LINES[i].segments;
+    for (let j = 0; j < segs.length; j += 4) {
+      const x1 = segs[j], y1 = segs[j + 1], x2 = segs[j + 2], y2 = segs[j + 3];
+      const cx0 = Math.floor((Math.min(x1, x2) - pad) / RIVER_SEGMENT_CELL);
+      const cx1 = Math.floor((Math.max(x1, x2) + pad) / RIVER_SEGMENT_CELL);
+      const cy0 = Math.floor((Math.min(y1, y2) - pad) / RIVER_SEGMENT_CELL);
+      const cy1 = Math.floor((Math.max(y1, y2) + pad) / RIVER_SEGMENT_CELL);
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const key = riverSegmentKey(cx, cy);
+          let list = RIVER_SEGMENT_GRID.get(key);
+          if (!list) {
+            list = [];
+            RIVER_SEGMENT_GRID.set(key, list);
+          }
+          list.push(x1, y1, x2, y2);
+        }
+      }
+    }
+  }
+}
 
 function buildRiverLinesFromData() {
   RIVER_LINES = [];
@@ -1710,6 +1749,7 @@ function syncMapAndPortsFromData() {
 
   computeWorldSize();
   buildRiverLinesFromData();
+  buildRiverSegmentIndex();
 
   // Project all real coastline polygons and precompute bounding boxes + approximate area
   COAST_POLYGONS = [];
@@ -1741,6 +1781,7 @@ function syncMapAndPortsFromData() {
       area: Math.abs(signedArea2) * 0.5
     });
   }
+  prepareCoastEdgeBuckets();
 
   // Update PORTS positions from window.MAP_DATA.ports (anchor for docking/markers, town for houses)
   const mdPorts = md.ports || {};
@@ -4353,6 +4394,48 @@ function pointInPolygon(px, py, pts) {
   return inside;
 }
 
+// Build the latitude buckets once per large ring; tiny rings are cheaper to
+// scan directly and would waste memory.
+function prepareCoastEdgeBuckets() {
+  const bucketCount = Math.ceil(WORLD.HEIGHT / COAST_EDGE_BUCKET) + 1;
+  for (let p = 0; p < COAST_POLYGONS.length; p++) {
+    const poly = COAST_POLYGONS[p];
+    const pts = poly.points;
+    if (pts.length < 256) continue;
+    const buckets = new Array(bucketCount);
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const y0 = Math.min(pts[i][1], pts[j][1]);
+      const y1 = Math.max(pts[i][1], pts[j][1]);
+      const b0 = Math.max(0, Math.floor(y0 / COAST_EDGE_BUCKET));
+      const b1 = Math.min(bucketCount - 1, Math.floor(y1 / COAST_EDGE_BUCKET));
+      for (let b = b0; b <= b1; b++) {
+        if (!buckets[b]) buckets[b] = [];
+        buckets[b].push(i);
+      }
+    }
+    poly.edgeBuckets = buckets;
+  }
+}
+
+function pointInPolygonPrepared(px, py, poly) {
+  if (!poly.edgeBuckets) return pointInPolygon(px, py, poly.points);
+  const b = Math.max(0, Math.min(poly.edgeBuckets.length - 1, Math.floor(py / COAST_EDGE_BUCKET)));
+  const edges = poly.edgeBuckets[b];
+  if (!edges) return false;
+  const pts = poly.points;
+  let inside = false;
+  for (let e = 0; e < edges.length; e++) {
+    const i = edges[e];
+    const j = i === 0 ? pts.length - 1 : i - 1;
+    const xi = pts[i][0], yi = pts[i][1];
+    const xj = pts[j][0], yj = pts[j][1];
+    const intersect = ((yi > py) !== (yj > py)) &&
+      (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-7) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 function distanceSqToSegment(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -4369,14 +4452,13 @@ function distanceSqToSegment(px, py, x1, y1, x2, y2) {
 function isPointNearRiver(x, y, radius) {
   const r = radius === undefined ? CONFIG.RIVER_WIDTH_PX * 0.5 : radius;
   const rSq = r * r;
-  for (let i = 0; i < RIVER_LINES.length; i++) {
-    const rv = RIVER_LINES[i];
-    if (x < rv.minX - r || x > rv.maxX + r || y < rv.minY - r || y > rv.maxY + r) continue;
-    const segs = rv.segments;
-    for (let j = 0; j < segs.length; j += 4) {
-      if (distanceSqToSegment(x, y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]) <= rSq) {
-        return true;
-      }
+  const list = RIVER_SEGMENT_GRID.get(
+    riverSegmentKey(Math.floor(x / RIVER_SEGMENT_CELL), Math.floor(y / RIVER_SEGMENT_CELL))
+  );
+  if (!list) return false;
+  for (let j = 0; j < list.length; j += 4) {
+    if (distanceSqToSegment(x, y, list[j], list[j + 1], list[j + 2], list[j + 3]) <= rSq) {
+      return true;
     }
   }
   return false;
@@ -4601,7 +4683,7 @@ function isPointOnLandPrecise(x, y) {
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const poly = COAST_POLYGONS[i];
     if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
-    if (pointInPolygon(x, y, poly.points)) return true;
+    if (pointInPolygonPrepared(x, y, poly)) return true;
   }
   return false;
 }
@@ -4619,6 +4701,23 @@ function isPointOnLand(x, y) {
   if (v === 0) return false;
   // Rivers and channels are water: their corridor beats the land mask.
   if (isPointNearRiver(x, y, CONFIG.RIVER_WIDTH_PX * 0.5)) return false;
+  if (v === 1) return true;
+  return isPointOnLandPrecise(x, y);
+}
+
+// Glyphs are already rejected near a river, so they only need the mask and the
+// exact test for mixed coast cells.
+function isPointOnLandMask(x, y) {
+  if (x < 8 || x > WORLD.WIDTH - 8 || y < 8 || y > WORLD.HEIGHT - 8) {
+    return true;
+  }
+  const c = Math.floor(x / LAND_GRID.CELL_SIZE);
+  const r = Math.floor(y / LAND_GRID.CELL_SIZE);
+  if (c < 0 || c >= LAND_GRID.cols || r < 0 || r >= LAND_GRID.rows) {
+    return true;
+  }
+  const v = LAND_GRID.cells[r * LAND_GRID.cols + c];
+  if (v === 0 || v === 3) return false;
   if (v === 1) return true;
   return isPointOnLandPrecise(x, y);
 }
@@ -5692,6 +5791,41 @@ function getLandTile(tx, ty) {
   return tile;
 }
 
+const LAND_TILE_PREBUILD_MS = 8;
+
+// Build a few tiles in the ship's direction during spare frame time, so the
+// camera never has to build them while they are already on screen.
+function prebuildLandTiles(budgetMs = LAND_TILE_PREBUILD_MS) {
+  if (state.screen !== "MAP" || state.paused || state.chartMode) return;
+  const lead = LAND_TILE_SIZE * 0.85;
+  const focusX = state.ship.x + Math.cos(state.ship.angle) * lead;
+  const focusY = state.ship.y + Math.sin(state.ship.angle) * lead;
+  const halfW = VIEW.W * 0.5 + LAND_TILE_MARGIN;
+  const halfH = VIEW.H * 0.5 + LAND_TILE_MARGIN;
+  const maxTileX = Math.ceil(WORLD.WIDTH / LAND_TILE_SIZE) - 1;
+  const maxTileY = Math.ceil(WORLD.HEIGHT / LAND_TILE_SIZE) - 1;
+  const tx0 = Math.max(0, Math.floor((focusX - halfW) / LAND_TILE_SIZE));
+  const tx1 = Math.min(maxTileX, Math.floor((focusX + halfW) / LAND_TILE_SIZE));
+  const ty0 = Math.max(0, Math.floor((focusY - halfH) / LAND_TILE_SIZE));
+  const ty1 = Math.min(maxTileY, Math.floor((focusY + halfH) / LAND_TILE_SIZE));
+  const todo = [];
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (LAND_TILES.has(tx + "," + ty)) continue;
+      const dx = (tx + 0.5) * LAND_TILE_SIZE - focusX;
+      const dy = (ty + 0.5) * LAND_TILE_SIZE - focusY;
+      todo.push({ tx, ty, dist: dx * dx + dy * dy });
+    }
+  }
+  if (!todo.length) return;
+  todo.sort((a, b) => a.dist - b.dist);
+  const start = performance.now();
+  for (let i = 0; i < todo.length; i++) {
+    if (performance.now() - start >= budgetMs) break;
+    getLandTile(todo[i].tx, todo[i].ty);
+  }
+}
+
 function tracePolygonPath(c, pts) {
   c.beginPath();
   for (let j = 0; j < pts.length; j++) {
@@ -5699,6 +5833,16 @@ function tracePolygonPath(c, pts) {
     else c.lineTo(pts[j][0], pts[j][1]);
   }
   c.closePath();
+}
+
+// Bounding-box tests use the boxes precomputed once when the map data loads,
+// so a tile only touches the coast polygons and rivers that can affect it.
+function polyOverlapsBounds(poly, x0, y0, x1, y1) {
+  return poly.maxX >= x0 && poly.minX <= x1 && poly.maxY >= y0 && poly.minY <= y1;
+}
+
+function riverOverlapsBounds(rv, x0, y0, x1, y1) {
+  return rv.maxX >= x0 && rv.minX <= x1 && rv.maxY >= y0 && rv.minY <= y1;
 }
 
 // Deterministic terrain hash (no Math.random) so the map is identical every run.
@@ -5833,8 +5977,7 @@ function drawRiversInto(c, bounds) {
   c.lineCap = "round";
   for (let i = 0; i < RIVER_LINES.length; i++) {
     const rv = RIVER_LINES[i];
-    if (rv.maxX < bounds.x0 - margin || rv.minX > bounds.x1 + margin ||
-        rv.maxY < bounds.y0 - margin || rv.minY > bounds.y1 + margin) continue;
+    if (!riverOverlapsBounds(rv, bounds.x0 - margin, bounds.y0 - margin, bounds.x1 + margin, bounds.y1 + margin)) continue;
     const pts = rv.points;
     const n = pts.length;
     const ax = pts[1][0] - pts[0][0], ay = pts[1][1] - pts[0][1];
@@ -6208,9 +6351,20 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
     c.rect(clipRect.x0, clipRect.y0, clipRect.x1 - clipRect.x0, clipRect.y1 - clipRect.y0);
     c.clip();
   }
-  c.beginPath();
+  // Only clip against polygons whose precomputed box can reach these cells.
+  const landPolys = [];
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
-    const pts = COAST_POLYGONS[i].points;
+    const poly = COAST_POLYGONS[i];
+    if (bounds && !polyOverlapsBounds(poly, bx0, by0, bx1, by1)) continue;
+    landPolys.push(poly);
+  }
+  if (!landPolys.length) {
+    c.restore();
+    return;
+  }
+  c.beginPath();
+  for (let i = 0; i < landPolys.length; i++) {
+    const pts = landPolys[i].points;
     for (let j = 0; j < pts.length; j++) {
       if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
       else c.lineTo(pts[j][0], pts[j][1]);
@@ -6220,6 +6374,19 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
   c.clip();
 
   const exclusionRects = buildPortExclusionRects();
+  // Near a tile only a handful of port labels can matter; testing all 390 for
+  // every glyph cell was a large part of the tile build cost.
+  let localRects = exclusionRects;
+  if (bounds) {
+    const pad = LAND_TILE_MARGIN + 64;
+    localRects = [];
+    for (let i = 0; i < exclusionRects.length; i++) {
+      const r = exclusionRects[i];
+      if (r.x + r.w < bx0 - pad || r.x > bx1 + pad ||
+          r.y + r.h < by0 - pad || r.y > by1 + pad) continue;
+      localRects.push(r);
+    }
+  }
 
   // North rows first, so southern glyphs overlap them nicely.
   for (let row = r0; row <= r1; row++) {
@@ -6261,7 +6428,7 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
       }
       const halfW = isMountain ? w * 0.5 : cellX * 0.5;
       if (isPointNearRiver(x, y, CONFIG.RIVER_WIDTH_PX)) continue;
-      if (!isPointOnLand(x, y) || nearPortOrLabel(x, y, 6 + halfW, exclusionRects)) continue;
+      if (!isPointOnLandMask(x, y) || nearPortOrLabel(x, y, 6 + halfW, localRects)) continue;
 
       if (!isMountain) {
         if (CONFIG.VEGETATION && height <= 9 && (hash % vegetationDensity(biome)) === 0) {
@@ -6306,8 +6473,7 @@ function buildLandTile(tx, ty) {
   c.rect(x0, y0, LAND_TILE_SIZE, LAND_TILE_SIZE);
   c.clip();
 
-  const nearTile = (poly) =>
-    poly.maxX >= mx0 && poly.minX <= mx1 && poly.maxY >= my0 && poly.minY <= my1;
+  const nearTile = (poly) => polyOverlapsBounds(poly, mx0, my0, mx1, my1);
 
   // Pass 1: Light shallow-water turquoise band & bright shore foam line along every coast
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
@@ -6367,7 +6533,9 @@ function buildLandTile(tx, ty) {
           const hSeed = ((wx * 31337) ^ (wy * 65537) ^ (i * 997)) & 0xffff;
           const hx = wx + ((hSeed % 15) - 7);
           const hy = wy + (((hSeed >> 4) % 13) - 6);
-          if (!pointInPolygon(hx, hy, pts)) continue;
+          // The 8 px land grid answers this instantly; the exact polygon test
+          // per hill would scan every vertex of a continent-sized ring.
+          if (!isPointOnLand(hx, hy)) continue;
 
           const hr = 5 + (hSeed % 6);
 
@@ -9619,6 +9787,7 @@ function loop(now) {
   if (dt > 0) debugFps = debugFps * 0.92 + (1 / dt) * 0.08;
   lastTime = now;
   updateSimulation(dt);
+  prebuildLandTiles();
   render();
   requestAnimationFrame(loop);
 }

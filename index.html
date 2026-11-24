@@ -4503,6 +4503,61 @@ function canShipEnterRiver(type) {
 
 // Carve the river and channel corridors into the 8 px land mask. Cells are
 // marked 3 (river) so the exact point test can still tell a bank from water.
+// Mark every cell a coastline segment passes through as mixed (2). Mixed cells
+// are answered with the exact polygon test, so narrow straits and diagonal
+// coasts collide exactly without a finer collision grid.
+function markMixedCell(cells, cols, rows, c, r) {
+  if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+  cells[r * cols + c] = 2;
+}
+
+function markCoastEdgeCells(cells, cols, rows, x1, y1, x2, y2, cs) {
+  let c = Math.floor(x1 / cs);
+  let r = Math.floor(y1 / cs);
+  const cEnd = Math.floor(x2 / cs);
+  const rEnd = Math.floor(y2 / cs);
+  markMixedCell(cells, cols, rows, c, r);
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const stepC = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+  const stepR = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+  let tMaxC = Infinity, tDeltaC = Infinity;
+  let tMaxR = Infinity, tDeltaR = Infinity;
+  if (stepC > 0) {
+    tMaxC = ((c + 1) * cs - x1) / dx;
+    tDeltaC = cs / dx;
+  } else if (stepC < 0) {
+    tMaxC = (c * cs - x1) / dx;
+    tDeltaC = -cs / dx;
+  }
+  if (stepR > 0) {
+    tMaxR = ((r + 1) * cs - y1) / dy;
+    tDeltaR = cs / dy;
+  } else if (stepR < 0) {
+    tMaxR = (r * cs - y1) / dy;
+    tDeltaR = -cs / dy;
+  }
+  let guard = Math.abs(cEnd - c) + Math.abs(rEnd - r) + 4;
+  while ((c !== cEnd || r !== rEnd) && guard-- > 0) {
+    if (tMaxC < tMaxR) {
+      c += stepC;
+      tMaxC += tDeltaC;
+    } else if (tMaxR < tMaxC) {
+      r += stepR;
+      tMaxR += tDeltaR;
+    } else {
+      // Exact corner crossing: keep both side cells mixed as well.
+      if (stepC !== 0) markMixedCell(cells, cols, rows, c + stepC, r);
+      if (stepR !== 0) markMixedCell(cells, cols, rows, c, r + stepR);
+      c += stepC;
+      r += stepR;
+      tMaxC += tDeltaC;
+      tMaxR += tDeltaR;
+    }
+    markMixedCell(cells, cols, rows, c, r);
+  }
+}
+
 function stampRiversIntoTerrainGrid(cells, cols, rows) {
   if (!RIVER_LINES.length) return;
   const cs = LAND_GRID.CELL_SIZE;
@@ -4547,6 +4602,11 @@ function buildLandCollisionGrid() {
     const poly = COAST_POLYGONS[pIdx];
     const pts = poly.points;
     if (pts.length < 3) continue;
+    // Any cell the coastline passes through is "mixed" (value 2) and is later
+    // resolved with the exact polygon test.
+    for (let j = 0, k = pts.length - 1; j < pts.length; k = j++) {
+      markCoastEdgeCells(cells, cols, rows, pts[k][0], pts[k][1], pts[j][0], pts[j][1], cs);
+    }
     const r0 = Math.max(0, Math.floor(poly.minY / cs));
     const r1 = Math.min(rows - 1, Math.floor(poly.maxY / cs));
     const cMin = Math.max(0, Math.floor(poly.minX / cs));
@@ -4566,19 +4626,11 @@ function buildLandCollisionGrid() {
       for (let s = 0; s + 1 < xs.length; s += 2) {
         const c0 = Math.max(cMin, Math.ceil(xs[s] / cs - 0.5));
         const c1 = Math.min(cMax, Math.floor(xs[s + 1] / cs - 0.5));
-        // Interior cells are solid land; edge cells (and the ring just outside)
-        // fall back to the exact polygon test, so coastlines and narrow straits
-        // collide exactly as before.
-        const mark = (c) => {
-          if (c < 0 || c >= cols) return;
-          if (cells[rowOffset + c] !== 2) cells[rowOffset + c] = 2;
-        };
-        mark(c0 - 1);
-        mark(c0);
-        mark(c1);
-        mark(c1 + 1);
-        for (let c = c0 + 1; c < c1; c++) {
-          if (cells[rowOffset + c] === 0) cells[rowOffset + c] = 1;
+        // A cell whose centre lies inside the polygon is solid land unless the
+        // coastline itself already marked it mixed.
+        for (let c = c0; c <= c1; c++) {
+          const idx = rowOffset + c;
+          if (cells[idx] === 0) cells[idx] = 1;
         }
       }
     }

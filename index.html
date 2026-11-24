@@ -3293,6 +3293,11 @@ function getProvisionsPrice(port) {
   return Math.max(2, Math.round(getBuyPrice(p, "grain") * CONFIG.PROVISIONS_FRACTION));
 }
 
+// Market list row height: shrinks so all goods plus provisions fit the panel.
+function getMarketRowH() {
+  return Math.min(9.5, (170 - 46) / (Object.keys(GOODS).length + 1));
+}
+
 function buyProvisions(requestedQty = 1) {
   const port = state.currentPort || state.nearPort || candiaPort;
   const price = getProvisionsPrice(port);
@@ -3307,7 +3312,7 @@ function buyProvisions(requestedQty = 1) {
   state.gold -= spent;
   state.food += qty;
   state.marketMsgKey = "";
-  const provY = 46 + Object.keys(GOODS).length * 9.5;
+  const provY = 46 + Object.keys(GOODS).length * getMarketRowH();
   addGoldFloat(-spent, 162, provY - 1);
   addUiFlash(140, provY - 0.2, 52, 8.2, CPC.FADED_RED, 340);
   playArcadeSound("buy");
@@ -7531,7 +7536,7 @@ canvas.addEventListener("mousemove", (e) => {
   if (state.screen === "MARKET") {
     const goodList = Object.keys(GOODS);
     const startY = 46;
-    const rowH = 9.5;
+    const rowH = getMarketRowH();
     for (let i = 0; i < goodList.length; i++) {
       const ry = startY + i * rowH;
       if (vy >= ry && vy <= ry + rowH - 0.4 && vx >= 18 && vx <= 300) {
@@ -7669,7 +7674,7 @@ canvas.addEventListener("click", (e) => {
   if (state.screen === "MARKET") {
     const goodList = Object.keys(GOODS);
     const startY = 46;
-    const rowH = 9.5;
+    const rowH = getMarketRowH();
     const qty = e.shiftKey ? 10 : 1;
 
     for (let i = 0; i < goodList.length; i++) {
@@ -8071,13 +8076,17 @@ function drawMarketScreen() {
   drawText(ctx, t("COL_SELL"),  210, 38.5, CPC.SEPIA, null, 5.8, true);
   drawText(ctx, t("COL_HELD"),  264, 38.5, CPC.SEPIA, null, 5.8, true);
 
-  // Goods rows (12 goods + 1 Provisions row)
+  // Goods rows (all tradeable goods + 1 Provisions row), auto-fitted to the panel
   const startY = 46;
-  const rowH = 9.5;
+  const rowH = getMarketRowH();
+  const rowFont = Math.min(5.8, rowH * 0.84);
 
   for (let i = 0; i < goodList.length; i++) {
     const gId = goodList[i];
     const ry = startY + i * rowH;
+    const textY = ry + (rowH - rowFont) * 0.45;
+    const coinY = ry + rowH * 0.5;
+    const coinR = Math.min(1.4, rowH * 0.24);
     const isSelectedRow = state.marketRow === i;
 
     const isProduced = p.produces && p.produces.includes(gId);
@@ -8099,10 +8108,10 @@ function drawMarketScreen() {
     const nameCol = isSelectedRow
       ? CPC.INDIGO_INK
       : (isProduced ? CPC.SEPIA : (isWanted ? CPC.FADED_RED : CPC.INK_BROWN));
-    drawText(ctx, gName, 22, ry + 0.3, nameCol, null, 5.8);
+    drawText(ctx, gName, 22, textY, nameCol, null, rowFont);
 
     // Port Stock count
-    drawText(ctx, String(stock), 114, ry + 0.3, stock > 0 ? CPC.INK_BROWN : CPC.FADED_RED, null, 5.8);
+    drawText(ctx, String(stock), 114, textY, stock > 0 ? CPC.INK_BROWN : CPC.FADED_RED, null, rowFont);
 
     // Buy button pill (coin icon + price in muted gold, or indigo when selected)
     const buyPrice = getBuyPrice(p, gId);
@@ -8113,8 +8122,8 @@ function drawMarketScreen() {
       buyActive ? CPC.PARCHMENT : CPC.AGED_PAPER,
       buyActive ? CPC.INDIGO_INK : CPC.SEPIA
     );
-    drawCoinIcon(146, ry + 3.8, 1.4);
-    drawText(ctx, buyActive ? `» +${buyPrice}` : `+ ${buyPrice}`, 150, ry + 0.3, buyActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
+    drawCoinIcon(146, coinY, coinR);
+    drawText(ctx, buyActive ? `» +${buyPrice}` : `+ ${buyPrice}`, 150, textY, buyActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, rowFont);
 
     // Sell button pill (coin icon + price in muted gold, or indigo when selected)
     const sellPrice = getSellPrice(p, gId);
@@ -8125,12 +8134,12 @@ function drawMarketScreen() {
       sellActive ? CPC.PARCHMENT : CPC.AGED_PAPER,
       sellActive ? CPC.INDIGO_INK : CPC.SEPIA
     );
-    drawCoinIcon(206, ry + 3.8, 1.4);
-    drawText(ctx, sellActive ? `» -${sellPrice}` : `- ${sellPrice}`, 210, ry + 0.3, sellActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
+    drawCoinIcon(206, coinY, coinR);
+    drawText(ctx, sellActive ? `» -${sellPrice}` : `- ${sellPrice}`, 210, textY, sellActive ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, rowFont);
 
     // Cargo held count
     const held = state.cargo[gId] || 0;
-    drawText(ctx, String(held), 272, ry + 0.3, held > 0 ? (isSelectedRow ? CPC.INDIGO_INK : CPC.INK_BROWN) : CPC.SEPIA, null, 5.8);
+    drawText(ctx, String(held), 272, textY, held > 0 ? (isSelectedRow ? CPC.INDIGO_INK : CPC.INK_BROWN) : CPC.SEPIA, null, rowFont);
   }
 
   // Provisions row (buy ship food)
@@ -8138,22 +8147,23 @@ function drawMarketScreen() {
   const provY = startY + provRowIdx * rowH;
   const provSelected = state.marketRow === provRowIdx;
   const provPrice = getProvisionsPrice(p);
+  const provTextY = provY + (rowH - rowFont) * 0.45;
   drawRoundedPanel(
     18, provY - 0.6, 284, rowH - 0.2, 2.5,
     provSelected ? CPC.AGED_PAPER : CPC.PARCHMENT,
     provSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
     provSelected ? CPC.INDIGO_INK : CPC.SEPIA
   );
-  drawText(ctx, t("PROVISIONS"), 22, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.SEPIA, null, 5.8);
+  drawText(ctx, t("PROVISIONS"), 22, provTextY, provSelected ? CPC.INDIGO_INK : CPC.SEPIA, null, rowFont);
   drawRoundedPanel(
     140, provY - 0.2, 52, rowH - 1.3, 2.5,
     provSelected ? CPC.AGED_PAPER : CPC.PARCHMENT,
     provSelected ? CPC.PARCHMENT : CPC.AGED_PAPER,
     provSelected ? CPC.INDIGO_INK : CPC.SEPIA
   );
-  drawCoinIcon(146, provY + 3.9, 1.4);
-  drawText(ctx, provSelected ? `» +${provPrice}` : `+ ${provPrice}`, 150, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, 5.8);
-  drawText(ctx, `${t("FOOD")}: ${state.food}`, 256, provY + 0.4, provSelected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 5.8);
+  drawCoinIcon(146, provY + rowH * 0.5, Math.min(1.4, rowH * 0.24));
+  drawText(ctx, provSelected ? `» +${provPrice}` : `+ ${provPrice}`, 150, provTextY, provSelected ? CPC.INDIGO_INK : CPC.MUTED_GOLD, null, rowFont);
+  drawText(ctx, `${t("FOOD")}: ${state.food}`, 256, provTextY, provSelected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, rowFont);
 
   // Footer: Warning message or controls hint + Back to Port button
   if (state.marketMsgKey) {
@@ -8760,11 +8770,12 @@ function drawDebugOverlay() {
   drawText(ctx, `FPS ${Math.round(debugFps)}  ${t("DAY")} ${state.day}  ${t("WIND")} ${windLabel} ${Math.round(state.wind.strength * 100)}%`, 8, 7, CPC.INDIGO_INK, null, f);
   drawText(ctx, `${t("NEAR_PORT")}: ${getPortDisplayName(nearest, false)} (${Math.round(best)}px)`, 8, 14, CPC.INK_BROWN, null, f - 0.2);
   const gKeys = Object.keys(GOODS);
+  const debugRowH = Math.min(10.5, 62 / Math.ceil(gKeys.length / 2));
   for (let i = 0; i < gKeys.length; i++) {
     const col = i % 2;
     const row = Math.floor(i / 2);
     const gId = gKeys[i];
-    drawText(ctx, `${getGoodName(gId)} ${getBuyPrice(nearest, gId)}/${getSellPrice(nearest, gId)}`, 8 + col * 80, 23 + row * 10.5, CPC.INK_BROWN, null, f - 0.2);
+    drawText(ctx, `${getGoodName(gId)} ${getBuyPrice(nearest, gId)}/${getSellPrice(nearest, gId)}`, 8 + col * 80, 23 + row * debugRowH, CPC.INK_BROWN, null, f - 0.2);
   }
 }
 

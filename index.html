@@ -95,8 +95,8 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-    - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
-   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
+    - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, updateSimulation, drawAiShips, drawPlayerShip)
    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getChartCache, getMinimapWorldSize, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
@@ -228,6 +228,9 @@ const CONFIG = {
   MAP_SCALE: 360,             // world pixels per degree of latitude
   LON_SCALE: 0.788,           // longitude compression (cos of Aegean latitude)
   RIVER_WIDTH_PX: 14,         // drawn river/channel width and collision corridor
+  RIVER_SHIPS: ["fusta", "galiot", "brigantine"], // only these may enter rivers
+  RIVER_CURRENT: 0.25,        // speed change along the river (downstream faster)
+  RIVER_WIND_FACTOR: 0.4,     // how much the wind still matters between the banks
   SEA_DEPTH_COLOURS: true,    // depth-tinted sea from TERRAIN_DATA (false = old gradient)
   TERRAIN_GLYPHS: true,       // mountains and hills from TERRAIN_DATA (G toggles)
   TERRAIN_GLYPH_SCALE: 1.0,   // size of the drawn mountain/hill glyphs
@@ -385,6 +388,7 @@ const STRINGS = {
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     OPEN_SEA_WARNING: "ΑΝΟΙΧΤΟ ΠΕΛΑΓΟΣ! ΘΥΕΛΛΕΣ ΧΤΥΠΟΥΝ ΤΟ ΣΚΑΦΟΣ ΣΟΥ!",
+    RIVER_BIG_SHIP: "ΤΟ ΣΚΑΦΟΣ ΕΙΝΑΙ ΠΟΛΥ ΜΕΓΑΛΟ ΓΙΑ ΤΟ ΠΟΤΑΜΙ!",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
     CHART_TITLE: "ΧΑΡΤΗΣ ΤΗΣ ΕΥΡΩΠΗΣ",
     CHART_KNOWN: "ΓΝΩΣΤΑ ΛΙΜΑΝΙΑ: {n}",
@@ -699,6 +703,7 @@ const STRINGS = {
     LAND_AHOY: "SHOALS AHEAD!",
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     OPEN_SEA_WARNING: "OPEN OCEAN! STORMS ARE BATTERING THIS SHIP!",
+    RIVER_BIG_SHIP: "THIS SHIP IS TOO LARGE FOR THE RIVER!",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
     CHART_TITLE: "CHART OF EUROPE",
     CHART_KNOWN: "KNOWN PORTS: {n}",
@@ -2141,6 +2146,7 @@ function loadGame() {
   state.ship.openSeaZone = false;
   state.ship.openSeaWarningTimer = 0;
   state.ship.openSeaStormTimer = 0;
+  state.ship.riverWarningTimer = 0;
   if (!legacyMapSave && typeof sd.x === "number" && typeof sd.y === "number") {
     state.ship.x = sd.x;
     state.ship.y = sd.y;
@@ -2584,7 +2590,8 @@ const state = {
     moraleWarningTimer: 0,
     openSeaZone: false,
     openSeaWarningTimer: 0,
-    openSeaStormTimer: 0
+    openSeaStormTimer: 0,
+    riverWarningTimer: 0
   },
 
   // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
@@ -3880,6 +3887,7 @@ function resetNewGame(specialtyId = "merchant") {
   state.ship.openSeaZone = false;
   state.ship.openSeaWarningTimer = 0;
   state.ship.openSeaStormTimer = 0;
+  state.ship.riverWarningTimer = 0;
   state.camera.x = candiaPort.seaX;
   state.camera.y = candiaPort.seaY;
   state.wind.angle = -Math.PI * 0.25;
@@ -4295,6 +4303,36 @@ function isPointNearRiver(x, y, radius) {
     }
   }
   return false;
+}
+
+// Nearest river (not channel) at a point, with its downstream flow direction.
+// River points run upstream -> mouth, so each segment points downstream.
+// Channels count as sea and deliberately return null here.
+function getRiverAt(x, y) {
+  const half = CONFIG.RIVER_WIDTH_PX * 0.5;
+  const rSq = half * half;
+  let bestDist = Infinity;
+  let best = null;
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (rv.kind !== "river") continue;
+    if (x < rv.minX - half || x > rv.maxX + half || y < rv.minY - half || y > rv.maxY + half) continue;
+    const segs = rv.segments;
+    for (let j = 0; j < segs.length; j += 4) {
+      const d = distanceSqToSegment(x, y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
+      if (d > rSq || d >= bestDist) continue;
+      const dx = segs[j + 2] - segs[j];
+      const dy = segs[j + 3] - segs[j + 1];
+      const len = Math.hypot(dx, dy) || 1;
+      bestDist = d;
+      best = { line: rv, flowX: dx / len, flowY: dy / len };
+    }
+  }
+  return best;
+}
+
+function canShipEnterRiver(type) {
+  return CONFIG.RIVER_SHIPS.indexOf(type) !== -1;
 }
 
 // Carve the river and channel corridors into the 8 px land mask. Cells are
@@ -4981,7 +5019,9 @@ function updateAiShips(dt) {
     const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
     const ny = ai.y + Math.sin(ai.angle) * ai.speed * dt;
 
-    if (!isHullOnLand(nx, ny, ai.angle)) {
+    // Big hulls cannot follow the narrow rivers; they turn back at the mouth.
+    const aiRiverBlocked = !canShipEnterRiver(ai.type) && getRiverAt(nx, ny);
+    if (!isHullOnLand(nx, ny, ai.angle) && !aiRiverBlocked) {
       ai.x = nx;
       ai.y = ny;
     } else {
@@ -5230,6 +5270,17 @@ function clampShipToWorld() {
   state.ship.y = Math.max(margin, Math.min(WORLD.HEIGHT - margin, state.ship.y));
 }
 
+// Land collision plus the river rule: only small hulls may enter a river.
+function isHullBlockedForPlayer(x, y, angle) {
+  if (isHullOnLand(x, y, angle)) return true;
+  if (!canShipEnterRiver(state.ship.type) && getRiverAt(x, y)) {
+    if (state.ship.riverWarningTimer <= 0) playArcadeSound("warning");
+    state.ship.riverWarningTimer = 2.2;
+    return true;
+  }
+  return false;
+}
+
 function updateSimulation(dt) {
   if (state.paused) return;
   if (state.screen !== "MAP" && state.screen !== "BATTLE") return;
@@ -5296,6 +5347,7 @@ function updateSimulation(dt) {
     state.ship.sailFill = targetSailFrac;
   }
 
+  const riverHere = getRiverAt(state.ship.x, state.ship.y);
   const windEff = computeWindEfficiency(state.ship.angle, state.wind.angle);
 
   if (state.ship.sailLevel === 0 && state.ship.sailFill < 0.02) {
@@ -5304,13 +5356,22 @@ function updateSimulation(dt) {
     state.ship.pointOfSailKey = state.ship.sailLevel === 0 ? "POS_BECALMED" : windEff.key;
   }
 
-  const effectiveWind = shipSpec.hasOars
+  let effectiveWind = shipSpec.hasOars
     ? Math.max(state.ship.sailLevel > 0 ? 0.24 : 0, windEff.factor)
     : windEff.factor;
+  let currentFactor = 1;
+  if (riverHere) {
+    // Broken wind between the banks: oars and the current matter more.
+    effectiveWind = effectiveWind * CONFIG.RIVER_WIND_FACTOR +
+      (1 - CONFIG.RIVER_WIND_FACTOR) * 0.6;
+    const along = Math.cos(state.ship.angle) * riverHere.flowX +
+      Math.sin(state.ship.angle) * riverHere.flowY;
+    currentFactor = Math.max(0.2, 1 + CONFIG.RIVER_CURRENT * along);
+  }
   const crewSpeedFactor = state.crew < CONFIG.MIN_CREW_TO_SAIL
     ? 0.25
     : state.crew < CONFIG.MIN_CREW_TO_FIGHT ? 0.45 : 1.0;
-  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor * getCaptainSkillFactor("navigation") * getLatitudeSpeedFactor(state.ship.x, state.ship.y);
+  const targetSpeed = shipSpec.maxSpeed * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor * getCaptainSkillFactor("navigation") * getLatitudeSpeedFactor(state.ship.x, state.ship.y) * currentFactor;
   const accelRate = targetSpeed > state.ship.speed ? 1.7 : 2.3;
   state.ship.speed += (targetSpeed - state.ship.speed) * Math.min(1, dt * accelRate);
   if (state.ship.sailLevel === 0 && state.ship.speed < 0.15) {
@@ -5324,14 +5385,14 @@ function updateSimulation(dt) {
     const nx = state.ship.x + vx;
     const ny = state.ship.y + vy;
 
-    if (!isHullOnLand(nx, ny, state.ship.angle)) {
+    if (!isHullBlockedForPlayer(nx, ny, state.ship.angle)) {
       state.ship.x = nx;
       state.ship.y = ny;
-    } else if (!isHullOnLand(nx, state.ship.y, state.ship.angle)) {
+    } else if (!isHullBlockedForPlayer(nx, state.ship.y, state.ship.angle)) {
       state.ship.x = nx;
       state.ship.speed *= 0.6;
       state.ship.landWarningTimer = 0.8;
-    } else if (!isHullOnLand(state.ship.x, ny, state.ship.angle)) {
+    } else if (!isHullBlockedForPlayer(state.ship.x, ny, state.ship.angle)) {
       state.ship.y = ny;
       state.ship.speed *= 0.6;
       state.ship.landWarningTimer = 0.8;
@@ -5377,6 +5438,9 @@ function updateSimulation(dt) {
   }
   if (state.ship.openSeaWarningTimer > 0) {
     state.ship.openSeaWarningTimer = Math.max(0, state.ship.openSeaWarningTimer - dt);
+  }
+  if (state.ship.riverWarningTimer > 0) {
+    state.ship.riverWarningTimer = Math.max(0, state.ship.riverWarningTimer - dt);
   }
 
   // 6. Camera smoothly follows ship when not in chart scroll mode
@@ -7624,6 +7688,8 @@ function drawHUD() {
     warnMsg = t("STARVING");
   } else if (state.ship.landWarningTimer > 0) {
     warnMsg = t("LAND_AHOY");
+  } else if (state.ship.riverWarningTimer > 0) {
+    warnMsg = t("RIVER_BIG_SHIP");
   } else if (state.ship.openSeaWarningTimer > 0) {
     warnMsg = t("OPEN_SEA_WARNING");
   } else if (state.chartMode) {

@@ -91,7 +91,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
@@ -231,6 +231,12 @@ const CONFIG = {
   RIVER_SHIPS: ["fusta", "galiot", "brigantine"], // only these may enter rivers
   RIVER_CURRENT: 0.25,        // speed change along the river (downstream faster)
   RIVER_WIND_FACTOR: 0.4,     // how much the wind still matters between the banks
+  RIVER_EVENT_CHANCE: 0.22,   // chance per game day spent on a river
+  RIVER_TOLL_CHANCE: 0.5,     // river events: toll post, otherwise bandits
+  RIVER_TOLL_MIN: 8,          // toll demand range in gold
+  RIVER_TOLL_MAX: 35,
+  RIVER_BANDIT_MIN: 6,        // bandit loot range in gold
+  RIVER_BANDIT_MAX: 28,
   SEA_DEPTH_COLOURS: true,    // depth-tinted sea from TERRAIN_DATA (false = old gradient)
   TERRAIN_GLYPHS: true,       // mountains and hills from TERRAIN_DATA (G toggles)
   TERRAIN_GLYPH_SCALE: 1.0,   // size of the drawn mountain/hill glyphs
@@ -389,6 +395,11 @@ const STRINGS = {
     STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
     OPEN_SEA_WARNING: "ΑΝΟΙΧΤΟ ΠΕΛΑΓΟΣ! ΘΥΕΛΛΕΣ ΧΤΥΠΟΥΝ ΤΟ ΣΚΑΦΟΣ ΣΟΥ!",
     RIVER_BIG_SHIP: "ΤΟ ΣΚΑΦΟΣ ΕΙΝΑΙ ΠΟΛΥ ΜΕΓΑΛΟ ΓΙΑ ΤΟ ΠΟΤΑΜΙ!",
+    RIVER_NO_BATTLE: "ΟΧΙ ΝΑΥΜΑΧΙΑ ΣΤΟ ΠΟΤΑΜΙ!",
+    RIVER_TOLL_EVENT: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ: ΟΙ ΦΥΛΑΚΕΣ ΠΗΡΑΝ {gold} ΧΡΥΣΑ.",
+    RIVER_TOLL_EMPTY: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ: ΑΔΕΙΟ ΠΟΥΓΚΙ, ΣΕ ΑΦΗΣΑΝ ΜΕ ΦΩΝΕΣ.",
+    RIVER_BANDITS_EVENT: "ΠΟΤΑΜΙΟΙ ΛΗΣΤΕΣ! ΠΗΡΑΝ {gold} ΧΡΥΣΑ ΚΑΙ ΕΣΠΑΣΑΝ ΤΗ ΓΑΣΤΡΑ ({hull}).",
+    RIVER_BANDITS_EMPTY: "ΠΟΤΑΜΙΟΙ ΛΗΣΤΕΣ! ΔΕΝ ΒΡΗΚΑΝ ΧΡΥΣΑΦΙ, ΕΣΠΑΣΑΝ ΤΗ ΓΑΣΤΡΑ ({hull}).",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ [C]",
     CHART_TITLE: "ΧΑΡΤΗΣ ΤΗΣ ΕΥΡΩΠΗΣ",
     CHART_KNOWN: "ΓΝΩΣΤΑ ΛΙΜΑΝΙΑ: {n}",
@@ -704,6 +715,11 @@ const STRINGS = {
     STARVING: "OUT OF FOOD! CREW DESERTING!",
     OPEN_SEA_WARNING: "OPEN OCEAN! STORMS ARE BATTERING THIS SHIP!",
     RIVER_BIG_SHIP: "THIS SHIP IS TOO LARGE FOR THE RIVER!",
+    RIVER_NO_BATTLE: "NO SEA BATTLE ON A RIVER!",
+    RIVER_TOLL_EVENT: "RIVER TOLL: THE WATCH TOOK {gold} GOLD TO LET YOU PASS.",
+    RIVER_TOLL_EMPTY: "RIVER TOLL: AN EMPTY PURSE; THEY LET YOU PASS WITH CURSES.",
+    RIVER_BANDITS_EVENT: "RIVER BANDITS! THEY TOOK {gold} GOLD AND HOLED THE HULL ({hull}).",
+    RIVER_BANDITS_EMPTY: "RIVER BANDITS! NO GOLD ABOARD, BUT THEY HOLED THE HULL ({hull}).",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA [C]",
     CHART_TITLE: "CHART OF EUROPE",
     CHART_KNOWN: "KNOWN PORTS: {n}",
@@ -2850,6 +2866,7 @@ function initAiShips() {
 
 // Bring a roaming ship alongside so ocean encounters keep a steady 2-4 day cadence.
 function forceOceanEncounter() {
+  if (getRiverAt(state.ship.x, state.ship.y)) return false; // no sea battles on rivers
   if (!state.aiShips.length) return false;
   const ai = state.aiShips[Math.floor(Math.random() * state.aiShips.length)];
   for (let attempt = 0; attempt < 24; attempt++) {
@@ -2872,7 +2889,36 @@ function forceOceanEncounter() {
   return false;
 }
 
+// River travel replaces sea encounters with toll posts and river bandits.
+function maybeRiverEvent() {
+  if (!getRiverAt(state.ship.x, state.ship.y)) return;
+  if (Math.random() >= CONFIG.RIVER_EVENT_CHANCE) return;
+  let msg;
+  if (Math.random() < CONFIG.RIVER_TOLL_CHANCE) {
+    const demand = CONFIG.RIVER_TOLL_MIN +
+      Math.floor(Math.random() * (CONFIG.RIVER_TOLL_MAX - CONFIG.RIVER_TOLL_MIN + 1));
+    const paid = Math.min(state.gold, demand);
+    state.gold -= paid;
+    msg = paid > 0
+      ? t("RIVER_TOLL_EVENT").replace("{gold}", String(paid))
+      : t("RIVER_TOLL_EMPTY");
+  } else {
+    const loot = CONFIG.RIVER_BANDIT_MIN +
+      Math.floor(Math.random() * (CONFIG.RIVER_BANDIT_MAX - CONFIG.RIVER_BANDIT_MIN + 1));
+    const taken = Math.min(state.gold, loot);
+    const dmg = 2 + Math.floor(Math.random() * 5);
+    state.gold -= taken;
+    state.ship.hull = Math.max(1, state.ship.hull - dmg);
+    const key = taken > 0 ? "RIVER_BANDITS_EVENT" : "RIVER_BANDITS_EMPTY";
+    msg = t(key).replace("{gold}", String(taken)).replace("{hull}", String(dmg));
+  }
+  state.hudNoticeText = msg;
+  state.hudNoticeUntil = performance.now() + 4200;
+  playArcadeSound("warning");
+}
+
 function openEncounterScreen(aiShip) {
+  if (getRiverAt(state.ship.x, state.ship.y)) return; // rivers have their own events
   state.encounterShip = aiShip;
   markFactionMet(aiShip && aiShip.faction);
   state.screen = "ENCOUNTER";
@@ -2892,6 +2938,11 @@ function adjustRelation(factionId, delta) {
 
 // === SECTION: BATTLE ===
 function startSeaBattle(aiShip) {
+  if (getRiverAt(state.ship.x, state.ship.y)) {
+    state.hudNoticeText = t("RIVER_NO_BATTLE");
+    state.hudNoticeUntil = performance.now() + 3000;
+    return;
+  }
   const target = aiShip || state.encounterShip || state.aiShips[0];
   if (!target) return;
   if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
@@ -5034,7 +5085,8 @@ function updateAiShips(dt) {
     }
 
     // Trigger encounter panel when player gets close while sailing
-    if (state.screen === "MAP" && state.ship.sailLevel > 0 && ai.cooldown <= 0) {
+    if (state.screen === "MAP" && state.ship.sailLevel > 0 && ai.cooldown <= 0 &&
+        !getRiverAt(state.ship.x, state.ship.y)) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
       if (distToPlayer < CONFIG.ENCOUNTER_RADIUS) {
         openEncounterScreen(ai);
@@ -5485,8 +5537,11 @@ function updateSimulation(dt) {
         playArcadeSound("warning");
       }
 
-      // Guaranteed ocean encounter every 2-4 days of sailing
-      if (state.day >= state.nextEncounterDay) {
+      // Rivers have toll posts and bandits instead of sea encounters.
+      if (getRiverAt(state.ship.x, state.ship.y)) {
+        maybeRiverEvent();
+      } else if (state.day >= state.nextEncounterDay) {
+        // Guaranteed ocean encounter every 2-4 days of sailing
         state.nextEncounterDay = state.day + CONFIG.ENCOUNTER_MIN_DAYS +
           Math.floor(Math.random() * (CONFIG.ENCOUNTER_MAX_DAYS - CONFIG.ENCOUNTER_MIN_DAYS + 1));
         if (forceOceanEncounter()) return;
@@ -7301,7 +7356,9 @@ function getChartCache() {
   }
 
   c.strokeStyle = PALETTE[21];
-  c.lineWidth = Math.max(0.7, CONFIG.RIVER_WIDTH_PX * Math.min(px, py));
+  // A minimum cache width keeps rivers visible when the chart is zoomed out
+  // over all of Europe and in the small local minimap crop.
+  c.lineWidth = Math.max(3, CONFIG.RIVER_WIDTH_PX * Math.min(px, py));
   for (let i = 0; i < RIVER_LINES.length; i++) {
     const pts = RIVER_LINES[i].points;
     c.beginPath();

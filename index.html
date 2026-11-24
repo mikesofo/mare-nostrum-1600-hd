@@ -89,7 +89,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, OWNER_TO_FACTION, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
@@ -1015,6 +1015,163 @@ const OWNER_TO_FACTION = {
   "Wallachia-Moldavia": "wallachia"
 };
 
+// Geographic regions used by the generated ports: only lon/lat boxes and one
+// flavour line per region. Order matters: the first matching box wins.
+const REGIONS = [
+  {
+    id: "atlantic_iberia", name: { el: "ΑΤΛΑΝΤΙΚΗ ΙΒΗΡΙΑ", en: "ATLANTIC IBERIA" },
+    boxes: [[-12, 35, -5.5, 44.5], [-12, 42, -1.5, 44.5], [-6, 36.4, 3, 42.5], [1, 38, 4.5, 40.5], [-5.6, 35.7, -5, 36.2], [3, 42, 3.3, 42.4]],
+    produces: ["wine", "oil", "honey", "cheese"], wants: ["timber", "cloth", "grain", "silk"],
+    flavour: {
+      el: "Το λιμάνι της {port} μυρίζει κρασί, αλάτι και πίσσα, με καράβια φορτωμένα πλούτη από τις Ινδίες.",
+      en: "The harbour of {port} smells of wine, salt and pitch, with ships laden with riches from the Indies."
+    }
+  },
+  {
+    id: "france_atlantic", name: { el: "ΓΑΛΛΙΑ (ΑΤΛΑΝΤΙΚΟΣ)", en: "FRANCE (ATLANTIC)" },
+    boxes: [[-6, 42, 0, 48.8], [3, 42, 7.6, 44.5]],
+    produces: ["wine", "cheese", "cloth", "grain"], wants: ["timber", "spices", "weapons", "oil"],
+    flavour: {
+      el: "Η {port} στέλνει κρασί, αλάτι και υφάσματα στα λιμάνια του Βορρά.",
+      en: "{port} sends wine, salt and cloth to the harbours of the north."
+    }
+  },
+  {
+    id: "italy", name: { el: "ΙΤΑΛΙΑ", en: "ITALY" },
+    boxes: [[6, 38, 12.5, 47], [12, 36.4, 15.8, 38.5], [8, 38.3, 10, 41.5], [12.5, 39, 19.2, 45.8], [14, 35.5, 14.9, 36.2]],
+    produces: ["silk", "cheese", "wine", "cloth"], wants: ["timber", "grain", "weapons", "pitch"],
+    flavour: {
+      el: "Η {port} λάμπει από μετάξι, τυρί και τραπεζικά κέρδη κάτω από τον ιταλικό ήλιο.",
+      en: "{port} gleams with silk, cheese and banking profits under the Italian sun."
+    }
+  },
+  {
+    id: "aegean", name: { el: "ΑΙΓΑΙΟ", en: "AEGEAN" },
+    boxes: [[18, 34, 29.5, 41.5]],
+    produces: ["wine", "oil", "honey", "cheese"], wants: ["timber", "cloth", "grain", "silk"],
+    flavour: {
+      el: "Στη {port} ψαρόβαρκες και γαλέρες μοιράζονται το ίδιο γαλάζιο νερό.",
+      en: "At {port}, fishing boats and galleys share the same blue water."
+    }
+  },
+  {
+    id: "levant_egypt", name: { el: "ΛΕΒΑΝΤΗΣ & ΑΙΓΥΠΤΟΣ", en: "LEVANT & EGYPT" },
+    boxes: [[25, 29.5, 42.5, 37.5]],
+    produces: ["spices", "silk", "cotton", "honey"], wants: ["timber", "wine", "cloth", "cheese"],
+    flavour: {
+      el: "Η {port} μυρίζει μπαχαρικά, καφέ και λινάρι, με καραβάνια από την Ανατολή.",
+      en: "{port} smells of spices, coffee and linen, with caravans from the East."
+    }
+  },
+  {
+    id: "barbary", name: { el: "ΒΑΡΒΑΡΙΑ", en: "BARBARY" },
+    boxes: [[-12, 29.5, 25, 37.5]],
+    produces: ["honey", "wine", "oil", "cheese"], wants: ["timber", "cloth", "weapons", "grain"],
+    flavour: {
+      el: "Στην {port} πουλιούνται ζάχαρη, δέρματα και άλογα, και οι κουρσάροι μετράνε τη λεία τους.",
+      en: "At {port}, sugar, hides and horses are sold, and corsairs count their plunder."
+    }
+  },
+  {
+    id: "danube", name: { el: "ΔΟΥΝΑΒΗΣ", en: "DANUBE" },
+    boxes: [[11.5, 44.5, 23.5, 49.2], [22.3, 43.6, 28, 44.6], [23.5, 44.6, 29.9, 45.9]],
+    produces: ["grain", "wine", "honey", "cheese"], wants: ["cloth", "weapons", "silk", "spices"],
+    flavour: {
+      el: "Η {port} ζει από τα ποτάμια φορτία: σιτάρι, βόδια, κρασί και αλάτι.",
+      en: "{port} lives on river cargoes: grain, cattle, wine and salt."
+    }
+  },
+  {
+    id: "black_sea", name: { el: "ΜΑΥΡΗ ΘΑΛΑΣΣΑ", en: "BLACK SEA" },
+    boxes: [[26, 40, 42.5, 47.5]],
+    produces: ["grain", "honey", "cheese", "wine"], wants: ["cloth", "weapons", "silk", "spices"],
+    flavour: {
+      el: "Η {port} εμπορεύεται σιτάρι, κερί και χαβιάρι ανάμεσα σε δύο αυτοκρατορίες.",
+      en: "{port} trades grain, wax and caviar between two empires."
+    }
+  },
+  {
+    id: "channel", name: { el: "ΜΑΓΧΗ", en: "THE CHANNEL" },
+    boxes: [[-5.5, 48.5, 2.2, 51.2]],
+    produces: ["cloth", "cheese", "pitch", "wine"], wants: ["wine", "oil", "spices", "silk"],
+    flavour: {
+      el: "Στη {port} τα πλοία περιμένουν άνεμο και παλίρροια πριν περάσουν τη Μάγχη.",
+      en: "At {port}, ships wait for wind and tide before braving the Channel."
+    }
+  },
+  {
+    id: "british_isles", name: { el: "ΒΡΕΤΑΝΙΚΑ ΝΗΣΙΑ", en: "BRITISH ISLES" },
+    boxes: [[-11, 49.5, 2, 61]],
+    produces: ["cloth", "timber", "pitch", "cheese"], wants: ["wine", "silk", "spices", "oil"],
+    flavour: {
+      el: "Στη {port} μαλλί, ύφασμα και μπύρα αλλάζουν χέρια κάτω από βροχερό ουρανό.",
+      en: "At {port}, wool, cloth and ale change hands beneath a rainy sky."
+    }
+  },
+  {
+    id: "low_countries", name: { el: "ΚΑΤΩ ΧΩΡΕΣ", en: "LOW COUNTRIES" },
+    boxes: [[2.2, 50, 7.5, 54]],
+    produces: ["cloth", "cheese", "spices", "honey"], wants: ["grain", "timber", "wine", "oil"],
+    flavour: {
+      el: "Η {port} ζει από ρέγγα, ύφασμα και τραπεζικά γράμματα.",
+      en: "{port} lives on herring, cloth and letters of credit."
+    }
+  },
+  {
+    id: "north_sea", name: { el: "ΒΟΡΕΙΑ ΘΑΛΑΣΣΑ", en: "NORTH SEA" },
+    boxes: [[-2, 53, 10, 57.4]],
+    produces: ["timber", "pitch", "cheese", "cloth"], wants: ["wine", "cloth", "oil", "silk"],
+    flavour: {
+      el: "Στη {port} μυρίζει πίσσα και ψάρι· τα μουσκεμένα σχοινιά δεν στεγνώνουν ποτέ.",
+      en: "At {port} the air smells of tar and fish; the wet ropes never dry."
+    }
+  },
+  {
+    id: "baltic", name: { el: "ΒΑΛΤΙΚΗ", en: "BALTIC" },
+    boxes: [[9, 53.2, 30, 59.5], [12, 59.5, 32, 66]],
+    produces: ["grain", "timber", "pitch", "honey"], wants: ["wine", "cloth", "weapons", "silk"],
+    flavour: {
+      el: "Η {port} φορτώνει σιτάρι, ξυλεία και κεχριμπάρι για τη Δύση.",
+      en: "{port} loads grain, timber and amber for the West."
+    }
+  },
+  {
+    id: "scandinavia", name: { el: "ΣΚΑΝΔΙΝΑΒΙΑ", en: "SCANDINAVIA" },
+    boxes: [[3, 55, 32, 71]],
+    produces: ["timber", "pitch", "cheese", "honey"], wants: ["grain", "wine", "cloth", "weapons"],
+    flavour: {
+      el: "Στη {port} ξυλεία, μπακαλιάρος και σίδερο περιμένουν τα καλοκαιρινά ταξίδια.",
+      en: "At {port}, timber, stockfish and iron await the summer voyages."
+    }
+  },
+  {
+    id: "rhine_main", name: { el: "ΡΗΝΟΣ & ΜΑΙΝ", en: "RHINE & MAIN" },
+    boxes: [[5.5, 47, 11.5, 52]],
+    produces: ["wine", "cloth", "weapons", "cheese"], wants: ["timber", "grain", "spices", "oil"],
+    flavour: {
+      el: "Στη {port} κρασί, βιβλία και όπλα ταξιδεύουν με τις φορτηγίδες του Ρήνου.",
+      en: "At {port}, wine, books and arms travel on the Rhine barges."
+    }
+  },
+  {
+    id: "central_rivers", name: { el: "ΚΕΝΤΡΙΚΑ ΠΟΤΑΜΙΑ", en: "CENTRAL RIVERS" },
+    boxes: [[9, 48, 24, 53.2], [24, 48, 32, 56]],
+    produces: ["grain", "timber", "cloth", "honey"], wants: ["wine", "silk", "weapons", "spices"],
+    flavour: {
+      el: "Η {port} είναι σταθμός στα ποτάμια του Βορρά: σιτάρι, ξυλεία, γούνες και κερί.",
+      en: "{port} is a stop on the northern rivers: grain, timber, furs and wax."
+    }
+  }
+];
+
+// Big cities are large ports; all others get a deterministic small/medium size.
+const LARGE_PORT_IDS = {
+  siviglia: 1, lisbona: 1, londra: 1, amsterdam: 1, anversa: 1, parigi: 1, amburgo: 1,
+  danzica: 1, napoli: 1, genova: 1, marsiglia: 1, constantinople: 1, cairo: 1,
+  alessandria: 1, algeri: 1, tunis: 1, venezia: 1, roma: 1, vienna: 1, praga: 1,
+  firenze: 1, palermo: 1, barcellona: 1, valencia: 1, messina: 1, bordeaux: 1, rouen: 1, lione: 1
+};
+
 function getPortFaction(port) {
   if (!port) return "ottoman";
   const owner = String(port.owner || "");
@@ -1280,6 +1437,121 @@ const PORTS = [
   }
 ];
 
+// Deterministic 32-bit hash: the same port id always gives the same size,
+// goods rotation and flavour, in every run and every save.
+function portHash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function getRegionForLonLat(lon, lat) {
+  for (let i = 0; i < REGIONS.length; i++) {
+    const boxes = REGIONS[i].boxes;
+    for (let j = 0; j < boxes.length; j++) {
+      const b = boxes[j];
+      if (lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]) return REGIONS[i];
+    }
+  }
+  // Safety net for a point just outside every box: nearest box centre.
+  let best = REGIONS[REGIONS.length - 1];
+  let bestD = Infinity;
+  for (let i = 0; i < REGIONS.length; i++) {
+    const boxes = REGIONS[i].boxes;
+    for (let j = 0; j < boxes.length; j++) {
+      const b = boxes[j];
+      const dx = lon - (b[0] + b[2]) * 0.5;
+      const dy = lat - (b[1] + b[3]) * 0.5;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = REGIONS[i];
+      }
+    }
+  }
+  return best;
+}
+
+function pickRegionalGoods(list, count, hash) {
+  const out = [];
+  if (!list || !list.length) return out;
+  const start = hash % list.length;
+  for (let i = 0; i < count && i < list.length; i++) out.push(list[(start + i) % list.length]);
+  return out;
+}
+
+// Build the remaining PORTS from window.MAP_DATA.ports. The 31 hand-made
+// Aegean ports above keep their ids, sizes, goods and flavour untouched.
+function generatePortsFromMapData() {
+  const md = window.MAP_DATA;
+  if (!md || !md.ports) return;
+  const mdPorts = md.ports;
+  const usedIds = new Set(PORTS.map((p) => p.id));
+  const usedMdIds = new Set();
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    p.mdId = p.id === "napoli" ? "napoli_romania" : p.id;
+    usedMdIds.add(p.mdId);
+  }
+
+  const keys = Object.keys(mdPorts).sort();
+  for (let k = 0; k < keys.length; k++) {
+    const mdId = keys[k];
+    if (usedMdIds.has(mdId)) continue;
+    const mp = mdPorts[mdId];
+    if (!mp || !mp.anchor || !mp.town) continue;
+
+    // "napoli" is already the hand-made Nafplio id, so Naples gets a new id.
+    let id = mdId;
+    if (usedIds.has(id)) {
+      id = mdId + "_city";
+      while (usedIds.has(id)) id += "_x";
+    }
+    usedIds.add(id);
+    usedMdIds.add(mdId);
+
+    const townPt = projectLonLat(mp.town[0], mp.town[1]);
+    const anchorPt = projectLonLat(mp.anchor[0], mp.anchor[1]);
+    const region = getRegionForLonLat(mp.town[0], mp.town[1]);
+    const hash = portHash(mdId);
+    const size = LARGE_PORT_IDS[mdId] ? 3 : ((hash % 100) < 45 ? 1 : 2);
+    const elName = mp.el || mp.en || mdId;
+    const enName = mp.en || mp.el || mdId;
+
+    PORTS.push({
+      id: id,
+      mdId: mdId,
+      period: enName,
+      modernEl: elName,
+      modernEn: enName,
+      name: { el: elName, en: enName },
+      x: Math.round(anchorPt[0] * 10) / 10,
+      y: Math.round(anchorPt[1] * 10) / 10,
+      seaX: Math.round(anchorPt[0] * 10) / 10,
+      seaY: Math.round(anchorPt[1] * 10) / 10,
+      townX: Math.round(townPt[0] * 10) / 10,
+      townY: Math.round(townPt[1] * 10) / 10,
+      owner: mp.owner,
+      size: size,
+      prosperity: size,
+      produces: pickRegionalGoods(region.produces, 3, hash),
+      wants: pickRegionalGoods(region.wants, 3, hash >>> 8),
+      garrison: size === 3 ? 95 : (size === 2 ? 55 : 30),
+      region: region.id,
+      flavour: {
+        el: region.flavour.el.replace("{port}", elName),
+        en: region.flavour.en.replace("{port}", enName)
+      },
+      river: mp.river || undefined
+    });
+  }
+}
+
+generatePortsFromMapData();
+
 // Projected Aegean coastline polygons from window.MAP_DATA.coast
 let COAST_POLYGONS = [];
 // Navigable rivers and estuary channels, projected once to world coordinates.
@@ -1358,7 +1630,7 @@ function syncMapAndPortsFromData() {
   const mdPorts = md.ports || {};
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
-    const mp = mdPorts[p.id] || (p.id === "napoli" ? mdPorts.napoli_romania : null);
+    const mp = mdPorts[p.mdId || p.id] || (p.id === "napoli" ? mdPorts.napoli_romania : null);
     if (!mp) continue;
 
     if (mp.en && !p.period) p.period = mp.en;

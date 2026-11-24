@@ -60,13 +60,13 @@ ports:{"candia":{"en":"Candia","el":"Ηράκλειο","owner":"Venice","town":[
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, GOODS, SHIPS, SHIP_TYPES, PORTS, projectLonLat, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, activatePortButton)
+   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, LAND_GRID, buildLandCollisionGrid, pointInPolygon, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandCacheCanvas, drawWindWaves, drawSeaPattern, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, updateSimulation, drawAiShips, drawPlayerShip)
-    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
+    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, activateTitleButton, drawTitleScreen, drawWindWidget, drawHudNotice, getMinimapCache, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -208,7 +208,15 @@ const CONFIG = {
   BATTLE_LOOT_CARGO: 0.7,     // share of enemy cargo captured
   BATTLE_LOSS_GOLD: 0.35,     // share of gold lost when defeated
   BATTLE_LOSS_CARGO: 0.4,     // share of cargo lost when defeated
-  BATTLE_ESCAPE_COOLDOWN: 6.0 // seconds before an escaped ship can engage again
+  BATTLE_ESCAPE_COOLDOWN: 6.0, // seconds before an escaped ship can engage again
+
+  // Ports & tavern
+  HOSTILE_RELATION: -25,      // relation at or below this counts as hostile
+  HOSTILE_REFUSE_AT: -60,     // relation at or below this refuses port entry
+  HOSTILE_PRICE_SURCHARGE: 1.25, // buy prices in hostile ports
+  TAVERN_POOL_PER_SIZE: 12,   // extra sailors available per port size
+  TAVERN_POOL_BASE: 8,        // sailors available at a size-1 port
+  TAVERN_POOL_START_FRAC: 0.75 // share of the pool present at game start
 };
 
 // === SECTION: STRINGS ===
@@ -308,6 +316,26 @@ const STRINGS = {
     LOW_MORALE_WARN: "ΤΕΛΕΙΩΣΕ Ο ΧΡΥΣΟΣ! ΤΟ ΗΘΙΚΟ ΤΟΥ ΠΛΗΡΩΜΑΤΟΣ ΠΕΦΤΕΙ!",
     PROVISIONS: "ΠΡΟΜΗΘΕΙΕΣ (ΤΡΟΦΗ)",
     TAVERN_PLACEHOLDER: "Η ταβέρνα είναι γεμάτη ναύτες και ιστορίες. (Σύντομα διαθέσιμη)",
+    TAVERN_TITLE: "Η ΤΑΒΕΡΝΑ ΤΟΥ ΛΙΜΑΝΙΟΥ",
+    TAVERN_FLAVOUR: "Καπνός, κρασί και ψιθυριστές ιστορίες από τα νησιά.",
+    SAILORS_AVAILABLE: "ΔΙΑΘΕΣΙΜΟΙ ΝΑΥΤΕΣ",
+    HIRE_COST: "ΚΟΣΤΟΣ ΑΝΑ ΝΑΥΤΗ",
+    BTN_REPAY_DEBT: "ΕΞΟΦΛΗΣΗ ΧΡΕΟΥΣ",
+    TAVERN_NO_SAILORS: "Δεν βρίσκονται άλλοι ναύτες απόψε.",
+    TAVERN_CREDIT_REFUSED: "Ο ταβερνιάρης αρνείται πίστωση σε εχθρικό λιμάνι.",
+    DEBT_CLEARED: "Το χρέος εξοφλήθηκε ολόκληρο.",
+    DEBT_PARTIAL: "Πλήρωσες μέρος του χρέους.",
+    RUMOURS_TITLE: "ΔΙΑΔΟΣΕΙΣ",
+    RUMOUR_PRICE: "Ψιθυρίζεται πως {good} είναι φθηνό στη {from} και ακριβό στη {to}.",
+    RUMOURS: [
+      "Οθωμανικές γαλέρες περιπολούν κοντά στη Σάμο· φυλάξου.",
+      "Πειρατές από το Μήλο λυμαίνονται το πέρασμα προς τη Σαντορίνη.",
+      "Οι ναύτες λένε πως τα σιτηρά λείπουν από τα παράλια της Μάνης.",
+      "Στη Ρόδο πληρώνουν καλά το λάδι αυτές τις μέρες.",
+      "Ένας Βενετός καπετάνιος ορκίζεται πως είδε γαλέρα έξω από τη Σμύρνη.",
+      "Στο Ναύπλιο το βαμβάκι φεύγει ακριβά με τα καραβάνια."
+    ],
+    TAVERN_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER:ΕΝΕΡΓΕΙΑ  ESC:ΠΙΣΩ",
     MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
     ENCOUNTER_TITLE: "ΠΛΟΙΟ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
     BTN_ATTACK: "ΕΠΙΘΕΣΗ",
@@ -496,6 +524,26 @@ const STRINGS = {
     LOW_MORALE_WARN: "OUT OF GOLD! CREW MORALE IS DROPPING!",
     PROVISIONS: "PROVISIONS (FOOD)",
     TAVERN_PLACEHOLDER: "The tavern is full of sailors swapping tales. (Coming soon)",
+    TAVERN_TITLE: "THE HARBOUR TAVERN",
+    TAVERN_FLAVOUR: "Smoke, wine and whispered stories from the islands.",
+    SAILORS_AVAILABLE: "SAILORS AVAILABLE",
+    HIRE_COST: "COST PER SAILOR",
+    BTN_REPAY_DEBT: "REPAY DEBT",
+    TAVERN_NO_SAILORS: "No more sailors to be found tonight.",
+    TAVERN_CREDIT_REFUSED: "The tavern keeper refuses credit in a hostile port.",
+    DEBT_CLEARED: "The debt is fully repaid.",
+    DEBT_PARTIAL: "You paid part of the debt.",
+    RUMOURS_TITLE: "RUMOURS",
+    RUMOUR_PRICE: "They whisper that {good} is cheap in {from} and dear in {to}.",
+    RUMOURS: [
+      "Ottoman galleys are patrolling near Samos; keep a sharp watch.",
+      "Corsairs from Milo are raiding the passage toward Santorini.",
+      "Sailors say grain is scarce along the Mani coast.",
+      "They pay well for olive oil in Rhodes these days.",
+      "A Venetian captain swears he sighted a galley off Smyrna.",
+      "Cotton fetches a high price in Nafplio with the caravans."
+    ],
+    TAVERN_HINT: "ARROWS:SELECT  ENTER:ACTION  ESC:BACK",
     MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
     ENCOUNTER_TITLE: "SAIL ON THE HORIZON!",
     BTN_ATTACK: "ATTACK",
@@ -1226,8 +1274,13 @@ function loadGame() {
     }
   }
 
-  if (data.sailorPools) {
-    state.sailorPools = data.sailorPools;
+  if (state.sailorPools) {
+    for (const pId in state.sailorPools) {
+      const savedPool = data.sailorPools && data.sailorPools[pId];
+      if (savedPool) {
+        state.sailorPools[pId].count = Math.max(0, Math.min(state.sailorPools[pId].max, Math.floor(Number(savedPool.count) || 0)));
+      }
+    }
   }
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
@@ -1326,9 +1379,13 @@ const state = {
   portNoticeKey: "",
   cargo: Object.create(null),
   markets: Object.create(null),
+  sailorPools: null,
   marketRow: 0,
   marketAction: "BUY", // "BUY" or "SELL"
   marketMsgKey: "",
+  tavernBtnIndex: 0,
+  tavernMsgKey: "",
+  tavernRumours: [],
   aiShips: [],
   relations: Object.create(null),
   encounterShip: null,
@@ -1402,6 +1459,39 @@ function recoverMarketsDaily() {
       }
     }
   }
+}
+
+// Sailor pools per port: bigger ports have more sailors, refilled slowly each day.
+function getPortSailorPoolMax(port) {
+  return CONFIG.TAVERN_POOL_BASE + (port.size || 1) * CONFIG.TAVERN_POOL_PER_SIZE;
+}
+
+function initSailorPools() {
+  state.sailorPools = Object.create(null);
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const max = getPortSailorPoolMax(p);
+    state.sailorPools[p.id] = {
+      count: Math.round(max * CONFIG.TAVERN_POOL_START_FRAC),
+      max
+    };
+  }
+}
+
+function refillSailorPoolsDaily() {
+  if (!state.sailorPools) initSailorPools();
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const pool = state.sailorPools[p.id];
+    if (!pool) continue;
+    pool.max = getPortSailorPoolMax(p);
+    pool.count = Math.min(pool.max, pool.count + 1 + (p.size >= 3 ? 1 : 0));
+  }
+}
+
+function isHostilePort(port) {
+  const rel = state.relations[port.owner];
+  return typeof rel === "number" && rel <= CONFIG.HOSTILE_RELATION;
 }
 
 // === SECTION: ENCOUNTERS ===
@@ -1843,6 +1933,7 @@ function activateEncounterButton(idx) {
 initCargo();
 initMarkets();
 initRelations();
+initSailorPools();
 initAiShips();
 
 function t(key) {
@@ -2152,8 +2243,17 @@ function hireSailors() {
   const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
   const maxCrew = spec.maxCrew;
   if (state.crew >= maxCrew) {
-    state.portNoticeKey = "CREW_FULL";
+    state.tavernMsgKey = "CREW_FULL";
     playBeep(440, 0.05);
+    return false;
+  }
+
+  if (!state.sailorPools) initSailorPools();
+  const pool = state.sailorPools[port.id];
+  const available = pool ? pool.count : 0;
+  if (available <= 0) {
+    state.tavernMsgKey = "TAVERN_NO_SAILORS";
+    playArcadeSound("warning");
     return false;
   }
 
@@ -2163,28 +2263,137 @@ function hireSailors() {
     : 5;
   const affordable = Math.floor(state.gold / cost);
   if (affordable > 0) {
-    const toHire = Math.min(maxCrew - state.crew, batch, affordable);
+    const toHire = Math.min(maxCrew - state.crew, batch, affordable, available);
     const spent = toHire * cost;
     state.gold -= spent;
     state.crew += toHire;
-    state.portNoticeKey = "SAILORS_HIRED";
+    if (pool) pool.count -= toHire;
+    state.tavernMsgKey = "SAILORS_HIRED";
     addGoldFloat(-spent, 260, 150);
     playArcadeSound("buy");
     return true;
   }
 
   if (state.gold === 0 && state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
-    const toHire = Math.min(CONFIG.MIN_CREW_TO_FIGHT - state.crew, maxCrew - state.crew);
+    if (isHostilePort(port)) {
+      state.tavernMsgKey = "TAVERN_CREDIT_REFUSED";
+      playArcadeSound("warning");
+      return false;
+    }
+    const toHire = Math.min(CONFIG.MIN_CREW_TO_FIGHT - state.crew, maxCrew - state.crew, available);
+    if (toHire <= 0) {
+      state.tavernMsgKey = "TAVERN_NO_SAILORS";
+      playArcadeSound("warning");
+      return false;
+    }
     state.debt += toHire * cost;
     state.crew += toHire;
-    state.portNoticeKey = "SAILORS_CREDIT";
+    if (pool) pool.count -= toHire;
+    state.tavernMsgKey = "SAILORS_CREDIT";
     playArcadeSound("buy");
     return true;
   }
 
-  state.portNoticeKey = "ERR_NO_GOLD";
+  state.tavernMsgKey = "ERR_NO_GOLD";
   playArcadeSound("warning");
   return false;
+}
+
+function repayDebt() {
+  if (state.debt <= 0) {
+    state.tavernMsgKey = "DEBT_CLEARED";
+    playBeep(440, 0.05);
+    return false;
+  }
+  const pay = Math.min(state.debt, state.gold);
+  if (pay <= 0) {
+    state.tavernMsgKey = "ERR_NO_GOLD";
+    playArcadeSound("warning");
+    return false;
+  }
+  state.gold -= pay;
+  state.debt -= pay;
+  state.tavernMsgKey = state.debt > 0 ? "DEBT_PARTIAL" : "DEBT_CLEARED";
+  state.tavernBtnIndex = 0;
+  addGoldFloat(-pay, 260, 150);
+  playArcadeSound("buy");
+  return true;
+}
+
+// A price rumour that is genuinely true for the current markets.
+function buildPriceRumour() {
+  const gKeys = Object.keys(GOODS);
+  let best = null;
+  for (let i = 0; i < gKeys.length; i++) {
+    const gId = gKeys[i];
+    let minPrice = Infinity;
+    let minPort = null;
+    let maxPrice = -Infinity;
+    let maxPort = null;
+    for (let j = 0; j < PORTS.length; j++) {
+      const p = PORTS[j];
+      const bp = getBuyPrice(p, gId);
+      const sp = getSellPrice(p, gId);
+      if (bp < minPrice) { minPrice = bp; minPort = p; }
+      if (sp > maxPrice) { maxPrice = sp; maxPort = p; }
+    }
+    if (minPort && maxPort && minPort.id !== maxPort.id) {
+      const profit = maxPrice - minPrice;
+      if (profit > 2 && (!best || profit > best.profit)) {
+        best = { gId, minPort, maxPort, profit };
+      }
+    }
+  }
+  if (!best) return null;
+  return t("RUMOUR_PRICE")
+    .replace("{good}", getGoodName(best.gId))
+    .replace("{from}", getPortDisplayName(best.minPort, false))
+    .replace("{to}", getPortDisplayName(best.maxPort, false));
+}
+
+function generateTavernRumours() {
+  const list = [];
+  const priceRumour = buildPriceRumour();
+  if (priceRumour) list.push(priceRumour);
+  const pool = t("RUMOURS");
+  if (Array.isArray(pool) && pool.length > 0) {
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (!list.includes(pick)) list.push(pick);
+  }
+  return list.slice(0, 2);
+}
+
+function openTavernScreen() {
+  state.screen = "TAVERN";
+  state.tavernBtnIndex = 0;
+  state.tavernMsgKey = "";
+  state.tavernRumours = generateTavernRumours();
+  playBeep(587, 0.06, 784);
+}
+
+function getTavernItems() {
+  const items = [{ id: "HIRE", label: t("BTN_HIRE") }];
+  if (state.debt > 0 && state.gold > 0) {
+    items.push({ id: "REPAY", label: t("BTN_REPAY_DEBT") });
+  }
+  items.push({ id: "BACK", label: t("BTN_BACK_PORT") });
+  return items;
+}
+
+function activateTavernButton(idx) {
+  const items = getTavernItems();
+  if (idx < 0 || idx >= items.length) return;
+  state.tavernBtnIndex = idx;
+  const id = items[idx].id;
+  if (id === "HIRE") {
+    hireSailors();
+  } else if (id === "REPAY") {
+    repayDebt();
+  } else if (id === "BACK") {
+    state.screen = "PORT";
+    state.tavernMsgKey = "";
+    playBeep(440, 0.05);
+  }
 }
 
 function openMarketScreen() {
@@ -2200,13 +2409,10 @@ function activatePortButton(idx) {
   if (idx === 0) {
     openMarketScreen();
   } else if (idx === 1) {
-    repairHullAtShipyard();
+    openTavernScreen();
   } else if (idx === 2) {
-    state.portNoticeKey = "TAVERN_PLACEHOLDER";
-    playBeep(523, 0.06, 659);
+    repairHullAtShipyard();
   } else if (idx === 3) {
-    hireSailors();
-  } else if (idx === 4) {
     state.screen = "MAP";
     state.portNoticeKey = "";
     clearHeldKeys();
@@ -2218,6 +2424,7 @@ function resetNewGame() {
   initCargo();
   initMarkets();
   initRelations();
+  initSailorPools();
   initAiShips();
   clearPriceCache();
   shipWakeTrail.length = 0;
@@ -2700,6 +2907,12 @@ window.addEventListener("keydown", (e) => {
       activateEncounterButton(1); // Sail away
       return;
     }
+    if (state.screen === "TAVERN") {
+      state.screen = "PORT";
+      state.tavernMsgKey = "";
+      playBeep(440, 0.05);
+      return;
+    }
     if (state.screen === "MARKET") {
       state.screen = "PORT";
       state.marketMsgKey = "";
@@ -2794,12 +3007,26 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (state.screen === "PORT") {
+  if (state.screen === "TAVERN") {
+    const tItems = getTavernItems();
     if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
-      state.portBtnIndex = (state.portBtnIndex + 4) % 5;
+      state.tavernBtnIndex = (state.tavernBtnIndex + tItems.length - 1) % tItems.length;
       playBeep(480, 0.04);
     } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
-      state.portBtnIndex = (state.portBtnIndex + 1) % 5;
+      state.tavernBtnIndex = (state.tavernBtnIndex + 1) % tItems.length;
+      playBeep(480, 0.04);
+    } else if (isEnter || code === "Space") {
+      activateTavernButton(state.tavernBtnIndex);
+    }
+    return;
+  }
+
+  if (state.screen === "PORT") {
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      state.portBtnIndex = (state.portBtnIndex + 3) % 4;
+      playBeep(480, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.portBtnIndex = (state.portBtnIndex + 1) % 4;
       playBeep(480, 0.04);
     } else if (isEnter || code === "Space") {
       activatePortButton(state.portBtnIndex);
@@ -3312,6 +3539,7 @@ function updateSimulation(dt) {
       state.dayProgress -= 1.0;
       state.day++;
       recoverMarketsDaily();
+      refillSailorPoolsDaily();
 
       const dailyFood = getDailyFoodRations();
       const dailyGoldCost = getDailyTotalGoldCost();
@@ -4823,13 +5051,18 @@ function drawMenuModal() {
   }
 }
 
-// Layout bounds for the 5 port screen buttons: Market, Shipyard, Tavern, Hire sailors, Leave
+// Layout bounds for the 4 port screen buttons: Market, Tavern, Shipyard, Leave
 const PORT_BTN_RECTS = [
-  { x: 24,  y: 148, w: 51, h: 20 },
-  { x: 80,  y: 148, w: 51, h: 20 },
-  { x: 136, y: 148, w: 51, h: 20 },
-  { x: 192, y: 148, w: 51, h: 20 },
-  { x: 248, y: 148, w: 51, h: 20 }
+  { x: 24,  y: 148, w: 62, h: 20 },
+  { x: 94,  y: 148, w: 62, h: 20 },
+  { x: 164, y: 148, w: 62, h: 20 },
+  { x: 234, y: 148, w: 62, h: 20 }
+];
+
+const TAVERN_BTN_RECTS = [
+  { x: 24,  y: 148, w: 84, h: 16 },
+  { x: 116, y: 148, w: 84, h: 16 },
+  { x: 208, y: 148, w: 84, h: 16 }
 ];
 
 const ENCOUNTER_BTN_RECTS = [
@@ -4864,6 +5097,18 @@ canvas.addEventListener("mousemove", (e) => {
       const b = MENU_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.menuIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "TAVERN") {
+    const tItems = getTavernItems();
+    for (let i = 0; i < tItems.length && i < TAVERN_BTN_RECTS.length; i++) {
+      const b = TAVERN_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.tavernBtnIndex = i;
         return;
       }
     }
@@ -4954,6 +5199,18 @@ canvas.addEventListener("click", (e) => {
       const b = ENCOUNTER_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         activateEncounterButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "TAVERN") {
+    const tItems = getTavernItems();
+    for (let i = 0; i < tItems.length && i < TAVERN_BTN_RECTS.length; i++) {
+      const b = TAVERN_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        activateTavernButton(i);
         return;
       }
     }
@@ -5183,11 +5440,67 @@ function drawPortScreen() {
   const textCol = state.portNoticeKey ? CPC.FADED_RED : CPC.INK_BROWN;
   drawWrappedText(ctx, flavour, 34, 110, 252, 9.2, textCol, null, 6.2);
 
-  // 4. Buttons: Market, Shipyard, Tavern, Hire sailors, Leave
-  const btnLabels = [t("BTN_MARKET"), t("BTN_SHIPYARD"), t("BTN_TAVERN"), t("BTN_HIRE"), t("BTN_LEAVE")];
-  for (let i = 0; i < 5; i++) {
+  // 4. Buttons: Market, Tavern, Shipyard, Leave
+  const btnLabels = [t("BTN_MARKET"), t("BTN_TAVERN"), t("BTN_SHIPYARD"), t("BTN_LEAVE")];
+  for (let i = 0; i < 4; i++) {
     const b = PORT_BTN_RECTS[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, 6.0);
+  }
+}
+
+function drawTavernScreen() {
+  const p = state.currentPort || state.nearPort || candiaPort;
+  const hs = getHudScale();
+  const fTitle = getHudFontSize(18, hs);
+  const fBody = getHudFontSize(11.6, hs);
+  const fSmall = getHudFontSize(10.4, hs);
+  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
+  const pool = state.sailorPools ? state.sailorPools[p.id] : null;
+
+  drawRoundedPanel(18, 14, 284, 172, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+
+  const titleStr = `${t("TAVERN_TITLE")} — ${getPortDisplayName(p, false)}`;
+  drawText(ctx, titleStr, 28, 20, CPC.SEPIA, null, fTitle, true);
+  drawHeadingRule(28, 31, 264, CPC.SEPIA);
+
+  const statusStr = `${t("GOLD")} ${state.gold}   ${t("CREW")} ${state.crew}/${spec.maxCrew}   ${t("DAY")} ${state.day}`;
+  drawText(ctx, statusStr, 28, 37, CPC.INK_BROWN, null, fBody);
+  const hireStr = `${t("SAILORS_AVAILABLE")}: ${pool ? pool.count : 0}   ${t("HIRE_COST")}: ${getSailorHireCost(p)}`;
+  drawText(ctx, hireStr, 28, 46, CPC.INK_BROWN, null, fBody);
+
+  let noteStr;
+  let noteCol = CPC.INK_BROWN;
+  if (state.debt > 0) {
+    noteStr = `${t("DEBT")}: ${state.debt}`;
+    noteCol = CPC.FADED_RED;
+    if (isHostilePort(p)) noteStr += `   ${t("TAVERN_CREDIT_REFUSED")}`;
+  } else if (isHostilePort(p)) {
+    noteStr = t("TAVERN_CREDIT_REFUSED");
+    noteCol = CPC.FADED_RED;
+  } else {
+    noteStr = t("TAVERN_FLAVOUR");
+  }
+  drawWrappedText(ctx, noteStr, 28, 55, 264, 8.2, noteCol, null, fSmall);
+
+  drawHeadingRule(28, 64, 264, CPC.SEPIA);
+  drawText(ctx, t("RUMOURS_TITLE"), 28, 69, CPC.SEPIA, null, getHudFontSize(12.4, hs), true);
+
+  let ry = 78;
+  for (let i = 0; i < state.tavernRumours.length; i++) {
+    drawWrappedText(ctx, state.tavernRumours[i], 30, ry, 252, 8.2, CPC.INK_BROWN, null, fBody);
+    ry += 19;
+  }
+
+  if (state.tavernMsgKey) {
+    drawText(ctx, t(state.tavernMsgKey), 28, 129, CPC.FADED_RED, null, fSmall);
+  }
+  drawText(ctx, t("TAVERN_HINT"), 28, 137, CPC.SEPIA, null, fSmall);
+
+  const items = getTavernItems();
+  if (state.tavernBtnIndex >= items.length) state.tavernBtnIndex = 0;
+  for (let i = 0; i < items.length && i < TAVERN_BTN_RECTS.length; i++) {
+    const b = TAVERN_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, items[i].label, state.tavernBtnIndex === i, 5.4);
   }
 }
 
@@ -5819,8 +6132,8 @@ let modalBgKey = "";
 
 function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
-    state.screen === "MENU" || state.screen === "ENCOUNTER" ||
-    state.screen === "BATTLE_RESULT";
+    state.screen === "TAVERN" || state.screen === "MENU" ||
+    state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT";
 }
 
 function getModalBgKey() {
@@ -5945,6 +6258,8 @@ function render() {
       drawPortScreen();
     } else if (state.screen === "MARKET") {
       drawMarketScreen();
+    } else if (state.screen === "TAVERN") {
+      drawTavernScreen();
     } else if (state.screen === "ENCOUNTER") {
       drawEncounterModal();
     } else if (state.screen === "BATTLE_RESULT") {

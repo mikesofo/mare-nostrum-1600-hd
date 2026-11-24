@@ -14,7 +14,7 @@
   },
   "agent": {
     // Debug: cheap reviewer for this project only (global default stays GPT-6.1 Sol)
-          "debug": {
+    "debug": {
       "model": "deepseek/deepseek-flash",
       "variant": "high",
       "permission": {
@@ -36,14 +36,26 @@
         }
       }
     },
-    // Code: allow committing too (earlier commits were silently blocked)
+    // Code: cheap builder for this project (switch to Gemini with /models for hard parts)
     "code": {
+      "model": "deepseek/deepseek-flash",
+      "variant": "high",
       "permission": {
+        "*": "allow",
+        "doom_loop": "ask",
+        "external_directory": "ask",
         "bash": {
-          "git status*": "allow",
-          "git diff*": "allow",
-          "git add*": "allow",
-          "git commit*": "allow"
+          "*": "allow",
+          "sudo *": "ask",
+          "rm -rf *": "ask",
+          "rm -r *": "ask",
+          "git push *": "ask",
+          "git reset --hard*": "ask",
+          "git clean *": "ask",
+          "git checkout -- *": "ask",
+          "dd *": "ask",
+          "mkfs*": "ask",
+          "curl * | sh*": "ask"
         }
       }
     }

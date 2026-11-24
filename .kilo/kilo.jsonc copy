@@ -1,0 +1,51 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  // Project-only "always accept". Your global models stay untouched.
+  "permission": {
+    "*": "allow",
+    "external_directory": "ask",   // ask before touching files outside this folder
+    "doom_loop": "ask",            // ask if an agent repeats itself (saves credits)
+    "bash": {
+      "*": "allow",
+      "rm -rf *": "deny",
+      "sudo *": "deny",
+      "git push *": "ask"
+    }
+  },
+  "agent": {
+    // Debug: cheap reviewer for this project only (global default stays GPT-6.1 Sol)
+          "debug": {
+      "model": "deepseek/deepseek-flash",
+      "variant": "high",
+      "permission": {
+        "*": "allow",
+        "doom_loop": "ask",
+        "external_directory": "ask",
+        "bash": {
+          "*": "allow",
+          "sudo *": "ask",
+          "rm -rf *": "ask",
+          "rm -r *": "ask",
+          "git push *": "ask",
+          "git reset --hard*": "ask",
+          "git clean *": "ask",
+          "git checkout -- *": "ask",
+          "dd *": "ask",
+          "mkfs*": "ask",
+          "curl * | sh*": "ask"
+        }
+      }
+    },
+    // Code: allow committing too (earlier commits were silently blocked)
+    "code": {
+      "permission": {
+        "bash": {
+          "git status*": "allow",
+          "git diff*": "allow",
+          "git add*": "allow",
+          "git commit*": "allow"
+        }
+      }
+    }
+  }
+}

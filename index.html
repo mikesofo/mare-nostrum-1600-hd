@@ -1671,7 +1671,33 @@ function buildRiverLinesFromData() {
           segments.push(points[j - 1][0], points[j - 1][1], p[0], p[1]);
         }
       }
-      RIVER_LINES.push({ id, kind, points, segments, minX, minY, maxX, maxY });
+      // Distance along the line (from the upstream end) at which each segment starts,
+      // plus where this river becomes plain sea (optional def.seaBelow point).
+      const segDists = new Array(points.length - 1);
+      let total = 0;
+      for (let j = 0; j < points.length - 1; j++) {
+        segDists[j] = total;
+        total += Math.hypot(points[j + 1][0] - points[j][0], points[j + 1][1] - points[j][1]);
+      }
+      let seaBelowDist = Infinity;
+      if (kind === "river" && Array.isArray(def.seaBelow)) {
+        const sb = projectLonLat(def.seaBelow[0], def.seaBelow[1]);
+        let bestD = Infinity;
+        for (let j = 0; j < points.length - 1; j++) {
+          const ax = points[j][0], ay = points[j][1];
+          const dx = points[j + 1][0] - ax, dy = points[j + 1][1] - ay;
+          const lenSq = dx * dx + dy * dy;
+          let t = lenSq > 0 ? ((sb[0] - ax) * dx + (sb[1] - ay) * dy) / lenSq : 0;
+          t = Math.max(0, Math.min(1, t));
+          const nx = ax + dx * t - sb[0], ny = ay + dy * t - sb[1];
+          const d = nx * nx + ny * ny;
+          if (d < bestD) {
+            bestD = d;
+            seaBelowDist = segDists[j] + Math.sqrt(lenSq) * t;
+          }
+        }
+      }
+      RIVER_LINES.push({ id, kind, points, segments, segDists, seaBelowDist, minX, minY, maxX, maxY });
     }
   };
   addGroup(md.rivers, "river");
@@ -4374,7 +4400,14 @@ function getRiverAt(x, y) {
       if (d > rSq || d >= bestDist) continue;
       const dx = segs[j + 2] - segs[j];
       const dy = segs[j + 3] - segs[j + 1];
-      const len = Math.hypot(dx, dy) || 1;
+      const lenSq = dx * dx + dy * dy;
+      if (rv.seaBelowDist < Infinity && lenSq > 0) {
+        // Downstream of the seaBelow point the river is open sea: no river rules.
+        let t = ((x - segs[j]) * dx + (y - segs[j + 1]) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        if (rv.segDists[j / 4] + Math.sqrt(lenSq) * t >= rv.seaBelowDist) continue;
+      }
+      const len = Math.sqrt(lenSq) || 1;
       bestDist = d;
       best = { line: rv, flowX: dx / len, flowY: dy / len };
     }

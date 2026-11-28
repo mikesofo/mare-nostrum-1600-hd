@@ -1,64 +1,91 @@
 {
   "$schema": "https://app.kilo.ai/config.json",
-  // Project-only "always accept". Your global models stay untouched.
+
+  // Mare Nostrum 1600: every mode in this project uses DeepSeek Flash.
+  // Anything without its own model (subtasks too) falls back to this one.
+  "model": "deepseek/deepseek-flash",
+
+  // Always allow, except serious things (these ask first).
   "permission": {
     "*": "allow",
-    "external_directory": "ask",   // ask before touching files outside this folder
-    "doom_loop": "ask",            // ask if an agent repeats itself (saves credits)
+    "external_directory": { "*": "ask", "/tmp/**": "allow" },  // test scripts live in /tmp/kilo
+    "doom_loop": "ask",                                         // agent repeating itself (saves credits)
     "bash": {
       "*": "allow",
-      "rm -rf *": "deny",
-      "sudo *": "deny",
-      "git push *": "ask"
+      "sudo *": "ask",
+      "rm -r *": "ask",
+      "rm -rf *": "ask",
+      "git push*": "ask",
+      "git reset --hard*": "ask",
+      "git clean*": "ask",
+      "git checkout --*": "ask",
+      "dd *": "ask",
+      "mkfs*": "ask",
+      "curl * | sh*": "ask"
     }
   },
+
   "agent": {
-    // Debug: cheap reviewer for this project only (global default stays GPT-6.1 Sol)
-    "debug": {
+    // Orchestrator: splits a step into subtasks for Plan, Code and Debug. Writes no code itself.
+    "orchestrator": {
       "model": "deepseek/deepseek-flash",
       "variant": "high",
+      "steps": 60,
       "permission": {
-        "*": "allow",
-        "doom_loop": "ask",
-        "external_directory": "ask",
+        "task": "allow",
+        "edit": "deny",
+        "bash": { "*": "deny", "git status*": "allow", "git log*": "allow", "git diff*": "allow" }
+      }
+    },
+
+    // Plan: reads docs and code, writes plans in docs/*.md only.
+    "plan": {
+      "model": "deepseek/deepseek-flash",
+      "variant": "high",
+      "steps": 60,
+      "permission": {
+        "edit": { "*": "deny", "docs/*.md": "allow" },
         "bash": {
-          "*": "allow",
-          "sudo *": "ask",
-          "rm -rf *": "ask",
-          "rm -r *": "ask",
-          "git push *": "ask",
-          "git reset --hard*": "ask",
-          "git clean *": "ask",
-          "git checkout -- *": "ask",
-          "dd *": "ask",
-          "mkfs*": "ask",
-          "curl * | sh*": "ask"
+          "*": "deny",
+          "git status*": "allow", "git log*": "allow", "git add docs/*": "allow", "git commit*": "allow",
+          "grep *": "allow", "rg *": "allow", "ls *": "allow"
         }
       }
     },
-    // Code: cheap builder for this project (switch to Gemini with /models for hard parts)
+
+    // Code: does the work, runs headless tests, commits.
     "code": {
       "model": "deepseek/deepseek-flash",
       "variant": "high",
       "steps": 150,
       "permission": {
-        "*": "allow",
-        "doom_loop": "ask",
-        "external_directory": "ask",
         "bash": {
           "*": "allow",
-          "sudo *": "ask",
-          "rm -rf *": "ask",
-          "rm -r *": "ask",
-          "git push *": "ask",
-          "git reset --hard*": "ask",
-          "git clean *": "ask",
-          "git checkout -- *": "ask",
-          "dd *": "ask",
-          "mkfs*": "ask",
-          "curl * | sh*": "ask"
+          "git status*": "allow", "git diff*": "allow", "git add*": "allow", "git commit*": "allow",
+          "sudo *": "ask", "rm -r *": "ask", "rm -rf *": "ask",
+          "git push*": "ask", "git reset --hard*": "ask", "git clean*": "ask", "git checkout --*": "ask",
+          "dd *": "ask", "mkfs*": "ask", "curl * | sh*": "ask"
         }
       }
-    }
+    },
+
+    // Debug: checks and reports (fixes only when asked).
+    "debug": {
+      "model": "deepseek/deepseek-flash",
+      "variant": "high",
+      "steps": 150,
+      "permission": {
+        "bash": {
+          "*": "allow",
+          "git status*": "allow", "git diff*": "allow", "git add*": "allow", "git commit*": "allow",
+          "sudo *": "ask", "rm -r *": "ask", "rm -rf *": "ask",
+          "git push*": "ask", "git reset --hard*": "ask", "git clean*": "ask", "git checkout --*": "ask",
+          "dd *": "ask", "mkfs*": "ask", "curl * | sh*": "ask"
+        }
+      }
+    },
+
+    // Ask: cheap questions.
+    "ask": { "model": "deepseek/deepseek-flash" }
   }
 }

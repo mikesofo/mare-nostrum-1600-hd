@@ -96,7 +96,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, updateDuelSimulation, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -369,7 +369,26 @@ const CONFIG = {
   DUEL_PLAYER_X: 96,           // fencer home x positions
   DUEL_ENEMY_X: 224,
   DUEL_FENCER_FEET_Y: 150,     // where the fencers stand
-  DUEL_HINT_Y: 184,            // bottom controls strip top edge
+  DUEL_HINT_Y: 181,            // bottom controls strip top edge
+  DUEL_RAIL_SHIFT: 42,         // x shift at full advantage (pushed to the rail)
+  DUEL_ATTACK_WINDUP: 0.20,    // seconds before a player thrust lands
+  DUEL_ATTACK_LUNGE: 0.16,     // follow-through after the strike resolves
+  DUEL_ATTACK_RECOVER: 0.40,   // pause after an attack before acting again
+  DUEL_ATTACK_STAMINA: 4,      // stamina spent on every thrust
+  DUEL_PARRY_WINDOW: 0.32,     // a parry is only active this long
+  DUEL_PARRY_RECOVER: 0.28,    // pause after a parry ends
+  DUEL_PARRY_STAMINA: 2,       // stamina spent to parry
+  DUEL_HIT_STAMINA: 13,        // stamina lost by the fencer who is hit
+  DUEL_CLASH_COST_ATTACKER: 5, // extra stamina the attacker loses on a clash
+  DUEL_CLASH_COST_PARRY: 2,    // extra stamina the parrying fencer loses on a clash
+  DUEL_STAMINA_REGEN: 5.0,     // stamina regained per second while idle
+  DUEL_PUSH_HIT: 0.15,         // advantage gained by a clean hit
+  DUEL_AI_TELEGRAPH: 0.58,     // enemy windup: the window to read the height
+  DUEL_AI_GAP_MIN: 1.0,        // enemy pause between attacks (min seconds)
+  DUEL_AI_GAP_MAX: 1.9,        // ... max seconds
+  DUEL_AI_PARRY_CHANCE: 0.3,   // chance the enemy tries to parry a windup
+  DUEL_HIT_FLASH: 0.32,        // white flash and recoil after being hit
+  DUEL_SPARK_TIME: 0.18,       // clash spark lifetime
 
   // Ports & tavern
   HOSTILE_RELATION: -25,      // relation at or below this counts as hostile
@@ -588,7 +607,19 @@ const STRINGS = {
     DUEL_ENEMY: "Ο ΑΝΤΙΠΑΛΟΣ",
     DUEL_STAMINA: "ΣΘΕΝΟΣ",
     DUEL_HINT: "Q/A/Z: ΧΤΥΠΟΣ  E/D/C: ΑΜΥΝΑ  ESC: ΕΞΟΔΟΣ",
+    DUEL_ATTACK_HIGH: "ΨΗΛΑ",
+    DUEL_ATTACK_MID: "ΜΕΣΑ",
+    DUEL_ATTACK_LOW: "ΧΑΜΗΛΑ",
+    DUEL_PARRY_HIGH: "ΨΗΛΑ",
+    DUEL_PARRY_MID: "ΜΕΣΑ",
+    DUEL_PARRY_LOW: "ΧΑΜΗΛΑ",
     DUEL_PRACTICE: "ΕΞΑΣΚΗΣΗ",
+    DUEL_WIN: "ΝΙΚΗ!",
+    DUEL_LOSE: "ΗΤΤΑ",
+    DUEL_RAIL: "ΡΙΧΤΗΚΕ ΕΞΩ ΑΠΟ ΤΟ ΠΕΡΙΦΡΑΓΜΑ",
+    DUEL_EXHAUSTED: "ΕΜΕΙΝΕ ΑΠΟ ΣΘΕΝΟΣ",
+    DUEL_FORFEIT: "ΠΑΡΑΙΤΗΣΗ",
+    DUEL_PRESS_CONTINUE: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
     ENEMY_SHIP: "ΕΧΘΡΟΣ",
     CANNONS_LABEL: "ΚΑΝΟΝΙΑ [Q/E]",
     SIDE_WARN: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΣΕ ΑΥΤΗ ΤΗΝ ΠΛΕΥΡΑ!",
@@ -914,7 +945,19 @@ const STRINGS = {
     DUEL_ENEMY: "ENEMY CAPTAIN",
     DUEL_STAMINA: "STAMINA",
     DUEL_HINT: "Q/A/Z: ATTACK  E/D/C: PARRY  ESC: EXIT",
+    DUEL_ATTACK_HIGH: "HIGH",
+    DUEL_ATTACK_MID: "MIDDLE",
+    DUEL_ATTACK_LOW: "LOW",
+    DUEL_PARRY_HIGH: "HIGH",
+    DUEL_PARRY_MID: "MIDDLE",
+    DUEL_PARRY_LOW: "LOW",
     DUEL_PRACTICE: "PRACTICE",
+    DUEL_WIN: "VICTORY!",
+    DUEL_LOSE: "DEFEAT",
+    DUEL_RAIL: "PUSHED OVER THE RAIL",
+    DUEL_EXHAUSTED: "EXHAUSTED",
+    DUEL_FORFEIT: "FORFEIT",
+    DUEL_PRESS_CONTINUE: "ENTER / SPACE: CONTINUE",
     ENEMY_SHIP: "ENEMY",
     CANNONS_LABEL: "CANNONS [Q/E]",
     SIDE_WARN: "ENEMY NOT ON THAT BROADSIDE!",
@@ -2060,6 +2103,19 @@ function playArcadeSound(effect, level = 1) {
       [235, 0.07,  0.032, "sine"]
     ], "sine", 860);
     playSoftNoiseBurst(0.095, 0.03, 760, "bandpass");
+  } else if (effect === "duelClash") {
+    playToneSequence([
+      [1244.51, 0.03,  0.05,  "triangle"],
+      [1864.66, 0.045, 0.042, "sine"],
+      [2489.02, 0.05,  0.03,  "sine"]
+    ], "triangle", 2600);
+    playSoftNoiseBurst(0.04, 0.026, 3400, "highpass");
+  } else if (effect === "duelHit") {
+    playToneSequence([
+      [150, 0.055, 0.06,  "triangle"],
+      [92,  0.11,  0.055, "sine"]
+    ], "triangle", 600);
+    playSoftNoiseBurst(0.08, 0.034, 430, "lowpass");
   }
 }
 
@@ -3241,17 +3297,36 @@ function escapeSeaBattle() {
    ========================================================================== */
 
 // === SECTION: DUEL ===
-// Transient close-quarters fight. This first step only sets up the practice
-// scene; combat, stamina and wounds are added in the next steps.
+// Transient close-quarters fight: real-time fencing with stamina, a rail
+// advantage meter and a small telegraphed AI. Nothing here is ever saved.
+const DUEL_HEIGHT_WORDS = ["DUEL_ATTACK_HIGH", "DUEL_ATTACK_MID", "DUEL_ATTACK_LOW"];
+
+function createDuelFencer(factionId) {
+  return {
+    faction: factionId,
+    stamina: 100,
+    maxStamina: 100,
+    attack: null,
+    parry: null,
+    recover: 0,
+    flash: 0,
+    aiTimer: 0
+  };
+}
+
 function startDuel() {
   if (state.duel) return;
   state.duel = {
     practice: true,
-    phase: "READY",
+    phase: "FIGHT",
     elapsed: 0,
-    player: { faction: "venice", stamina: 100, maxStamina: 100 },
-    enemy: { faction: "corsairs", stamina: 100, maxStamina: 100 }
+    advantage: 0,
+    result: null,
+    sparks: [],
+    player: createDuelFencer("venice"),
+    enemy: createDuelFencer("corsairs")
   };
+  state.duel.enemy.aiTimer = CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN);
   state.screen = "DUEL";
   clearHeldKeys();
   playArcadeSound("battleEnter");
@@ -3265,13 +3340,211 @@ function exitDuel() {
   playBeep(440, 0.05);
 }
 
+function handleDuelKey(code) {
+  const duel = state.duel;
+  if (!duel) return;
+  if (duel.phase === "DONE") {
+    if (code === "Enter" || code === "NumpadEnter" || code === "Space") exitDuel();
+    return;
+  }
+  if (code === "Escape") {
+    // Practice is a plain exit; a real boarding duel forfeits in step 4/5.
+    if (duel.practice) exitDuel();
+    else finishDuel("ENEMY", "FORFEIT");
+    return;
+  }
+  if (duel.phase !== "FIGHT") return;
+  const isAttack = code === "KeyQ" || code === "KeyA" || code === "KeyZ";
+  const isParry = code === "KeyE" || code === "KeyD" || code === "KeyC";
+  if (!isAttack && !isParry) return;
+  const height = (code === "KeyQ" || code === "KeyE") ? 0
+    : (code === "KeyA" || code === "KeyD") ? 1 : 2;
+  if (isAttack) startDuelAttack(duel.player, height, false);
+  else startDuelParry(duel.player, height);
+}
+
+function startDuelAttack(fencer, height, telegraph) {
+  const duel = state.duel;
+  if (!duel || duel.phase !== "FIGHT") return false;
+  if (fencer.attack || fencer.parry || fencer.recover > 0) return false;
+  if (fencer.stamina < CONFIG.DUEL_ATTACK_STAMINA) return false;
+  fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_ATTACK_STAMINA);
+  fencer.attack = {
+    height,
+    t: 0,
+    windup: telegraph ? CONFIG.DUEL_AI_TELEGRAPH : CONFIG.DUEL_ATTACK_WINDUP,
+    telegraph,
+    resolved: false
+  };
+  if (!telegraph) playBeep(700, 0.03);
+  return true;
+}
+
+function startDuelParry(fencer, height) {
+  const duel = state.duel;
+  if (!duel || duel.phase !== "FIGHT") return false;
+  if (fencer.attack || fencer.parry || fencer.recover > 0) return false;
+  if (fencer.stamina < CONFIG.DUEL_PARRY_STAMINA) return false;
+  fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_PARRY_STAMINA);
+  fencer.parry = { height, t: 0, duration: CONFIG.DUEL_PARRY_WINDOW };
+  return true;
+}
+
+function moveDuelAdvantage(duel, delta) {
+  duel.advantage = Math.max(-1.5, Math.min(1.5, duel.advantage + delta));
+}
+
+function resolveDuelStrike(who, height) {
+  const duel = state.duel;
+  if (!duel || duel.phase !== "FIGHT") return;
+  const attacker = who === "PLAYER" ? duel.player : duel.enemy;
+  const defender = who === "PLAYER" ? duel.enemy : duel.player;
+
+  // A matching, still-active parry turns the thrust into a harmless clash.
+  if (defender.parry && defender.parry.height === height && defender.parry.t < defender.parry.duration) {
+    defender.parry = null;
+    defender.recover = Math.max(defender.recover, CONFIG.DUEL_PARRY_RECOVER * 0.6);
+    defender.stamina = Math.max(0, defender.stamina - CONFIG.DUEL_CLASH_COST_PARRY);
+    attacker.stamina = Math.max(0, attacker.stamina - CONFIG.DUEL_CLASH_COST_ATTACKER);
+    const midX = (duelFencerX(duel, "PLAYER") + duelFencerX(duel, "ENEMY")) * 0.5;
+    duel.sparks.push({ x: midX, y: 114, age: 0, duration: CONFIG.DUEL_SPARK_TIME, seed: Math.random() * Math.PI });
+    playArcadeSound("duelClash");
+  } else {
+    if (defender.parry) {
+      defender.parry = null;
+      defender.recover = Math.max(defender.recover, 0.12);
+    }
+    defender.flash = CONFIG.DUEL_HIT_FLASH;
+    defender.stamina = Math.max(0, defender.stamina - CONFIG.DUEL_HIT_STAMINA);
+    moveDuelAdvantage(duel, who === "PLAYER" ? CONFIG.DUEL_PUSH_HIT : -CONFIG.DUEL_PUSH_HIT);
+    playArcadeSound("duelHit");
+  }
+  checkDuelEnd();
+}
+
+function checkDuelEnd() {
+  const duel = state.duel;
+  if (!duel || duel.phase !== "FIGHT") return;
+  if (duel.advantage >= 1) { finishDuel("PLAYER", "RAIL"); return; }
+  if (duel.advantage <= -1) { finishDuel("ENEMY", "RAIL"); return; }
+  if (duel.player.stamina <= 0) { finishDuel("ENEMY", "EXHAUSTED"); return; }
+  if (duel.enemy.stamina <= 0) { finishDuel("PLAYER", "EXHAUSTED"); }
+}
+
+function finishDuel(winner, reason) {
+  const duel = state.duel;
+  if (!duel || duel.phase === "DONE") return;
+  duel.phase = "DONE";
+  duel.result = { winner, reason };
+  duel.player.attack = null;
+  duel.enemy.attack = null;
+  duel.player.parry = null;
+  duel.enemy.parry = null;
+  duel.player.recover = 0;
+  duel.enemy.recover = 0;
+  playArcadeSound(winner === "PLAYER" ? "goldGain" : "warning");
+}
+
+function tickDuelFencer(fencer, dt, who) {
+  fencer.flash = Math.max(0, fencer.flash - dt);
+  if (fencer.recover > 0) fencer.recover = Math.max(0, fencer.recover - dt);
+
+  if (fencer.attack) {
+    const a = fencer.attack;
+    a.t += dt;
+    if (!a.resolved && a.t >= a.windup) {
+      a.resolved = true;
+      resolveDuelStrike(who, a.height);
+      if (!state.duel || state.duel.phase !== "FIGHT") return;
+    }
+    if (a.t >= a.windup + CONFIG.DUEL_ATTACK_LUNGE) {
+      fencer.attack = null;
+      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_ATTACK_RECOVER);
+    }
+  }
+
+  if (fencer.parry) {
+    fencer.parry.t += dt;
+    if (fencer.parry.t >= fencer.parry.duration) {
+      fencer.parry = null;
+      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_PARRY_RECOVER);
+    }
+  }
+}
+
+function regenDuelStamina(fencer, dt) {
+  if (fencer.attack || fencer.parry || fencer.recover > 0 || fencer.flash > 0) return;
+  fencer.stamina = Math.min(fencer.maxStamina, fencer.stamina + CONFIG.DUEL_STAMINA_REGEN * dt);
+}
+
+function updateDuelEnemyAI(duel, dt) {
+  const e = duel.enemy;
+  if (e.attack || e.parry || e.recover > 0) return;
+  e.aiTimer -= dt;
+  if (e.aiTimer > 0) return;
+  const p = duel.player;
+  if (p.attack && !p.attack.resolved && Math.random() < CONFIG.DUEL_AI_PARRY_CHANCE) {
+    let h = Math.floor(Math.random() * 3);
+    if (Math.random() < 0.6) h = p.attack.height;
+    if (startDuelParry(e, h)) {
+      e.aiTimer = CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN);
+      return;
+    }
+  }
+  if (startDuelAttack(e, Math.floor(Math.random() * 3), true)) {
+    e.aiTimer = CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN);
+  } else {
+    e.aiTimer = 0.25;
+  }
+}
+
+function duelFencerX(duel, who) {
+  const base = who === "PLAYER" ? CONFIG.DUEL_PLAYER_X : CONFIG.DUEL_ENEMY_X;
+  return base + duel.advantage * CONFIG.DUEL_RAIL_SHIFT;
+}
+
+function getDuelPose(fencer) {
+  if (fencer.flash > 0) {
+    return { pose: "hit", t: CONFIG.DUEL_HIT_FLASH - fencer.flash, dur: CONFIG.DUEL_HIT_FLASH };
+  }
+  if (fencer.attack) {
+    return {
+      pose: fencer.attack.telegraph ? "telegraph" : "attack",
+      t: fencer.attack.t,
+      dur: fencer.attack.windup + CONFIG.DUEL_ATTACK_LUNGE
+    };
+  }
+  if (fencer.parry) {
+    return { pose: "parry", t: fencer.parry.t, dur: Math.max(0.001, fencer.parry.duration) };
+  }
+  return { pose: "idle", t: 0, dur: 1 };
+}
+
 function updateDuelSimulation(dt) {
-  if (!state.duel) {
+  const duel = state.duel;
+  if (!duel) {
     state.screen = "MAP";
     return;
   }
-  state.animTime += dt;
-  state.duel.elapsed += dt;
+  const step = Math.min(dt, 0.1);
+  state.animTime += step;
+  duel.elapsed += step;
+
+  for (let i = duel.sparks.length - 1; i >= 0; i--) {
+    duel.sparks[i].age += step;
+    if (duel.sparks[i].age >= duel.sparks[i].duration) duel.sparks.splice(i, 1);
+  }
+  if (duel.phase !== "FIGHT") return;
+
+  tickDuelFencer(duel.player, step, "PLAYER");
+  if (duel.phase !== "FIGHT") return;
+  tickDuelFencer(duel.enemy, step, "ENEMY");
+  if (duel.phase !== "FIGHT") return;
+
+  updateDuelEnemyAI(duel, step);
+  regenDuelStamina(duel.player, step);
+  regenDuelStamina(duel.enemy, step);
+  checkDuelEnd();
 }
 
 // Check if target is roughly on shooter's broadside (side: -1 = left/port Q, +1 = right/starboard E)
@@ -4934,9 +5207,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  // Duel screen (full-screen; only Escape leaves in this step)
+  // Duel screen (full-screen): nine fencing keys, escape forfeits/exits
   if (state.screen === "DUEL") {
-    if (code === "Escape") exitDuel();
+    if (!e.repeat) handleDuelKey(code);
     return;
   }
 
@@ -9596,7 +9869,8 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
 }
 
 // Chunky cartoon fencer standing on the deck; facing +1 looks right, -1 looks left.
-function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
+// pose: idle | attack | telegraph | parry | hit; poseT/poseDur drive the animation.
+function drawDuelFencer(cx, feetY, facing, factionId, isPlayer, pose = "idle", poseT = 0, poseDur = 1, fallen = false) {
   const faction = FACTIONS[factionId] || FACTIONS.venice;
   const body = faction.color;
   const outline = PALETTE[216];
@@ -9606,10 +9880,13 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
   const hat = PALETTE[116];
   const now = state.animTime;
   const bob = Math.sin(now * 2.2 + (isPlayer ? 0 : 1.7)) * 0.8;
+  const pt = Math.max(0, Math.min(1, poseDur > 0 ? poseT / poseDur : 0));
+  const lunge = pose === "attack" ? Math.sin(pt * Math.PI) * 8 : pose === "hit" ? -4 : 0;
 
   ctx.save();
-  ctx.translate(cx, feetY + bob);
+  ctx.translate(cx + facing * lunge, feetY + bob);
   ctx.scale(facing, 1);
+  if (fallen) ctx.rotate(-1.15);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
@@ -9663,7 +9940,31 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
   ctx.fill();
   ctx.stroke();
 
-  // Arms
+  // Sword arm pose (hand and blade positions used by the arm and the rapier)
+  let sx = 21;
+  let sy = -33;
+  let tx = 38;
+  let ty = -52;
+  if (pose === "attack") {
+    const reach = Math.sin(pt * Math.PI);
+    sx = 21 + reach * 5;
+    sy = -34;
+    tx = 38 + reach * 13;
+    ty = -52 + reach * 10;
+  } else if (pose === "telegraph") {
+    const lift = Math.min(1, pt * 1.8);
+    sx = 19;
+    sy = -36 - lift * 5;
+    tx = 35;
+    ty = -58 - lift * 6;
+  } else if (pose === "parry") {
+    sx = 18;
+    sy = -44;
+    tx = 33;
+    ty = -64;
+  }
+
+  // Arms (the sword arm reaches the posed hand so the weapon never floats)
   ctx.strokeStyle = outline;
   ctx.lineWidth = 5.2;
   ctx.beginPath();
@@ -9672,7 +9973,7 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(7, -44);
-  ctx.lineTo(20, -34);
+  ctx.lineTo(sx - 1, sy + 1);
   ctx.stroke();
 
   ctx.strokeStyle = body;
@@ -9683,14 +9984,9 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(7, -44);
-  ctx.lineTo(20, -34);
+  ctx.lineTo(sx - 1, sy + 1);
   ctx.stroke();
 
-  // Sword hand and rapier
-  const sx = 21;
-  const sy = -33;
-  const tx = 38;
-  const ty = -52;
   ctx.fillStyle = skin;
   ctx.strokeStyle = outline;
   ctx.lineWidth = 1.1;
@@ -9723,6 +10019,17 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
   ctx.moveTo(sx - px * 2.6, sy - py * 2.6);
   ctx.lineTo(sx + px * 2.6, sy + py * 2.6);
   ctx.stroke();
+
+  if (pose === "telegraph") {
+    const pulse = 0.6 + Math.sin(state.animTime * 22) * 0.4;
+    ctx.fillStyle = CPC.WHITE;
+    ctx.strokeStyle = CPC.MUTED_GOLD;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(tx, ty, 2.0 + pulse * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   // Head, ruff and hat
   ctx.fillStyle = skin;
@@ -9760,6 +10067,18 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
   ctx.moveTo(6, -65);
   ctx.lineTo(11, -71);
   ctx.stroke();
+
+  if (pose === "hit") {
+    ctx.strokeStyle = CPC.WHITE;
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 3; i++) {
+      const ang = -0.9 + i * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * 9, -46 + Math.sin(ang) * 9);
+      ctx.lineTo(Math.cos(ang) * 15, -46 + Math.sin(ang) * 15);
+      ctx.stroke();
+    }
+  }
 
   ctx.restore();
 }
@@ -9927,9 +10246,22 @@ function drawDuelScreen() {
   ctx.lineTo(170, 35);
   ctx.stroke();
 
-  // The two captains
-  drawDuelFencer(CONFIG.DUEL_PLAYER_X, CONFIG.DUEL_FENCER_FEET_Y, 1, duel.player.faction, true);
-  drawDuelFencer(CONFIG.DUEL_ENEMY_X, CONFIG.DUEL_FENCER_FEET_Y, -1, duel.enemy.faction, false);
+  // The two captains, shifted by the rail advantage
+  const advShift = duel.advantage * CONFIG.DUEL_RAIL_SHIFT;
+  const playerX = CONFIG.DUEL_PLAYER_X + advShift;
+  const enemyX = CONFIG.DUEL_ENEMY_X + advShift;
+  const playerPose = getDuelPose(duel.player);
+  const enemyPose = getDuelPose(duel.enemy);
+  const done = duel.phase === "DONE";
+  const winner = duel.result ? duel.result.winner : null;
+  const playerFall = done && winner === "ENEMY" && duel.result.reason === "RAIL";
+  const enemyFall = done && winner === "PLAYER" && duel.result.reason === "RAIL";
+  drawDuelFencer(playerX, CONFIG.DUEL_FENCER_FEET_Y, 1, duel.player.faction, true,
+    playerPose.pose, playerPose.t, playerPose.dur, playerFall);
+  drawDuelFencer(enemyX, CONFIG.DUEL_FENCER_FEET_Y, -1, duel.enemy.faction, false,
+    enemyPose.pose, enemyPose.t, enemyPose.dur, enemyFall);
+  drawDuelSparks(duel);
+  drawDuelTelegraph(duel, enemyX);
 
   // Title and practice label
   const title = t("DUEL_TITLE");
@@ -9945,16 +10277,116 @@ function drawDuelScreen() {
   drawDuelStaminaBar(CONFIG.DUEL_BAR_PLAYER, t("DUEL_PLAYER"), duel.player.faction, duel.player.stamina, duel.player.maxStamina);
   drawDuelStaminaBar(CONFIG.DUEL_BAR_ENEMY, t("DUEL_ENEMY"), duel.enemy.faction, duel.enemy.stamina, duel.enemy.maxStamina);
 
-  // Bottom controls strip
+  if (done) {
+    drawDuelResultPanel(duel);
+    return;
+  }
+
+  // Bottom controls strip: general hint plus the six height words
   const hint = t("DUEL_HINT");
-  let hintSize = 5.4;
+  let hintSize = 4.6;
   let hintW = measureTextWidth(ctx, hint, hintSize);
   if (hintW > 296) {
-    hintSize = Math.max(3.8, hintSize * 296 / hintW);
+    hintSize = Math.max(3.4, hintSize * 296 / hintW);
     hintW = measureTextWidth(ctx, hint, hintSize);
   }
-  drawRoundedPanel(6, CONFIG.DUEL_HINT_Y, 308, 13, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
-  drawText(ctx, hint, (320 - hintW) / 2, CONFIG.DUEL_HINT_Y + 2.8, CPC.INK_BROWN, null, hintSize);
+  const heights = `Q ${t("DUEL_ATTACK_HIGH")}  A ${t("DUEL_ATTACK_MID")}  Z ${t("DUEL_ATTACK_LOW")}` +
+    `    E ${t("DUEL_PARRY_HIGH")}  D ${t("DUEL_PARRY_MID")}  C ${t("DUEL_PARRY_LOW")}`;
+  let heightSize = 4.0;
+  let heightW = measureTextWidth(ctx, heights, heightSize);
+  if (heightW > 300) {
+    heightSize = Math.max(3.0, heightSize * 300 / heightW);
+    heightW = measureTextWidth(ctx, heights, heightSize);
+  }
+  drawRoundedPanel(6, CONFIG.DUEL_HINT_Y, 308, 17, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
+  drawText(ctx, hint, (320 - hintW) / 2, CONFIG.DUEL_HINT_Y + 2.2, CPC.INK_BROWN, null, hintSize);
+  drawText(ctx, heights, (320 - heightW) / 2, CONFIG.DUEL_HINT_Y + 8.6, CPC.SEPIA, null, heightSize);
+}
+
+// Small palette-coloured spark burst at the clash point.
+function drawDuelSparks(duel) {
+  for (let i = 0; i < duel.sparks.length; i++) {
+    const s = duel.sparks[i];
+    const p = s.age / s.duration;
+    if (p >= 1) continue;
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.strokeStyle = PALETTE[221];
+    ctx.lineWidth = 0.9;
+    for (let j = 0; j < 4; j++) {
+      const ang = s.seed + (Math.PI * 2 * j) / 4;
+      const r0 = 1.5 + p * 5;
+      const r1 = r0 + 3.5;
+      ctx.beginPath();
+      ctx.moveTo(s.x + Math.cos(ang) * r0, s.y + Math.sin(ang) * r0);
+      ctx.lineTo(s.x + Math.cos(ang) * r1, s.y + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// Show which height the enemy is winding up for, at head/chest/leg height.
+function drawDuelTelegraph(duel, enemyX) {
+  const a = duel.enemy.attack;
+  if (!a || !a.telegraph || a.resolved || duel.phase !== "FIGHT") return;
+  const ys = [94, 114, 134];
+  const y = ys[a.height] || 114;
+
+  ctx.save();
+  ctx.globalAlpha = 0.45 + Math.abs(Math.sin(state.animTime * 16)) * 0.55;
+  ctx.strokeStyle = CPC.BRIGHT_YELLOW;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(enemyX + 12, y);
+  ctx.lineTo(enemyX + 30, y);
+  ctx.stroke();
+  ctx.restore();
+
+  const key = DUEL_HEIGHT_WORDS[a.height] || "DUEL_ATTACK_MID";
+  const label = t(key);
+  const size = 4.8;
+  const w = measureTextWidth(ctx, label, size) + 6;
+  const bx = Math.max(2, Math.min(318 - w, enemyX + 2));
+  const by = y - 4;
+  drawRoundedPanel(bx, by, w, 9, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.5);
+  drawText(ctx, label, bx + 3, by + 1.8, CPC.INK_BROWN, null, size);
+}
+
+// Old-book result panel with the reason, final stamina and a continue button.
+function drawDuelResultPanel(duel) {
+  const res = duel.result;
+  const won = !!res && res.winner === "PLAYER";
+  const px = 64;
+  const py = 56;
+  const pw = 192;
+  const ph = 100;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1);
+
+  const title = won ? t("DUEL_WIN") : t("DUEL_LOSE");
+  const titleSize = 11;
+  const titleW = measureTextWidth(ctx, title, titleSize, true);
+  drawText(ctx, title, (320 - titleW) / 2, py + 7, won ? CPC.SEPIA : CPC.FADED_RED, null, titleSize, true);
+  drawHeadingRule(px + 30, py + 26, pw - 60, CPC.SEPIA);
+
+  let reasonKey = "DUEL_RAIL";
+  if (res && res.reason === "EXHAUSTED") reasonKey = "DUEL_EXHAUSTED";
+  else if (res && res.reason === "FORFEIT") reasonKey = "DUEL_FORFEIT";
+  const reason = t(reasonKey);
+  const reasonSize = 6.4;
+  const reasonW = measureTextWidth(ctx, reason, reasonSize);
+  if (reasonW <= pw - 28) {
+    drawText(ctx, reason, (320 - reasonW) / 2, py + 33, CPC.INK_BROWN, null, reasonSize);
+  } else {
+    drawWrappedText(ctx, reason, px + 14, py + 33, pw - 28, 8.5, CPC.INK_BROWN, null, reasonSize);
+  }
+
+  const stamLine = `${t("DUEL_STAMINA")}: ${Math.round(duel.player.stamina)}% - ${Math.round(duel.enemy.stamina)}%`;
+  const stamSize = 5.6;
+  const stamW = measureTextWidth(ctx, stamLine, stamSize);
+  drawText(ctx, stamLine, (320 - stamW) / 2, py + 52, CPC.SEPIA, null, stamSize);
+
+  drawUiButton(px + (pw - 150) / 2, py + ph - 24, 150, 16, t("DUEL_PRESS_CONTINUE"), true, 5.8);
 }
 
 function drawBattleResultModal() {

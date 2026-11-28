@@ -96,6 +96,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
+   - DUEL       (startDuel, exitDuel, updateDuelSimulation, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -357,6 +358,19 @@ const CONFIG = {
   BATTLE_LOSS_CARGO: 0.4,     // share of cargo lost when defeated
   BATTLE_ESCAPE_COOLDOWN: 6.0, // seconds before an escaped ship can engage again
 
+  // Duel (Step 5C)
+  DUEL_TITLE_Y: 3,             // title text top edge
+  DUEL_BAR_PLAYER: { x: 6, y: 20, w: 128, h: 16 },   // parchment stamina panel (player)
+  DUEL_BAR_ENEMY: { x: 186, y: 20, w: 128, h: 16 },  // ... enemy
+  DUEL_DECK_TOP: 38,           // back edge of the ship deck
+  DUEL_DECK_BOTTOM: 178,       // front edge of the deck
+  DUEL_DECK_INSET_TOP: 14,     // deck side inset at the back
+  DUEL_DECK_INSET_BOTTOM: 28,  // deck side inset at the front
+  DUEL_PLAYER_X: 96,           // fencer home x positions
+  DUEL_ENEMY_X: 224,
+  DUEL_FENCER_FEET_Y: 150,     // where the fencers stand
+  DUEL_HINT_Y: 184,            // bottom controls strip top edge
+
   // Ports & tavern
   HOSTILE_RELATION: -25,      // relation at or below this counts as hostile
   HOSTILE_REFUSE_AT: -60,     // relation at or below this refuses port entry
@@ -569,6 +583,12 @@ const STRINGS = {
     ATTACK_PLACEHOLDER: "Τα κανόνια γεμίζουν για ναυμαχία! (Η μάχη έρχεται στο επόμενο βήμα)",
     BATTLE_TITLE: "ΝΑΥΜΑΧΙΑ",
     BATTLE_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ Q:ΑΡΙΣΤ E:ΔΕΞΙΑ ΑΚΡΗ:ΔΙΑΦΥΓΗ",
+    DUEL_TITLE: "ΜΟΝΟΜΑΧΙΑ ΣΤΟ ΚΑΤΑΣΤΡΩΜΑ",
+    DUEL_PLAYER: "Ο ΚΑΠΕΤΑΝΙΟΣ",
+    DUEL_ENEMY: "Ο ΑΝΤΙΠΑΛΟΣ",
+    DUEL_STAMINA: "ΣΘΕΝΟΣ",
+    DUEL_HINT: "Q/A/Z: ΧΤΥΠΟΣ  E/D/C: ΑΜΥΝΑ  ESC: ΕΞΟΔΟΣ",
+    DUEL_PRACTICE: "ΕΞΑΣΚΗΣΗ",
     ENEMY_SHIP: "ΕΧΘΡΟΣ",
     CANNONS_LABEL: "ΚΑΝΟΝΙΑ [Q/E]",
     SIDE_WARN: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΣΕ ΑΥΤΗ ΤΗΝ ΠΛΕΥΡΑ!",
@@ -889,6 +909,12 @@ const STRINGS = {
     ATTACK_PLACEHOLDER: "Decks cleared and cannons loaded! (Sea battle coming in the next step)",
     BATTLE_TITLE: "SEA BATTLE",
     BATTLE_HINT: "A/D:STEER W/S:SAILS Q:LEFT E:RIGHT EDGE:ESCAPE",
+    DUEL_TITLE: "DUEL ON THE DECK",
+    DUEL_PLAYER: "YOUR CAPTAIN",
+    DUEL_ENEMY: "ENEMY CAPTAIN",
+    DUEL_STAMINA: "STAMINA",
+    DUEL_HINT: "Q/A/Z: ATTACK  E/D/C: PARRY  ESC: EXIT",
+    DUEL_PRACTICE: "PRACTICE",
     ENEMY_SHIP: "ENEMY",
     CANNONS_LABEL: "CANNONS [Q/E]",
     SIDE_WARN: "ENEMY NOT ON THAT BROADSIDE!",
@@ -2724,6 +2750,7 @@ const state = {
   encounterNoticeKey: "",
   battle: null,
   battleResult: null,
+  duel: null,              // transient duel state (never saved)
   debugPortIndex: 0
 };
 
@@ -3207,6 +3234,44 @@ function resolveSeaBattle(outcome) {
 
 function escapeSeaBattle() {
   resolveSeaBattle("ESCAPE");
+}
+
+/* ==========================================================================
+   DUEL (Step 5C)
+   ========================================================================== */
+
+// === SECTION: DUEL ===
+// Transient close-quarters fight. This first step only sets up the practice
+// scene; combat, stamina and wounds are added in the next steps.
+function startDuel() {
+  if (state.duel) return;
+  state.duel = {
+    practice: true,
+    phase: "READY",
+    elapsed: 0,
+    player: { faction: "venice", stamina: 100, maxStamina: 100 },
+    enemy: { faction: "corsairs", stamina: 100, maxStamina: 100 }
+  };
+  state.screen = "DUEL";
+  clearHeldKeys();
+  playArcadeSound("battleEnter");
+}
+
+function exitDuel() {
+  if (!state.duel) return;
+  state.duel = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function updateDuelSimulation(dt) {
+  if (!state.duel) {
+    state.screen = "MAP";
+    return;
+  }
+  state.animTime += dt;
+  state.duel.elapsed += dt;
 }
 
 // Check if target is roughly on shooter's broadside (side: -1 = left/port Q, +1 = right/starboard E)
@@ -4869,6 +4934,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  // Duel screen (full-screen; only Escape leaves in this step)
+  if (state.screen === "DUEL") {
+    if (code === "Escape") exitDuel();
+    return;
+  }
+
   // Debug promotion ceremony (Shift+P, only with #debug)
   if (window.location.hash === "#debug" && code === "KeyP" && e.shiftKey) {
     debugStagePromotion();
@@ -5194,6 +5265,8 @@ window.addEventListener("keydown", (e) => {
       state.camera.y = p.seaY;
       clampShipToWorld();
       playBeep(740, 0.06);
+    } else if (code === "KeyF" && e.shiftKey) {
+      startDuel();
     } else if (code === "KeyF") {
       if (state.aiShips.length > 0) {
         openEncounterScreen(state.aiShips[0]);
@@ -5522,6 +5595,10 @@ function isHullBlockedForPlayer(x, y, angle) {
 
 function updateSimulation(dt) {
   if (state.paused) return;
+  if (state.screen === "DUEL") {
+    updateDuelSimulation(dt);
+    return;
+  }
   if (state.screen !== "MAP" && state.screen !== "BATTLE") return;
 
   state.animTime += dt;
@@ -9484,6 +9561,402 @@ function drawBattleScreen() {
   drawText(ctx, btmStr, 3 + padX, btmY + padY - 0.3, CPC.INK_BROWN, null, fHint);
 }
 
+// Paper stamina panel with a faction-coloured bar (values are placeholders in step 1)
+function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
+  const faction = FACTIONS[factionId] || FACTIONS.venice;
+  const frac = Math.max(0, Math.min(1, maxStamina > 0 ? stamina / maxStamina : 0));
+
+  drawRoundedPanel(rect.x, rect.y, rect.w, rect.h, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
+  drawText(ctx, label, rect.x + 4, rect.y + 1.8, CPC.INK_BROWN, null, 5.2);
+
+  const pct = `${Math.round(frac * 100)}%`;
+  const rightStr = `${t("DUEL_STAMINA")} ${pct}`;
+  const rightW = measureTextWidth(ctx, rightStr, 4.8);
+  drawText(ctx, rightStr, rect.x + rect.w - 4 - rightW, rect.y + 2, CPC.SEPIA, null, 4.8);
+
+  const tx = rect.x + 4;
+  const ty = rect.y + 8.8;
+  const tw = rect.w - 8;
+  const th = 4.4;
+  ctx.fillStyle = CPC.AGED_PAPER;
+  traceRoundedRect(tx, ty, tw, th, 2);
+  ctx.fill();
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+
+  if (frac > 0) {
+    ctx.fillStyle = faction.color;
+    traceRoundedRect(tx + 0.5, ty + 0.5, Math.max(1, (tw - 1) * frac), th - 1, 1.5);
+    ctx.fill();
+    ctx.strokeStyle = CPC.INK_BROWN;
+    ctx.lineWidth = 0.4;
+    ctx.stroke();
+  }
+}
+
+// Chunky cartoon fencer standing on the deck; facing +1 looks right, -1 looks left.
+function drawDuelFencer(cx, feetY, facing, factionId, isPlayer) {
+  const faction = FACTIONS[factionId] || FACTIONS.venice;
+  const body = faction.color;
+  const outline = PALETTE[216];
+  const skin = PALETTE[127];
+  const breeches = PALETTE[117];
+  const boot = PALETTE[114];
+  const hat = PALETTE[116];
+  const now = state.animTime;
+  const bob = Math.sin(now * 2.2 + (isPlayer ? 0 : 1.7)) * 0.8;
+
+  ctx.save();
+  ctx.translate(cx, feetY + bob);
+  ctx.scale(facing, 1);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  // Deck shadow
+  ctx.fillStyle = PALETTE[113];
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 13, 3.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cape behind the body
+  ctx.fillStyle = body;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-8, -45);
+  ctx.lineTo(-17, -18);
+  ctx.lineTo(-5, -21);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Legs and boots
+  ctx.fillStyle = breeches;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.3;
+  traceRoundedRect(-11, -26, 8, 26, 3);
+  ctx.fill();
+  ctx.stroke();
+  traceRoundedRect(3, -26, 8, 26, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = boot;
+  traceRoundedRect(-12, -8, 10, 8, 2.5);
+  ctx.fill();
+  ctx.stroke();
+  traceRoundedRect(2, -8, 10, 8, 2.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Coat and belt
+  ctx.fillStyle = body;
+  ctx.lineWidth = 1.6;
+  traceRoundedRect(-12, -48, 24, 26, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = CPC.SEPIA;
+  ctx.lineWidth = 1.0;
+  traceRoundedRect(-12, -27, 24, 4, 1.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Arms
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 5.2;
+  ctx.beginPath();
+  ctx.moveTo(-7, -43);
+  ctx.lineTo(-13, -31);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(7, -44);
+  ctx.lineTo(20, -34);
+  ctx.stroke();
+
+  ctx.strokeStyle = body;
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(-7, -43);
+  ctx.lineTo(-13, -31);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(7, -44);
+  ctx.lineTo(20, -34);
+  ctx.stroke();
+
+  // Sword hand and rapier
+  const sx = 21;
+  const sy = -33;
+  const tx = 38;
+  const ty = -52;
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[221];
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(sx + 0.5, sy - 0.5);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const dl = Math.hypot(dx, dy) || 1;
+  const px = -dy / dl;
+  const py = dx / dl;
+  ctx.strokeStyle = CPC.MUTED_GOLD;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(sx - px * 2.6, sy - py * 2.6);
+  ctx.lineTo(sx + px * 2.6, sy + py * 2.6);
+  ctx.stroke();
+
+  // Head, ruff and hat
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, -54, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = CPC.WHITE;
+  ctx.lineWidth = 0.9;
+  traceRoundedRect(-6.5, -50, 13, 4, 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = hat;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-12, -60);
+  ctx.quadraticCurveTo(0, -64.5, 12, -60);
+  ctx.lineTo(9, -57);
+  ctx.quadraticCurveTo(0, -60.5, -9, -57);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  traceRoundedRect(-5.5, -66, 11, 7, 2.5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = body;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(6, -65);
+  ctx.lineTo(11, -71);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawDuelScreen() {
+  const duel = state.duel;
+  if (!duel) return;
+
+  const deckTop = CONFIG.DUEL_DECK_TOP;
+  const deckBottom = CONFIG.DUEL_DECK_BOTTOM;
+  const topL = CONFIG.DUEL_DECK_INSET_TOP;
+  const topR = 320 - CONFIG.DUEL_DECK_INSET_TOP;
+  const botL = CONFIG.DUEL_DECK_INSET_BOTTOM;
+  const botR = 320 - CONFIG.DUEL_DECK_INSET_BOTTOM;
+
+  // Sea behind and around the ship
+  ctx.fillStyle = PALETTE[21];
+  ctx.fillRect(0, 0, 320, 200);
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, deckTop + 12);
+  skyGrad.addColorStop(0, PALETTE[17]);
+  skyGrad.addColorStop(1, PALETTE[21]);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, 320, deckTop + 12);
+
+  // Deck: a plank trapezoid with a dark outline
+  ctx.beginPath();
+  ctx.moveTo(topL, deckTop);
+  ctx.lineTo(topR, deckTop);
+  ctx.lineTo(botR, deckBottom);
+  ctx.lineTo(botL, deckBottom);
+  ctx.closePath();
+  ctx.fillStyle = PALETTE[120];
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+  for (let y = deckTop + 12, row = 0; y < deckBottom; y += 12, row++) {
+    ctx.strokeStyle = PALETTE[118];
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(320, y);
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE[118];
+    ctx.lineWidth = 0.7;
+    for (let x = (row % 2 ? 22 : 57); x < 320; x += 70) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 12);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(topL, deckTop);
+  ctx.lineTo(topR, deckTop);
+  ctx.lineTo(botR, deckBottom);
+  ctx.lineTo(botL, deckBottom);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Back and side rails with posts
+  ctx.fillStyle = PALETTE[116];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.0;
+  for (let x = topL + 10; x <= topR - 10; x += 24) {
+    traceRoundedRect(x - 1.2, deckTop - 8, 2.4, 8, 1);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(topL, deckTop - 1.6);
+  ctx.lineTo(topR, deckTop - 1.6);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[122];
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(topL, deckTop);
+  ctx.lineTo(botL, deckBottom);
+  ctx.moveTo(topR, deckTop);
+  ctx.lineTo(botR, deckBottom);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[122];
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  // Foreground beam
+  ctx.fillStyle = PALETTE[116];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.2;
+  traceRoundedRect(botL - 1, deckBottom - 6, botR - botL + 2, 6, 2.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Mast, furled sail and rigging
+  const mastX = 160;
+  const mastTop = 18;
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.45;
+  ctx.beginPath();
+  ctx.moveTo(mastX, mastTop);
+  ctx.lineTo(topL + 2, deckTop - 1);
+  ctx.moveTo(mastX, mastTop);
+  ctx.lineTo(topR - 2, deckTop - 1);
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 5.0;
+  ctx.beginPath();
+  ctx.moveTo(mastX, deckTop + 2);
+  ctx.lineTo(mastX, mastTop);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[118];
+  ctx.lineWidth = 3.0;
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE[121];
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(mastX, mastTop, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(140, 27);
+  ctx.lineTo(180, 27);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[118];
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE[61];
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.7;
+  traceRoundedRect(142, 28, 36, 7, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[55];
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.moveTo(144, 30.5);
+  ctx.lineTo(176, 30.5);
+  ctx.moveTo(144, 33);
+  ctx.lineTo(176, 33);
+  ctx.stroke();
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(150, 28);
+  ctx.lineTo(150, 35);
+  ctx.moveTo(170, 28);
+  ctx.lineTo(170, 35);
+  ctx.stroke();
+
+  // The two captains
+  drawDuelFencer(CONFIG.DUEL_PLAYER_X, CONFIG.DUEL_FENCER_FEET_Y, 1, duel.player.faction, true);
+  drawDuelFencer(CONFIG.DUEL_ENEMY_X, CONFIG.DUEL_FENCER_FEET_Y, -1, duel.enemy.faction, false);
+
+  // Title and practice label
+  const title = t("DUEL_TITLE");
+  const titleSize = 8.6;
+  const titleW = measureTextWidth(ctx, title, titleSize, true);
+  drawText(ctx, title, (320 - titleW) / 2, CONFIG.DUEL_TITLE_Y, CPC.PARCHMENT, PALETTE[216], titleSize, true);
+
+  const practice = t("DUEL_PRACTICE");
+  const practiceW = measureTextWidth(ctx, practice, 5.2, true);
+  drawText(ctx, practice, (320 - practiceW) / 2, 12.5, CPC.MUTED_GOLD, PALETTE[216], 5.2, true);
+
+  // Stamina panels
+  drawDuelStaminaBar(CONFIG.DUEL_BAR_PLAYER, t("DUEL_PLAYER"), duel.player.faction, duel.player.stamina, duel.player.maxStamina);
+  drawDuelStaminaBar(CONFIG.DUEL_BAR_ENEMY, t("DUEL_ENEMY"), duel.enemy.faction, duel.enemy.stamina, duel.enemy.maxStamina);
+
+  // Bottom controls strip
+  const hint = t("DUEL_HINT");
+  let hintSize = 5.4;
+  let hintW = measureTextWidth(ctx, hint, hintSize);
+  if (hintW > 296) {
+    hintSize = Math.max(3.8, hintSize * 296 / hintW);
+    hintW = measureTextWidth(ctx, hint, hintSize);
+  }
+  drawRoundedPanel(6, CONFIG.DUEL_HINT_Y, 308, 13, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
+  drawText(ctx, hint, (320 - hintW) / 2, CONFIG.DUEL_HINT_Y + 2.8, CPC.INK_BROWN, null, hintSize);
+}
+
 function drawBattleResultModal() {
   const res = state.battleResult;
   if (!res) return;
@@ -9809,6 +10282,16 @@ function render() {
 
   if (state.screen === "BATTLE") {
     drawBattleScreen();
+    drawFeedbackEffects();
+    if (state.paused) {
+      drawPauseOverlay();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (state.screen === "DUEL") {
+    drawDuelScreen();
     drawFeedbackEffects();
     if (state.paused) {
       drawPauseOverlay();

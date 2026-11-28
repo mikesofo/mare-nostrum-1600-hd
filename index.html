@@ -2273,7 +2273,10 @@ function loadGame() {
   if (cSpec) {
     state.captain.specialty = cSpec.id;
     state.captain.age = Math.max(18, Math.min(120, Number(cd.age) || CONFIG.CAPTAIN_START_AGE));
-    state.captain.health = Math.max(0, Math.min(100, Number(cd.health) || CONFIG.CAPTAIN_START_HEALTH));
+    const savedHealth = Number(cd.health);
+    state.captain.health = cd.health !== null && cd.health !== undefined && Number.isFinite(savedHealth)
+      ? Math.max(0, Math.min(100, savedHealth))
+      : CONFIG.CAPTAIN_START_HEALTH;
   }
   const savedSkills = cd.skills || {};
   for (let i = 0; i < CAPTAIN_SKILLS.length; i++) {

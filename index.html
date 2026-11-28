@@ -623,6 +623,9 @@ const STRINGS = {
     DUEL_PARRY_MID: "ΜΕΣΑ",
     DUEL_PARRY_LOW: "ΧΑΜΗΛΑ",
     DUEL_PRACTICE: "ΕΞΑΣΚΗΣΗ",
+    DUEL_BOARD: "ΤΟ ΠΛΗΡΩΜΑ ΓΑΝΤΖΩΝΕΙ ΤΟ ΕΧΘΡΙΚΟ ΠΛΟΙΟ",
+    DUEL_WON: "ΚΕΡΔΙΣΕΣ ΤΗ ΜΟΝΟΜΑΧΙΑ",
+    DUEL_LOST: "ΕΧΑΣΕΣ ΤΗ ΜΟΝΟΜΑΧΙΑ",
     DUEL_WIN: "ΝΙΚΗ!",
     DUEL_LOSE: "ΗΤΤΑ",
     DUEL_RAIL: "ΡΙΧΤΗΚΕ ΕΞΩ ΑΠΟ ΤΟ ΠΕΡΙΦΡΑΓΜΑ",
@@ -967,6 +970,9 @@ const STRINGS = {
     DUEL_PARRY_MID: "MIDDLE",
     DUEL_PARRY_LOW: "LOW",
     DUEL_PRACTICE: "PRACTICE",
+    DUEL_BOARD: "THE CREW GRAPPLES THE ENEMY SHIP",
+    DUEL_WON: "YOU WON THE DUEL",
+    DUEL_LOST: "YOU LOST THE DUEL",
     DUEL_WIN: "VICTORY!",
     DUEL_LOSE: "DEFEAT",
     DUEL_RAIL: "PUSHED OVER THE RAIL",
@@ -3356,8 +3362,14 @@ function startDuel(enemyRef) {
   // A boarding party bigger than the enemy's wears the enemy captain down.
   let playerCrew = Math.max(0, Number(state.crew) || 0);
   let enemyCrew = playerCrew;
+  let enemyFaction = "corsairs";
+  let enemyShipType = null;
   if (!practice) {
-    const refCrew = Number(enemyRef && enemyRef.crew);
+    const battleEnemy = state.battle && state.battle.enemy && state.battle.enemy.ref === enemyRef
+      ? state.battle.enemy : null;
+    enemyFaction = (battleEnemy && battleEnemy.faction) || (enemyRef && enemyRef.faction) || "corsairs";
+    enemyShipType = (battleEnemy && battleEnemy.type) || (enemyRef && enemyRef.type) || null;
+    const refCrew = Number(battleEnemy ? battleEnemy.crew : enemyRef && enemyRef.crew);
     enemyCrew = Number.isFinite(refCrew) && refCrew > 0 ? refCrew : Math.max(1, playerCrew);
   }
   const totalCrew = playerCrew + enemyCrew;
@@ -3374,6 +3386,8 @@ function startDuel(enemyRef) {
   state.duel = {
     practice,
     enemyRef: enemyRef || null,
+    enemyFaction,
+    enemyShipType,
     phase: "FIGHT",
     elapsed: 0,
     advantage: 0,
@@ -3387,7 +3401,7 @@ function startDuel(enemyRef) {
     crewShare,
     sparks: [],
     player: createDuelFencer("venice", playerSpeed, playerMax),
-    enemy: createDuelFencer(enemyRef && enemyRef.faction ? enemyRef.faction : "corsairs", enemySpeed, enemyMax)
+    enemy: createDuelFencer(enemyFaction, enemySpeed, enemyMax)
   };
   state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
   state.screen = "DUEL";
@@ -3497,7 +3511,6 @@ function checkDuelEnd() {
 function finishDuel(winner, reason) {
   const duel = state.duel;
   if (!duel || duel.phase === "DONE") return;
-  duel.phase = "DONE";
   duel.result = { winner, reason };
   duel.player.attack = null;
   duel.enemy.attack = null;
@@ -3512,7 +3525,25 @@ function finishDuel(winner, reason) {
   if (captain) captain.health = after;
   duel.wound = before - after;
   duel.healthAfter = after;
-  playArcadeSound(winner === "PLAYER" ? "goldGain" : "warning");
+
+  if (duel.practice) {
+    duel.phase = "DONE";
+    playArcadeSound(winner === "PLAYER" ? "goldGain" : "warning");
+    return;
+  }
+
+  // A real boarding duel hands the outcome to the existing battle resolution:
+  // loot, loss shares, deeds, enemy respawn and the hull cap all stay in one place.
+  const won = winner === "PLAYER";
+  state.duel = null;
+  if (!state.battle) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return;
+  }
+  state.screen = "BATTLE";
+  resolveSeaBattle(won ? "WIN" : "LOSE");
+  if (state.battleResult) state.battleResult.duel = won ? "WON" : "LOST";
 }
 
 function tickDuelFencer(fencer, dt, who) {
@@ -5905,9 +5936,11 @@ function updateBattleSimulation(dt) {
 
   const shipDist = Math.hypot(b.player.x - b.enemy.x, b.player.y - b.enemy.y);
   if (shipDist < 12.5 * CONFIG.BATTLE_SHIP_SCALE) {
-    const pBoard = state.crew * 1.35 + state.ship.hull * 0.4;
-    const eBoard = b.enemy.crew * 1.2 + b.enemy.hull * 0.4;
-    resolveSeaBattle(pBoard >= eBoard ? "WIN" : "LOSE");
+    // Grappling is the player's choice to board; only the first contact starts a duel.
+    if (!b.boardingStarted) {
+      b.boardingStarted = true;
+      startDuel(b.enemy.ref);
+    }
     return;
   }
 
@@ -10339,9 +10372,9 @@ function drawDuelScreen() {
   const titleW = measureTextWidth(ctx, title, titleSize, true);
   drawText(ctx, title, (320 - titleW) / 2, CONFIG.DUEL_TITLE_Y, CPC.PARCHMENT, PALETTE[216], titleSize, true);
 
-  const practice = t("DUEL_PRACTICE");
-  const practiceW = measureTextWidth(ctx, practice, 5.2, true);
-  drawText(ctx, practice, (320 - practiceW) / 2, 12.5, CPC.MUTED_GOLD, PALETTE[216], 5.2, true);
+  const subtitle = t(duel.practice ? "DUEL_PRACTICE" : "DUEL_BOARD");
+  const subtitleW = measureTextWidth(ctx, subtitle, 5.2, true);
+  drawText(ctx, subtitle, (320 - subtitleW) / 2, 12.5, CPC.MUTED_GOLD, PALETTE[216], 5.2, true);
 
   // Stamina panels
   drawDuelStaminaBar(CONFIG.DUEL_BAR_PLAYER, t("DUEL_PLAYER"), duel.player.faction, duel.player.stamina, duel.player.maxStamina);
@@ -10537,6 +10570,11 @@ function drawBattleResultModal() {
     `${t("REL_VENICE")}: ${state.relations.venice} (${relSign}${res.veniceDelta})`,
     58, 102, res.veniceDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, null, 6.2
   );
+
+  if (res.duel) {
+    const duelWon = res.duel === "WON";
+    drawText(ctx, t(duelWon ? "DUEL_WON" : "DUEL_LOST"), 58, 114, duelWon ? CPC.SEPIA : CPC.FADED_RED, null, 6.2);
+  }
 
   // Continue button
   const b = BATTLE_RESULT_BTN_RECT;

@@ -389,6 +389,15 @@ const CONFIG = {
   DUEL_AI_PARRY_CHANCE: 0.3,   // chance the enemy tries to parry a windup
   DUEL_HIT_FLASH: 0.32,        // white flash and recoil after being hit
   DUEL_SPARK_TIME: 0.18,       // clash spark lifetime
+  DUEL_FENCE_SPEED_BASE: 0.70, // attack speed factor at fencing skill 0 (skill 3 = 1.0)
+  DUEL_FENCE_SPEED_PER_POINT: 0.10, // extra attack speed per fencing point
+  DUEL_ENEMY_SKILL: 4,         // enemy captain fencing skill used for speed
+  DUEL_HEALTH_STAMINA_FLOOR: 0.55, // player stamina share at zero health
+  DUEL_OLD_STAMINA: 0.8,       // player stamina multiplier once the captain is old
+  DUEL_CREW_EDGE: 0.6,         // player crew share above which the enemy tires
+  DUEL_CREW_STAMINA_PENALTY: 0.65, // enemy max stamina at a full crew advantage
+  DUEL_WOUND_WIN: 3,           // health lost for winning a duel
+  DUEL_WOUND_LOSS: 14,         // health lost for losing a duel
 
   // Ports & tavern
   HOSTILE_RELATION: -25,      // relation at or below this counts as hostile
@@ -620,6 +629,12 @@ const STRINGS = {
     DUEL_EXHAUSTED: "ΕΜΕΙΝΕ ΑΠΟ ΣΘΕΝΟΣ",
     DUEL_FORFEIT: "ΠΑΡΑΙΤΗΣΗ",
     DUEL_PRESS_CONTINUE: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
+    DUEL_SKILL_LINE: "ΞΙΦΟΣ",
+    DUEL_CREW_LINE: "ΑΝΑΛΟΓΙΑ ΠΛΗΡΩΜΑΤΟΣ",
+    DUEL_WOUNDED: "ΤΡΑΥΜΑ",
+    DUEL_WOUND_NONE: "ΧΩΡΙΣ ΤΡΑΥΜΑ",
+    DUEL_SUMMARY_RAIL: "ΕΞΩ ΑΠΟ ΤΟ ΠΕΡΙΦΡΑΓΜΑ",
+    DUEL_SUMMARY_EXHAUSTED: "ΞΕΜΕΙΝΕ ΑΠΟ ΣΘΕΝΟΣ",
     ENEMY_SHIP: "ΕΧΘΡΟΣ",
     CANNONS_LABEL: "ΚΑΝΟΝΙΑ [Q/E]",
     SIDE_WARN: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΣΕ ΑΥΤΗ ΤΗΝ ΠΛΕΥΡΑ!",
@@ -958,6 +973,12 @@ const STRINGS = {
     DUEL_EXHAUSTED: "EXHAUSTED",
     DUEL_FORFEIT: "FORFEIT",
     DUEL_PRESS_CONTINUE: "ENTER / SPACE: CONTINUE",
+    DUEL_SKILL_LINE: "FENCING",
+    DUEL_CREW_LINE: "CREW SHARE",
+    DUEL_WOUNDED: "WOUND",
+    DUEL_WOUND_NONE: "UNHURT",
+    DUEL_SUMMARY_RAIL: "THROWN OVER THE RAIL",
+    DUEL_SUMMARY_EXHAUSTED: "SPENT AND BEATEN",
     ENEMY_SHIP: "ENEMY",
     CANNONS_LABEL: "CANNONS [Q/E]",
     SIDE_WARN: "ENEMY NOT ON THAT BROADSIDE!",
@@ -3301,11 +3322,13 @@ function escapeSeaBattle() {
 // advantage meter and a small telegraphed AI. Nothing here is ever saved.
 const DUEL_HEIGHT_WORDS = ["DUEL_ATTACK_HIGH", "DUEL_ATTACK_MID", "DUEL_ATTACK_LOW"];
 
-function createDuelFencer(factionId) {
+function createDuelFencer(factionId, speed, maxStamina) {
+  const max = Math.max(20, Math.round(maxStamina || 100));
   return {
     faction: factionId,
-    stamina: 100,
-    maxStamina: 100,
+    stamina: max,
+    maxStamina: max,
+    speed: speed > 0 ? speed : 1,
     attack: null,
     parry: null,
     recover: 0,
@@ -3314,19 +3337,59 @@ function createDuelFencer(factionId) {
   };
 }
 
-function startDuel() {
+function startDuel(enemyRef) {
   if (state.duel) return;
+  const practice = !enemyRef;
+  const captain = state.captain;
+  const fencing = getCaptainSkill("fencing");
+  const health = captain ? Math.max(0, Math.min(100, Number(captain.health) || 0)) : CONFIG.CAPTAIN_START_HEALTH;
+  const age = captain ? Math.max(18, Number(captain.age) || CONFIG.CAPTAIN_START_AGE) : CONFIG.CAPTAIN_START_AGE;
+
+  // Skill makes the captain strike and recover faster; a wider skill also widens the parry a little.
+  const playerSpeed = CONFIG.DUEL_FENCE_SPEED_BASE + fencing * CONFIG.DUEL_FENCE_SPEED_PER_POINT;
+
+  // Health and age decide how much stamina the captain brings to the deck.
+  const healthShare = CONFIG.DUEL_HEALTH_STAMINA_FLOOR + (1 - CONFIG.DUEL_HEALTH_STAMINA_FLOOR) * (health / 100);
+  const oldShare = age >= CONFIG.AGEING_START ? CONFIG.DUEL_OLD_STAMINA : 1;
+  const playerMax = 100 * healthShare * oldShare;
+
+  // A boarding party bigger than the enemy's wears the enemy captain down.
+  let playerCrew = Math.max(0, Number(state.crew) || 0);
+  let enemyCrew = playerCrew;
+  if (!practice) {
+    const refCrew = Number(enemyRef && enemyRef.crew);
+    enemyCrew = Number.isFinite(refCrew) && refCrew > 0 ? refCrew : Math.max(1, playerCrew);
+  }
+  const totalCrew = playerCrew + enemyCrew;
+  const crewShare = totalCrew > 0 ? playerCrew / totalCrew : 0.5;
+  let enemyMax = 100;
+  if (crewShare > CONFIG.DUEL_CREW_EDGE) {
+    const edgeSpan = Math.max(0.001, 1 - CONFIG.DUEL_CREW_EDGE);
+    const excess = Math.min(1, (crewShare - CONFIG.DUEL_CREW_EDGE) / edgeSpan);
+    enemyMax = 100 * (1 - (1 - CONFIG.DUEL_CREW_STAMINA_PENALTY) * excess);
+  }
+
+  const enemySpeed = CONFIG.DUEL_FENCE_SPEED_BASE + CONFIG.DUEL_ENEMY_SKILL * CONFIG.DUEL_FENCE_SPEED_PER_POINT;
+
   state.duel = {
-    practice: true,
+    practice,
+    enemyRef: enemyRef || null,
     phase: "FIGHT",
     elapsed: 0,
     advantage: 0,
     result: null,
+    wound: 0,
+    healthAfter: health,
+    playerSkill: fencing,
+    playerAge: age,
+    playerCrew,
+    enemyCrew,
+    crewShare,
     sparks: [],
-    player: createDuelFencer("venice"),
-    enemy: createDuelFencer("corsairs")
+    player: createDuelFencer("venice", playerSpeed, playerMax),
+    enemy: createDuelFencer(enemyRef && enemyRef.faction ? enemyRef.faction : "corsairs", enemySpeed, enemyMax)
   };
-  state.duel.enemy.aiTimer = CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN);
+  state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
   state.screen = "DUEL";
   clearHeldKeys();
   playArcadeSound("battleEnter");
@@ -3344,7 +3407,7 @@ function handleDuelKey(code) {
   const duel = state.duel;
   if (!duel) return;
   if (duel.phase === "DONE") {
-    if (code === "Enter" || code === "NumpadEnter" || code === "Space") exitDuel();
+    if (code === "Enter" || code === "NumpadEnter" || code === "Space" || code === "Escape") exitDuel();
     return;
   }
   if (code === "Escape") {
@@ -3372,7 +3435,7 @@ function startDuelAttack(fencer, height, telegraph) {
   fencer.attack = {
     height,
     t: 0,
-    windup: telegraph ? CONFIG.DUEL_AI_TELEGRAPH : CONFIG.DUEL_ATTACK_WINDUP,
+    windup: (telegraph ? CONFIG.DUEL_AI_TELEGRAPH : CONFIG.DUEL_ATTACK_WINDUP) / fencer.speed,
     telegraph,
     resolved: false
   };
@@ -3386,7 +3449,7 @@ function startDuelParry(fencer, height) {
   if (fencer.attack || fencer.parry || fencer.recover > 0) return false;
   if (fencer.stamina < CONFIG.DUEL_PARRY_STAMINA) return false;
   fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_PARRY_STAMINA);
-  fencer.parry = { height, t: 0, duration: CONFIG.DUEL_PARRY_WINDOW };
+  fencer.parry = { height, t: 0, duration: CONFIG.DUEL_PARRY_WINDOW * (1 + (fencer.speed - 1) * 0.25) };
   return true;
 }
 
@@ -3442,6 +3505,13 @@ function finishDuel(winner, reason) {
   duel.enemy.parry = null;
   duel.player.recover = 0;
   duel.enemy.recover = 0;
+  const wound = Math.max(0, winner === "PLAYER" ? CONFIG.DUEL_WOUND_WIN : CONFIG.DUEL_WOUND_LOSS);
+  const captain = state.captain;
+  const before = captain ? Math.max(0, Math.min(100, Number(captain.health) || 0)) : CONFIG.CAPTAIN_START_HEALTH;
+  const after = Math.max(0, Math.min(100, before - wound));
+  if (captain) captain.health = after;
+  duel.wound = before - after;
+  duel.healthAfter = after;
   playArcadeSound(winner === "PLAYER" ? "goldGain" : "warning");
 }
 
@@ -3459,7 +3529,7 @@ function tickDuelFencer(fencer, dt, who) {
     }
     if (a.t >= a.windup + CONFIG.DUEL_ATTACK_LUNGE) {
       fencer.attack = null;
-      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_ATTACK_RECOVER);
+      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
     }
   }
 
@@ -3467,7 +3537,7 @@ function tickDuelFencer(fencer, dt, who) {
     fencer.parry.t += dt;
     if (fencer.parry.t >= fencer.parry.duration) {
       fencer.parry = null;
-      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_PARRY_RECOVER);
+      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_PARRY_RECOVER / fencer.speed);
     }
   }
 }
@@ -3487,12 +3557,12 @@ function updateDuelEnemyAI(duel, dt) {
     let h = Math.floor(Math.random() * 3);
     if (Math.random() < 0.6) h = p.attack.height;
     if (startDuelParry(e, h)) {
-      e.aiTimer = CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN);
+      e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
       return;
     }
   }
   if (startDuelAttack(e, Math.floor(Math.random() * 3), true)) {
-    e.aiTimer = CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN);
+    e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
   } else {
     e.aiTimer = 0.25;
   }
@@ -10357,36 +10427,58 @@ function drawDuelTelegraph(duel, enemyX) {
 function drawDuelResultPanel(duel) {
   const res = duel.result;
   const won = !!res && res.winner === "PLAYER";
-  const px = 64;
-  const py = 56;
-  const pw = 192;
-  const ph = 100;
+  const px = 56;
+  const py = 48;
+  const pw = 208;
+  const ph = 112;
   drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1);
 
   const title = won ? t("DUEL_WIN") : t("DUEL_LOSE");
-  const titleSize = 11;
+  const titleSize = 10.4;
   const titleW = measureTextWidth(ctx, title, titleSize, true);
-  drawText(ctx, title, (320 - titleW) / 2, py + 7, won ? CPC.SEPIA : CPC.FADED_RED, null, titleSize, true);
-  drawHeadingRule(px + 30, py + 26, pw - 60, CPC.SEPIA);
+  drawText(ctx, title, (320 - titleW) / 2, py + 5, won ? CPC.SEPIA : CPC.FADED_RED, null, titleSize, true);
+  drawHeadingRule(px + 26, py + 21, pw - 52, CPC.SEPIA);
 
-  let reasonKey = "DUEL_RAIL";
-  if (res && res.reason === "EXHAUSTED") reasonKey = "DUEL_EXHAUSTED";
+  let reasonKey = "DUEL_SUMMARY_RAIL";
+  if (res && res.reason === "EXHAUSTED") reasonKey = "DUEL_SUMMARY_EXHAUSTED";
   else if (res && res.reason === "FORFEIT") reasonKey = "DUEL_FORFEIT";
   const reason = t(reasonKey);
-  const reasonSize = 6.4;
+  const reasonSize = 5.9;
   const reasonW = measureTextWidth(ctx, reason, reasonSize);
-  if (reasonW <= pw - 28) {
-    drawText(ctx, reason, (320 - reasonW) / 2, py + 33, CPC.INK_BROWN, null, reasonSize);
+  if (reasonW <= pw - 24) {
+    drawText(ctx, reason, (320 - reasonW) / 2, py + 26, CPC.INK_BROWN, null, reasonSize);
   } else {
-    drawWrappedText(ctx, reason, px + 14, py + 33, pw - 28, 8.5, CPC.INK_BROWN, null, reasonSize);
+    drawWrappedText(ctx, reason, px + 12, py + 26, pw - 24, 7.5, CPC.INK_BROWN, null, reasonSize);
   }
 
-  const stamLine = `${t("DUEL_STAMINA")}: ${Math.round(duel.player.stamina)}% - ${Math.round(duel.enemy.stamina)}%`;
-  const stamSize = 5.6;
-  const stamW = measureTextWidth(ctx, stamLine, stamSize);
-  drawText(ctx, stamLine, (320 - stamW) / 2, py + 52, CPC.SEPIA, null, stamSize);
+  const centerLine = (text, y, size, color) => {
+    let f = size;
+    let w = measureTextWidth(ctx, text, f);
+    if (w > pw - 20) {
+      f = Math.max(3.6, f * (pw - 20) / w);
+      w = measureTextWidth(ctx, text, f);
+    }
+    drawText(ctx, text, (320 - w) / 2, y, color, null, f);
+  };
 
-  drawUiButton(px + (pw - 150) / 2, py + ph - 24, 150, 16, t("DUEL_PRESS_CONTINUE"), true, 5.8);
+  const stamLine = `${t("DUEL_STAMINA")}: ${Math.round(duel.player.stamina)}/${Math.round(duel.player.maxStamina)}` +
+    ` - ${Math.round(duel.enemy.stamina)}/${Math.round(duel.enemy.maxStamina)}`;
+  centerLine(stamLine, py + 37, 5.0, CPC.SEPIA);
+
+  const woundLine = duel.wound > 0
+    ? `${t("DUEL_WOUNDED")} -${duel.wound}   ${t("CAPTAIN_HEALTH")} ${duel.healthAfter}`
+    : `${t("DUEL_WOUND_NONE")}   ${t("CAPTAIN_HEALTH")} ${duel.healthAfter}`;
+  centerLine(woundLine, py + 47, 5.0, duel.wound > 0 ? CPC.FADED_RED : CPC.SEPIA);
+
+  const skillLine = `${t("DUEL_SKILL_LINE")} ${duel.playerSkill}/10   ${t("CAPTAIN_AGE")} ${duel.playerAge}`;
+  centerLine(skillLine, py + 57, 4.8, CPC.INK_BROWN);
+
+  const crewPct = Math.round((duel.crewShare || 0) * 100);
+  const crewTotal = Math.max(1, (duel.playerCrew || 0) + (duel.enemyCrew || 0));
+  const crewLine = `${t("DUEL_CREW_LINE")} ${crewPct}% (${duel.playerCrew || 0}/${crewTotal})`;
+  centerLine(crewLine, py + 66, 4.8, CPC.INK_BROWN);
+
+  drawUiButton(px + (pw - 156) / 2, py + ph - 21, 156, 15, t("DUEL_PRESS_CONTINUE"), true, 5.4);
 }
 
 function drawBattleResultModal() {

@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -382,31 +382,42 @@ const CONFIG = {
   DUEL_ARM_UPPER: 13,          // sword-arm upper length in view units
   DUEL_ARM_FORE: 12.5,         // sword-arm forearm length in view units
   DUEL_GUARD_TARGETS: [        // idle hilt target (x,y) and blade angle per guard height
-    { x: 15, y: -68, angle: -0.85 }, // 0 = high guard
-    { x: 9,  y: -49, angle: -0.30 }, // 1 = middle guard
-    { x: 13, y: -43, angle: 0.72 }   // 2 = low guard
+    { x: 14.0, y: -64.0, angle: -0.10 }, // 0 = high guard, blade at head height
+    { x: 15.2, y: -52.0, angle: -0.04 }, // 1 = middle guard, blade at chest height
+    { x: 15.6, y: -39.5, angle: -0.03 } // 2 = low guard, blade at hip height (never down at the legs)
   ],
-  DUEL_ATTACK_REACH: 14,       // extra hilt reach during a lunge (view units)
-  DUEL_LUNGE_SHIFT: 7,         // body shift forward during a lunge (view units)
+  DUEL_ATTACK_REACH: 9.5,      // extra hilt reach during a lunge (view units)
+  DUEL_LUNGE_SHIFT: 6.8,       // body shift forward during a lunge (view units)
   DUEL_HINT_Y: 181,            // bottom controls strip top edge
   DUEL_RAIL_SHIFT: 42,         // x shift at full advantage (pushed to the rail)
-  DUEL_ATTACK_WINDUP: 0.20,    // seconds before a player thrust lands
-  DUEL_ATTACK_LUNGE: 0.16,     // follow-through after the strike resolves
-  DUEL_ATTACK_RECOVER: 0.40,   // pause after an attack before acting again
+  DUEL_ATTACK_WINDUP: 0.14,    // seconds before a player thrust becomes a strike (140 ms)
+  DUEL_ATTACK_LUNGE: 0.09,     // strike/lunge phase, hit lands at its end (90 ms)
+  DUEL_ATTACK_RECOVER: 0.22,   // recovery back to guard (220 ms)
+  DUEL_TELEGRAPH_MS: 580,      // enemy wind-up, kept long enough to read the line
   DUEL_ATTACK_STAMINA: 4,      // stamina spent on every thrust
-  DUEL_PARRY_WINDOW: 0.32,     // a parry is only active this long
+  DUEL_PARRY_WINDOW: 0.32,     // a parry is active this long (snap + hold)
+  DUEL_PARRY_SNAP_MS: 120,     // blade snaps across the line
+  DUEL_PARRY_HOLD_MS: 200,     // blade held across the line
   DUEL_PARRY_RECOVER: 0.28,    // pause after a parry ends
   DUEL_PARRY_STAMINA: 2,       // stamina spent to parry
+  DUEL_HIT_REACT_MS: 300,      // head-back, stagger-step hit reaction
   DUEL_HIT_STAMINA: 13,        // stamina lost by the fencer who is hit
+  DUEL_INPUT_BUFFER_MS: 120,   // an early key still counts for this long
+  DUEL_RIPOSTE_MS: 420,        // window to counter after a successful parry
+  DUEL_RIPOSTE_BONUS_STAMINA: 6, // extra stamina damage on a riposte
+  DUEL_RIPOSTE_BONUS_PUSH: 0.10, // extra rail advantage on a riposte
+  DUEL_BLOCK_RECOIL_MS: 180,   // attacker recoil after a blocked thrust
+  DUEL_IDLE_SHUFFLE_MS: 3800,  // idle footwork shuffle cadence
+  DUEL_STEP_INTERVAL: 0.20,    // seconds between rail-push steps
+  DUEL_STEP_SIZE: 4.2,         // view units moved per rail-push step
   DUEL_CLASH_COST_ATTACKER: 5, // extra stamina the attacker loses on a clash
   DUEL_CLASH_COST_PARRY: 2,    // extra stamina the parrying fencer loses on a clash
   DUEL_STAMINA_REGEN: 5.0,     // stamina regained per second while idle
   DUEL_PUSH_HIT: 0.15,         // advantage gained by a clean hit
-  DUEL_AI_TELEGRAPH: 0.58,     // enemy windup: the window to read the height
   DUEL_AI_GAP_MIN: 1.0,        // enemy pause between attacks (min seconds)
   DUEL_AI_GAP_MAX: 1.9,        // ... max seconds
   DUEL_AI_PARRY_CHANCE: 0.3,   // chance the enemy tries to parry a windup
-  DUEL_HIT_FLASH: 0.32,        // white flash and recoil after being hit
+  DUEL_HIT_FLASH: 0.30,        // white flash and recoil after being hit
   DUEL_SPARK_TIME: 0.18,       // clash spark lifetime
   DUEL_FENCE_SPEED_BASE: 0.70, // attack speed factor at fencing skill 0 (skill 3 = 1.0)
   DUEL_FENCE_SPEED_PER_POINT: 0.10, // extra attack speed per fencing point
@@ -3714,7 +3725,21 @@ function createDuelFencer(factionId, speed, maxStamina) {
     recover: 0,
     flash: 0,
     guardHeight: 1,
-    aiTimer: 0
+    aiTimer: 0,
+    isPlayer: false,
+    buffer: null,
+    riposteUntil: 0,
+    outcome: null,
+    knockX: 0,
+    anim: {
+      clip: null,
+      seed: Math.random() * 4,
+      walkX: null,
+      stepTimer: 0,
+      stepAnim: 0,
+      stepFoot: 0,
+      stepDir: 0
+    }
   };
 }
 
@@ -3781,6 +3806,11 @@ function startDuel(enemyRef) {
     player: createDuelFencer("venice", playerSpeed, playerMax),
     enemy: createDuelFencer(enemyFaction, enemySpeed, enemyMax)
   };
+  state.duel.player.isPlayer = true;
+  state.duel.player.anim.walkX = CONFIG.DUEL_PLAYER_X;
+  state.duel.enemy.anim.walkX = CONFIG.DUEL_ENEMY_X;
+  state.duel.animNowOverride = null;
+  state.duel.resultAt = 0;
   state.duel.enemy.famousId = enemyFamousId;
   state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
   state.screen = "DUEL";
@@ -3835,8 +3865,34 @@ function handleDuelKey(code, shiftKey) {
   if (!isAttack && !isParry) return;
   const height = (code === "KeyQ" || code === "KeyE") ? 0
     : (code === "KeyA" || code === "KeyD") ? 1 : 2;
-  if (isAttack) startDuelAttack(duel.player, height, false);
-  else startDuelParry(duel.player, height);
+  duelQueuePlayerInput(duel.player, isAttack ? "attack" : "parry", height);
+}
+
+// A pressed key is remembered for a short buffer so slightly early input still works.
+function duelQueuePlayerInput(fencer, type, height) {
+  const started = type === "attack"
+    ? startDuelAttack(fencer, height, false)
+    : startDuelParry(fencer, height);
+  if (!started) fencer.buffer = { type, height, age: 0 };
+  else fencer.buffer = null;
+}
+
+function duelConsumeBufferedInput(fencer, dt) {
+  const b = fencer.buffer;
+  if (!b) return;
+  b.age += dt;
+  if (b.age > CONFIG.DUEL_INPUT_BUFFER_MS / 1000) {
+    fencer.buffer = null;
+    return;
+  }
+  if (fencer.attack || fencer.parry || fencer.recover > 0) return;
+  const started = b.type === "attack"
+    ? startDuelAttack(fencer, b.height, false)
+    : startDuelParry(fencer, b.height);
+  if (started) fencer.buffer = null;
+  else if (fencer.stamina < (b.type === "attack" ? CONFIG.DUEL_ATTACK_STAMINA : CONFIG.DUEL_PARRY_STAMINA)) {
+    fencer.buffer = null;
+  }
 }
 
 function startDuelAttack(fencer, height, telegraph) {
@@ -3845,14 +3901,18 @@ function startDuelAttack(fencer, height, telegraph) {
   if (fencer.attack || fencer.parry || fencer.recover > 0) return false;
   if (fencer.stamina < CONFIG.DUEL_ATTACK_STAMINA) return false;
   fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_ATTACK_STAMINA);
+  const riposte = fencer.riposteUntil > duel.elapsed;
+  if (riposte) fencer.riposteUntil = 0;
   fencer.attack = {
     height,
     t: 0,
-    windup: (telegraph ? CONFIG.DUEL_AI_TELEGRAPH : CONFIG.DUEL_ATTACK_WINDUP) / fencer.speed,
+    windup: (telegraph ? CONFIG.DUEL_TELEGRAPH_MS / 1000 : CONFIG.DUEL_ATTACK_WINDUP) / fencer.speed,
     telegraph,
+    riposte,
     resolved: false
   };
   fencer.guardHeight = height;
+  duelSetClip(fencer, telegraph ? "telegraph" : "windup", height, fencer.attack.windup);
   if (!telegraph) playBeep(700, 0.03);
   return true;
 }
@@ -3865,6 +3925,7 @@ function startDuelParry(fencer, height) {
   fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_PARRY_STAMINA);
   fencer.parry = { height, t: 0, duration: CONFIG.DUEL_PARRY_WINDOW * (1 + (fencer.speed - 1) * 0.25) };
   fencer.guardHeight = height;
+  duelSetClip(fencer, "parry", height, fencer.parry.duration);
   return true;
 }
 
@@ -3881,21 +3942,35 @@ function resolveDuelStrike(who, height) {
   // A matching, still-active parry turns the thrust into a harmless clash.
   if (defender.parry && defender.parry.height === height && defender.parry.t < defender.parry.duration) {
     defender.parry = null;
-    defender.recover = Math.max(defender.recover, CONFIG.DUEL_PARRY_RECOVER * 0.6);
+    defender.recover = Math.max(defender.recover, 0.06);
     defender.stamina = Math.max(0, defender.stamina - CONFIG.DUEL_CLASH_COST_PARRY);
     attacker.stamina = Math.max(0, attacker.stamina - CONFIG.DUEL_CLASH_COST_ATTACKER);
-    const midX = (duelFencerX(duel, "PLAYER") + duelFencerX(duel, "ENEMY")) * 0.5;
-    duel.sparks.push({ x: midX, y: 114, age: 0, duration: CONFIG.DUEL_SPARK_TIME, seed: Math.random() * Math.PI });
+    defender.riposteUntil = duel.elapsed + CONFIG.DUEL_RIPOSTE_MS / 1000;
+    duelSetClip(attacker, "blocked", height, CONFIG.DUEL_BLOCK_RECOIL_MS / 1000);
+    const midX = ((duel.player.anim.walkX != null ? duel.player.anim.walkX : duelFencerX(duel, "PLAYER")) +
+      (duel.enemy.anim.walkX != null ? duel.enemy.anim.walkX : duelFencerX(duel, "ENEMY"))) * 0.5;
+    const lineY = [96, 110, 122][clampDuel(Math.round(height), 0, 2)];
+    duel.sparks.push({ x: midX, y: lineY, age: 0, duration: CONFIG.DUEL_SPARK_TIME, seed: Math.random() * Math.PI });
+    duel.player.knockX = Math.min(duel.player.knockX || 0, -2.6);
+    duel.enemy.knockX = Math.max(duel.enemy.knockX || 0, 2.6);
     playArcadeSound("duelClash");
   } else {
     if (defender.parry) {
       defender.parry = null;
       defender.recover = Math.max(defender.recover, 0.12);
     }
+    const riposte = !!(attacker.attack && attacker.attack.riposte);
+    if (riposte) attacker.riposteUntil = 0;
+    const hitStamina = CONFIG.DUEL_HIT_STAMINA + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_STAMINA : 0);
+    const push = CONFIG.DUEL_PUSH_HIT + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_PUSH : 0);
     defender.flash = CONFIG.DUEL_HIT_FLASH;
-    defender.stamina = Math.max(0, defender.stamina - CONFIG.DUEL_HIT_STAMINA);
-    moveDuelAdvantage(duel, who === "PLAYER" ? CONFIG.DUEL_PUSH_HIT : -CONFIG.DUEL_PUSH_HIT);
-    playArcadeSound("duelHit");
+    defender.stamina = Math.max(0, defender.stamina - hitStamina);
+    defender.knockX = defender === duel.player
+      ? Math.min(defender.knockX || 0, -4.5)
+      : Math.max(defender.knockX || 0, 4.5);
+    duelSetClip(defender, "hit", height, CONFIG.DUEL_HIT_REACT_MS / 1000);
+    moveDuelAdvantage(duel, who === "PLAYER" ? push : -push);
+    playArcadeSound(riposte ? "duelClash" : "duelHit");
   }
   checkDuelEnd();
 }
@@ -3919,6 +3994,11 @@ function finishDuel(winner, reason) {
   duel.enemy.parry = null;
   duel.player.recover = 0;
   duel.enemy.recover = 0;
+  duel.player.buffer = null;
+  duel.enemy.buffer = null;
+  duel.player.outcome = winner === "PLAYER" ? "WIN" : (reason === "RAIL" ? "FALL" : "KNEEL");
+  duel.enemy.outcome = winner === "ENEMY" ? "WIN" : (reason === "RAIL" ? "FALL" : "KNEEL");
+  duel.resultAt = duelAnimNow(duel);
   const wound = Math.max(0, winner === "PLAYER" ? CONFIG.DUEL_WOUND_WIN : CONFIG.DUEL_WOUND_LOSS);
   const captain = state.captain;
   const before = captain ? Math.max(0, Math.min(100, Number(captain.health) || 0)) : CONFIG.CAPTAIN_START_HEALTH;
@@ -3947,29 +4027,45 @@ function finishDuel(winner, reason) {
   if (state.battleResult) state.battleResult.duel = won ? "WON" : "LOST";
 }
 
+function duelClipActive(fencer, name) {
+  const clip = fencer && fencer.anim ? fencer.anim.clip : null;
+  if (!clip || clip.name !== name) return false;
+  return duelAnimNow(state.duel) - clip.t0 < clip.dur;
+}
+
 function tickDuelFencer(fencer, dt, who) {
   fencer.flash = Math.max(0, fencer.flash - dt);
   if (fencer.recover > 0) fencer.recover = Math.max(0, fencer.recover - dt);
 
   if (fencer.attack) {
     const a = fencer.attack;
+    const prev = a.t;
     a.t += dt;
-    if (!a.resolved && a.t >= a.windup) {
+    if (prev < a.windup && a.t >= a.windup) {
+      duelSetClip(fencer, "strike", a.height, CONFIG.DUEL_ATTACK_LUNGE);
+    }
+    // The thrust only connects at the end of the 90 ms lunge.
+    if (!a.resolved && a.t >= a.windup + CONFIG.DUEL_ATTACK_LUNGE) {
       a.resolved = true;
       resolveDuelStrike(who, a.height);
       if (!state.duel || state.duel.phase !== "FIGHT") return;
-    }
-    if (a.t >= a.windup + CONFIG.DUEL_ATTACK_LUNGE) {
       fencer.attack = null;
       fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
+      if (!duelClipActive(fencer, "blocked") && !duelClipActive(fencer, "hit")) {
+        duelSetClip(fencer, "recover", a.height, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
+      }
     }
   }
 
   if (fencer.parry) {
     fencer.parry.t += dt;
     if (fencer.parry.t >= fencer.parry.duration) {
+      const height = fencer.parry.height;
       fencer.parry = null;
       fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_PARRY_RECOVER / fencer.speed);
+      if (!duelClipActive(fencer, "hit")) {
+        duelSetClip(fencer, "recover", height, CONFIG.DUEL_PARRY_RECOVER / fencer.speed);
+      }
     }
   }
 }
@@ -4005,23 +4101,274 @@ function duelFencerX(duel, who) {
   return base + duel.advantage * CONFIG.DUEL_RAIL_SHIFT;
 }
 
+// --- Duel pose state machine ---
+// Each fencer owns a short keyframed clip. Clips are sampled from the real-time
+// clock at draw time, so the fencing animates at 60 fps independently of the
+// gameplay ticks that decide hits, stamina and the rail advantage.
+function duelAnimNow(duel) {
+  if (duel && typeof duel.animNowOverride === "number") return duel.animNowOverride;
+  return performance.now() / 1000;
+}
+
+function duelGuardParams(height) {
+  const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
+  const s = CONFIG.DUEL_GUARD_TARGETS[h] || CONFIG.DUEL_GUARD_TARGETS[1];
+  return {
+    hiltX: s.x, hiltY: s.y, angle: s.angle,
+    lean: 0, lunge: 0, crouch: 0, chestLift: 0, headTilt: 0,
+    kneel: 0, stepFront: 0, stepBack: 0, breathe: 0, sway: 0
+  };
+}
+
+function duelWindupParams(height) {
+  const g = duelGuardParams(height);
+  g.hiltX -= 3.8;
+  g.hiltY -= 4.2;
+  g.angle -= 0.40;
+  g.lean = -2.2;
+  g.lunge = -1.2;
+  g.crouch = 0.7;
+  g.headTilt = -0.05;
+  g.stepBack = -0.5;
+  return g;
+}
+
+function duelStrikeParams(height) {
+  const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
+  const g = duelGuardParams(h);
+  g.hiltX += CONFIG.DUEL_ATTACK_REACH;
+  g.hiltY = [-64.0, -52.5, -40.5][h];
+  g.angle = [-0.06, -0.01, 0.03][h];
+  g.lean = 2.6;
+  g.lunge = CONFIG.DUEL_LUNGE_SHIFT;
+  g.crouch = 1.6;
+  g.chestLift = -1.0;
+  g.headTilt = 0.07;
+  g.stepFront = 2.4;
+  return g;
+}
+
+function duelParryParams(height) {
+  const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
+  const g = duelGuardParams(h);
+  g.hiltX -= 2.6;
+  g.hiltY += [0.6, 0.4, 2.0][h];
+  g.angle -= [0.30, 0.22, 0.09][h];
+  g.lean = -1.5;
+  g.crouch = 0.35;
+  g.headTilt = -0.03;
+  g.stepBack = -0.8;
+  return g;
+}
+
+function duelHitParams(height) {
+  const g = duelGuardParams(height);
+  g.hiltX -= 4.2;
+  g.hiltY += 3.4;
+  g.angle += 0.32;
+  g.lean = -3.2;
+  g.lunge = -4.6;
+  g.crouch = 1.2;
+  g.chestLift = 1.1;
+  g.headTilt = -0.17;
+  g.stepFront = -1.6;
+  g.stepBack = -3.2;
+  return g;
+}
+
+function duelBlockedParams(height) {
+  const g = duelStrikeParams(height);
+  g.hiltX -= 6.0;
+  g.hiltY += 2.6;
+  g.angle += 0.34;
+  g.lean = -2.0;
+  g.lunge = 1.4;
+  g.chestLift = 0.4;
+  return g;
+}
+
+function duelWinParams(now) {
+  const g = duelGuardParams(1);
+  const bob = Math.sin(now * 2.4) * 0.7;
+  g.hiltX = 6.5;
+  g.hiltY = -77 + bob;
+  g.angle = -1.22;
+  g.lean = -1.4;
+  g.chestLift = 1.4 + bob * 0.25;
+  g.headTilt = -0.06;
+  g.lunge = 0.5;
+  g.stepFront = 1.2;
+  g.stepBack = -0.4;
+  g.breathe = Math.sin(now * 2.2);
+  g.sway = Math.sin(now * 1.7) * 0.6;
+  return g;
+}
+
+function duelKneelParams(height) {
+  const g = duelGuardParams(height);
+  g.hiltX = 5.5;
+  g.hiltY = -24;
+  g.angle = 0.85;
+  g.lean = 1.6;
+  g.kneel = 1;
+  g.chestLift = -1.8;
+  g.headTilt = 0.12;
+  g.stepFront = 2.2;
+  return g;
+}
+
+function duelEase(t, kind) {
+  t = clampDuel(t, 0, 1);
+  if (kind === "out") return 1 - (1 - t) * (1 - t);
+  if (kind === "in") return t * t;
+  return t * t * (3 - 2 * t);
+}
+
+function duelSampleKeys(keys, t) {
+  if (!keys || !keys.length) return duelGuardParams(1);
+  if (t <= keys[0].t) return Object.assign({}, keys[0].p);
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i].t) {
+      const a = keys[i - 1];
+      const b = keys[i];
+      const span = Math.max(0.0001, b.t - a.t);
+      const u = duelEase((t - a.t) / span, b.ease || "smooth");
+      const out = {};
+      for (const k in a.p) {
+        const bv = b.p[k] != null ? b.p[k] : a.p[k];
+        out[k] = a.p[k] + (bv - a.p[k]) * u;
+      }
+      return out;
+    }
+  }
+  return Object.assign({}, keys[keys.length - 1].p);
+}
+
+function duelSetClip(fencer, name, height, duration) {
+  if (!fencer || !fencer.anim || fencer.outcome) return;
+  const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
+  const dur = Math.max(0.001, duration);
+  const guard = duelGuardParams(h);
+  let keys = null;
+  if (name === "windup" || name === "telegraph") {
+    keys = [
+      { t: 0, p: guard, ease: "smooth" },
+      { t: dur, p: duelWindupParams(h), ease: "smooth" }
+    ];
+  } else if (name === "strike") {
+    keys = [
+      { t: 0, p: duelWindupParams(h), ease: "out" },
+      { t: dur, p: duelStrikeParams(h), ease: "out" }
+    ];
+  } else if (name === "recover") {
+    keys = [
+      { t: 0, p: duelStrikeParams(h), ease: "smooth" },
+      { t: dur, p: guard, ease: "smooth" }
+    ];
+  } else if (name === "parry") {
+    const snap = Math.min(dur * 0.5, CONFIG.DUEL_PARRY_SNAP_MS / 1000);
+    keys = [
+      { t: 0, p: guard, ease: "out" },
+      { t: snap, p: duelParryParams(h), ease: "smooth" },
+      { t: dur, p: duelParryParams(h), ease: "smooth" }
+    ];
+  } else if (name === "hit") {
+    keys = [
+      { t: 0, p: guard, ease: "out" },
+      { t: Math.min(0.09, dur * 0.4), p: duelHitParams(h), ease: "smooth" },
+      { t: dur, p: guard, ease: "smooth" }
+    ];
+  } else if (name === "blocked") {
+    keys = [
+      { t: 0, p: duelStrikeParams(h), ease: "out" },
+      { t: Math.min(0.05, dur * 0.35), p: duelBlockedParams(h), ease: "smooth" },
+      { t: dur, p: guard, ease: "smooth" }
+    ];
+  }
+  if (!keys) return;
+  fencer.anim.clip = { name, height: h, t0: duelAnimNow(state.duel), dur, keys };
+}
+
+function duelIdleParams(fencer, now, height) {
+  const g = duelGuardParams(height);
+  const seed = fencer && fencer.anim ? fencer.anim.seed : 0;
+  const phase = fencer && fencer.isPlayer ? 0 : 1.7;
+  const t = now + seed;
+  const breathe = Math.sin(t * 2.2 + phase);
+  const sway = Math.sin(t * 1.7 + phase);
+  const tip = t * 1.45 + phase;
+  g.breathe = breathe;
+  g.sway = sway;
+  g.chestLift = breathe * 0.45;
+  g.crouch = Math.sin(t * 2.4 + 0.9) * 0.28;
+  g.hiltX += Math.cos(tip) * 1.05;
+  g.hiltY += Math.sin(tip) * 0.85;
+  g.angle += Math.sin(tip + 0.5) * 0.035 + sway * 0.012;
+  const period = CONFIG.DUEL_IDLE_SHUFFLE_MS / 1000;
+  const sh = t % period;
+  if (sh < 0.45) {
+    const u = Math.sin((sh / 0.45) * Math.PI);
+    g.lunge += u * 0.9;
+    g.stepFront += u * 1.7;
+    g.stepBack -= u * 0.7;
+    g.crouch += u * 0.45;
+  }
+  return g;
+}
+
+// Add the alternating foot movement of a rail-push step to any pose.
+function duelStepOffset(fencer, params) {
+  if (fencer && fencer.anim && fencer.anim.stepAnim > 0) {
+    const u = Math.sin(fencer.anim.stepAnim * Math.PI);
+    if (fencer.anim.stepFoot === 0) params.stepFront += fencer.anim.stepDir * u * 1.4;
+    else params.stepBack += fencer.anim.stepDir * u * 1.4;
+  }
+  return params;
+}
+
+// A small opposite tilt per side makes the two guard blades cross in a clear X
+// halfway between the fencers instead of lying along the same screen line.
+function duelApplyFighter(fencer, params) {
+  if (fencer && fencer.isPlayer) {
+    params.hiltY += 1.8;
+    params.angle -= 0.045;
+  } else {
+    params.hiltY -= 1.8;
+    params.angle += 0.045;
+  }
+  return duelStepOffset(fencer, params);
+}
+
 function getDuelPose(fencer) {
+  const duel = state.duel;
+  const now = duelAnimNow(duel);
   const guardHeight = fencer && fencer.guardHeight != null ? fencer.guardHeight : 1;
-  if (fencer.flash > 0) {
-    return { pose: "hit", t: CONFIG.DUEL_HIT_FLASH - fencer.flash, dur: CONFIG.DUEL_HIT_FLASH, height: guardHeight };
+  if (fencer && fencer.outcome === "WIN") {
+    return { pose: "win", t: 0, dur: 1, height: guardHeight, now, params: duelApplyFighter(fencer, duelWinParams(now)) };
   }
-  if (fencer.attack) {
-    return {
-      pose: fencer.attack.telegraph ? "telegraph" : "attack",
-      t: fencer.attack.t,
-      dur: fencer.attack.windup + CONFIG.DUEL_ATTACK_LUNGE,
-      height: fencer.attack.height
-    };
+  if (fencer && fencer.outcome === "KNEEL") {
+    return { pose: "kneel", t: 0, dur: 1, height: guardHeight, now, params: duelApplyFighter(fencer, duelKneelParams(guardHeight)) };
   }
-  if (fencer.parry) {
-    return { pose: "parry", t: fencer.parry.t, dur: Math.max(0.001, fencer.parry.duration), height: fencer.parry.height };
+  if (fencer && fencer.outcome === "FALL") {
+    const p = duelGuardParams(guardHeight);
+    p.lunge = -2.0;
+    p.lean = -2.6;
+    p.hiltY += 3.0;
+    p.angle += 0.4;
+    return { pose: "fall", t: 0, dur: 1, height: guardHeight, now, params: duelApplyFighter(fencer, p) };
   }
-  return { pose: "idle", t: 0, dur: 1, height: guardHeight };
+  const clip = fencer && fencer.anim ? fencer.anim.clip : null;
+  if (clip) {
+    const t = now - clip.t0;
+    if (t < clip.dur) {
+      const params = duelApplyFighter(fencer, duelSampleKeys(clip.keys, t));
+      return { pose: clip.name, t, dur: clip.dur, height: clip.height, now, params };
+    }
+  }
+  return {
+    pose: "idle", t: 0, dur: 1, height: guardHeight, now,
+    params: duelApplyFighter(fencer, duelIdleParams(fencer, now, guardHeight))
+  };
 }
 
 // --- Duel rig helpers (drawing only; gameplay state stays untouched) ---
@@ -4242,7 +4589,7 @@ function getDuelRig(fencer, poseInfo, facing) {
     headTilt = 0.06 * ext;
     chestLift += -1.0 * ext;
   } else if (pose === "telegraph") {
-    const lungeFrac = CONFIG.DUEL_ATTACK_LUNGE / (CONFIG.DUEL_AI_TELEGRAPH + CONFIG.DUEL_ATTACK_LUNGE);
+    const lungeFrac = CONFIG.DUEL_ATTACK_LUNGE / (CONFIG.DUEL_TELEGRAPH_MS / 1000 + CONFIG.DUEL_ATTACK_LUNGE);
     const windupEnd = 1 - lungeFrac;
     if (pt > windupEnd) {
       const ext = smoothDuel((pt - windupEnd) / Math.max(0.02, lungeFrac));
@@ -4351,6 +4698,10 @@ function updateDuelSimulation(dt) {
     duel.sparks[i].age += step;
     if (duel.sparks[i].age >= duel.sparks[i].duration) duel.sparks.splice(i, 1);
   }
+  duel.player.knockX = (duel.player.knockX || 0) * Math.max(0, 1 - step * 8);
+  duel.enemy.knockX = (duel.enemy.knockX || 0) * Math.max(0, 1 - step * 8);
+  if (Math.abs(duel.player.knockX) < 0.05) duel.player.knockX = 0;
+  if (Math.abs(duel.enemy.knockX) < 0.05) duel.enemy.knockX = 0;
   if (duel.phase !== "FIGHT") return;
 
   tickDuelFencer(duel.player, step, "PLAYER");
@@ -4358,10 +4709,35 @@ function updateDuelSimulation(dt) {
   tickDuelFencer(duel.enemy, step, "ENEMY");
   if (duel.phase !== "FIGHT") return;
 
+  updateDuelFootwork(duel, "PLAYER", step);
+  updateDuelFootwork(duel, "ENEMY", step);
+  duelConsumeBufferedInput(duel.player, step);
   updateDuelEnemyAI(duel, step);
   regenDuelStamina(duel.player, step);
   regenDuelStamina(duel.enemy, step);
   checkDuelEnd();
+}
+
+// The body advances in short, alternating steps when the rail advantage pushes a fencer back.
+function updateDuelFootwork(duel, who, dt) {
+  const f = who === "PLAYER" ? duel.player : duel.enemy;
+  const target = duelFencerX(duel, who);
+  if (f.anim.walkX == null) f.anim.walkX = target;
+  if (f.anim.stepAnim > 0) f.anim.stepAnim = Math.max(0, f.anim.stepAnim - dt / 0.16);
+  const diff = target - f.anim.walkX;
+  if (Math.abs(diff) <= 0.35) {
+    f.anim.walkX = target;
+    f.anim.stepTimer = 0;
+    return;
+  }
+  f.anim.stepTimer -= dt;
+  if (f.anim.stepTimer > 0) return;
+  const dir = diff > 0 ? 1 : -1;
+  f.anim.walkX += dir * Math.min(Math.abs(diff), CONFIG.DUEL_STEP_SIZE);
+  f.anim.stepTimer = CONFIG.DUEL_STEP_INTERVAL;
+  f.anim.stepAnim = 1;
+  f.anim.stepFoot = 1 - f.anim.stepFoot;
+  f.anim.stepDir = dir;
 }
 
 // Check if target is roughly on shooter's broadside (side: -1 = left/port Q, +1 = right/starboard E)
@@ -11448,14 +11824,17 @@ function drawFencer(ctx, x, y, pose, costume) {
   const ow = CONFIG.DUEL_FENCER_OUTLINE;
   const thinOw = ow * 0.68;
 
-  // Dynamic pose timing & subtle idle breathing/sway
+  // Dynamic pose timing & subtle idle breathing/sway.
+  // The duel state machine supplies a keyframed parameter set; the legacy pose
+  // names stay as a fallback for any other caller of drawFencer.
+  const params = info.params || null;
   const phase = facing > 0 ? 0 : 1.7;
-  const breathe = Math.sin(state.animTime * 2.2 + phase);
-  const sway = Math.sin(state.animTime * 1.7 + phase);
+  let breathe = Math.sin(state.animTime * 2.2 + phase);
+  let sway = Math.sin(state.animTime * 1.7 + phase);
   const guardPoses = [
-    { x: 16.2, y: -62.5, angle: -0.76 }, // 0 = high
-    { x: 15.6, y: -48.2, angle: -0.36 }, // 1 = mid
-    { x: 15.4, y: -42.2, angle: 0.54 }   // 2 = low
+    { x: 14.0, y: -64.0, angle: -0.10 }, // 0 = high
+    { x: 15.2, y: -52.0, angle: -0.04 }, // 1 = mid
+    { x: 15.6, y: -39.5, angle: -0.03 }   // 2 = low
   ];
   const g = guardPoses[height] || guardPoses[1];
   let hiltTX = g.x;
@@ -11465,8 +11844,26 @@ function drawFencer(ctx, x, y, pose, costume) {
   let lunge = 0;
   let chestLift = breathe * 0.45;
   let headTilt = 0;
+  let crouch = 0;
+  let kneel = 0;
+  let stepFront = 0;
+  let stepBack = 0;
 
-  if (pName === "attack") {
+  if (params) {
+    hiltTX = params.hiltX;
+    hiltTY = params.hiltY;
+    bladeAngle = params.angle;
+    lean = params.lean || 0;
+    lunge = params.lunge || 0;
+    chestLift = params.chestLift || 0;
+    headTilt = params.headTilt || 0;
+    crouch = params.crouch || 0;
+    kneel = params.kneel || 0;
+    stepFront = params.stepFront || 0;
+    stepBack = params.stepBack || 0;
+    if (params.breathe != null) breathe = params.breathe;
+    if (params.sway != null) sway = params.sway;
+  } else if (pName === "attack") {
     const resolveFrac = CONFIG.DUEL_ATTACK_WINDUP / (CONFIG.DUEL_ATTACK_WINDUP + CONFIG.DUEL_ATTACK_LUNGE);
     const ext = smoothDuel(pt / Math.max(0.05, resolveFrac * 1.02));
     lunge = 7.6 * ext;
@@ -11477,7 +11874,7 @@ function drawFencer(ctx, x, y, pose, costume) {
     headTilt = 0.06 * ext;
     chestLift -= 1.0 * ext;
   } else if (pName === "telegraph") {
-    const lungeFrac = CONFIG.DUEL_ATTACK_LUNGE / (CONFIG.DUEL_AI_TELEGRAPH + CONFIG.DUEL_ATTACK_LUNGE);
+    const lungeFrac = CONFIG.DUEL_ATTACK_LUNGE / (CONFIG.DUEL_TELEGRAPH_MS / 1000 + CONFIG.DUEL_ATTACK_LUNGE);
     const windupEnd = 1 - lungeFrac;
     if (pt > windupEnd) {
       const ext = smoothDuel((pt - windupEnd) / Math.max(0.02, lungeFrac));
@@ -11512,27 +11909,32 @@ function drawFencer(ctx, x, y, pose, costume) {
     chestLift += 1.1 * recoil;
   }
 
+  if (!params) {
+    crouch = (pName === "attack" || pName === "telegraph") ? 1.8 * clampDuel(pt / 0.58, 0, 1) : 0;
+  }
+
   // S-curve skeleton (~83.5 view units = ~300 px tall):
   // Extended back leg -> forward-weighted pelvis -> tucked waist -> proud 3/4 chest -> ~1/6 head.
-  const crouch = (pName === "attack" || pName === "telegraph") ? 1.8 * clampDuel(pt / 0.58, 0, 1) : 0;
-  const hipY = -36.8 + crouch - breathe * 0.18;
+  const kneelDown = kneel * 12;
+  const hipY = -36.8 + crouch + kneel * 13 - breathe * 0.18;
   const hips = { x: 2.0 + lunge * 0.92, y: hipY };
-  const waist = { x: 0.4 + lunge * 0.95 + lean * 0.45, y: -44.2 + crouch * 0.55 - chestLift * 0.35 };
-  const chest = { x: 3.8 + lunge + lean * 0.92, y: -54.2 - chestLift };
-  const neck = { x: 3.8 + lunge + lean * 1.04, y: -61.4 - chestLift * 1.05 };
-  const head = { x: 4.5 + lunge + lean * 1.12, y: -70.6 - chestLift * 1.1 };
+  const waist = { x: 0.4 + lunge * 0.95 + lean * 0.45, y: -44.2 + crouch * 0.55 - chestLift * 0.35 + kneelDown };
+  const chest = { x: 3.8 + lunge + lean * 0.92, y: -54.2 - chestLift + kneelDown };
+  const neck = { x: 3.8 + lunge + lean * 1.04, y: -61.4 - chestLift * 1.05 + kneelDown * 1.08 };
+  const head = { x: 4.5 + lunge + lean * 1.12, y: -70.6 - chestLift * 1.1 + kneelDown * 1.15 };
 
-  const shoulderBack = { x: -5.8 + lunge * 0.9 + lean * 0.78, y: -57.4 - chestLift };
+  const shoulderBack = { x: -5.8 + lunge * 0.9 + lean * 0.78, y: -57.4 - chestLift + kneelDown };
   // Near 3/4 shoulder leaves the proud 3/4 front chest and doublet buttons unobstructed
-  const shoulderFront = { x: 0.2 + lunge + lean * 0.92, y: -55.4 - chestLift };
+  const shoulderFront = { x: 0.2 + lunge + lean * 0.92, y: -55.4 - chestLift + kneelDown };
 
   const hipBack = { x: -3.8 + lunge * 0.84, y: hipY + 0.5 };
-  const kneeBack = { x: -12.4 + lunge * 0.72, y: -20.0 + crouch * 0.25 };
-  const ankleBack = { x: -21.0 + lunge * 0.60, y: -4.2 };
+  const kneeBack = { x: -12.4 + lunge * 0.72 + stepBack * 0.55, y: -20.0 + crouch * 0.25 + kneel * 16 };
+
+  const ankleBack = { x: -21.0 + lunge * 0.60 + stepBack, y: -4.2 + kneel * 2.5 };
 
   const hipFront = { x: 5.4 + lunge * 0.92, y: hipY + 0.3 };
-  const kneeFront = { x: 19.0 + lunge * 1.16 + (pName === "attack" ? 1.5 : 0), y: -19.8 + crouch * 0.45 };
-  const ankleFront = { x: 15.8 + lunge * 1.10, y: -4.2 };
+  const kneeFront = { x: 19.0 + lunge * 1.16 + (pName === "attack" ? 1.5 : 0) + stepFront * 0.55, y: -19.8 + crouch * 0.45 + kneel * 3 };
+  const ankleFront = { x: 15.8 + lunge * 1.10 + stepFront, y: -4.2 };
 
   // Front arm IK to sword hilt
   const hilt = { x: hiltTX + lunge + lean * 0.65, y: hiltTY };
@@ -14021,18 +14423,34 @@ function drawDuelScreen() {
   // 4. Foreground ship rail with balusters, perspective deck floor strip, and side mast
   duelDrawDeckAndMast(duel);
 
-  // 5. The two captains, shifted by the rail advantage
-  const advShift = duel.advantage * CONFIG.DUEL_RAIL_SHIFT;
-  const playerX = CONFIG.DUEL_PLAYER_X + advShift;
-  const enemyX = CONFIG.DUEL_ENEMY_X + advShift;
+  // 5. The two captains; the body advances in short steps toward the rail push.
+  const now = duelAnimNow(duel);
+  const playerX = (duel.player.anim.walkX != null ? duel.player.anim.walkX : CONFIG.DUEL_PLAYER_X) + (duel.player.knockX || 0);
+  const enemyX = (duel.enemy.anim.walkX != null ? duel.enemy.anim.walkX : CONFIG.DUEL_ENEMY_X) + (duel.enemy.knockX || 0);
   const playerPose = getDuelPose(duel.player);
   const enemyPose = getDuelPose(duel.enemy);
   const done = duel.phase === "DONE";
   const winner = duel.result ? duel.result.winner : null;
   const playerFall = done && winner === "ENEMY" && duel.result.reason === "RAIL";
   const enemyFall = done && winner === "PLAYER" && duel.result.reason === "RAIL";
-  drawDuelFencer(duel.player, playerX, CONFIG.DUEL_FENCER_FEET_Y, 1, true, playerPose, playerFall);
-  drawDuelFencer(duel.enemy, enemyX, CONFIG.DUEL_FENCER_FEET_Y, -1, false, enemyPose, enemyFall);
+  const sinceEnd = done ? Math.max(0, now - (duel.resultAt || now)) : 0;
+  const fallT = clampDuel(sinceEnd / 0.9, 0, 1);
+  let playerY = CONFIG.DUEL_FENCER_FEET_Y;
+  let enemyY = CONFIG.DUEL_FENCER_FEET_Y;
+  let playerDX = 0;
+  let enemyDX = 0;
+  if (playerFall) {
+    playerY += smoothDuel(fallT) * 13;
+    playerDX -= smoothDuel(fallT) * 12;
+  }
+  if (enemyFall) {
+    enemyY += smoothDuel(fallT) * 13;
+    enemyDX += smoothDuel(fallT) * 12;
+  }
+  if (playerFall) drawDuelSplash(playerX + playerDX, CONFIG.DUEL_FENCER_FEET_Y, sinceEnd);
+  if (enemyFall) drawDuelSplash(enemyX + enemyDX, CONFIG.DUEL_FENCER_FEET_Y, sinceEnd);
+  drawDuelFencer(duel.player, playerX + playerDX, playerY, 1, true, playerPose, playerFall);
+  drawDuelFencer(duel.enemy, enemyX + enemyDX, enemyY, -1, false, enemyPose, enemyFall);
   drawDuelSparks(duel);
   drawDuelTelegraph(duel, enemyX);
 
@@ -14054,7 +14472,8 @@ function drawDuelScreen() {
   drawDuelStaminaBar(CONFIG.DUEL_BAR_ENEMY, t("DUEL_ENEMY"), duel.enemy.faction, duel.enemy.stamina, duel.enemy.maxStamina);
 
   if (done) {
-    drawDuelResultPanel(duel);
+    // Let the raised sword or the fall over the rail read before the summary.
+    if (sinceEnd >= 0.9 || !duel.resultAt) drawDuelResultPanel(duel);
     return;
   }
 
@@ -14102,12 +14521,35 @@ function drawDuelSparks(duel) {
   }
 }
 
+// White spray where a fencer goes over the rail.
+function drawDuelSplash(x, y, t) {
+  const u = clampDuel(t / 0.8, 0, 1);
+  if (u >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - u;
+  ctx.strokeStyle = PALETTE[235];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 3 + u * 12, 1.2 + u * 3.2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = CPC.WHITE;
+  for (let i = 0; i < 6; i++) {
+    const ang = -1.9 + i * 0.62;
+    const r = 4 + u * 9;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(ang) * 3, y + Math.sin(ang) * 1.2);
+    ctx.lineTo(x + Math.cos(ang) * (3 + r * 0.55), y + Math.sin(ang) * (1.2 + r * 0.55));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Show which height the enemy is winding up for, at head/chest/leg height.
 function drawDuelTelegraph(duel, enemyX) {
   const a = duel.enemy.attack;
   if (!a || !a.telegraph || a.resolved || duel.phase !== "FIGHT") return;
-  const ys = [94, 114, 134];
-  const y = ys[a.height] || 114;
+  const ys = [96, 110, 122];
+  const y = ys[a.height] || 110;
 
   ctx.save();
   ctx.globalAlpha = 0.45 + Math.abs(Math.sin(state.animTime * 16)) * 0.55;

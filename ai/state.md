@@ -1,0 +1,40 @@
+# AI Work Ledger
+
+## Active feature
+- ID: F-20261129-nations-5f
+- Status: IMPLEMENTING
+- Brief: ai/briefs/F-20261129-nations-5f.md
+- Plan: docs/PLAN-5F.md (user-approved, plan of record)
+- Updated: 2026-11-29 21:56
+
+## Task board
+| Card | Title | Status | Attempts | Report | Review |
+|---|---|---|---|---|---|
+| T1 | Nation data and start ships | TODO | 0 | | |
+| T2 | Save v5 and migration | TODO | 0 | | |
+| T3 | Rank ladders and pirate fame | TODO | 0 | | |
+| T4 | New-game nation and home screen | TODO | 0 | | |
+| T5 | Pirate hideouts and pirate play | TODO | 0 | | |
+| T6a | Replace hard-coded Venice (UI, ceremony, Shift+O) | TODO | 0 | | |
+| T6b | Wire nation perks | TODO | 0 | | |
+| T7 | Minimap zoom levels | TODO | 0 | | |
+| D1 | Debug report-only -> docs/NATIONS-DEBUG.md | TODO | 0 | | |
+
+## Decisions & user approvals
+- 2026-11-29 — docs/PLAN-5F.md approved, including Tweaks: 6/7 split into 6a (hard-coded
+  Venice) and 6b (perks), committed separately; minimap keys Equal/Minus/NumpadAdd/
+  NumpadSubtract with no Shift (by user).
+- 2026-11-29 — One commit per subtask, `git log` checked after each; final Debug is
+  report-only; if it finds bugs, exactly one fix task then stop (by user).
+- 2026-11-29 — Orchestrator has no file-write tool this session; ai artifacts are authored
+  by the Orchestrator and persisted verbatim by a mechanical Code task.
+
+## Open issues
+- None.
+
+## Resume instructions
+Start the lowest TODO card. Read its packet in ai/handoffs/, send one Code delegation
+("ROLE: code. PACKET: <path>. Load handoff-protocol."), read the report, then confirm the
+commit with `git log --oneline -3`. Escalate per handoff-protocol §5. After T7, run D1
+(report-only) and write docs/NATIONS-DEBUG.md. If D1 reports bugs, author one fix packet,
+run it, then stop and report to the user.

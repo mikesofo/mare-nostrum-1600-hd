@@ -2,7 +2,7 @@
 
 ## Active feature
 - ID: F-20261129-nations-5f
-- Status: IMPLEMENTING
+- Status: DONE
 - Brief: ai/briefs/F-20261129-nations-5f.md
 - Plan: docs/PLAN-5F.md (user-approved, plan of record)
 - Updated: 2026-11-29 23:45 UTC
@@ -29,6 +29,7 @@
   report-only; if it finds bugs, exactly one fix task then stop (by user).
 - 2026-11-29 — Orchestrator has no file-write tool this session; ai artifacts are authored
   by the Orchestrator and persisted verbatim by a mechanical Code task.
+- 2026-11-29 — Step 5F closed: D1 CHANGES_REQUESTED addressed by F1; no further review run (by user instruction).
 
 ## Open issues
 - None. D1 CHANGES_REQUESTED (B1/B2 MUST_FIX, B3 MINOR) was addressed by F1; evidence

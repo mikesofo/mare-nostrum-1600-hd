@@ -5,7 +5,7 @@
 - Status: IMPLEMENTING
 - Brief: ai/briefs/F-20261129-nations-5f.md
 - Plan: docs/PLAN-5F.md (user-approved, plan of record)
-- Updated: 2026-11-29 23:35 UTC
+- Updated: 2026-11-29 23:45 UTC
 
 ## Task board
 | Card | Title | Status | Attempts | Report | Review |
@@ -18,7 +18,8 @@
 | T6a | Replace hard-coded Venice (UI, ceremony, Shift+O) | DONE | 1 | ai/reports/F-20261129-nations-5f-T6a.md | |
 | T6b | Wire nation perks | DONE | 2 | ai/reports/F-20261129-nations-5f-T6b.md | |
 | T7 | Minimap zoom levels | DONE | 1 | ai/reports/F-20261129-nations-5f-T7.md | |
-| D1 | Debug report-only -> docs/NATIONS-DEBUG.md | DONE | 1 | | ai/reviews/F-20261129-nations-5f-D1.md |
+| D1 | Debug report-only -> docs/NATIONS-DEBUG.md | DONE (CHANGES_REQUESTED) | 1 | | ai/reviews/F-20261129-nations-5f-D1.md |
+| F1 | Fix B1/B2/B3 (pirate rank, friendly ports, Constantinople start) | DONE | 1 | ai/reports/F-20261129-nations-5f-fix1.md | ai/reviews/F-20261129-nations-5f-D1.md |
 
 ## Decisions & user approvals
 - 2026-11-29 — docs/PLAN-5F.md approved, including Tweaks: 6/7 split into 6a (hard-coded
@@ -30,10 +31,8 @@
   by the Orchestrator and persisted verbatim by a mechanical Code task.
 
 ## Open issues
-- D1 CHANGES_REQUESTED: MUST_FIX B1 pirate disgrace/repeated promotion reward; MUST_FIX B2
-  pirate-friendly port refusal. MINOR B3 Constantinople initial hull overlap.
-  Evidence: ai/reviews/F-20261129-nations-5f-D1.md and docs/NATIONS-DEBUG.md.
-  Report-only review completed; no product fix applied.
+- None. D1 CHANGES_REQUESTED (B1/B2 MUST_FIX, B3 MINOR) was addressed by F1; evidence
+  ai/reports/F-20261129-nations-5f-fix1.md. No further debug review was run, per instruction.
 
 ## Resume instructions
 Start the lowest TODO card. Read its packet in ai/handoffs/, send one Code delegation

@@ -92,7 +92,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -3593,8 +3593,9 @@ function addFame(amount) {
   return gain;
 }
 
-// Attacking Venice or neutral shipping adds disgrace; enough of it costs one rank.
+// Attacking Venice or neutral shipping disgraces crown captains; enough of it costs one rank.
 function addDisgrace(amount) {
+  if (isPirateNation()) return;
   state.disgrace += amount;
   if (state.disgrace >= CONFIG.DISGRACE_LIMIT) {
     state.disgrace = 0;
@@ -7300,8 +7301,9 @@ function openPortScreen(port) {
   }
   const hideout = isHideoutPort(port);
   markFactionMet(getPortFaction(port));
-  // Hideouts welcome everyone; other very hostile ports bar the harbour.
-  if (!hideout && state.relations[getPortFaction(port)] <= CONFIG.HOSTILE_REFUSE_AT) {
+  // Hideouts and pirate-friendly havens welcome their crews; other hostile ports bar the harbour.
+  const pirateHaven = isPirateNation() && isPirateFriendlyPort(port);
+  if (!hideout && !pirateHaven && state.relations[getPortFaction(port)] <= CONFIG.HOSTILE_REFUSE_AT) {
     state.nearPort = port;
     state.hudNoticeKey = "PORT_REFUSED";
     state.hudNoticeText = t("PORT_REFUSED");
@@ -7982,6 +7984,17 @@ function activatePortButton(idx) {
   }
 }
 
+function getClearStartHeading(x, y, startAngle) {
+  const step = Math.PI / 8;
+  const offsets = [0];
+  for (let i = 1; i <= 8; i++) { offsets.push(i, -i); }
+  for (let i = 0; i < offsets.length; i++) {
+    const angle = startAngle + offsets[i] * step;
+    if (!isHullOnLand(x, y, angle)) return angle;
+  }
+  return startAngle;
+}
+
 function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   const chosenNation = getNation(nationId) ? nationId
     : (getNation(state.nation) ? state.nation : "venice");
@@ -8050,7 +8063,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.ship.maxHull = startMaxHull;
   state.ship.x = startX;
   state.ship.y = startY;
-  state.ship.angle = -Math.PI / 2;
+  state.ship.angle = getClearStartHeading(startX, startY, -Math.PI / 2);
   state.ship.turnVel = 0;
   state.ship.sailLevel = 0;
   state.ship.sailFill = 0;

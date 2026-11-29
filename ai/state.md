@@ -12,8 +12,8 @@
 |---|---|---|---|---|---|
 | T1 | Nation data and start ships | DONE | 1 | ai/reports/F-20261129-nations-5f-T1.md | |
 | T2 | Save v5 and migration | DONE | 1 | ai/reports/F-20261129-nations-5f-T2.md | |
-| T3 | Rank ladders and pirate fame | IN_PROGRESS | 1 | | |
-| T4 | New-game nation and home screen | TODO | 0 | | |
+| T3 | Rank ladders and pirate fame | DONE | 1 | ai/reports/F-20261129-nations-5f-T3.md | |
+| T4 | New-game nation and home screen | IN_PROGRESS | 1 | | |
 | T5 | Pirate hideouts and pirate play | TODO | 0 | | |
 | T6a | Replace hard-coded Venice (UI, ceremony, Shift+O) | TODO | 0 | | |
 | T6b | Wire nation perks | TODO | 0 | | |

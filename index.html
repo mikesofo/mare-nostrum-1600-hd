@@ -95,7 +95,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
-   - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
+   - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
@@ -619,7 +619,7 @@ const STRINGS = {
     LOG_CLOSE: "ΚΛΕΙΣΙΜΟ",
     FAMOUS_ENCOUNTER_TITLE: "ΠΛΟΙΟ ΘΡΥΛΟΥ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
     FAMOUS_TAG: "ΟΝΟΜΑΣΤΟΣ ΚΑΠΕΤΑΝΙΟΣ",
-    FAMOUS_RUMOUR: "Λένε πως ο {name} εθεάθη τελευταία φορά ανοιχτά της {place}.",
+    FAMOUS_RUMOUR: "Λένε πως {name} εθεάθη τελευταία φορά ανοιχτά της {place}.",
     FAMOUS_DEFEATED: "Ο {name} ηττήθηκε!",
     FAMOUS_TROPHY: "ΤΡΟΠΑΙΟ: {name}",
     FAMOUS_REWARD: "+{gold} δουκάτα",
@@ -3363,6 +3363,19 @@ function pickFamousPointInHome(def, angle, radiusFrac) {
   }
   const port = getFamousHomePort(def);
   return port ? { x: port.seaX, y: port.seaY } : { x: rect.x, y: rect.y };
+}
+
+// Choose a fresh water waypoint inside a famous captain's home ellipse and
+// retain that captain's nearest home port as the target port.
+function pickFamousPatrolTarget(ai) {
+  const def = ai && ai.famousId ? getFamousCaptain(ai.famousId) : null;
+  if (!def) return false;
+  const pt = pickFamousPointInHome(def, Math.random() * Math.PI * 2, 0.25 + Math.random() * 0.7);
+  ai.targetX = pt.x;
+  ai.targetY = pt.y;
+  const homePort = getFamousHomePort(def);
+  if (homePort) ai.targetPortId = homePort.id;
+  return true;
 }
 
 function createFamousCaptainShip(def) {
@@ -6109,11 +6122,7 @@ function updateAiShips(dt) {
       const ny = (ai.y - hy) / hry;
       const outsideHome = nx * nx + ny * ny > drift * drift;
       if (distToTarget < 12 || outsideHome) {
-        const pt = pickFamousPointInHome(famousDef, Math.random() * Math.PI * 2, 0.25 + Math.random() * 0.7);
-        ai.targetX = pt.x;
-        ai.targetY = pt.y;
-        const homePort = getFamousHomePort(famousDef);
-        if (homePort) ai.targetPortId = homePort.id;
+        pickFamousPatrolTarget(ai);
       }
     } else if (distToTarget < 12) {
       const nextPort = pickRandomDestPort(ai.targetPortId);
@@ -6139,12 +6148,16 @@ function updateAiShips(dt) {
       ai.x = nx;
       ai.y = ny;
     } else {
-      // Turn away from coast and pick a fresh destination port
+      // Turn away from coast and pick a fresh destination
       ai.angle = normalizeAngle(ai.angle + Math.PI * 0.65);
-      const altPort = pickRandomDestPort(ai.targetPortId);
-      ai.targetPortId = altPort.id;
-      ai.targetX = altPort.seaX;
-      ai.targetY = altPort.seaY;
+      if (famousDef) {
+        pickFamousPatrolTarget(ai);
+      } else {
+        const altPort = pickRandomDestPort(ai.targetPortId);
+        ai.targetPortId = altPort.id;
+        ai.targetX = altPort.seaX;
+        ai.targetY = altPort.seaY;
+      }
     }
 
     // Trigger encounter panel when player gets close while sailing

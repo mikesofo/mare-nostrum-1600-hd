@@ -94,7 +94,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
@@ -297,7 +297,9 @@ const CONFIG = {
 
   // Ship base speeds in world px/sec (before sail, wind and crew factors).
   // Calibrated on the Europe map (Step 6D) so the listed passage times match.
-  SHIP_SPEED: { fusta: 57, galiot: 55, brigantine: 51, nave: 40, galley: 53 },
+  SHIP_SPEED: { fusta: 57, galiot: 55, brigantine: 51, nave: 40, galley: 53,
+                pinnace: 56, fluyt: 43, hulk: 38, galleon_small: 45,
+                galliot_light: 59, galley_start: 50 },
 
   // Open Atlantic and North Sea: oared ships without a seagoing hull take
   // extra storm damage there (Step 6D). See SHIPS[*].seagoing.
@@ -509,7 +511,90 @@ const CONFIG = {
   HOSTILE_PRICE_SURCHARGE: 1.25, // buy prices in hostile ports
   TAVERN_POOL_PER_SIZE: 12,   // extra sailors available per port size
   TAVERN_POOL_BASE: 8,        // sailors available at a size-1 port
-  TAVERN_POOL_START_FRAC: 0.75 // share of the pool present at game start
+  TAVERN_POOL_START_FRAC: 0.75, // share of the pool present at game start
+
+  // Player nations (Step 5F). faction is the exact MAP_DATA port owner string.
+  // flag = [field, band, emblem] PALETTE indices; homes[0] is the default harbour.
+  NATIONS: {
+    venice: { id: "venice", faction: "Venice", nameEl: "ΒΕΝΕΤΙΑ", nameEn: "VENICE",
+      flag: [3, 255, 216], homes: ["candia", "venezia", "zante", "corfu"], ship: "brigantine",
+      perk: "venice_goods", rankKey: "venice", type: "crown" },
+    spain: { id: "spain", faction: "Spain", nameEl: "ΙΣΠΑΝΙΑ", nameEn: "SPAIN",
+      flag: [12, 9, 11], homes: ["siviglia", "barcellona", "napoli_city", "palermo"], ship: "galleon_small",
+      perk: "hull_15", rankKey: "spain", type: "crown" },
+    france: { id: "france", faction: "France", nameEl: "ΓΑΛΛΙΑ", nameEn: "FRANCE",
+      flag: [1, 14, 12], homes: ["marsiglia", "tolone", "la_rochelle", "saint_malo"], ship: "pinnace",
+      perk: "gunnery_1", rankKey: "france", type: "crown" },
+    england: { id: "england", faction: "England", nameEl: "ΑΓΓΛΙΑ", nameEn: "ENGLAND",
+      flag: [14, 12, 11], homes: ["londra", "plymouth", "bristol"], ship: "pinnace",
+      perk: "closehaul_10", rankKey: "england", type: "crown" },
+    dutch: { id: "dutch", faction: "Dutch Republic", nameEl: "ΟΛΛΑΝΔΙΚΗ ΔΗΜΟΚΡΑΤΙΑ", nameEn: "DUTCH REPUBLIC",
+      flag: [12, 14, 1], homes: ["amsterdam", "rotterdam", "flessinga"], ship: "fluyt",
+      perk: "buy_10", rankKey: "dutch", type: "crown" },
+    ottoman: { id: "ottoman", faction: "Ottoman", nameEl: "ΟΘΩΜΑΝΙΚΗ ΑΥΤΟΚΡΑΤΟΡΙΑ", nameEn: "OTTOMAN EMPIRE",
+      flag: [12, 14, 9], homes: ["constantinople", "smyrna", "alessandria"], ship: "galley_start",
+      perk: "crew_20", rankKey: "ottoman", type: "crown" },
+    genoa: { id: "genoa", faction: "Genoa", nameEl: "ΓΕΝΟΒΑ", nameEn: "GENOA",
+      flag: [14, 12, 11], homes: ["genova", "bastia"], ship: "galley_start",
+      perk: "start_gold_50", rankKey: "genoa", type: "crown" },
+    malta: { id: "malta", faction: "Knights of Malta", nameEl: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ", nameEn: "KNIGHTS OF MALTA",
+      flag: [14, 12, 255], homes: ["malta"], ship: "galley_start",
+      perk: "fencing_1", rankKey: "malta", type: "order" },
+    tuscany: { id: "tuscany", faction: "Tuscany", nameEl: "ΤΟΣΚΑΝΗ", nameEn: "TUSCANY",
+      flag: [14, 12, 11], homes: ["livorno", "portoferraio"], ship: "galley_start",
+      perk: "livorno_tax_free", rankKey: "tuscany", type: "order" },
+    barbary: { id: "barbary", faction: "Barbary", nameEl: "ΒΑΡΒΑΡΕΣΚΕΣ ΠΟΛΙΤΕΙΕΣ", nameEn: "BARBARY REGENCIES",
+      flag: [5, 9, 14], homes: ["algeri", "tunis", "tripoli"], ship: "galiot",
+      perk: "ransom_25", rankKey: "barbary", type: "pirate" },
+    denmark: { id: "denmark", faction: "Denmark-Norway", nameEl: "ΔΑΝΙΑ-ΝΟΡΒΗΓΙΑ", nameEn: "DENMARK-NORWAY",
+      flag: [12, 14, 11], homes: ["copenaghen", "bergen", "christiania", "malmo"], ship: "pinnace",
+      perk: "sound_toll_free", rankKey: "denmark", type: "crown" },
+    sweden: { id: "sweden", faction: "Sweden", nameEl: "ΣΟΥΗΔΙΑ", nameEn: "SWEDEN",
+      flag: [1, 9, 14], homes: ["stoccolma", "kalmar", "reval", "lodose"], ship: "pinnace",
+      perk: "leadership_1", rankKey: "sweden", type: "crown" },
+    hansa: { id: "hansa", faction: "Hanseatic League", nameEl: "ΧΑΝΣΕΑΤΙΚΗ ΕΝΩΣΗ", nameEn: "HANSEATIC LEAGUE",
+      flag: [12, 14, 11], homes: ["lubecca", "amburgo", "rostock", "stralsund"], ship: "hulk",
+      perk: "hansa_sell_15", rankKey: "hansa", type: "city_league" },
+    poland: { id: "poland", faction: "Poland-Lithuania", nameEl: "ΠΟΛΩΝΙΑ-ΛΙΘΟΥΑΝΙΑ", nameEn: "POLAND-LITHUANIA",
+      flag: [14, 12, 11], homes: ["danzica", "riga"], ship: "fluyt",
+      perk: "grain_20", rankKey: "poland", type: "crown" },
+    maniots: { id: "maniots", faction: "Maniots", nameEl: "ΜΑΝΙΑΤΕΣ", nameEn: "MANIOTS",
+      flag: [10, 216, 14], homes: ["vitylo", "porto_kagio", "kardamyli"], ship: "galiot",
+      perk: "fencing_1_morale", rankKey: "maniots", type: "pirate" },
+    uskoks: { id: "uskoks", faction: "Corsairs", nameEl: "ΟΥΣΚΟΚΟΙ", nameEn: "USKOKS",
+      flag: [12, 14, 13], homes: ["segna"], ship: "galliot_light",
+      perk: "adriatic_20", rankKey: "uskoks", type: "pirate" }
+  },
+  NATION_ORDER: ["venice", "spain", "france", "england", "dutch", "ottoman", "genoa", "malta",
+    "tuscany", "barbary", "denmark", "sweden", "hansa", "poland", "maniots", "uskoks"],
+
+  // Starting relations keyed by MAP_DATA faction string (Step 5F): own nation +50,
+  // allies +20, wars -40, Ottoman-Venice -20, every other pair 0. Symmetric.
+  NATION_RELATIONS: (function () {
+    const factions = ["Venice", "Spain", "France", "England", "Dutch Republic", "Ottoman",
+      "Genoa", "Knights of Malta", "Tuscany", "Barbary", "Denmark-Norway", "Sweden",
+      "Hanseatic League", "Poland-Lithuania", "Maniots", "Corsairs"];
+    const rel = {};
+    factions.forEach(function (a) {
+      rel[a] = {};
+      factions.forEach(function (b) { rel[a][b] = a === b ? 50 : 0; });
+    });
+    function setPair(a, b, value) { rel[a][b] = value; rel[b][a] = value; }
+    [["Spain", "Genoa"], ["Spain", "Knights of Malta"], ["Spain", "Tuscany"],
+      ["Genoa", "Knights of Malta"], ["Genoa", "Tuscany"], ["Knights of Malta", "Tuscany"],
+      ["Venice", "Dutch Republic"], ["England", "Dutch Republic"], ["Maniots", "Spain"],
+      ["Ottoman", "Barbary"], ["France", "Ottoman"]]
+      .forEach(function (pair) { setPair(pair[0], pair[1], 20); });
+    [["Spain", "England"], ["Spain", "Dutch Republic"], ["Sweden", "Poland-Lithuania"],
+      ["Corsairs", "Ottoman"], ["Corsairs", "Venice"],
+      ["Barbary", "Venice"], ["Barbary", "Spain"], ["Barbary", "France"], ["Barbary", "England"],
+      ["Barbary", "Dutch Republic"], ["Barbary", "Genoa"], ["Barbary", "Knights of Malta"],
+      ["Barbary", "Tuscany"], ["Barbary", "Denmark-Norway"], ["Barbary", "Sweden"],
+      ["Barbary", "Hanseatic League"], ["Barbary", "Poland-Lithuania"]]
+      .forEach(function (pair) { setPair(pair[0], pair[1], -40); });
+    setPair("Ottoman", "Venice", -20);
+    return rel;
+  })()
 };
 
 // === SECTION: STRINGS ===
@@ -1660,6 +1745,34 @@ function getPortFaction(port) {
   return "ottoman";
 }
 
+// Nation lookup helpers for the new-game flow, ranks and flag drawing (Step 5F).
+function getNation(id) {
+  return CONFIG.NATIONS[id] || null;
+}
+
+function getNationFaction(id) {
+  const nation = getNation(id);
+  return nation ? nation.faction : null;
+}
+
+function getNationHomePorts(id) {
+  const nation = getNation(id);
+  if (!nation) return [];
+  const byId = new Map();
+  for (let i = 0; i < PORTS.length; i++) byId.set(PORTS[i].id, PORTS[i]);
+  const homes = [];
+  for (let i = 0; i < nation.homes.length; i++) {
+    const port = byId.get(nation.homes[i]);
+    if (port) homes.push(port);
+  }
+  return homes;
+}
+
+function getNationStartShip(id) {
+  const nation = getNation(id);
+  return nation ? nation.ship : null;
+}
+
 function markFactionMet(factionId) {
   if (factionId && FACTIONS[factionId] && state.metFactions) state.metFactions[factionId] = true;
 }
@@ -1771,6 +1884,84 @@ const SHIPS = {
     cannons: 14,
     maxCrew: 90,
     cargo: 70,
+    hasOars: true,
+    seagoing: false
+  },
+  pinnace: {
+    id: "pinnace",
+    name: { el: "ΠΙΝΑΤΣΑ", en: "PINNACE" },
+    maxSpeed: CONFIG.SHIP_SPEED.pinnace,
+    turnRate: 2.15,
+    maxHull: 85,
+    cannonsPerSide: 4,
+    cannons: 8,
+    maxCrew: 55,
+    cargo: 55,
+    hasOars: false,
+    seagoing: true
+  },
+  fluyt: {
+    id: "fluyt",
+    name: { el: "ΦΛΟΥΤΑ", en: "FLUYT" },
+    maxSpeed: CONFIG.SHIP_SPEED.fluyt,
+    turnRate: 1.15,
+    maxHull: 115,
+    cannonsPerSide: 3,
+    cannons: 6,
+    maxCrew: 55,
+    cargo: 140,
+    hasOars: false,
+    seagoing: true
+  },
+  hulk: {
+    id: "hulk",
+    name: { el: "ΟΛΚΑΔΑ", en: "HULK" },
+    maxSpeed: CONFIG.SHIP_SPEED.hulk,
+    turnRate: 1.05,
+    maxHull: 130,
+    cannonsPerSide: 3,
+    cannons: 6,
+    maxCrew: 65,
+    cargo: 130,
+    hasOars: false,
+    seagoing: true
+  },
+  galleon_small: {
+    id: "galleon_small",
+    name: { el: "ΜΙΚΡΗ ΓΑΛΕΟΝΑ", en: "SMALL GALLEON" },
+    maxSpeed: CONFIG.SHIP_SPEED.galleon_small,
+    turnRate: 1.25,
+    maxHull: 135,
+    cannonsPerSide: 4,
+    cannons: 8,
+    maxCrew: 65,
+    cargo: 95,
+    hasOars: false,
+    seagoing: true
+  },
+  galliot_light: {
+    id: "galliot_light",
+    name: { el: "ΕΛΑΦΡΙΑ ΓΑΛΙΟΤΑ", en: "LIGHT GALLIOT" },
+    maxSpeed: CONFIG.SHIP_SPEED.galliot_light,
+    turnRate: 2.45,
+    maxHull: 60,
+    cannonsPerSide: 3,
+    cannons: 6,
+    maxCrew: 40,
+    cargo: 35,
+    hasOars: true,
+    seagoing: false
+  },
+  galley_start: {
+    id: "galley_start",
+    name: { el: "ΕΛΑΦΡΙΑ ΓΑΛΕΡΑ", en: "LIGHT GALLEY" },
+    maxSpeed: CONFIG.SHIP_SPEED.galley_start,
+    turnRate: 1.8,
+    maxHull: 110,
+    cannonsPerSide: 5,
+    cannons: 10,
+    maxCrew: 75,
+    cargo: 60,
     hasOars: true,
     seagoing: false
   }

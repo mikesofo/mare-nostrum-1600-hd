@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -372,10 +372,13 @@ const CONFIG = {
   DUEL_PLAYER_X: 124,          // fencer home x positions (idle blades nearly meet)
   DUEL_ENEMY_X: 196,
   DUEL_FENCER_FEET_Y: 162,     // where the fencers stand on the deck floor strip
-  DUEL_FIGHTER_HEIGHT: 82,     // intended fighter height in view units (~300 px on screen)
-  DUEL_BLADE_LENGTH: 30.5,     // blade length in view units (~110 screen px)
-  DUEL_BLADE_WIDTH: 1.1,       // blade base width in view units (~4 screen px)
-  DUEL_BODY_OUTLINE: 1.0,      // dark body outline in view units (~3.6 screen px)
+  DUEL_FIGHTER_HEIGHT: 83,     // intended fighter height in view units (~300 px on screen)
+  DUEL_BLADE_LENGTH: 30.5,     // legacy enemy blade length in view units
+  DUEL_SWORD_LENGTH: 33.4,     // redrawn fencer blade length in view units (~120 screen px)
+  DUEL_BLADE_WIDTH: 1.1,       // legacy enemy blade base width
+  DUEL_SWORD_WIDTH: 1.26,      // redrawn fencer blade width in view units (~4.5 screen px)
+  DUEL_BODY_OUTLINE: 1.0,      // legacy enemy outline width
+  DUEL_FENCER_OUTLINE: 0.72,   // redrawn fencer outline in view units (~2.6 screen px)
   DUEL_ARM_UPPER: 13,          // sword-arm upper length in view units
   DUEL_ARM_FORE: 12.5,         // sword-arm forearm length in view units
   DUEL_GUARD_TARGETS: [        // idle hilt target (x,y) and blade angle per guard height
@@ -4043,12 +4046,18 @@ function getDuelCostume(factionId, isPlayer) {
   if (isPlayer || id === "venice") {
     return {
       kind: "venice", curved: false,
-      coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[161],
-      breeches: PALETTE[220], breechesLight: PALETTE[223],
-      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
-      shirt: CPC.WHITE, trim: PALETTE[147],
-      hat: PALETTE[116], hatLight: PALETTE[121], hatDark: PALETTE[114],
-      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+      coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[162], coatFold: PALETTE[160],
+      sleeve: PALETTE[164], sleeveLight: PALETTE[166], sleeveDark: PALETTE[162],
+      cape: PALETTE[162], capeLight: PALETTE[165], capeDark: PALETTE[160], capeLining: PALETTE[148],
+      breeches: PALETTE[221], breechesLight: PALETTE[224], breechesDark: PALETTE[218],
+      boot: PALETTE[116], bootLight: PALETTE[120], bootDark: PALETTE[113],
+      bootCuff: PALETTE[121], bootCuffDark: PALETTE[117],
+      glove: PALETTE[120], gloveLight: PALETTE[122], gloveDark: PALETTE[116],
+      belt: PALETTE[113], beltLight: PALETTE[117], buckle: PALETTE[151], button: PALETTE[152],
+      shirt: CPC.WHITE, shirtDark: PALETTE[232], trim: PALETTE[150],
+      hat: PALETTE[115], hatLight: PALETTE[120], hatDark: PALETTE[112], plume: CPC.WHITE,
+      beard: PALETTE[114], skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+      hair: PALETTE[114], hairDark: PALETTE[112]
     };
   }
   if (isDuelOttomanFamily(id)) {
@@ -11311,11 +11320,1200 @@ function duelDrawSword(blade, costume) {
   duelEllipse(hx - ux * 5.0, hy - uy * 5.0, 1.0, 1.0, gold, goldLight, outline, 0.45);
 }
 
+// Hand-drawn 1990s adventure-game cartoon fencer (~300 px tall on 1280x720).
+// Shared function parameterized by pose and costume; currently used for the player.
+function drawFencer(ctx, x, y, pose, costume) {
+  const info = pose || { pose: "idle", t: 0, dur: 1, height: 1 };
+  const pName = info.pose || "idle";
+  const height = clampDuel(Math.round(info.height == null ? 1 : info.height), 0, 2);
+  const pt = clampDuel(info.dur > 0 ? info.t / info.dur : 0, 0, 1);
+  const facing = info.facing != null ? (info.facing >= 0 ? 1 : -1) : 1;
+  const fallen = !!info.fallen;
+  const sunX = info.sunX != null ? info.sunX : 214;
+  // In local coordinates (after scale(facing, 1)), +1 means the sunset is toward +x (front),
+  // so the darker cel-shaded side is toward -x (away from the sunset) and undersides.
+  const sunSide = (sunX - x) * facing >= 0 ? 1 : -1;
+
+  const c = Object.assign({
+    kind: "venice", curved: false,
+    coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[162], coatFold: PALETTE[160],
+    sleeve: PALETTE[164], sleeveLight: PALETTE[166], sleeveDark: PALETTE[162],
+    cape: PALETTE[162], capeLight: PALETTE[165], capeDark: PALETTE[160], capeLining: PALETTE[148],
+    breeches: PALETTE[221], breechesLight: PALETTE[224], breechesDark: PALETTE[218],
+    boot: PALETTE[116], bootLight: PALETTE[120], bootDark: PALETTE[113],
+    bootCuff: PALETTE[121], bootCuffDark: PALETTE[117],
+    glove: PALETTE[120], gloveLight: PALETTE[122], gloveDark: PALETTE[116],
+    belt: PALETTE[113], beltLight: PALETTE[117], buckle: PALETTE[151], button: PALETTE[152],
+    shirt: CPC.WHITE, shirtDark: PALETTE[232], trim: PALETTE[150],
+    hat: PALETTE[115], hatLight: PALETTE[120], hatDark: PALETTE[112], plume: CPC.WHITE,
+    skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+    hair: PALETTE[114], hairDark: PALETTE[112], beard: PALETTE[114]
+  }, costume || {});
+  if (!c.sleeve) c.sleeve = c.coat;
+  if (!c.sleeveLight) c.sleeveLight = c.coatLight || c.coat;
+  if (!c.sleeveDark) c.sleeveDark = c.coatDark || c.coat;
+  if (!c.coatFold) c.coatFold = c.coatDark || PALETTE[216];
+  if (!c.cape) c.cape = c.coatDark || c.coat;
+  if (!c.capeDark) c.capeDark = PALETTE[160];
+  if (!c.capeLight) c.capeLight = c.coat;
+  if (!c.breechesDark) c.breechesDark = PALETTE[218];
+  if (!c.bootDark) c.bootDark = PALETTE[113];
+  if (!c.bootCuffDark) c.bootCuffDark = c.boot;
+
+  const outline = PALETTE[216];
+  const ow = CONFIG.DUEL_FENCER_OUTLINE;
+  const thinOw = ow * 0.68;
+
+  // Dynamic pose timing & subtle idle breathing/sway
+  const phase = facing > 0 ? 0 : 1.7;
+  const breathe = Math.sin(state.animTime * 2.2 + phase);
+  const sway = Math.sin(state.animTime * 1.7 + phase);
+  const guardPoses = [
+    { x: 16.2, y: -62.5, angle: -0.76 }, // 0 = high
+    { x: 15.6, y: -48.2, angle: -0.36 }, // 1 = mid
+    { x: 15.4, y: -42.2, angle: 0.54 }   // 2 = low
+  ];
+  const g = guardPoses[height] || guardPoses[1];
+  let hiltTX = g.x;
+  let hiltTY = g.y;
+  let bladeAngle = g.angle + sway * 0.014;
+  let lean = 0;
+  let lunge = 0;
+  let chestLift = breathe * 0.45;
+  let headTilt = 0;
+
+  if (pName === "attack") {
+    const resolveFrac = CONFIG.DUEL_ATTACK_WINDUP / (CONFIG.DUEL_ATTACK_WINDUP + CONFIG.DUEL_ATTACK_LUNGE);
+    const ext = smoothDuel(pt / Math.max(0.05, resolveFrac * 1.02));
+    lunge = 7.6 * ext;
+    hiltTX += 9.4 * ext;
+    hiltTY = lerpDuel(g.y, [-63, -53, -43][height], ext) - breathe * 0.2;
+    bladeAngle = lerpDuel(g.angle, [-0.08, 0.0, 0.15][height], ext);
+    lean = ext * 2.4;
+    headTilt = 0.06 * ext;
+    chestLift -= 1.0 * ext;
+  } else if (pName === "telegraph") {
+    const lungeFrac = CONFIG.DUEL_ATTACK_LUNGE / (CONFIG.DUEL_AI_TELEGRAPH + CONFIG.DUEL_ATTACK_LUNGE);
+    const windupEnd = 1 - lungeFrac;
+    if (pt > windupEnd) {
+      const ext = smoothDuel((pt - windupEnd) / Math.max(0.02, lungeFrac));
+      lunge = 7.6 * ext;
+      hiltTX += 9.4 * ext;
+      hiltTY = lerpDuel(g.y, [-63, -53, -43][height], ext);
+      bladeAngle = lerpDuel(g.angle, [-0.08, 0.0, 0.15][height], ext);
+      lean = ext * 2.4;
+    } else {
+      const lift = smoothDuel(pt / Math.max(0.05, windupEnd * 0.9));
+      hiltTX -= 5.0 * lift;
+      hiltTY -= 4.8 * lift;
+      bladeAngle -= 0.36 * lift;
+      lean = -2.3 * lift;
+      lunge = -1.4 * lift;
+      headTilt = -0.05 * lift;
+    }
+  } else if (pName === "parry") {
+    const p = smoothDuel(pt / 0.3);
+    hiltTX += 3.4 * p;
+    hiltTY -= 4.0 * p;
+    bladeAngle -= 0.54 * p;
+    lean = -1.4 * p;
+  } else if (pName === "hit") {
+    const recoil = Math.sin(Math.min(1, clampDuel(pt, 0, 1) * 1.35) * Math.PI);
+    lunge = -5.0 * recoil;
+    lean = -3.2 * recoil;
+    headTilt = -0.16 * recoil;
+    hiltTX -= 4.2 * recoil;
+    hiltTY += 3.2 * recoil;
+    bladeAngle += 0.32 * recoil;
+    chestLift += 1.1 * recoil;
+  }
+
+  // S-curve skeleton (~83.5 view units = ~300 px tall):
+  // Extended back leg -> forward-weighted pelvis -> tucked waist -> proud 3/4 chest -> 1/7 head.
+  const crouch = (pName === "attack" || pName === "telegraph") ? 1.8 * clampDuel(pt / 0.58, 0, 1) : 0;
+  const hipY = -37.2 + crouch - breathe * 0.18;
+  const hips = { x: 2.0 + lunge * 0.92, y: hipY };
+  const waist = { x: 0.4 + lunge * 0.95 + lean * 0.45, y: -44.8 + crouch * 0.55 - chestLift * 0.35 };
+  const chest = { x: 3.8 + lunge + lean * 0.92, y: -55.2 - chestLift };
+  const neck = { x: 3.8 + lunge + lean * 1.04, y: -62.6 - chestLift * 1.05 };
+  const head = { x: 4.5 + lunge + lean * 1.12, y: -71.2 - chestLift * 1.1 };
+
+  const shoulderBack = { x: -5.8 + lunge * 0.9 + lean * 0.78, y: -58.4 - chestLift };
+  // Near 3/4 shoulder leaves the proud 3/4 front chest and doublet buttons unobstructed
+  const shoulderFront = { x: 0.2 + lunge + lean * 0.92, y: -56.4 - chestLift };
+
+  const hipBack = { x: -3.8 + lunge * 0.84, y: hipY + 0.5 };
+  const kneeBack = { x: -12.4 + lunge * 0.72, y: -20.0 + crouch * 0.25 };
+  const ankleBack = { x: -21.0 + lunge * 0.60, y: -4.2 };
+
+  const hipFront = { x: 5.4 + lunge * 0.92, y: hipY + 0.3 };
+  const kneeFront = { x: 19.0 + lunge * 1.16 + (pName === "attack" ? 1.5 : 0), y: -19.8 + crouch * 0.45 };
+  const ankleFront = { x: 15.8 + lunge * 1.10, y: -4.2 };
+
+  // Front arm IK to sword hilt
+  const hilt = { x: hiltTX + lunge + lean * 0.65, y: hiltTY };
+  const frontIK = solveDuelArmIK(shoulderFront.x, shoulderFront.y, hilt.x, hilt.y, 13.0, 12.6);
+  const elbowFront = { x: frontIK.elbowX, y: frontIK.elbowY };
+
+  // Back arm raised behind in a relaxed upward curve, hand bent gracefully at the wrist
+  const elbowBack = {
+    x: shoulderBack.x - 8.8 - lean * 0.25 - sway * 0.28,
+    y: shoulderBack.y - 5.4 - sway * 0.32
+  };
+  const wristBack = {
+    x: elbowBack.x - 4.8 - sway * 0.35,
+    y: elbowBack.y - 7.8 + breathe * 0.32
+  };
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(facing, 1);
+  if (fallen) ctx.rotate(-1.15);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  // 1. Ground shadow on deck planks
+  ctx.fillStyle = PALETTE[113];
+  ctx.beginPath();
+  ctx.ellipse(hips.x * 0.45 - 1.0, 0.9, 20.5, 3.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Helper: ONE continuous filled leg outline (hip -> thigh -> smooth knee -> folded cuff -> calf -> heeled boot)
+  const drawContinuousLeg = (hip, knee, ankle, isFront) => {
+    const toeLen = isFront ? 9.0 : 7.8;
+    const heelBack = isFront ? 2.7 : 2.5;
+    const thighF = isFront ? 4.7 : 4.3;
+    const thighB = isFront ? 4.8 : 4.5;
+    const kneeF = isFront ? 2.9 : 2.7;
+    const kneeB = isFront ? 2.7 : 2.5;
+
+    // Unit vectors & front-pointing normals along thigh and shin
+    const dx1 = knee.x - hip.x, dy1 = knee.y - hip.y;
+    const l1 = Math.hypot(dx1, dy1) || 1;
+    const n1x = dy1 / l1, n1y = -dx1 / l1; // points toward +x (front of leg)
+
+    const dx2 = ankle.x - knee.x, dy2 = ankle.y - knee.y;
+    const l2 = Math.hypot(dx2, dy2) || 1;
+    const u2x = dx2 / l2, u2y = dy2 / l2;
+    const n2x = dy2 / l2, n2y = -dx2 / l2; // points toward +x (front of shin)
+
+    const hipF = { x: hip.x + n1x * thighF, y: hip.y + n1y * thighF };
+    const hipB = { x: hip.x - n1x * thighB, y: hip.y - n1y * thighB };
+    const midThighF = {
+      x: (hip.x + knee.x) * 0.5 + n1x * (thighF * 0.98),
+      y: (hip.y + knee.y) * 0.5 + n1y * (thighF * 0.98)
+    };
+    const midThighB = {
+      x: (hip.x + knee.x) * 0.5 - n1x * (thighB * 0.90),
+      y: (hip.y + knee.y) * 0.5 - n1y * (thighB * 0.90)
+    };
+    const preKneeF = { x: knee.x - dx1 * 0.14 + n1x * kneeF, y: knee.y - dy1 * 0.14 + n1y * kneeF };
+    const preKneeB = { x: knee.x - dx1 * 0.14 - n1x * kneeB, y: knee.y - dy1 * 0.14 - n1y * kneeB };
+    const kneeApexF = {
+      x: knee.x + (n1x + n2x) * 0.54 * (kneeF + 0.25),
+      y: knee.y + (n1y + n2y) * 0.54 * (kneeF + 0.25)
+    };
+    const kneeCreaseB = {
+      x: knee.x - (n1x + n2x) * 0.5 * kneeB,
+      y: knee.y - (n1y + n2y) * 0.5 * kneeB
+    };
+
+    // Folded cavalier boot cuff subtly flares just below the knee as part of the single contour
+    const cuffTopF = { x: knee.x + u2x * 2.0 + n2x * 3.05, y: knee.y + u2y * 2.0 + n2y * 3.05 };
+    const cuffBotF = { x: knee.x + u2x * 5.3 + n2x * 2.95, y: knee.y + u2y * 5.3 + n2y * 2.95 };
+    const shinMidF = { x: knee.x + u2x * 9.2 + n2x * 2.40, y: knee.y + u2y * 9.2 + n2y * 2.40 };
+    const instep = { x: ankle.x + 2.1, y: -4.6 };
+    const toeTop = { x: ankle.x + toeLen, y: -1.25 };
+    const toeSole = { x: ankle.x + toeLen - 0.5, y: 0 };
+    const ballSole = { x: ankle.x + 2.5, y: 0 };
+    const archTop = { x: ankle.x + 0.9, y: -1.25 };
+    const heelFront = { x: ankle.x + 0.2, y: 0 };
+    const heelRear = { x: ankle.x - heelBack, y: 0 };
+    const heelBackTop = { x: ankle.x - heelBack - 0.15, y: -4.4 };
+    const achilles = { x: ankle.x - n2x * 2.05, y: ankle.y - 1.2 };
+    const calfBelly = { x: knee.x + u2x * 8.2 - n2x * 3.25, y: knee.y + u2y * 8.2 - n2y * 3.25 };
+    const cuffBotB = { x: knee.x + u2x * 5.1 - n2x * 3.05, y: knee.y + u2y * 5.1 - n2y * 3.05 };
+    const cuffTopB = { x: knee.x + u2x * 2.0 - n2x * 2.95, y: knee.y + u2y * 2.0 - n2y * 2.95 };
+
+    const traceLeg = () => {
+      ctx.beginPath();
+      ctx.moveTo(hipF.x, hipF.y);
+      ctx.quadraticCurveTo(midThighF.x, midThighF.y, preKneeF.x, preKneeF.y);
+      ctx.quadraticCurveTo(kneeApexF.x, kneeApexF.y, cuffTopF.x, cuffTopF.y);
+      ctx.lineTo(cuffBotF.x, cuffBotF.y);
+      ctx.quadraticCurveTo(shinMidF.x, shinMidF.y, instep.x, instep.y);
+      ctx.quadraticCurveTo(ankle.x + toeLen * 0.68, -2.5, toeTop.x, toeTop.y);
+      ctx.quadraticCurveTo(ankle.x + toeLen + 0.45, -0.3, toeSole.x, toeSole.y);
+      ctx.lineTo(ballSole.x, ballSole.y);
+      ctx.lineTo(archTop.x, archTop.y);
+      ctx.lineTo(heelFront.x, heelFront.y);
+      ctx.lineTo(heelRear.x, heelRear.y);
+      ctx.quadraticCurveTo(heelRear.x - 0.35, -2.2, heelBackTop.x, heelBackTop.y);
+      ctx.quadraticCurveTo(achilles.x, achilles.y, calfBelly.x, calfBelly.y);
+      ctx.quadraticCurveTo(cuffBotB.x, cuffBotB.y, cuffTopB.x, cuffTopB.y);
+      ctx.quadraticCurveTo(kneeCreaseB.x, kneeCreaseB.y, preKneeB.x, preKneeB.y);
+      ctx.quadraticCurveTo(midThighB.x, midThighB.y, hipB.x, hipB.y);
+      ctx.closePath();
+    };
+
+    traceLeg();
+    ctx.fillStyle = c.breeches;
+    ctx.fill();
+
+    ctx.save();
+    traceLeg();
+    ctx.clip();
+
+    // Breeches cel-shading (darker side away from sunset, rim highlight toward sunset)
+    ctx.fillStyle = c.breechesDark;
+    ctx.beginPath();
+    if (sunSide > 0) {
+      ctx.moveTo(hipB.x - 2, hipB.y - 2);
+      ctx.lineTo(hip.x + n1x * 0.3, hip.y + n1y * 0.3);
+      ctx.quadraticCurveTo((hip.x + knee.x) * 0.5 - n1x * 0.5, (hip.y + knee.y) * 0.5, knee.x, cuffTopB.y + 2);
+      ctx.lineTo(cuffTopB.x - 4, cuffTopB.y + 2);
+    } else {
+      ctx.moveTo(hipF.x + 2, hipF.y - 2);
+      ctx.lineTo(hip.x - n1x * 0.3, hip.y - n1y * 0.3);
+      ctx.quadraticCurveTo((hip.x + knee.x) * 0.5 + n1x * 0.5, (hip.y + knee.y) * 0.5, knee.x, cuffTopF.y + 2);
+      ctx.lineTo(cuffTopF.x + 4, cuffTopF.y + 2);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = c.breechesLight;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    if (sunSide > 0) {
+      ctx.moveTo(hipF.x - 0.5, hipF.y + 1.2);
+      ctx.quadraticCurveTo(midThighF.x - 0.5, midThighF.y, preKneeF.x - 0.4, preKneeF.y);
+    } else {
+      ctx.moveTo(hipB.x + 0.5, hipB.y + 1.2);
+      ctx.quadraticCurveTo(midThighB.x + 0.5, midThighB.y, preKneeB.x + 0.4, preKneeB.y);
+    }
+    ctx.stroke();
+
+    // Tall leather boot starting right at the knee band
+    ctx.fillStyle = c.boot;
+    ctx.beginPath();
+    ctx.moveTo(cuffTopB.x - 4, cuffTopB.y);
+    ctx.quadraticCurveTo(knee.x, cuffTopF.y - 1.1, cuffTopF.x + 4, cuffTopF.y);
+    ctx.lineTo(toeSole.x + 4, 3);
+    ctx.lineTo(heelRear.x - 5, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Boot cel-shading away from sunset + instep highlight
+    ctx.fillStyle = c.bootDark;
+    ctx.beginPath();
+    if (sunSide > 0) {
+      ctx.moveTo(cuffTopB.x - 3, cuffTopB.y - 1);
+      ctx.lineTo(knee.x + u2x * 1.8, knee.y + u2y * 1.8);
+      ctx.quadraticCurveTo(ankle.x - 0.2, ankle.y, ballSole.x, 1);
+      ctx.lineTo(heelRear.x - 4, 1);
+    } else {
+      ctx.moveTo(cuffTopF.x + 3, cuffTopF.y - 1);
+      ctx.lineTo(knee.x + u2x * 1.8, knee.y + u2y * 1.8);
+      ctx.quadraticCurveTo(ankle.x + 1.2, ankle.y, toeSole.x + 2, 1);
+      ctx.lineTo(ballSole.x, 1);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = c.bootLight;
+    ctx.beginPath();
+    ctx.moveTo(shinMidF.x - 0.3, shinMidF.y + 1.0);
+    ctx.quadraticCurveTo(instep.x - 0.2, instep.y + 0.6, ankle.x + toeLen * 0.68, -1.6);
+    ctx.quadraticCurveTo(instep.x - 1.1, instep.y + 1.5, shinMidF.x - 1.2, shinMidF.y + 2.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Folded cavalier boot cuff band with angled turnover
+    ctx.fillStyle = c.bootCuff;
+    ctx.beginPath();
+    ctx.moveTo(cuffTopB.x - 3, cuffTopB.y);
+    ctx.quadraticCurveTo(knee.x, cuffTopF.y - 1.1, cuffTopF.x + 3, cuffTopF.y);
+    ctx.lineTo(cuffBotF.x + 3, cuffBotF.y + 0.4);
+    ctx.quadraticCurveTo(knee.x + u2x * 4.4, cuffBotF.y - 1.0, cuffBotB.x - 3, cuffBotB.y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = c.bootCuffDark;
+    ctx.fillRect(sunSide > 0 ? cuffTopB.x - 4 : knee.x, cuffTopB.y - 2, 5.2, 8.5);
+
+    // Darker back-leg depth tint so front leg overlaps naturally
+    if (!isFront) {
+      ctx.fillStyle = PALETTE[216];
+      ctx.globalAlpha = 0.14;
+      ctx.fillRect(-35, -50, 70, 54);
+      ctx.globalAlpha = 1;
+    }
+
+    // Interior seams & short darker cloth/leather fold strokes
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.moveTo(cuffTopB.x - 1, cuffTopB.y);
+    ctx.quadraticCurveTo(knee.x, cuffTopF.y - 1.0, cuffTopF.x + 1, cuffTopF.y);
+    ctx.moveTo(cuffBotB.x - 1, cuffBotB.y);
+    ctx.quadraticCurveTo(knee.x + u2x * 4.4, cuffBotF.y - 0.9, cuffBotF.x + 1, cuffBotF.y + 0.3);
+    ctx.stroke();
+
+    // Breeches fold strokes (2 short darker strokes)
+    ctx.strokeStyle = PALETTE[216];
+    ctx.lineWidth = 0.46;
+    ctx.beginPath();
+    ctx.moveTo(hip.x + n1x * 0.8, hip.y + 3.2);
+    ctx.quadraticCurveTo(hip.x + dx1 * 0.25 + n1x * 1.4, hip.y + dy1 * 0.25 + 1.8, hip.x + dx1 * 0.38, hip.y + dy1 * 0.38 + 2.4);
+    ctx.moveTo(knee.x - dx1 * 0.22 - n1x * 1.4, knee.y - dy1 * 0.22 - n1y * 1.4);
+    ctx.quadraticCurveTo(knee.x - dx1 * 0.12, knee.y - dy1 * 0.12 + 0.5, knee.x - dx1 * 0.08 + n1x * 1.0, knee.y - dy1 * 0.08 + n1y * 1.0);
+    // Boot ankle crease & sole welt
+    ctx.moveTo(ankle.x - 1.0, ankle.y + 0.2);
+    ctx.quadraticCurveTo(ankle.x + 0.8, ankle.y + 0.7, instep.x - 0.3, instep.y + 0.4);
+    ctx.moveTo(heelRear.x, -0.75);
+    ctx.lineTo(heelFront.x, -0.75);
+    ctx.moveTo(ballSole.x, -0.65);
+    ctx.lineTo(toeSole.x, -0.65);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Single unbroken 2-3 px outer leg outline
+    traceLeg();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.stroke();
+  };
+
+  // 2. Swaying cape hanging from the shoulders behind the body
+  const capeSway = sway * 1.8 - lunge * 0.65 - lean * 0.45;
+  const traceCape = () => {
+    ctx.beginPath();
+    ctx.moveTo(shoulderBack.x + 0.5, shoulderBack.y - 1.2);
+    ctx.quadraticCurveTo(shoulderBack.x - 6.8 + capeSway * 0.4, -46.0, shoulderBack.x - 9.4 + capeSway, -23.5);
+    ctx.quadraticCurveTo(shoulderBack.x - 3.6 + capeSway * 0.8, -20.8, hips.x - 1.2 + capeSway * 0.45, -24.0);
+    ctx.quadraticCurveTo(waist.x + 1.5, -40.0, shoulderFront.x - 2.5, shoulderFront.y - 1.2);
+    ctx.closePath();
+  };
+  traceCape();
+  ctx.fillStyle = c.cape;
+  ctx.fill();
+  ctx.save();
+  traceCape();
+  ctx.clip();
+  ctx.fillStyle = c.capeDark;
+  ctx.fillRect(sunSide > 0 ? -36 : shoulderBack.x - 4, -64, 14, 46);
+  ctx.strokeStyle = c.capeLight;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(shoulderBack.x - 0.2, shoulderBack.y);
+  ctx.quadraticCurveTo(shoulderBack.x - 6.2 + capeSway * 0.4, -46.0, shoulderBack.x - 8.6 + capeSway, -24.0);
+  ctx.stroke();
+  // Warm inner cape lining peek along the swaying hem
+  ctx.strokeStyle = c.capeLining;
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(shoulderBack.x - 9.0 + capeSway, -23.5);
+  ctx.quadraticCurveTo(shoulderBack.x - 3.6 + capeSway * 0.8, -21.0, hips.x - 1.2 + capeSway * 0.45, -24.2);
+  ctx.stroke();
+  // 2 darker drape fold lines
+  ctx.strokeStyle = c.coatFold;
+  ctx.lineWidth = 0.52;
+  ctx.beginPath();
+  ctx.moveTo(shoulderBack.x - 1.8, shoulderBack.y + 4.0);
+  ctx.quadraticCurveTo(shoulderBack.x - 5.2 + capeSway * 0.5, -42.0, shoulderBack.x - 6.0 + capeSway * 0.85, -24.5);
+  ctx.moveTo(shoulderBack.x + 1.2, shoulderBack.y + 5.5);
+  ctx.quadraticCurveTo(shoulderBack.x - 2.0 + capeSway * 0.4, -41.5, shoulderBack.x - 2.4 + capeSway * 0.65, -25.2);
+  ctx.stroke();
+  ctx.restore();
+  traceCape();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = ow;
+  ctx.stroke();
+
+  // 3. Back arm: ONE continuous filled outline (shoulder -> puffed sleeve -> smooth elbow -> cuff -> bent-wrist gloved hand)
+  {
+    const sb = shoulderBack;
+    const eb = elbowBack;
+    const wb = wristBack;
+    // Relaxed hand bent outward/downward at the wrist (not straight)
+    const tipX = wb.x - 5.0;
+    const tipY = wb.y + 2.3 + sway * 0.2;
+    const thumbX = wb.x - 2.2;
+    const thumbY = wb.y + 3.4 + sway * 0.2;
+
+    const traceBackArm = () => {
+      ctx.beginPath();
+      // Upper/outer contour: puffed shoulder -> inner elbow curve -> inner wrist -> bent hand top -> fingertips
+      ctx.moveTo(sb.x + 2.2, sb.y - 2.4);
+      ctx.bezierCurveTo(sb.x - 2.2, sb.y - 5.4, eb.x + 3.8, eb.y - 3.6, eb.x + 1.8, eb.y - 2.2);
+      ctx.quadraticCurveTo(wb.x + 2.5, (eb.y + wb.y) * 0.5 - 1.2, wb.x + 1.9, wb.y - 0.6);
+      // Slight glove-cuff flare + graceful arched wrist into bent fingers
+      ctx.lineTo(wb.x + 2.4, wb.y - 1.2);
+      ctx.quadraticCurveTo(wb.x - 1.4, wb.y - 2.4, tipX, tipY - 0.7);
+      ctx.quadraticCurveTo(tipX - 1.1, tipY + 0.5, tipX + 0.8, tipY + 1.2);
+      ctx.quadraticCurveTo(wb.x - 2.8, wb.y + 1.4, thumbX, thumbY);
+      ctx.quadraticCurveTo(wb.x - 1.0, wb.y + 3.2, wb.x - 1.9, wb.y + 1.4);
+      // Forearm outer/underside -> smooth rounded elbow -> puffed underside back to shoulder
+      ctx.lineTo(wb.x - 2.5, wb.y + 1.9);
+      ctx.quadraticCurveTo(eb.x - 3.0, (eb.y + wb.y) * 0.5 + 1.6, eb.x - 2.0, eb.y + 2.8);
+      ctx.bezierCurveTo(eb.x + 1.6, eb.y + 4.4, sb.x - 2.8, sb.y + 4.8, sb.x + 1.6, sb.y + 3.2);
+      ctx.closePath();
+    };
+
+    traceBackArm();
+    ctx.fillStyle = c.sleeve;
+    ctx.fill();
+
+    ctx.save();
+    traceBackArm();
+    ctx.clip();
+    // Cel-shaded underside away from sunset
+    ctx.fillStyle = c.sleeveDark;
+    ctx.beginPath();
+    ctx.moveTo(sb.x + 2, sb.y + 0.4);
+    ctx.quadraticCurveTo(eb.x - 0.5, eb.y + 0.8, wb.x - 0.5, wb.y + 0.8);
+    ctx.lineTo(wb.x - 5, wb.y + 7);
+    ctx.lineTo(sb.x + 3, sb.y + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    // Gloved hand & gauntlet cuff region
+    const cuffCutX = wb.x + (eb.x - wb.x) * 0.28;
+    const cuffCutY = wb.y + (eb.y - wb.y) * 0.28;
+    ctx.fillStyle = c.glove;
+    ctx.beginPath();
+    ctx.moveTo(cuffCutX + 4, cuffCutY - 1);
+    ctx.lineTo(cuffCutX - 4, cuffCutY + 2);
+    ctx.lineTo(tipX - 3, tipY + 6);
+    ctx.lineTo(tipX - 3, wb.y - 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = c.gloveDark;
+    ctx.beginPath();
+    ctx.moveTo(cuffCutX, cuffCutY + 0.4);
+    ctx.lineTo(cuffCutX - 4, cuffCutY + 2);
+    ctx.lineTo(tipX - 2, tipY + 5);
+    ctx.lineTo(tipX, tipY + 0.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // White cuff ruffle peek + 2 puffed-sleeve fold lines
+    ctx.strokeStyle = c.shirt;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(wb.x - 1.6, wb.y + 1.0);
+    ctx.lineTo(wb.x + 1.6, wb.y - 0.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = c.coatFold;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(sb.x - 1.4, sb.y - 2.6);
+    ctx.quadraticCurveTo(sb.x - 2.8, sb.y - 0.2, sb.x - 1.8, sb.y + 1.8);
+    ctx.moveTo(sb.x - 3.6, sb.y - 2.0);
+    ctx.quadraticCurveTo(sb.x - 4.8, sb.y + 0.2, sb.x - 3.8, sb.y + 2.0);
+    ctx.moveTo(eb.x + 1.2, eb.y - 1.8);
+    ctx.quadraticCurveTo(eb.x + 0.2, eb.y - 0.3, eb.x + 0.8, eb.y + 1.0);
+    ctx.stroke();
+
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.moveTo(cuffCutX - 3.0, cuffCutY + 1.2);
+    ctx.quadraticCurveTo(cuffCutX, cuffCutY - 0.2, cuffCutX + 2.8, cuffCutY - 0.9);
+    ctx.stroke();
+    ctx.restore();
+
+    traceBackArm();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.stroke();
+  }
+
+  // 4. Extended back leg (drawn behind torso & front leg for natural overlap)
+  drawContinuousLeg(hipBack, kneeBack, ankleBack, false);
+
+  // 5. Weight-bearing bent front leg
+  drawContinuousLeg(hipFront, kneeFront, ankleFront, true);
+
+  // 6. S-curve 3/4 doublet torso with buttons, belt & pleated white ruff
+  {
+    const traceDoublet = () => {
+      ctx.beginPath();
+      // Back shoulder -> tucked S-curve waist -> flared back peplum tab -> V-notch -> front peplum -> swelled 3/4 chest -> collar
+      ctx.moveTo(shoulderBack.x - 1.0, shoulderBack.y + 0.6);
+      ctx.bezierCurveTo(
+        shoulderBack.x - 1.8, -52.5,
+        waist.x - 6.0, waist.y - 2.5,
+        waist.x - 5.6, waist.y + 2.8
+      );
+      ctx.quadraticCurveTo(hips.x - 8.2, hips.y + 0.5, hips.x - 7.6, hips.y + 3.4);
+      ctx.quadraticCurveTo(hips.x - 2.2, hips.y + 4.8, hips.x + 2.4, hips.y + 2.4);
+      ctx.lineTo(hips.x + 3.4, hips.y + 0.6);
+      ctx.lineTo(hips.x + 4.4, hips.y + 2.8);
+      ctx.quadraticCurveTo(hips.x + 8.0, hips.y + 3.4, hips.x + 8.8, hips.y + 1.6);
+      ctx.quadraticCurveTo(waist.x + 7.4, waist.y + 2.8, waist.x + 7.2, waist.y + 1.2);
+      // Proud 3/4 chest curve swelling forward toward the opponent
+      ctx.bezierCurveTo(
+        chest.x + 7.4, chest.y + 5.0,
+        chest.x + 7.6, chest.y - 3.6,
+        neck.x + 3.6, neck.y + 1.0
+      );
+      ctx.quadraticCurveTo(neck.x, neck.y + 2.4, shoulderBack.x + 2.4, shoulderBack.y - 2.0);
+      ctx.closePath();
+    };
+
+    traceDoublet();
+    ctx.fillStyle = c.coat;
+    ctx.fill();
+
+    ctx.save();
+    traceDoublet();
+    ctx.clip();
+
+    // Bold cel-shading on back/away-from-sunset side of torso + bright 3/4 chest rim
+    ctx.fillStyle = c.coatDark;
+    if (sunSide > 0) {
+      ctx.beginPath();
+      ctx.moveTo(shoulderBack.x - 4, -64);
+      ctx.lineTo(chest.x - 1.4, -64);
+      ctx.quadraticCurveTo(waist.x - 1.2, waist.y, hips.x - 0.8, hips.y + 6);
+      ctx.lineTo(hips.x - 12, hips.y + 6);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(chest.x + 0.5, -64);
+      ctx.lineTo(chest.x + 12, -64);
+      ctx.lineTo(hips.x + 12, hips.y + 6);
+      ctx.quadraticCurveTo(waist.x + 1.2, waist.y, chest.x + 0.5, -64);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = c.coatLight;
+    ctx.beginPath();
+    ctx.ellipse(chest.x + (sunSide > 0 ? 2.4 : -2.6), chest.y + 0.6, 3.2, 5.6, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3/4 front doublet placket seam + short waist fold strokes
+    const placketTopX = neck.x + 2.2;
+    const placketMidX = chest.x + 4.8;
+    const placketBotX = waist.x + 5.0;
+    ctx.strokeStyle = c.coatFold;
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(placketTopX, neck.y + 2.0);
+    ctx.quadraticCurveTo(placketMidX, chest.y + 1.0, placketBotX, hips.y + 0.8);
+    // Waist gather fold lines
+    ctx.moveTo(waist.x - 3.6, waist.y + 0.8);
+    ctx.quadraticCurveTo(waist.x - 1.8, waist.y + 2.1, waist.x - 0.6, waist.y + 2.2);
+    ctx.moveTo(waist.x - 2.8, waist.y - 1.6);
+    ctx.quadraticCurveTo(waist.x - 1.2, waist.y - 0.5, waist.x + 0.2, waist.y - 0.4);
+    ctx.stroke();
+
+    // Row of 4 gold buttons along the exposed 3/4 chest placket
+    for (let i = 0; i < 4; i++) {
+      const bt = (i + 0.5) / 4.2;
+      const bx = lerpDuel(placketTopX, placketBotX, bt) + Math.sin(bt * Math.PI) * 0.8 - 1.1;
+      const by = lerpDuel(neck.y + 3.0, waist.y + 1.4, bt);
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.arc(bx, by, 0.96, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.button;
+      ctx.beginPath();
+      ctx.arc(bx - 0.08, by - 0.08, 0.66, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Leather sword-belt & brass 3/4 front buckle
+    const beltY = waist.y + 3.0;
+    ctx.fillStyle = c.belt;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.moveTo(waist.x - 7.5, beltY + 0.4);
+    ctx.quadraticCurveTo(waist.x + 1.4, beltY + 1.8, waist.x + 9.0, beltY + 0.1);
+    ctx.lineTo(waist.x + 9.0, beltY + 2.5);
+    ctx.quadraticCurveTo(waist.x + 1.4, beltY + 4.2, waist.x - 7.5, beltY + 2.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    traceDoublet();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.stroke();
+
+    // Brass belt buckle on the 3/4 front waist
+    const buckX = waist.x + 3.5;
+    const buckY = waist.y + 2.9;
+    ctx.fillStyle = c.buckle;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    traceRoundedRect(buckX, buckY, 3.0, 2.9, 0.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = c.belt;
+    ctx.fillRect(buckX + 0.8, buckY + 0.7, 1.4, 1.5);
+  }
+
+  // 7. Pleated white Renaissance ruff collar snug under the jaw
+  {
+    const rx = neck.x + 0.2;
+    const ry = neck.y - 0.2;
+    ctx.fillStyle = c.shirt;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.85;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 5.8, 2.3, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cel shadow on back half of ruff + figure-eight pleat arcs
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 5.5, 2.0, 0.08, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = c.shirtDark;
+    ctx.fillRect(sunSide > 0 ? rx - 6.5 : rx + 0.5, ry - 3, 6.0, 6);
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.38;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(rx + i * 2.0, ry + 0.2, 0.95, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 8. Sculpted 1/7 head (~11.8 vu = ~42.5 px tall): jaw, nose, eyebrows, eyes with pupils, moustache
+  {
+    ctx.save();
+    ctx.translate(head.x, head.y);
+    ctx.rotate(headTilt);
+
+    // Muscular neck tucked into ruff with cast jaw shadow
+    ctx.fillStyle = c.skinShade;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.moveTo(-2.4, 4.2);
+    ctx.lineTo(-2.6, 8.2);
+    ctx.quadraticCurveTo(0.2, 9.0, 2.2, 8.0);
+    ctx.lineTo(1.8, 4.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Sculpted 3/4 head silhouette with clear cheekbone, jaw, chin & nose
+    const traceHead = () => {
+      ctx.beginPath();
+      ctx.moveTo(-0.2, -5.8);
+      // Forehead -> brow ridge -> nose bridge -> prominent nose -> upper lip -> strong chin & jaw -> occiput
+      ctx.bezierCurveTo(3.4, -5.8, 4.6, -4.2, 4.5, -2.5);
+      ctx.lineTo(4.2, -1.7);
+      ctx.quadraticCurveTo(6.7, -0.3, 6.6, 0.55);
+      ctx.quadraticCurveTo(6.4, 1.35, 4.3, 1.55);
+      ctx.lineTo(4.2, 3.0);
+      ctx.quadraticCurveTo(4.1, 5.8, 2.5, 6.0);
+      ctx.quadraticCurveTo(-0.6, 5.9, -2.6, 4.2);
+      ctx.quadraticCurveTo(-4.6, 2.2, -4.6, -1.2);
+      ctx.bezierCurveTo(-4.6, -4.4, -2.8, -5.8, -0.2, -5.8);
+      ctx.closePath();
+    };
+
+    traceHead();
+    ctx.fillStyle = c.skin;
+    ctx.fill();
+
+    // Cel shading on head (darker jaw/back cheek away from sunset, warm lit brow/nose)
+    ctx.save();
+    traceHead();
+    ctx.clip();
+    ctx.fillStyle = c.skinShade;
+    if (sunSide > 0) {
+      ctx.beginPath();
+      ctx.moveTo(-5.2, -6.2);
+      ctx.lineTo(-0.8, -6.2);
+      ctx.quadraticCurveTo(-1.2, 1.8, 3.6, 4.8);
+      ctx.lineTo(3.6, 6.8);
+      ctx.lineTo(-5.2, 6.8);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0.8, -6.2);
+      ctx.lineTo(7.2, -6.2);
+      ctx.lineTo(7.2, 6.8);
+      ctx.lineTo(-2.0, 6.8);
+      ctx.quadraticCurveTo(1.2, 2.2, 0.8, -6.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = c.skinLight;
+    ctx.beginPath();
+    ctx.ellipse(2.6, -0.4, 1.6, 1.9, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair at nape & temple behind the ear
+    ctx.fillStyle = c.hair;
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -4.2);
+    ctx.lineTo(-1.2, -3.6);
+    ctx.quadraticCurveTo(-1.6, -0.6, -2.0, 1.6);
+    ctx.lineTo(-3.2, 3.4);
+    ctx.lineTo(-5.0, 2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    traceHead();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.92;
+    ctx.stroke();
+
+    // Sculpted ear
+    ctx.fillStyle = c.skinShade;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.ellipse(-2.5, 0.4, 1.25, 1.75, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Eyes (3/4 near eye + far eye peek) with white sclera & pupils locked on opponent
+    ctx.fillStyle = CPC.WHITE;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.42;
+    ctx.beginPath();
+    ctx.ellipse(1.55, -1.35, 1.25, 0.85, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(3.95, -1.42, 0.62, 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Dark pupils looking forward at the opponent
+    ctx.fillStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(2.05, -1.32, 0.52, 0.66, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(4.18, -1.40, 0.36, 0.56, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Determined furrowed eyebrows
+    ctx.strokeStyle = c.hairDark;
+    ctx.lineWidth = 0.68;
+    ctx.beginPath();
+    ctx.moveTo(0.0, -2.55);
+    ctx.quadraticCurveTo(1.5, -2.85, 2.85, -2.25);
+    ctx.moveTo(3.55, -2.35);
+    ctx.lineTo(4.75, -2.65);
+    ctx.stroke();
+
+    // Nostril crease
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.42;
+    ctx.beginPath();
+    ctx.moveTo(4.3, 1.55);
+    ctx.quadraticCurveTo(3.7, 1.4, 3.5, 1.05);
+    ctx.stroke();
+
+    // Sweeping Venetian handlebar moustache & pointed Van Dyke chin goatee
+    ctx.fillStyle = c.beard;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(4.7, 2.2);
+    ctx.quadraticCurveTo(5.6, 2.5, 5.9, 1.9);
+    ctx.quadraticCurveTo(5.2, 3.3, 3.4, 3.0);
+    ctx.quadraticCurveTo(1.6, 3.5, -0.9, 2.5);
+    ctx.quadraticCurveTo(1.1, 1.8, 3.2, 2.0);
+    ctx.quadraticCurveTo(4.1, 1.9, 4.7, 2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointed chin beard
+    ctx.beginPath();
+    ctx.moveTo(1.5, 4.5);
+    ctx.quadraticCurveTo(2.9, 4.3, 3.9, 4.5);
+    ctx.quadraticCurveTo(3.7, 6.4, 2.8, 6.7);
+    ctx.quadraticCurveTo(1.8, 6.2, 1.5, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 9. Wide-brimmed cavalier hat fitted snugly onto the head + sweeping white feather
+    ctx.save();
+    ctx.rotate(-0.11);
+
+    // Sweeping ostrich plume arcing back from the hatband
+    ctx.fillStyle = c.plume;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, -5.2);
+    ctx.bezierCurveTo(-5.8, -11.8, -12.6, -13.6, -15.8, -9.2);
+    ctx.quadraticCurveTo(-12.4, -8.8, -10.4, -7.2);
+    ctx.lineTo(-11.4, -6.5);
+    ctx.quadraticCurveTo(-7.2, -7.2, -2.4, -4.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = c.shirtDark;
+    ctx.lineWidth = 0.42;
+    ctx.beginPath();
+    ctx.moveTo(-2.4, -4.8);
+    ctx.quadraticCurveTo(-8.4, -9.8, -14.2, -9.0);
+    ctx.stroke();
+
+    // Snug fitted hat crown sitting down on the brow (y = -3.0)
+    const traceCrown = () => {
+      ctx.beginPath();
+      ctx.moveTo(-5.4, -2.8);
+      ctx.bezierCurveTo(-5.6, -7.8, -3.4, -10.2, 0.2, -10.0);
+      ctx.bezierCurveTo(3.8, -9.8, 5.4, -7.2, 5.2, -2.8);
+      ctx.closePath();
+    };
+    traceCrown();
+    ctx.fillStyle = c.hat;
+    ctx.fill();
+    ctx.save();
+    traceCrown();
+    ctx.clip();
+    ctx.fillStyle = c.hatDark;
+    ctx.fillRect(sunSide > 0 ? -6.2 : 0.4, -11, 5.8, 9);
+    ctx.fillStyle = c.hatLight;
+    ctx.beginPath();
+    ctx.ellipse(sunSide > 0 ? 1.8 : -1.8, -7.4, 2.2, 1.3, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Gold hatband
+    ctx.fillStyle = c.trim;
+    ctx.fillRect(-5.8, -4.5, 11.6, 1.5);
+    ctx.restore();
+    traceCrown();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.92;
+    ctx.stroke();
+
+    // Small brass hatband buckle
+    ctx.fillStyle = c.buckle;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.38;
+    traceRoundedRect(0.8, -4.9, 1.9, 1.9, 0.3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Graceful S-curved cavalier brim framing the brow
+    ctx.fillStyle = c.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.92;
+    ctx.beginPath();
+    ctx.moveTo(-10.8, -2.4);
+    ctx.bezierCurveTo(-6.2, -4.8, 4.8, -4.4, 10.6, -2.0);
+    ctx.bezierCurveTo(5.6, -0.9, -5.8, -0.8, -10.8, -2.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = c.hatLight;
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(-4.0, -3.3);
+    ctx.quadraticCurveTo(2.4, -3.5, 8.8, -2.1);
+    ctx.stroke();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // 10. Front sword arm (ONE continuous outline: puffed shoulder -> smooth elbow -> cuff -> gloved hand) + 120px sword
+  {
+    const sf = shoulderFront;
+    const ef = elbowFront;
+    const wf = hilt;
+
+    const dx1 = ef.x - sf.x, dy1 = ef.y - sf.y;
+    const l1 = Math.hypot(dx1, dy1) || 1;
+    const n1x = dy1 / l1, n1y = -dx1 / l1; // upper/outer normal
+
+    const dx2 = wf.x - ef.x, dy2 = wf.y - ef.y;
+    const l2 = Math.hypot(dx2, dy2) || 1;
+    const u2x = dx2 / l2, u2y = dy2 / l2;
+    const n2x = dy2 / l2, n2y = -dx2 / l2; // upper normal of forearm
+
+    const traceFrontArm = () => {
+      ctx.beginPath();
+      // Puffed shoulder top -> tapers to inner elbow -> forearm top -> flared gauntlet cuff -> fist -> forearm underside -> rounded outer elbow -> shoulder base
+      ctx.moveTo(sf.x - 2.6, sf.y - 2.6);
+      ctx.bezierCurveTo(
+        sf.x + dx1 * 0.22 + n1x * 5.2, sf.y + dy1 * 0.22 + n1y * 5.2,
+        sf.x + dx1 * 0.68 + n1x * 3.4, sf.y + dy1 * 0.68 + n1y * 3.4,
+        ef.x + (n1x + n2x) * 1.25, ef.y + (n1y + n2y) * 1.25
+      );
+      ctx.quadraticCurveTo(
+        ef.x + dx2 * 0.45 + n2x * 2.5, ef.y + dy2 * 0.45 + n2y * 2.5,
+        wf.x - u2x * 3.8 + n2x * 2.7, wf.y - u2y * 3.8 + n2y * 2.7
+      );
+      // Gauntlet & gloved palm around hilt
+      ctx.quadraticCurveTo(wf.x + u2x * 1.8 + n2x * 2.5, wf.y + u2y * 1.8 + n2y * 2.5, wf.x + u2x * 2.3, wf.y + u2y * 2.3);
+      ctx.quadraticCurveTo(wf.x + u2x * 1.6 - n2x * 2.6, wf.y + u2y * 1.6 - n2y * 2.6, wf.x - u2x * 3.8 - n2x * 2.8, wf.y - u2y * 3.8 - n2y * 2.8);
+      ctx.quadraticCurveTo(
+        ef.x + dx2 * 0.45 - n2x * 2.6, ef.y + dy2 * 0.45 - n2y * 2.6,
+        ef.x - (n1x + n2x) * 1.45, ef.y - (n1y + n2y) * 1.45
+      );
+      ctx.bezierCurveTo(
+        sf.x + dx1 * 0.62 - n1x * 3.3, sf.y + dy1 * 0.62 - n1y * 3.3,
+        sf.x + dx1 * 0.20 - n1x * 4.2, sf.y + dy1 * 0.20 - n1y * 4.2,
+        sf.x - 2.4, sf.y + 3.4
+      );
+      ctx.closePath();
+    };
+
+    traceFrontArm();
+    ctx.fillStyle = c.sleeve;
+    ctx.fill();
+
+    ctx.save();
+    traceFrontArm();
+    ctx.clip();
+
+    // Cel shading on underside of upper sleeve & forearm
+    ctx.fillStyle = c.sleeveDark;
+    ctx.beginPath();
+    ctx.moveTo(sf.x - 3, sf.y + 0.2);
+    ctx.lineTo(ef.x, ef.y);
+    ctx.lineTo(wf.x + 2, wf.y + 0.2);
+    ctx.lineTo(wf.x + 2, wf.y + 10);
+    ctx.lineTo(sf.x - 4, ef.y + 12);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = c.sleeveLight;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(sf.x - 0.5, sf.y - 3.0);
+    ctx.quadraticCurveTo(sf.x + dx1 * 0.35 + n1x * 3.8, sf.y + dy1 * 0.35 + n1y * 3.8, ef.x + n1x * 1.8, ef.y + n1y * 1.8);
+    ctx.stroke();
+
+    // Leather gauntlet cuff + gloved hand from forearm-end forward
+    const gStartX = wf.x - u2x * 4.2;
+    const gStartY = wf.y - u2y * 4.2;
+    ctx.fillStyle = c.glove;
+    ctx.beginPath();
+    ctx.moveTo(gStartX + n2x * 4.5, gStartY + n2y * 4.5);
+    ctx.lineTo(gStartX - n2x * 4.5, gStartY - n2y * 4.5);
+    ctx.lineTo(wf.x + u2x * 4.0 - n2x * 4.5, wf.y + u2y * 4.0 - n2y * 4.5);
+    ctx.lineTo(wf.x + u2x * 4.0 + n2x * 4.5, wf.y + u2y * 4.0 + n2y * 4.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = c.gloveDark;
+    ctx.beginPath();
+    ctx.moveTo(gStartX, gStartY);
+    ctx.lineTo(gStartX - n2x * 4.5, gStartY - n2y * 4.5);
+    ctx.lineTo(wf.x + u2x * 4.0 - n2x * 4.5, wf.y + u2y * 4.0 - n2y * 4.5);
+    ctx.lineTo(wf.x + u2x * 4.0, wf.y + u2y * 4.0);
+    ctx.closePath();
+    ctx.fill();
+
+    // White shirt cuff ruffle at gauntlet opening
+    ctx.strokeStyle = c.shirt;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(gStartX - n2x * 2.4, gStartY - n2y * 2.4);
+    ctx.quadraticCurveTo(gStartX - u2x * 0.6, gStartY - u2y * 0.6, gStartX + n2x * 2.4, gStartY + n2y * 2.4);
+    ctx.stroke();
+
+    // 3 short darker fold strokes on puffed upper sleeve & inner elbow
+    ctx.strokeStyle = c.coatFold;
+    ctx.lineWidth = 0.52;
+    ctx.beginPath();
+    ctx.moveTo(sf.x + dx1 * 0.16 + n1x * 2.8, sf.y + dy1 * 0.16 + n1y * 2.8);
+    ctx.quadraticCurveTo(sf.x + dx1 * 0.24, sf.y + dy1 * 0.24, sf.x + dx1 * 0.20 - n1x * 1.4, sf.y + dy1 * 0.20 - n1y * 1.4);
+    ctx.moveTo(sf.x + dx1 * 0.36 + n1x * 2.4, sf.y + dy1 * 0.36 + n1y * 2.4);
+    ctx.quadraticCurveTo(sf.x + dx1 * 0.42, sf.y + dy1 * 0.42, sf.x + dx1 * 0.38 - n1x * 1.1, sf.y + dy1 * 0.38 - n1y * 1.1);
+    ctx.moveTo(ef.x + (n1x + n2x) * 1.1, ef.y + (n1y + n2y) * 1.1);
+    ctx.lineTo(ef.x - (n1x + n2x) * 0.2, ef.y - (n1y + n2y) * 0.2);
+    ctx.stroke();
+
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.moveTo(gStartX - n2x * 2.9, gStartY - n2y * 2.9);
+    ctx.quadraticCurveTo(gStartX + u2x * 0.4, gStartY + u2y * 0.4, gStartX + n2x * 2.9, gStartY + n2y * 2.9);
+    ctx.stroke();
+    ctx.restore();
+
+    traceFrontArm();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.stroke();
+
+    // 11. Sword (~120 px = 33.4 vu blade, 4-5 px = 1.26 vu wide, steel highlight, crossguard)
+    const bLen = CONFIG.DUEL_SWORD_LENGTH;
+    const ux = Math.cos(bladeAngle);
+    const uy = Math.sin(bladeAngle);
+    const nx = -uy;
+    const ny = ux;
+    const guardX = wf.x + ux * 1.8;
+    const guardY = wf.y + uy * 1.8;
+    const tipX = guardX + ux * bLen;
+    const tipY = guardY + uy * bLen;
+    const halfW = CONFIG.DUEL_SWORD_WIDTH * 0.5;
+    const curve = c.curved ? -5.0 : 0;
+    const midX = guardX + ux * bLen * 0.54 + nx * curve;
+    const midY = guardY + uy * bLen * 0.54 + ny * curve;
+    const steps = 10;
+    const leftPts = [];
+    const rightPts = [];
+    const centerPts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const px = mt * mt * guardX + 2 * mt * t * midX + t * t * tipX;
+      const py = mt * mt * guardY + 2 * mt * t * midY + t * t * tipY;
+      const tx = 2 * mt * (midX - guardX) + 2 * t * (tipX - midX);
+      const ty = 2 * mt * (midY - guardY) + 2 * t * (tipY - midY);
+      const tl = Math.hypot(tx, ty) || 1;
+      const pnx = -ty / tl;
+      const pny = tx / tl;
+      const swell = c.curved ? (1 + 0.22 * Math.sin(t * Math.PI)) : 1;
+      const w = halfW * swell * (1 - 0.92 * t * t);
+      centerPts.push({ x: px, y: py });
+      leftPts.push({ x: px + pnx * w, y: py + pny * w });
+      rightPts.push({ x: px - pnx * w, y: py - pny * w });
+    }
+
+    const traceBlade = () => {
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0].x, leftPts[0].y);
+      for (let i = 1; i <= steps; i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+      for (let i = steps; i >= 0; i--) ctx.lineTo(rightPts[i].x, rightPts[i].y);
+      ctx.closePath();
+    };
+
+    // Crisp dark blade outline + two-tone steel bevels + white edge glint
+    traceBlade();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 1.15;
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE[229];
+    ctx.fill();
+
+    // Upper bevel bright steel fill
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0].x, leftPts[0].y);
+    for (let i = 1; i <= steps; i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    for (let i = steps; i >= 0; i--) ctx.lineTo(centerPts[i].x, centerPts[i].y);
+    ctx.closePath();
+    ctx.fillStyle = PALETTE[235];
+    ctx.fill();
+
+    // Specular steel highlight line
+    ctx.strokeStyle = CPC.WHITE;
+    ctx.lineWidth = 0.36;
+    ctx.beginPath();
+    ctx.moveTo(leftPts[1].x, leftPts[1].y);
+    for (let i = 2; i <= steps - 2; i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    ctx.stroke();
+
+    // Grip & brass pommel behind hilt
+    const pomX = wf.x - ux * 3.4;
+    const pomY = wf.y - uy * 3.4;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(pomX, pomY);
+    ctx.lineTo(guardX, guardY);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[114];
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE[150];
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.arc(pomX - ux * 0.8, pomY - uy * 0.8, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Curled gloved fingers wrapping over the grip (seamless continuation of the glove)
+    ctx.fillStyle = c.glove;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = thinOw;
+    ctx.beginPath();
+    ctx.ellipse(wf.x + ux * 0.2, wf.y + uy * 0.2, 1.85, 1.55, bladeAngle, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = c.gloveLight;
+    ctx.beginPath();
+    ctx.ellipse(wf.x + ux * 0.3 + nx * 0.45, wf.y + uy * 0.3 + ny * 0.45, 1.2, 0.65, bladeAngle, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ornate S-curved brass crossguard + side-ring + swept knuckle-bow
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.55;
+    ctx.beginPath();
+    ctx.moveTo(guardX - nx * 4.2 + ux * 0.5, guardY - ny * 4.2 + uy * 0.5);
+    ctx.quadraticCurveTo(guardX, guardY, guardX + nx * 4.2 - ux * 0.5, guardY + ny * 4.2 - uy * 0.5);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[151];
+    ctx.lineWidth = 0.82;
+    ctx.stroke();
+
+    // Swept brass knuckle-bow protecting the gloved hand
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(guardX - nx * 2.8, guardY - ny * 2.8);
+    ctx.quadraticCurveTo(wf.x - nx * 3.4, wf.y - ny * 3.4, pomX - ux * 0.5, pomY - uy * 0.5);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[150];
+    ctx.lineWidth = 0.58;
+    ctx.stroke();
+
+    // Decorative pas-d'ane ring on hilt
+    ctx.strokeStyle = PALETTE[152];
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.ellipse(guardX + ux * 0.8, guardY + uy * 0.8, 1.15, 0.85, bladeAngle, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (pName === "hit") {
+      ctx.strokeStyle = CPC.WHITE;
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 3; i++) {
+        const ang = -0.9 + i * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(chest.x + Math.cos(ang) * 9, chest.y + Math.sin(ang) * 9);
+        ctx.lineTo(chest.x + Math.cos(ang) * 15, chest.y + Math.sin(ang) * 15);
+        ctx.stroke();
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
 function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
   const info = poseInfo || { pose: "idle", t: 0, dur: 1, height: 1 };
+  const costume = getDuelCostume(fencer && fencer.faction, isPlayer);
+  if (isPlayer) {
+    drawFencer(ctx, cx, feetY, Object.assign({}, info, { facing, fallen }), costume);
+    return;
+  }
   const rig = getDuelRig(fencer, info, facing);
   const blade = getDuelBlade(fencer, info, facing);
-  const costume = getDuelCostume(fencer && fencer.faction, isPlayer);
   const outline = PALETTE[216];
   const ow = CONFIG.DUEL_BODY_OUTLINE;
 

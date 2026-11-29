@@ -98,13 +98,13 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
-   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, drawTreasureFragment, rollTavernMapEvent, restoreTreasureSave)
+   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, drawTreasureFragment, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, openTreasureMaps, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
-   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, updateSimulation, drawAiShips, drawPlayerShip)
+   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, drawAiShips, drawPlayerShip)
    - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawWindWidget, drawHudNotice, getChartCache, getMinimapWorldSize, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
@@ -3195,7 +3195,9 @@ const state = {
   logTab: "CAPTAIN",           // transient: captain log or maps tab
   mapIndex: 0,                 // transient: selected chart in the Maps tab
   tavernMapOffer: null,        // transient: { price, fake } shady seller offer
-  tavernOfferMsg: "",          // transient: tavern map event message
+  tavernOfferMsg: "",          // transient: tavern map event message (rendered)
+  tavernOfferKey: "",          // transient: STRING key for the tavern map line
+  tavernOfferArgs: null,       // transient: args used to rebuild that line
   treasureSites: [],           // saved: { id, lon, lat, seaLon, seaLat }
   maps: [],                    // saved: owned charts
   mapDug: Object.create(null), // saved: siteId -> day it was dug
@@ -3864,6 +3866,7 @@ function spendHalfDay() {
   while (state.dayProgress >= 1.0) {
     state.dayProgress -= 1.0;
     state.day++;
+    settleDailyUpkeep();
   }
 }
 
@@ -3973,12 +3976,12 @@ function isShadyPort(port) {
 // The seller's "fake" field is the fake chance for this port.
 function rollTavernMapEvent(port) {
   state.tavernMapOffer = null;
-  state.tavernOfferMsg = "";
+  clearTavernOfferMsg();
   if (state.maps.length >= CONFIG.TREASURE_MAP_MAX) return;
   if (!pickTreasureSiteForMap()) return;
   if (Math.random() < CONFIG.TAVERN_GIFT_CHANCE) {
     if (grantTreasureMap({ fakeChance: 0, source: "tavern" })) {
-      state.tavernOfferMsg = t("TREASURE_TAVERN_GIFT");
+      setTavernOfferMsg("TREASURE_TAVERN_GIFT", null);
     }
     return;
   }
@@ -3987,8 +3990,33 @@ function rollTavernMapEvent(port) {
     const price = CONFIG.MAP_PRICE_MIN + Math.floor(Math.random() * (span + 1));
     const fakeChance = isShadyPort(port) ? CONFIG.FAKE_MAP_HAVEN_CHANCE : CONFIG.FAKE_MAP_CHANCE;
     state.tavernMapOffer = { price, fake: fakeChance };
-    state.tavernOfferMsg = t("TREASURE_OFFER").replace("{price}", String(price));
+    setTavernOfferMsg("TREASURE_OFFER", { price });
   }
+}
+
+// The tavern map line stores its STRING key and args so a language toggle can
+// rebuild the visible text deterministically.
+function formatTavernOfferMsg(key, args) {
+  let text = t(key);
+  if (args) {
+    const names = Object.keys(args);
+    for (let i = 0; i < names.length; i++) {
+      text = text.replace("{" + names[i] + "}", String(args[names[i]]));
+    }
+  }
+  return text;
+}
+
+function setTavernOfferMsg(key, args) {
+  state.tavernOfferKey = key;
+  state.tavernOfferArgs = args || null;
+  state.tavernOfferMsg = formatTavernOfferMsg(key, args);
+}
+
+function clearTavernOfferMsg() {
+  state.tavernOfferKey = "";
+  state.tavernOfferArgs = null;
+  state.tavernOfferMsg = "";
 }
 
 // Nearest port, 8-way bearing from the port to the X and a distance in days.
@@ -6942,7 +6970,7 @@ function activateTavernButton(idx) {
       return;
     }
     state.tavernMapOffer = null;
-    state.tavernOfferMsg = "";
+    clearTavernOfferMsg();
     state.tavernMsgKey = "TREASURE_BOUGHT";
     addGoldFloat(-offer.price, 260, 150);
     saveGame();
@@ -6953,7 +6981,7 @@ function activateTavernButton(idx) {
     state.gold += value;
     state.relics = [];
     state.tavernMsgKey = "";
-    state.tavernOfferMsg = t("TREASURE_RELICS_SOLD").replace("{value}", String(value));
+    setTavernOfferMsg("TREASURE_RELICS_SOLD", { value });
     addGoldFloat(value, 260, 150);
     saveGame();
     playArcadeSound("sell");
@@ -7040,7 +7068,7 @@ function resetNewGame(specialtyId = "merchant") {
   state.logTab = "CAPTAIN";
   state.mapIndex = 0;
   state.tavernMapOffer = null;
-  state.tavernOfferMsg = "";
+  clearTavernOfferMsg();
   clearPriceCache();
   shipWakeTrail.length = 0;
   wakeSpawnAccum = 0;
@@ -7128,6 +7156,9 @@ function toggleLanguage() {
   document.documentElement.lang = state.lang;
   if (state.hudNoticeKey) {
     state.hudNoticeText = t(state.hudNoticeKey);
+  }
+  if (state.tavernOfferKey) {
+    state.tavernOfferMsg = formatTavernOfferMsg(state.tavernOfferKey, state.tavernOfferArgs);
   }
   playBeep(660, 0.06, 880);
 }
@@ -8753,6 +8784,40 @@ function isHullBlockedForPlayer(x, y, angle) {
   return false;
 }
 
+// Shared settlement for one elapsed game day: markets, sailor pools, captain
+// ageing, estate income and food/wage upkeep. Callers advance state.day first.
+function settleDailyUpkeep() {
+  recoverMarketsDaily();
+  refillSailorPoolsDaily();
+  updateCaptainDaily();
+  payLandIncomeIfDue();
+
+  const dailyFood = getDailyFoodRations();
+  const dailyGoldCost = getDailyTotalGoldCost();
+
+  // Deduct food rations
+  if (state.food >= dailyFood) {
+    state.food -= dailyFood;
+  } else {
+    state.food = 0;
+    if (state.crew > 5 && state.gold < dailyGoldCost) {
+      state.crew--;
+      state.ship.starveWarningTimer = 2.5;
+      playArcadeSound("warning");
+    }
+  }
+
+  // Deduct crew wages & food upkeep from gold
+  if (state.gold >= dailyGoldCost) {
+    state.gold -= dailyGoldCost;
+  } else {
+    state.gold = 0;
+    state.morale = Math.max(0, state.morale - 10);
+    state.ship.moraleWarningTimer = 2.8;
+    playArcadeSound("warning");
+  }
+}
+
 function updateSimulation(dt) {
   if (state.paused) return;
   if (state.screen === "DUEL") {
@@ -8931,35 +8996,7 @@ function updateSimulation(dt) {
     if (state.dayProgress >= 1.0) {
       state.dayProgress -= 1.0;
       state.day++;
-      recoverMarketsDaily();
-      refillSailorPoolsDaily();
-      updateCaptainDaily();
-      payLandIncomeIfDue();
-
-      const dailyFood = getDailyFoodRations();
-      const dailyGoldCost = getDailyTotalGoldCost();
-
-      // Deduct food rations
-      if (state.food >= dailyFood) {
-        state.food -= dailyFood;
-      } else {
-        state.food = 0;
-        if (state.crew > 5 && state.gold < dailyGoldCost) {
-          state.crew--;
-          state.ship.starveWarningTimer = 2.5;
-          playArcadeSound("warning");
-        }
-      }
-
-      // Deduct crew wages & food upkeep from gold
-      if (state.gold >= dailyGoldCost) {
-        state.gold -= dailyGoldCost;
-      } else {
-        state.gold = 0;
-        state.morale = Math.max(0, state.morale - 10);
-        state.ship.moraleWarningTimer = 2.8;
-        playArcadeSound("warning");
-      }
+      settleDailyUpkeep();
 
       // Rivers have toll posts and bandits instead of sea encounters.
       if (getRiverAt(state.ship.x, state.ship.y)) {
@@ -12364,10 +12401,11 @@ function drawTavernScreen() {
     const offerW = measureTextWidth(ctx, state.tavernOfferMsg, fOffer);
     if (offerW > 264) fOffer = Math.max(4.6, fOffer * (264 / offerW));
     const offerText = fitTextEllipsis(ctx, state.tavernOfferMsg, 264, fOffer);
-    drawText(ctx, offerText, 28, 129, CPC.SEPIA, null, fOffer);
+    drawText(ctx, offerText, 28, 121, CPC.SEPIA, null, fOffer);
   }
   if (state.tavernMsgKey) {
-    drawText(ctx, t(state.tavernMsgKey), 28, 129, CPC.FADED_RED, null, fSmall);
+    const msgText = fitTextEllipsis(ctx, t(state.tavernMsgKey), 264, fSmall);
+    drawText(ctx, msgText, 28, 129, CPC.FADED_RED, null, fSmall);
   }
   drawText(ctx, t("TAVERN_HINT"), 28, 137, CPC.SEPIA, null, fSmall);
 

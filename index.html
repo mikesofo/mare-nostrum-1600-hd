@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, createFamousCaptainShip, spawnFamousCaptains)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
-   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
+   - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, updateSimulation, drawAiShips, drawPlayerShip)
@@ -4614,10 +4614,29 @@ function buildPriceRumour() {
   };
 }
 
+// A tavern rumour naming a living famous captain and the port near their home waters.
+function buildFamousCaptainRumour() {
+  const ids = Object.keys(FAMOUS_CAPTAINS).filter((id) => !state.famousDefeated[id]);
+  if (ids.length === 0) return null;
+  const def = FAMOUS_CAPTAINS[ids[Math.floor(Math.random() * ids.length)]];
+  const homePort = getFamousHomePort(def);
+  if (!homePort) return null;
+  return {
+    text: t("FAMOUS_RUMOUR")
+      .replace("{name}", def.name[state.lang])
+      .replace("{place}", getPortDisplayName(homePort, false)),
+    ports: [homePort]
+  };
+}
+
 function generateTavernRumours() {
   const gathered = [];
   const priceRumour = buildPriceRumour();
   if (priceRumour) gathered.push(priceRumour);
+  if (Math.random() < CONFIG.FAMOUS_RUMOUR_CHANCE) {
+    const famousRumour = buildFamousCaptainRumour();
+    if (famousRumour) gathered.push(famousRumour);
+  }
   const pool = t("RUMOURS");
   if (Array.isArray(pool) && pool.length > 0) {
     const pick = pool[Math.floor(Math.random() * pool.length)];

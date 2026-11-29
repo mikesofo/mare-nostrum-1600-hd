@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -363,13 +363,28 @@ const CONFIG = {
   DUEL_TITLE_Y: 3,             // title text top edge
   DUEL_BAR_PLAYER: { x: 6, y: 20, w: 128, h: 16 },   // parchment stamina panel (player)
   DUEL_BAR_ENEMY: { x: 186, y: 20, w: 128, h: 16 },  // ... enemy
-  DUEL_DECK_TOP: 38,           // back edge of the ship deck
-  DUEL_DECK_BOTTOM: 178,       // front edge of the deck
-  DUEL_DECK_INSET_TOP: 14,     // deck side inset at the back
-  DUEL_DECK_INSET_BOTTOM: 28,  // deck side inset at the front
-  DUEL_PLAYER_X: 96,           // fencer home x positions
-  DUEL_ENEMY_X: 224,
-  DUEL_FENCER_FEET_Y: 150,     // where the fencers stand
+  DUEL_HORIZON_Y: 88,          // sea horizon in side view (sky+sea fills upper ~58%)
+  DUEL_RAIL_TOP_Y: 118,        // top handrail behind the fighters
+  DUEL_DECK_TOP: 134,          // back edge of the perspective deck strip (at the rail base)
+  DUEL_DECK_BOTTOM: 179,       // front edge of the perspective deck floor strip (lower ~30%)
+  DUEL_DECK_INSET_TOP: 12,     // deck side inset at the back rail
+  DUEL_DECK_INSET_BOTTOM: -6,  // deck widens toward the viewer in perspective
+  DUEL_PLAYER_X: 124,          // fencer home x positions (idle blades nearly meet)
+  DUEL_ENEMY_X: 196,
+  DUEL_FENCER_FEET_Y: 162,     // where the fencers stand on the deck floor strip
+  DUEL_FIGHTER_HEIGHT: 82,     // intended fighter height in view units (~300 px on screen)
+  DUEL_BLADE_LENGTH: 30.5,     // blade length in view units (~110 screen px)
+  DUEL_BLADE_WIDTH: 1.1,       // blade base width in view units (~4 screen px)
+  DUEL_BODY_OUTLINE: 1.0,      // dark body outline in view units (~3.6 screen px)
+  DUEL_ARM_UPPER: 13,          // sword-arm upper length in view units
+  DUEL_ARM_FORE: 12.5,         // sword-arm forearm length in view units
+  DUEL_GUARD_TARGETS: [        // idle hilt target (x,y) and blade angle per guard height
+    { x: 15, y: -68, angle: -0.85 }, // 0 = high guard
+    { x: 9,  y: -49, angle: -0.30 }, // 1 = middle guard
+    { x: 13, y: -43, angle: 0.72 }   // 2 = low guard
+  ],
+  DUEL_ATTACK_REACH: 14,       // extra hilt reach during a lunge (view units)
+  DUEL_LUNGE_SHIFT: 7,         // body shift forward during a lunge (view units)
   DUEL_HINT_Y: 181,            // bottom controls strip top edge
   DUEL_RAIL_SHIFT: 42,         // x shift at full advantage (pushed to the rail)
   DUEL_ATTACK_WINDUP: 0.20,    // seconds before a player thrust lands
@@ -3695,6 +3710,7 @@ function createDuelFencer(factionId, speed, maxStamina) {
     parry: null,
     recover: 0,
     flash: 0,
+    guardHeight: 1,
     aiTimer: 0
   };
 }
@@ -3809,6 +3825,7 @@ function startDuelAttack(fencer, height, telegraph) {
     telegraph,
     resolved: false
   };
+  fencer.guardHeight = height;
   if (!telegraph) playBeep(700, 0.03);
   return true;
 }
@@ -3820,6 +3837,7 @@ function startDuelParry(fencer, height) {
   if (fencer.stamina < CONFIG.DUEL_PARRY_STAMINA) return false;
   fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_PARRY_STAMINA);
   fencer.parry = { height, t: 0, duration: CONFIG.DUEL_PARRY_WINDOW * (1 + (fencer.speed - 1) * 0.25) };
+  fencer.guardHeight = height;
   return true;
 }
 
@@ -3961,20 +3979,269 @@ function duelFencerX(duel, who) {
 }
 
 function getDuelPose(fencer) {
+  const guardHeight = fencer && fencer.guardHeight != null ? fencer.guardHeight : 1;
   if (fencer.flash > 0) {
-    return { pose: "hit", t: CONFIG.DUEL_HIT_FLASH - fencer.flash, dur: CONFIG.DUEL_HIT_FLASH };
+    return { pose: "hit", t: CONFIG.DUEL_HIT_FLASH - fencer.flash, dur: CONFIG.DUEL_HIT_FLASH, height: guardHeight };
   }
   if (fencer.attack) {
     return {
       pose: fencer.attack.telegraph ? "telegraph" : "attack",
       t: fencer.attack.t,
-      dur: fencer.attack.windup + CONFIG.DUEL_ATTACK_LUNGE
+      dur: fencer.attack.windup + CONFIG.DUEL_ATTACK_LUNGE,
+      height: fencer.attack.height
     };
   }
   if (fencer.parry) {
-    return { pose: "parry", t: fencer.parry.t, dur: Math.max(0.001, fencer.parry.duration) };
+    return { pose: "parry", t: fencer.parry.t, dur: Math.max(0.001, fencer.parry.duration), height: fencer.parry.height };
   }
-  return { pose: "idle", t: 0, dur: 1 };
+  return { pose: "idle", t: 0, dur: 1, height: guardHeight };
+}
+
+// --- Duel rig helpers (drawing only; gameplay state stays untouched) ---
+function clampDuel(value, lo, hi) {
+  return value < lo ? lo : (value > hi ? hi : value);
+}
+
+function lerpDuel(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function smoothDuel(t) {
+  t = clampDuel(t, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// Two-bone IK from shoulder to target. The elbow always bends downward, so the
+// sword arm reads naturally at every guard height. Reach is clamped.
+function solveDuelArmIK(shoulderX, shoulderY, targetX, targetY, upperLen, foreLen) {
+  const dx = targetX - shoulderX;
+  const dy = targetY - shoulderY;
+  let dist = Math.hypot(dx, dy);
+  if (dist < 0.0001) dist = 0.0001;
+  const minReach = Math.max(0.2, Math.abs(upperLen - foreLen) + 0.35);
+  const maxReach = Math.max(minReach + 0.2, upperLen + foreLen - 0.35);
+  const reach = clampDuel(dist, minReach, maxReach);
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const cosA = clampDuel((reach * reach + upperLen * upperLen - foreLen * foreLen) / (2 * reach * upperLen), -1, 1);
+  const base = Math.atan2(uy, ux) + Math.acos(cosA);
+  return {
+    elbowX: shoulderX + Math.cos(base) * upperLen,
+    elbowY: shoulderY + Math.sin(base) * upperLen
+  };
+}
+
+function isDuelOttomanFamily(factionId) {
+  return factionId === "ottoman" || factionId === "barbary" || factionId === "morocco" ||
+    factionId === "crimea" || factionId === "wallachia";
+}
+
+// Costume colour set for a faction, built from PALETTE/CPC entries only.
+function getDuelCostume(factionId, isPlayer) {
+  const id = factionId || "corsairs";
+  const faction = FACTIONS[id] || FACTIONS.corsairs;
+  if (isPlayer || id === "venice") {
+    return {
+      kind: "venice", curved: false,
+      coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[161],
+      breeches: PALETTE[220], breechesLight: PALETTE[223],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
+      shirt: CPC.WHITE, trim: PALETTE[147],
+      hat: PALETTE[116], hatLight: PALETTE[121], hatDark: PALETTE[114],
+      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+    };
+  }
+  if (isDuelOttomanFamily(id)) {
+    return {
+      kind: "ottoman", curved: true,
+      coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[161],
+      breeches: PALETTE[220], breechesLight: PALETTE[223],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[146],
+      shirt: PALETTE[250], trim: PALETTE[147],
+      hat: CPC.WHITE, hatLight: CPC.WHITE, hatDark: PALETTE[231],
+      beard: PALETTE[128], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[128]
+    };
+  }
+  if (id === "malta") {
+    return {
+      kind: "malta", curved: false,
+      coat: PALETTE[219], coatLight: PALETTE[224], coatDark: PALETTE[217],
+      breeches: PALETTE[220], breechesLight: PALETTE[223],
+      boot: PALETTE[217], bootLight: PALETTE[221], bootCuff: PALETTE[224],
+      shirt: CPC.WHITE, trim: CPC.WHITE,
+      hat: PALETTE[218], hatLight: PALETTE[222], hatDark: PALETTE[216],
+      beard: PALETTE[219], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[219]
+    };
+  }
+  if (id === "maniots") {
+    return {
+      kind: "maniots", curved: false,
+      coat: PALETTE[194], coatLight: PALETTE[196], coatDark: PALETTE[192],
+      breeches: PALETTE[220], breechesLight: PALETTE[223],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
+      shirt: PALETTE[250], trim: PALETTE[122], vest: PALETTE[116],
+      hat: PALETTE[117], hatLight: PALETTE[122], hatDark: PALETTE[114],
+      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+    };
+  }
+  if (id === "corsairs") {
+    return {
+      kind: "corsair", curved: false,
+      coat: PALETTE[250], coatLight: CPC.WHITE, coatDark: PALETTE[229],
+      breeches: PALETTE[220], breechesLight: PALETTE[223],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
+      shirt: PALETTE[250], trim: PALETTE[164], vest: PALETTE[161],
+      hat: PALETTE[164], hatLight: PALETTE[166], hatDark: PALETTE[161],
+      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+    };
+  }
+  if (FACTIONS[id]) {
+    // European powers: doublet in the faction colour, flat cap (morion for Spain).
+    let coat = faction.color;
+    let coatLight = PALETTE[230];
+    let coatDark = PALETTE[219];
+    if (id === "england") { coat = PALETTE[162]; coatLight = PALETTE[165]; coatDark = PALETTE[160]; }
+    else if (id === "france") { coat = PALETTE[206]; coatLight = PALETTE[209]; coatDark = PALETTE[203]; }
+    else if (id === "dutch") { coat = PALETTE[193]; coatLight = PALETTE[196]; coatDark = PALETTE[190]; }
+    else if (id === "spain") { coat = PALETTE[204]; coatLight = PALETTE[230]; coatDark = PALETTE[202]; }
+    return {
+      kind: "europe", curved: false, weapon: id === "spain" ? "morion" : "flatcap",
+      coat, coatLight, coatDark,
+      breeches: PALETTE[220], breechesLight: PALETTE[223],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
+      shirt: CPC.WHITE, trim: PALETTE[147],
+      hat: PALETTE[116], hatLight: PALETTE[121], hatDark: PALETTE[114],
+      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+    };
+  }
+  // Unknown faction: generic corsair.
+  return getDuelCostume("corsairs", false);
+}
+
+// Joint positions in local coordinates facing right, feet at (0,0), y up = negative.
+function getDuelRig(fencer, poseInfo, facing) {
+  const info = poseInfo || { pose: "idle", t: 0, dur: 1, height: 1 };
+  const pose = info.pose || "idle";
+  const height = clampDuel(Math.round(info.height == null ? 1 : info.height), 0, 2);
+  const pt = clampDuel(info.dur > 0 ? info.t / info.dur : 0, 0, 1);
+  const facingRight = facing >= 0 ? 1 : -1;
+  const phase = facingRight > 0 ? 0 : 1.7;
+  const breathe = Math.sin(state.animTime * 2.2 + phase);
+  const sway = Math.sin(state.animTime * 1.7 + phase);
+
+  const targets = CONFIG.DUEL_GUARD_TARGETS[height] || CONFIG.DUEL_GUARD_TARGETS[1];
+  let hiltTX = targets.x;
+  let hiltTY = targets.y;
+  let bladeAngle = targets.angle + sway * 0.012;
+  let lean = 0;
+  let lunge = 0;
+  let chestLift = breathe * 0.5;
+  let headTilt = 0;
+
+  if (pose === "attack") {
+    const resolveFrac = CONFIG.DUEL_ATTACK_WINDUP / (CONFIG.DUEL_ATTACK_WINDUP + CONFIG.DUEL_ATTACK_LUNGE);
+    const ext = smoothDuel(pt / Math.max(0.05, resolveFrac * 1.02));
+    lunge = CONFIG.DUEL_LUNGE_SHIFT * ext;
+    hiltTX += CONFIG.DUEL_ATTACK_REACH * ext;
+    hiltTY = lerpDuel(targets.y, [-66, -56, -44][height], ext) - breathe * 0.2;
+    bladeAngle = lerpDuel(targets.angle, [-0.10, 0.0, 0.16][height], ext);
+    lean = ext * 1.6;
+    headTilt = 0.06 * ext;
+    chestLift += -1.0 * ext;
+  } else if (pose === "telegraph") {
+    const lungeFrac = CONFIG.DUEL_ATTACK_LUNGE / (CONFIG.DUEL_AI_TELEGRAPH + CONFIG.DUEL_ATTACK_LUNGE);
+    const windupEnd = 1 - lungeFrac;
+    if (pt > windupEnd) {
+      const ext = smoothDuel((pt - windupEnd) / Math.max(0.02, lungeFrac));
+      lunge = CONFIG.DUEL_LUNGE_SHIFT * ext;
+      hiltTX += CONFIG.DUEL_ATTACK_REACH * ext;
+      hiltTY = lerpDuel(targets.y, [-66, -56, -44][height], ext);
+      bladeAngle = lerpDuel(targets.angle, [-0.10, 0.0, 0.16][height], ext);
+      lean = ext * 1.6;
+    } else {
+      const lift = smoothDuel(pt / Math.max(0.05, windupEnd * 0.9));
+      hiltTX -= 5 * lift;
+      hiltTY -= 5 * lift;
+      bladeAngle -= 0.38 * lift;
+      lean = -2.2 * lift;
+      lunge = -1.2 * lift;
+      headTilt = -0.05 * lift;
+    }
+  } else if (pose === "parry") {
+    const p = smoothDuel(pt / 0.3);
+    hiltTX += 3.5 * p;
+    hiltTY -= 4 * p;
+    bladeAngle -= 0.55 * p;
+    lean = -1.5 * p;
+  } else if (pose === "hit") {
+    const recoil = Math.sin(Math.min(1, clampDuel(pt, 0, 1) * 1.35) * Math.PI);
+    lunge = -5 * recoil;
+    lean = -3 * recoil;
+    headTilt = -0.16 * recoil;
+    hiltTX -= 4 * recoil;
+    hiltTY += 3 * recoil;
+    bladeAngle += 0.32 * recoil;
+    chestLift += 1.2 * recoil;
+  }
+
+  const hipY = -41 + (pose === "attack" || pose === "telegraph" ? 1.4 * clampDuel(pt / 0.58, 0, 1) : 0);
+  const hips = { x: lunge, y: hipY - breathe * 0.18 };
+  const chest = { x: 2 + lunge + lean, y: -57 - chestLift };
+  const neck = { x: 3 + lunge + lean * 1.1, y: -63 - chestLift * 1.1 };
+  const head = { x: 4 + lunge + lean * 1.2, y: -71 - chestLift * 1.2 };
+  const shoulderFront = { x: 6 + lunge + lean, y: -61 - chestLift };
+  const shoulderBack = { x: -3 + lunge + lean * 0.8, y: -60 - chestLift };
+  const hipFront = { x: 3 + lunge * 0.8, y: hipY };
+  const hipBack = { x: -4 + lunge * 0.8, y: hipY };
+
+  // Wide fencing stance: lead foot forward, both knees soft.
+  const ankleFront = { x: 15 + lunge, y: 0 };
+  const ankleBack = { x: -17 + lunge, y: 0 };
+  const kneeFront = { x: 13 + lunge + (pose === "attack" || pose === "telegraph" ? 1.2 : 0), y: -22 };
+  const kneeBack = { x: -14 + lunge, y: -21 };
+
+  // Sword hand target, solved with two-bone IK from the front shoulder.
+  const hilt = { x: hiltTX + lunge + lean * 0.6, y: hiltTY };
+  const ik = solveDuelArmIK(shoulderFront.x, shoulderFront.y, hilt.x, hilt.y,
+    CONFIG.DUEL_ARM_UPPER, CONFIG.DUEL_ARM_FORE);
+
+  // Back arm raised behind for balance.
+  const backHand = { x: -18 + lunge + lean * 0.8, y: -73 - chestLift };
+  const backIk = solveDuelArmIK(shoulderBack.x, shoulderBack.y, backHand.x, backHand.y, 11.5, 10.5);
+
+  return {
+    pose, guardHeight: height, facing: facingRight,
+    hips, chest, neck, head, headR: 7.2,
+    shoulderFront, shoulderBack,
+    elbowFront: { x: ik.elbowX, y: ik.elbowY },
+    wristFront: { x: hilt.x, y: hilt.y },
+    hilt: { x: hilt.x, y: hilt.y },
+    elbowBack: { x: backIk.elbowX, y: backIk.elbowY },
+    handBack: { x: backHand.x, y: backHand.y },
+    hipFront, hipBack,
+    kneeFront, kneeBack, ankleFront, ankleBack,
+    footFront: { x: ankleFront.x + 7, y: -0.4 },
+    footBack: { x: ankleBack.x + 6, y: -0.4 },
+    lean, lunge, chestLift, headTilt, breathe, bladeAngle
+  };
+}
+
+// Blade line derived from the rig. Positions are local (feet at 0,0, facing right);
+// angle is the on-screen angle so contact geometry can reuse it later.
+function getDuelBlade(fencer, poseInfo, facing) {
+  const rig = getDuelRig(fencer, poseInfo, facing);
+  const len = CONFIG.DUEL_BLADE_LENGTH;
+  const a = rig.bladeAngle;
+  const hiltX = rig.hilt.x;
+  const hiltY = rig.hilt.y;
+  const tipX = hiltX + Math.cos(a) * len;
+  const tipY = hiltY + Math.sin(a) * len;
+  const curved = isDuelOttomanFamily(fencer && fencer.faction);
+  return {
+    hiltX, hiltY, tipX, tipY,
+    angle: facing < 0 ? Math.PI - a : a,
+    curved
+  };
 }
 
 function updateDuelSimulation(dt) {
@@ -10462,18 +10729,41 @@ function drawBattleScreen() {
   drawText(ctx, btmStr, 3 + padX, btmY + padY - 0.3, CPC.INK_BROWN, null, fHint);
 }
 
-// Paper stamina panel with a faction-coloured bar (values are placeholders in step 1)
+// Paper stamina panel with captain label, small faction flag and faction-coloured bar.
 function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
   const faction = FACTIONS[factionId] || FACTIONS.venice;
   const frac = Math.max(0, Math.min(1, maxStamina > 0 ? stamina / maxStamina : 0));
 
   drawRoundedPanel(rect.x, rect.y, rect.w, rect.h, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
-  drawText(ctx, label, rect.x + 4, rect.y + 1.8, CPC.INK_BROWN, null, 5.2);
+
+  // Small faction flag pennant next to the captain's label
+  const fx = rect.x + 4;
+  const fy = rect.y + 2.1;
+  ctx.strokeStyle = CPC.INK_BROWN;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy - 0.3);
+  ctx.lineTo(fx, fy + 5.6);
+  ctx.stroke();
+  ctx.fillStyle = faction.color;
+  ctx.strokeStyle = PALETTE[216];
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.moveTo(fx + 0.3, fy);
+  ctx.lineTo(fx + 6.8, fy + 0.4);
+  ctx.lineTo(fx + 5.6, fy + 2.1);
+  ctx.lineTo(fx + 6.8, fy + 3.8);
+  ctx.lineTo(fx + 0.3, fy + 4.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawText(ctx, label, rect.x + 12.5, rect.y + 1.8, CPC.INK_BROWN, null, 5.1);
 
   const pct = `${Math.round(frac * 100)}%`;
   const rightStr = `${t("DUEL_STAMINA")} ${pct}`;
-  const rightW = measureTextWidth(ctx, rightStr, 4.8);
-  drawText(ctx, rightStr, rect.x + rect.w - 4 - rightW, rect.y + 2, CPC.SEPIA, null, 4.8);
+  const rightW = measureTextWidth(ctx, rightStr, 4.7);
+  drawText(ctx, rightStr, rect.x + rect.w - 4 - rightW, rect.y + 2, CPC.SEPIA, null, 4.7);
 
   const tx = rect.x + 4;
   const ty = rect.y + 8.8;
@@ -10497,213 +10787,649 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
 }
 
 // Chunky cartoon fencer standing on the deck; facing +1 looks right, -1 looks left.
-// pose: idle | attack | telegraph | parry | hit; poseT/poseDur drive the animation.
-function drawDuelFencer(cx, feetY, facing, factionId, isPlayer, pose = "idle", poseT = 0, poseDur = 1, fallen = false) {
-  const faction = FACTIONS[factionId] || FACTIONS.venice;
-  const body = faction.color;
-  const outline = PALETTE[216];
-  const skin = PALETTE[127];
-  const breeches = PALETTE[117];
-  const boot = PALETTE[114];
-  const hat = PALETTE[116];
-  const now = state.animTime;
-  const bob = Math.sin(now * 2.2 + (isPlayer ? 0 : 1.7)) * 0.8;
-  const pt = Math.max(0, Math.min(1, poseDur > 0 ? poseT / poseDur : 0));
-  const lunge = pose === "attack" ? Math.sin(pt * Math.PI) * 8 : pose === "hit" ? -4 : 0;
+// fencer supplies faction/guard/flash state; poseInfo comes from getDuelPose.
 
-  ctx.save();
-  ctx.translate(cx + facing * lunge, feetY + bob);
-  ctx.scale(facing, 1);
-  if (fallen) ctx.rotate(-1.15);
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
-  // Deck shadow
-  ctx.fillStyle = PALETTE[113];
+// Filled tapered capsule with rounded ends (body parts are shapes, not stick lines).
+function duelTraceCapsule(ax, ay, bx, by, ra, rb) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy) || 0.0001;
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
   ctx.beginPath();
-  ctx.ellipse(0, 1, 13, 3.4, 0, 0, Math.PI * 2);
+  ctx.moveTo(ax + nx * ra, ay + ny * ra);
+  ctx.lineTo(bx + nx * rb, by + ny * rb);
+  ctx.quadraticCurveTo(bx + ux * rb * 1.35, by + uy * rb * 1.35, bx - nx * rb, by - ny * rb);
+  ctx.lineTo(ax - nx * ra, ay - ny * ra);
+  ctx.quadraticCurveTo(ax - ux * ra * 1.35, ay - uy * ra * 1.35, ax + nx * ra, ay + ny * ra);
+  ctx.closePath();
+}
+
+function duelCapsule(ax, ay, bx, by, ra, rb, fill, toon, outline, outlineW) {
+  ctx.fillStyle = outline;
+  duelTraceCapsule(ax, ay, bx, by, ra + outlineW * 0.55, rb + outlineW * 0.55);
   ctx.fill();
+  ctx.fillStyle = fill;
+  duelTraceCapsule(ax, ay, bx, by, ra, rb);
+  ctx.fill();
+  if (toon) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const side = ny <= 0 ? 1 : -1;
+    const ox = nx * side * ra * 0.34;
+    const oy = ny * side * ra * 0.34 - Math.max(0.15, ra * 0.16);
+    ctx.fillStyle = toon;
+    duelTraceCapsule(ax + ox, ay + oy, bx + ox, by + oy, ra * 0.42, rb * 0.42);
+    ctx.fill();
+  }
+}
 
-  // Cape behind the body
-  ctx.fillStyle = body;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.4;
+function duelEllipse(x, y, rx, ry, fill, toon, outline, outlineW) {
+  ctx.fillStyle = outline;
   ctx.beginPath();
-  ctx.moveTo(-8, -45);
-  ctx.lineTo(-17, -18);
-  ctx.lineTo(-5, -21);
+  ctx.ellipse(x, y, rx + outlineW * 0.5, ry + outlineW * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (toon) {
+    ctx.fillStyle = toon;
+    ctx.beginPath();
+    ctx.ellipse(x - rx * 0.18, y - ry * 0.3, rx * 0.46, ry * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function duelFoot(ankleX, ankleY, costume, outline, outlineW) {
+  ctx.fillStyle = costume.boot;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = outlineW;
+  ctx.beginPath();
+  ctx.moveTo(ankleX - 2.8, ankleY - 6.0);
+  ctx.lineTo(ankleX + 4.2, ankleY - 5.2);
+  ctx.quadraticCurveTo(ankleX + 7.4, ankleY - 3.4, ankleX + 7.0, ankleY - 0.4);
+  ctx.lineTo(ankleX - 3.0, ankleY - 0.2);
+  ctx.quadraticCurveTo(ankleX - 3.4, ankleY - 3.0, ankleX - 2.8, ankleY - 6.0);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Legs and boots
-  ctx.fillStyle = breeches;
+  ctx.fillStyle = costume.bootLight;
+  ctx.beginPath();
+  ctx.moveTo(ankleX - 2.2, ankleY - 5.4);
+  ctx.lineTo(ankleX + 3.6, ankleY - 4.8);
+  ctx.lineTo(ankleX + 1.2, ankleY - 3.6);
+  ctx.lineTo(ankleX - 2.4, ankleY - 3.9);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function duelDrawTorso(rig, costume) {
+  const outline = PALETTE[216];
+  const ow = CONFIG.DUEL_BODY_OUTLINE;
+  const lean = rig.lean;
+  const shift = rig.lunge;
+  const kaftan = costume.kind === "ottoman";
+  const longCoat = kaftan || costume.kind === "malta";
+  const bottomY = longCoat ? -31 : -39;
+  const bottomX = longCoat ? (kaftan ? 11.5 : 9.6) : 7.4;
+  const waistX = kaftan ? 9.5 : 7.6;
+  const shoulderX = 11.4;
+  const topY = -62;
+
+  const traceTorso = () => {
+    ctx.beginPath();
+    ctx.moveTo(-bottomX + shift, bottomY);
+    ctx.quadraticCurveTo(-waistX + shift, -46, -shoulderX + shift + lean, -57);
+    ctx.quadraticCurveTo(-shoulderX + shift + lean, -60.5, -6 + shift + lean, topY);
+    ctx.lineTo(6 + shift + lean, topY);
+    ctx.quadraticCurveTo(shoulderX + shift + lean, -60.5, shoulderX + shift + lean, -57);
+    ctx.quadraticCurveTo(waistX + shift, -46, bottomX + shift, bottomY);
+    ctx.quadraticCurveTo(shift, bottomY + 2.2, -bottomX + shift, bottomY);
+    ctx.closePath();
+  };
+  traceTorso();
+  ctx.fillStyle = costume.coat;
+  ctx.fill();
+
+  // Two-tone cel shading, light from above.
+  ctx.save();
+  traceTorso();
+  ctx.clip();
+  ctx.fillStyle = costume.coatDark;
+  ctx.fillRect(-14 + shift, -64, 8, 36);
+  ctx.fillStyle = costume.coatLight;
+  ctx.beginPath();
+  ctx.ellipse(shift - 1 + lean, -56, 5.4, 7.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(shift + lean - 2, -62, 6, 3);
+  ctx.restore();
+
+  traceTorso();
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.3;
-  traceRoundedRect(-11, -26, 8, 26, 3);
-  ctx.fill();
-  ctx.stroke();
-  traceRoundedRect(3, -26, 8, 26, 3);
-  ctx.fill();
+  ctx.lineWidth = ow;
   ctx.stroke();
 
-  ctx.fillStyle = boot;
-  traceRoundedRect(-12, -8, 10, 8, 2.5);
-  ctx.fill();
-  ctx.stroke();
-  traceRoundedRect(2, -8, 10, 8, 2.5);
-  ctx.fill();
-  ctx.stroke();
-
-  // Coat and belt
-  ctx.fillStyle = body;
-  ctx.lineWidth = 1.6;
-  traceRoundedRect(-12, -48, 24, 26, 6);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = CPC.SEPIA;
-  ctx.lineWidth = 1.0;
-  traceRoundedRect(-12, -27, 24, 4, 1.5);
-  ctx.fill();
-  ctx.stroke();
-
-  // Sword arm pose (hand and blade positions used by the arm and the rapier)
-  let sx = 21;
-  let sy = -33;
-  let tx = 38;
-  let ty = -52;
-  if (pose === "attack") {
-    const reach = Math.sin(pt * Math.PI);
-    sx = 21 + reach * 5;
-    sy = -34;
-    tx = 38 + reach * 13;
-    ty = -52 + reach * 10;
-  } else if (pose === "telegraph") {
-    const lift = Math.min(1, pt * 1.8);
-    sx = 19;
-    sy = -36 - lift * 5;
-    tx = 35;
-    ty = -58 - lift * 6;
-  } else if (pose === "parry") {
-    sx = 18;
-    sy = -44;
-    tx = 33;
-    ty = -64;
+  // Belt / sash.
+  if (kaftan || costume.kind === "venice" || costume.kind === "maniots" || costume.kind === "corsair") {
+    const beltY = -41;
+    duelCapsule(shift - 9, beltY, shift + 9, beltY - 1.2, 2.0, 2.2,
+      costume.trim, null, outline, ow * 0.7);
+    if (kaftan) {
+      ctx.fillStyle = costume.trim;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = ow * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(shift - 8, beltY);
+      ctx.quadraticCurveTo(shift - 12, -34, shift - 10, -27);
+      ctx.lineTo(shift - 6, -29);
+      ctx.quadraticCurveTo(shift - 7, -35, shift - 5, beltY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
-  // Arms (the sword arm reaches the posed hand so the weapon never floats)
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 5.2;
-  ctx.beginPath();
-  ctx.moveTo(-7, -43);
-  ctx.lineTo(-13, -31);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(7, -44);
-  ctx.lineTo(sx - 1, sy + 1);
-  ctx.stroke();
+  // Corsair / Maniot vest panels.
+  if (costume.kind === "corsair" || costume.kind === "maniots") {
+    ctx.fillStyle = costume.vest;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(shift - 6.4 + lean, -58);
+    ctx.lineTo(shift - 1.2 + lean, -57);
+    ctx.lineTo(shift - 0.4 + lean, -42);
+    ctx.lineTo(shift - 6.2, -42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(shift + 6.4 + lean, -58);
+    ctx.lineTo(shift + 1.2 + lean, -57);
+    ctx.lineTo(shift + 0.6 + lean, -42);
+    ctx.lineTo(shift + 6.2, -42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
 
-  ctx.strokeStyle = body;
-  ctx.lineWidth = 3.4;
-  ctx.beginPath();
-  ctx.moveTo(-7, -43);
-  ctx.lineTo(-13, -31);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(7, -44);
-  ctx.lineTo(sx - 1, sy + 1);
-  ctx.stroke();
+  // Maltese white cross on the dark surcoat.
+  if (costume.kind === "malta") {
+    ctx.fillStyle = CPC.WHITE;
+    traceRoundedRect(shift + lean - 1.6, -57, 3.2, 11, 0.8);
+    ctx.fill();
+    traceRoundedRect(shift + lean - 4.4, -53.2, 9, 3.2, 0.8);
+    ctx.fill();
+  }
 
-  ctx.fillStyle = skin;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.1;
+  // White ruff collar for the European costumes.
+  if (costume.kind === "venice" || costume.kind === "europe" || costume.kind === "malta") {
+    ctx.fillStyle = CPC.WHITE;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.75;
+    ctx.beginPath();
+    ctx.ellipse(rig.neck.x, rig.neck.y + 0.6, 6.8, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(rig.neck.x + i * 2.6, rig.neck.y - 0.9, 1.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function duelDrawHead(rig, costume) {
+  const outline = PALETTE[216];
+  const ow = 0.9;
+  ctx.save();
+  ctx.translate(rig.head.x, rig.head.y);
+  ctx.rotate(rig.headTilt || 0);
+
+  // Neck.
+  duelCapsule(0, 7.6, 0.2, 2.4, 2.6, 3.0, costume.skin, costume.skinShade, outline, ow);
+
+  // Head shape.
+  ctx.fillStyle = outline;
   ctx.beginPath();
-  ctx.arc(sx, sy, 2.6, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 7.4, 8.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = costume.skin;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6.6, 7.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6.6, 7.2, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = costume.skinShade;
+  ctx.beginPath();
+  ctx.ellipse(-2.4, 2.4, 5.2, 5.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Ear.
+  ctx.fillStyle = costume.skinShade;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.55;
+  ctx.beginPath();
+  ctx.ellipse(-5.5, 0.6, 1.7, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
+  // Nose.
+  ctx.fillStyle = costume.skin;
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 0.55;
   ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(tx, ty);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[221];
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(sx + 0.5, sy - 0.5);
-  ctx.lineTo(tx, ty);
+  ctx.moveTo(5.0, -1.6);
+  ctx.quadraticCurveTo(8.2, 0.2, 5.4, 2.0);
+  ctx.lineTo(4.6, 0.4);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
 
-  const dx = tx - sx;
-  const dy = ty - sy;
-  const dl = Math.hypot(dx, dy) || 1;
-  const px = -dy / dl;
-  const py = dx / dl;
-  ctx.strokeStyle = CPC.MUTED_GOLD;
-  ctx.lineWidth = 1.5;
+  // Eye and brow.
+  ctx.fillStyle = PALETTE[216];
   ctx.beginPath();
-  ctx.moveTo(sx - px * 2.6, sy - py * 2.6);
-  ctx.lineTo(sx + px * 2.6, sy + py * 2.6);
+  ctx.ellipse(3.0, -1.8, 0.75, 1.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = costume.hair;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(1.8, -3.4);
+  ctx.lineTo(4.3, -3.0);
   ctx.stroke();
 
-  if (pose === "telegraph") {
+  // Moustache and beard.
+  ctx.fillStyle = costume.beard;
+  if (costume.kind === "ottoman" || costume.kind === "corsair") {
+    ctx.beginPath();
+    ctx.moveTo(-2.8, 2.6);
+    ctx.lineTo(4.6, 2.6);
+    ctx.quadraticCurveTo(3.0, 7.6, -0.2, 7.4);
+    ctx.quadraticCurveTo(-3.4, 6.6, -2.8, 2.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-3.6, 3.4);
+    ctx.quadraticCurveTo(0.8, 2.0, 5.0, 3.2);
+    ctx.quadraticCurveTo(1.2, 4.4, -3.6, 3.4);
+    ctx.fill();
+  } else if (costume.kind === "maniots") {
+    ctx.beginPath();
+    ctx.moveTo(-4.0, 3.0);
+    ctx.quadraticCurveTo(0.8, 1.6, 5.4, 3.2);
+    ctx.quadraticCurveTo(1.0, 5.6, -4.0, 3.0);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(1.8, 3.6, 3.1, 1.1, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-2.6, 5.4);
+    ctx.quadraticCurveTo(0.2, 7.6, 3.4, 5.6);
+    ctx.quadraticCurveTo(0.4, 6.4, -2.6, 5.4);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function duelDrawHat(rig, costume) {
+  const outline = PALETTE[216];
+  const ow = 0.9;
+  const kind = costume.kind;
+  ctx.save();
+  ctx.translate(rig.head.x, rig.head.y);
+  ctx.rotate(rig.headTilt || 0);
+
+  if (kind === "venice") {
+    ctx.fillStyle = costume.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.ellipse(0, -5.4, 12.0, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    traceRoundedRect(-4.6, -13.2, 9.2, 7.6, 3.0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = costume.hatLight;
+    traceRoundedRect(-3.4, -12.2, 4.4, 1.6, 0.8);
+    ctx.fill();
+    // Feather.
+    ctx.fillStyle = CPC.WHITE;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(2.6, -11.4);
+    ctx.quadraticCurveTo(-3.4, -16.4, -7.2, -20.6);
+    ctx.quadraticCurveTo(-1.2, -15.6, 3.6, -10.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === "ottoman") {
+    ctx.fillStyle = costume.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.ellipse(0, -6.2, 7.8, 5.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-0.4, -9.8, 6.4, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-0.8, -13.0, 2.4, 1.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = costume.hatDark;
+    ctx.lineWidth = 0.45;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-7.0, -5.0 + i * 1.4);
+      ctx.quadraticCurveTo(0, -7.6 + i * 1.4, 7.0, -5.0 + i * 1.4);
+      ctx.stroke();
+    }
+  } else if (kind === "malta") {
+    ctx.fillStyle = costume.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.ellipse(0, -6.6, 7.0, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = costume.hatLight;
+    ctx.beginPath();
+    ctx.ellipse(-1.6, -8.0, 3.2, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = CPC.WHITE;
+    traceRoundedRect(-4.6, -5.4, 9.2, 1.3, 0.5);
+    ctx.fill();
+  } else if (kind === "maniots") {
+    ctx.fillStyle = costume.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.moveTo(-8.2, -4.2);
+    ctx.lineTo(-7.4, -10.4);
+    ctx.lineTo(-4.4, -9.0);
+    ctx.lineTo(-1.8, -13.6);
+    ctx.lineTo(1.4, -10.0);
+    ctx.lineTo(4.6, -13.0);
+    ctx.lineTo(6.6, -9.0);
+    ctx.lineTo(8.4, -4.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = costume.hatLight;
+    ctx.beginPath();
+    ctx.ellipse(0, -7.2, 5.4, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "corsair") {
+    ctx.fillStyle = costume.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.ellipse(0, -5.6, 7.2, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-5.6, -5.4);
+    ctx.quadraticCurveTo(-11.4, -2.4, -14.4, -7.6);
+    ctx.quadraticCurveTo(-10.0, -9.0, -7.0, -6.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (costume.weapon === "morion") {
+    ctx.fillStyle = PALETTE[229];
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.ellipse(0, -5.0, 9.8, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -8.4, 6.0, 4.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[233];
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, -12.8);
+    ctx.quadraticCurveTo(-1.0, -8.4, 0, -4.2);
+    ctx.stroke();
+  } else {
+    // Flat cap.
+    ctx.fillStyle = costume.hat;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.beginPath();
+    ctx.ellipse(0, -5.2, 9.2, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -8.2, 5.8, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = costume.hatLight;
+    ctx.beginPath();
+    ctx.ellipse(-1.4, -9.0, 3.0, 1.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function duelDrawSword(blade, costume) {
+  const outline = PALETTE[216];
+  const steel = PALETTE[231];
+  const steelLight = PALETTE[235];
+  const gold = PALETTE[147];
+  const goldLight = PALETTE[149];
+  const hx = blade.hiltX;
+  const hy = blade.hiltY;
+  const dx = blade.tipX - hx;
+  const dy = blade.tipY - hy;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
+  const halfW = CONFIG.DUEL_BLADE_WIDTH * 0.5;
+  const curve = blade.curved ? -3.6 : 0;
+  const cxp = hx + ux * len * 0.5 + nx * curve;
+  const cyp = hy + uy * len * 0.5 + ny * curve;
+  const steps = 9;
+
+  const buildBlade = (extra) => {
+    const left = [];
+    const right = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const px = mt * mt * hx + 2 * mt * t * cxp + t * t * blade.tipX;
+      const py = mt * mt * hy + 2 * mt * t * cyp + t * t * blade.tipY;
+      const tx = 2 * mt * (cxp - hx) + 2 * t * (blade.tipX - cxp);
+      const ty = 2 * mt * (cyp - hy) + 2 * t * (blade.tipY - cyp);
+      const tl = Math.hypot(tx, ty) || 1;
+      const pnx = -ty / tl;
+      const pny = tx / tl;
+      const w = halfW * (1 - t * 0.96) + extra;
+      left.push({ x: px + pnx * w, y: py + pny * w });
+      right.push({ x: px - pnx * w, y: py - pny * w });
+    }
+    return { left, right };
+  };
+
+  const outer = buildBlade(0.42);
+  const inner = buildBlade(0);
+
+  ctx.beginPath();
+  ctx.moveTo(outer.left[0].x, outer.left[0].y);
+  for (let i = 1; i <= steps; i++) ctx.lineTo(outer.left[i].x, outer.left[i].y);
+  for (let i = steps; i >= 0; i--) ctx.lineTo(outer.right[i].x, outer.right[i].y);
+  ctx.closePath();
+  ctx.fillStyle = outline;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(inner.left[0].x, inner.left[0].y);
+  for (let i = 1; i <= steps; i++) ctx.lineTo(inner.left[i].x, inner.left[i].y);
+  for (let i = steps; i >= 0; i--) ctx.lineTo(inner.right[i].x, inner.right[i].y);
+  ctx.closePath();
+  ctx.fillStyle = steel;
+  ctx.fill();
+
+  // One-pixel highlight along the upper edge.
+  ctx.strokeStyle = steelLight;
+  ctx.lineWidth = 0.3;
+  ctx.beginPath();
+  for (let i = 1; i <= steps - 1; i++) {
+    const pt = inner.left[i];
+    if (i === 1) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.stroke();
+
+  // Crossguard at the hilt.
+  duelCapsule(hx - nx * 3.2, hy - ny * 3.2, hx + nx * 3.2, hy + ny * 3.2,
+    0.55, 0.55, gold, goldLight, outline, 0.5);
+
+  // Grip and pommel behind the guard.
+  duelCapsule(hx - ux * 4.6, hy - uy * 4.6, hx - ux * 0.4, hy - uy * 0.4,
+    0.85, 0.95, PALETTE[115], PALETTE[120], outline, 0.55);
+  duelEllipse(hx - ux * 5.0, hy - uy * 5.0, 1.0, 1.0, gold, goldLight, outline, 0.45);
+}
+
+function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
+  const info = poseInfo || { pose: "idle", t: 0, dur: 1, height: 1 };
+  const rig = getDuelRig(fencer, info, facing);
+  const blade = getDuelBlade(fencer, info, facing);
+  const costume = getDuelCostume(fencer && fencer.faction, isPlayer);
+  const outline = PALETTE[216];
+  const ow = CONFIG.DUEL_BODY_OUTLINE;
+
+  ctx.save();
+  ctx.translate(cx, feetY);
+  ctx.scale(facing >= 0 ? 1 : -1, 1);
+  if (fallen) ctx.rotate(-1.15);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  // Deck shadow.
+  ctx.fillStyle = PALETTE[113];
+  ctx.beginPath();
+  ctx.ellipse(rig.hips.x * 0.4, 0.9, 16.5, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Coat tail / cape behind the body.
+  if (costume.kind === "venice" || costume.kind === "europe" || costume.kind === "malta") {
+    const bx = -7 + rig.lunge;
+    ctx.fillStyle = costume.coatDark;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(bx, -58);
+    ctx.quadraticCurveTo(bx - 11, -43, bx - 8, -26);
+    ctx.quadraticCurveTo(bx - 3, -30, bx + 2, -37);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Back arm, raised behind for balance.
+  duelCapsule(rig.shoulderBack.x, rig.shoulderBack.y, rig.elbowBack.x, rig.elbowBack.y,
+    3.5, 2.7, costume.coat, costume.coatLight, outline, ow);
+  duelCapsule(rig.elbowBack.x, rig.elbowBack.y, rig.handBack.x, rig.handBack.y,
+    2.7, 2.1, costume.coatLight, null, outline, ow);
+  duelEllipse(rig.handBack.x, rig.handBack.y, 2.3, 2.3, costume.skin, costume.skinShade, outline, ow * 0.8);
+
+  // Back leg: breeches, boot, cuff and foot.
+  duelCapsule(rig.hipBack.x, rig.hipBack.y, rig.kneeBack.x, rig.kneeBack.y,
+    4.4, 3.2, costume.breeches, costume.breechesLight, outline, ow);
+  duelCapsule(rig.kneeBack.x, rig.kneeBack.y, rig.ankleBack.x, rig.ankleBack.y,
+    3.1, 2.4, costume.boot, costume.bootLight, outline, ow);
+  duelCapsule(
+    rig.kneeBack.x + (rig.ankleBack.x - rig.kneeBack.x) * 0.06,
+    rig.kneeBack.y + (rig.ankleBack.y - rig.kneeBack.y) * 0.06,
+    rig.kneeBack.x + (rig.ankleBack.x - rig.kneeBack.x) * 0.22,
+    rig.kneeBack.y + (rig.ankleBack.y - rig.kneeBack.y) * 0.22,
+    4.0, 3.7, costume.bootCuff, null, outline, ow * 0.7);
+  duelFoot(rig.ankleBack.x, 0, costume, outline, ow);
+
+  // Torso, sash and costume details.
+  duelDrawTorso(rig, costume);
+
+  // Front leg.
+  duelCapsule(rig.hipFront.x, rig.hipFront.y, rig.kneeFront.x, rig.kneeFront.y,
+    4.5, 3.3, costume.breeches, costume.breechesLight, outline, ow);
+  duelCapsule(rig.kneeFront.x, rig.kneeFront.y, rig.ankleFront.x, rig.ankleFront.y,
+    3.2, 2.5, costume.boot, costume.bootLight, outline, ow);
+  duelCapsule(
+    rig.kneeFront.x + (rig.ankleFront.x - rig.kneeFront.x) * 0.06,
+    rig.kneeFront.y + (rig.ankleFront.y - rig.kneeFront.y) * 0.06,
+    rig.kneeFront.x + (rig.ankleFront.x - rig.kneeFront.x) * 0.22,
+    rig.kneeFront.y + (rig.ankleFront.y - rig.kneeFront.y) * 0.22,
+    4.1, 3.8, costume.bootCuff, null, outline, ow * 0.7);
+  duelFoot(rig.ankleFront.x, 0, costume, outline, ow);
+
+  // Front sword arm: puffed sleeve, forearm and cuff.
+  duelCapsule(rig.shoulderFront.x, rig.shoulderFront.y, rig.elbowFront.x, rig.elbowFront.y,
+    4.0, 3.0, costume.coat, costume.coatLight, outline, ow);
+  duelEllipse(rig.shoulderFront.x, rig.shoulderFront.y, 4.3, 4.0, costume.coatLight, null, outline, ow * 0.7);
+  duelCapsule(rig.elbowFront.x, rig.elbowFront.y, rig.wristFront.x, rig.wristFront.y,
+    2.9, 2.2, costume.coatLight, null, outline, ow);
+  duelCapsule(
+    rig.elbowFront.x + (rig.wristFront.x - rig.elbowFront.x) * 0.78,
+    rig.elbowFront.y + (rig.wristFront.y - rig.elbowFront.y) * 0.78,
+    rig.wristFront.x, rig.wristFront.y,
+    2.4, 2.3, costume.shirt, null, outline, ow * 0.7);
+
+  // Head and hat.
+  duelDrawHead(rig, costume);
+  duelDrawHat(rig, costume);
+
+  // Sword in the front hand.
+  duelDrawSword(blade, costume);
+
+  // Hand gripping the hilt.
+  duelEllipse(rig.hilt.x, rig.hilt.y, 2.5, 2.4, costume.skin, costume.skinShade, outline, ow * 0.8);
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.4;
+  ctx.beginPath();
+  ctx.moveTo(rig.hilt.x - 1.6, rig.hilt.y + 0.8);
+  ctx.lineTo(rig.hilt.x + 1.6, rig.hilt.y + 0.8);
+  ctx.stroke();
+
+  if (info.pose === "telegraph") {
     const pulse = 0.6 + Math.sin(state.animTime * 22) * 0.4;
     ctx.fillStyle = CPC.WHITE;
     ctx.strokeStyle = CPC.MUTED_GOLD;
     ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.arc(tx, ty, 2.0 + pulse * 1.4, 0, Math.PI * 2);
+    ctx.arc(blade.tipX, blade.tipY, 2.0 + pulse * 1.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
-  // Head, ruff and hat
-  ctx.fillStyle = skin;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(0, -54, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = CPC.WHITE;
-  ctx.lineWidth = 0.9;
-  traceRoundedRect(-6.5, -50, 13, 4, 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = hat;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(-12, -60);
-  ctx.quadraticCurveTo(0, -64.5, 12, -60);
-  ctx.lineTo(9, -57);
-  ctx.quadraticCurveTo(0, -60.5, -9, -57);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  traceRoundedRect(-5.5, -66, 11, 7, 2.5);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.strokeStyle = body;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(6, -65);
-  ctx.lineTo(11, -71);
-  ctx.stroke();
-
-  if (pose === "hit") {
+  if (info.pose === "hit") {
     ctx.strokeStyle = CPC.WHITE;
     ctx.lineWidth = 1.1;
     for (let i = 0; i < 3; i++) {
       const ang = -0.9 + i * 0.9;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(ang) * 9, -46 + Math.sin(ang) * 9);
-      ctx.lineTo(Math.cos(ang) * 15, -46 + Math.sin(ang) * 15);
+      ctx.moveTo(rig.chest.x + Math.cos(ang) * 9, rig.chest.y + Math.sin(ang) * 9);
+      ctx.lineTo(rig.chest.x + Math.cos(ang) * 15, rig.chest.y + Math.sin(ang) * 15);
       ctx.stroke();
     }
   }
@@ -10711,170 +11437,695 @@ function drawDuelFencer(cx, feetY, facing, factionId, isPlayer, pose = "idle", p
   ctx.restore();
 }
 
-function drawDuelScreen() {
-  const duel = state.duel;
-  if (!duel) return;
+// Sunset sky, horizon and animated wave-crested sea in the upper ~55-60% of the view.
+function duelDrawSkyAndSea(horizonY, seaBottomY) {
+  const now = state.animTime;
 
+  // Sunset sky gradient (deep evening blue at zenith -> dusk plum -> coral -> warm gold horizon)
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+  skyGrad.addColorStop(0.00, PALETTE[202]);
+  skyGrad.addColorStop(0.28, PALETTE[204]);
+  skyGrad.addColorStop(0.50, PALETTE[178]);
+  skyGrad.addColorStop(0.72, PALETTE[138]);
+  skyGrad.addColorStop(0.88, PALETTE[197]);
+  skyGrad.addColorStop(1.00, PALETTE[59]);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(-16, -12, 352, horizonY + 13);
+
+  // Low setting sun clipped at the horizon
+  const sunX = 214;
+  const sunY = horizonY - 8;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-16, 0, 352, horizonY);
+  ctx.clip();
+  ctx.globalAlpha = 0.24;
+  ctx.fillStyle = PALETTE[197];
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = PALETTE[58];
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = PALETTE[61];
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 9.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stylized sunset cloud bands
+  const clouds = [
+    { x: 92, y: 55, w: 56, h: 5.2 },
+    { x: 256, y: 50, w: 52, h: 4.8 },
+    { x: 154, y: 67, w: 44, h: 4.0 }
+  ];
+  for (let i = 0; i < clouds.length; i++) {
+    const c = clouds[i];
+    const drift = Math.sin(now * 0.18 + i * 2.1) * 2.5;
+    const cx = c.x + drift;
+    ctx.fillStyle = PALETTE[204];
+    ctx.beginPath();
+    ctx.ellipse(cx, c.y + 1.3, c.w * 0.5, c.h * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE[198];
+    ctx.beginPath();
+    ctx.ellipse(cx - c.w * 0.12, c.y - 0.5, c.w * 0.34, c.h * 0.56, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + c.w * 0.14, c.y - 0.2, c.w * 0.28, c.h * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Distant island headland silhouette on the horizon
+  ctx.fillStyle = PALETTE[203];
+  ctx.beginPath();
+  ctx.moveTo(74, horizonY);
+  ctx.quadraticCurveTo(92, horizonY - 5.2, 110, horizonY - 3.0);
+  ctx.quadraticCurveTo(126, horizonY - 6.4, 145, horizonY - 2.2);
+  ctx.lineTo(158, horizonY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Sea gradient below the horizon
+  const seaGrad = ctx.createLinearGradient(0, horizonY, 0, seaBottomY);
+  seaGrad.addColorStop(0.00, PALETTE[22]);
+  seaGrad.addColorStop(0.30, PALETTE[21]);
+  seaGrad.addColorStop(0.72, PALETTE[17]);
+  seaGrad.addColorStop(1.00, PALETTE[16]);
+  ctx.fillStyle = seaGrad;
+  ctx.fillRect(-16, horizonY, 352, seaBottomY - horizonY + 12);
+
+  // Horizon glint line
+  ctx.strokeStyle = PALETTE[58];
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(-16, horizonY + 0.3);
+  ctx.lineTo(336, horizonY + 0.3);
+  ctx.stroke();
+
+  // Sunset shimmer path on the water below the sun
+  for (let r = 0; r < 7; r++) {
+    const tFrac = r / 6;
+    const sy = horizonY + 2.2 + tFrac * 26;
+    const sw = 10 + tFrac * 18 + Math.sin(now * 2.6 + r * 1.3) * 2.2;
+    const sx = sunX + Math.sin(now * 1.9 + r * 0.9) * (1.2 + tFrac * 2.0);
+    ctx.fillStyle = r < 3 ? PALETTE[59] : PALETTE[195];
+    ctx.globalAlpha = 0.55 - tFrac * 0.32;
+    traceRoundedRect(sx - sw * 0.5, sy, sw, 1.0 + tFrac * 0.7, 0.5);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Moving bowed wave crests (same two-lobed crest language as the sea map, scaled with depth)
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const rows = [92, 98, 106, 116, 127];
+  for (let ri = 0; ri < rows.length; ri++) {
+    const wy = rows[ri];
+    const depth = (wy - horizonY) / Math.max(1, seaBottomY - horizonY);
+    const stepX = 24 + ri * 6;
+    const halfLen = 2.8 + depth * 4.8;
+    const amp = 0.65 + depth * 1.1;
+    const drift = (now * (5.5 + ri * 2.1)) % stepX;
+    for (let base = -stepX; base < 340 + stepX; base += stepX) {
+      const idx = Math.round(base / stepX) + ri * 17;
+      const hash = ((idx * 73856093) ^ (ri * 19349663)) & 0xffff;
+      const cx = base + drift + ((hash & 7) - 3.5) * 0.9;
+      const cy = wy + Math.sin(now * 2.3 + (hash % 13)) * (0.35 + depth * 0.45);
+
+      ctx.strokeStyle = PALETTE[18];
+      ctx.lineWidth = 0.65 + depth * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfLen, cy + 0.5);
+      ctx.quadraticCurveTo(cx - halfLen * 0.5, cy - amp + 0.5, cx, cy + 0.3);
+      ctx.quadraticCurveTo(cx + halfLen * 0.5, cy - amp + 0.5, cx + halfLen, cy + 0.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = ri < 2 ? PALETTE[24] : PALETTE[26];
+      ctx.lineWidth = 0.5 + depth * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfLen, cy);
+      ctx.quadraticCurveTo(cx - halfLen * 0.5, cy - amp, cx, cy - 0.15);
+      ctx.quadraticCurveTo(cx + halfLen * 0.5, cy - amp, cx + halfLen, cy);
+      ctx.stroke();
+    }
+  }
+}
+
+// Enemy ship grappled in the background: hull, gunports, rail, distant mast and crew silhouettes.
+function duelDrawEnemyShipBg(duel) {
+  const now = state.animTime;
+  const outline = PALETTE[216];
+  const enemyFaction = FACTIONS[duel.enemy.faction] || FACTIONS.corsairs;
+  const cheer = (duel.player.flash > 0 || duel.enemy.flash > 0) ? 1 : 0;
+  const bob = Math.sin(now * 1.4 + 0.8) * 0.8;
+
+  ctx.save();
+  ctx.translate(0, bob);
+
+  // Enemy background mast, slanted yard, furled sail and faction pennant (right-rear)
+  const emX = 266;
+  ctx.strokeStyle = PALETTE[218];
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.moveTo(emX, 40);
+  ctx.lineTo(242, 95);
+  ctx.moveTo(emX, 40);
+  ctx.lineTo(292, 95);
+  ctx.moveTo(emX, 42);
+  ctx.lineTo(226, 102);
+  ctx.stroke();
+
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(emX, 106);
+  ctx.lineTo(emX, 36);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[116];
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  // Pennant at enemy masthead
+  const wave = Math.sin(now * 6.2) * 1.1;
+  ctx.fillStyle = enemyFaction.color;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(emX + 0.8, 36.5);
+  ctx.quadraticCurveTo(emX + 7, 36 + wave, emX + 13.5, 37.8 + wave * 0.6);
+  ctx.lineTo(emX + 10.5, 39.4 + wave * 0.4);
+  ctx.lineTo(emX + 13.5, 41.0 + wave * 0.6);
+  ctx.quadraticCurveTo(emX + 7, 40.5 + wave, emX + 0.8, 40.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Enemy yardarm and furled sail
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  ctx.moveTo(238, 56);
+  ctx.lineTo(294, 45);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[117];
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE[73];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(240, 56.5);
+  ctx.lineTo(292, 46.2);
+  ctx.quadraticCurveTo(290, 50.2, 266, 54.6);
+  ctx.quadraticCurveTo(246, 59.2, 240, 56.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Bowsprit at the enemy bow (left side of enemy hull)
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.3;
+  ctx.beginPath();
+  ctx.moveTo(74, 103);
+  ctx.lineTo(44, 94);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[117];
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Cheering crew silhouettes on enemy forecastle and sterncastle (kept away from center blades)
+  const crewSpots = [78, 88, 97, 244, 255, 276, 287];
+  for (let i = 0; i < crewSpots.length; i++) {
+    const cx = crewSpots[i];
+    const deckY = cx < 110 ? 101 : 95.5;
+    const jump = cheer ? Math.abs(Math.sin(now * 14 + i)) * 1.8 : Math.sin(now * 3.2 + i * 1.4) * 0.4;
+    ctx.fillStyle = PALETTE[218];
+    ctx.beginPath();
+    ctx.ellipse(cx, deckY - 3.2 - jump, 2.2, 3.2, 0, 0, Math.PI * 2);
+    ctx.arc(cx, deckY - 7.0 - jump, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (cheer || (i % 2 === 0)) {
+      const armLift = cheer ? -4.2 : -2.2 + Math.sin(now * 5 + i) * 0.8;
+      ctx.strokeStyle = PALETTE[218];
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(cx - 1.2, deckY - 4.8 - jump);
+      ctx.lineTo(cx - 2.6, deckY - 5.2 + armLift - jump);
+      ctx.stroke();
+    }
+  }
+  // Musket barrel and drifting smoke puff on enemy forecastle
+  ctx.strokeStyle = PALETTE[217];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(88, 96);
+  ctx.lineTo(82, 91.5);
+  ctx.stroke();
+  const puffPhase = (now * 0.55) % 1;
+  ctx.globalAlpha = (1 - puffPhase) * 0.55;
+  ctx.fillStyle = PALETTE[74];
+  ctx.beginPath();
+  ctx.arc(80.5 - puffPhase * 4.5, 90.5 - puffPhase * 5.5, 1.6 + puffPhase * 2.4, 0, Math.PI * 2);
+  ctx.arc(82.2 - puffPhase * 3.2, 89.2 - puffPhase * 4.2, 1.2 + puffPhase * 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Enemy ship hull silhouette (forecastle on left, low waist in middle, high sterncastle on right)
+  const traceEnemyHull = () => {
+    ctx.beginPath();
+    ctx.moveTo(64, 99);
+    ctx.lineTo(102, 101);
+    ctx.lineTo(106, 106.5);
+    ctx.lineTo(234, 106.5);
+    ctx.lineTo(240, 95);
+    ctx.lineTo(302, 93.5);
+    ctx.quadraticCurveTo(306, 109, 298, 128);
+    ctx.lineTo(74, 128);
+    ctx.quadraticCurveTo(67, 116, 64, 99);
+    ctx.closePath();
+  };
+  traceEnemyHull();
+  ctx.fillStyle = PALETTE[114];
+  ctx.fill();
+
+  ctx.save();
+  traceEnemyHull();
+  ctx.clip();
+  // Lower hull shadow + upper timber wale + faction sheer stripe
+  ctx.fillStyle = PALETTE[113];
+  ctx.fillRect(58, 118, 252, 14);
+  ctx.fillStyle = PALETTE[116];
+  ctx.fillRect(58, 106, 252, 4.5);
+  ctx.fillStyle = enemyFaction.color;
+  ctx.globalAlpha = 0.72;
+  ctx.fillRect(58, 108.2, 252, 1.8);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = PALETTE[112];
+  ctx.lineWidth = 0.55;
+  for (let py = 112.5; py <= 125; py += 4.2) {
+    ctx.beginPath();
+    ctx.moveTo(58, py);
+    ctx.lineTo(310, py);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  traceEnemyHull();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Gunports along the enemy hull waist
+  for (let gx = 114; gx <= 222; gx += 27) {
+    ctx.fillStyle = PALETTE[216];
+    ctx.fillRect(gx - 2.1, 113.2, 4.2, 3.6);
+    ctx.fillStyle = PALETTE[148];
+    ctx.fillRect(gx - 2.3, 112.0, 4.6, 1.2);
+  }
+
+  // Enemy ship top rail and balusters along waist and sterncastle
+  ctx.fillStyle = PALETTE[116];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.55;
+  for (let rx = 110; rx <= 230; rx += 8) {
+    ctx.fillRect(rx - 0.6, 102.2, 1.2, 4.3);
+    ctx.strokeRect(rx - 0.6, 102.2, 1.2, 4.3);
+  }
+  for (let rx = 244; rx <= 296; rx += 8) {
+    ctx.fillRect(rx - 0.6, 89.8, 1.2, 4.2);
+    ctx.strokeRect(rx - 0.6, 89.8, 1.2, 4.2);
+  }
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(105, 102.0);
+  ctx.lineTo(235, 102.0);
+  ctx.moveTo(239, 89.6);
+  ctx.lineTo(301, 89.6);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE[120];
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+
+  // Waterline foam along the enemy hull
+  ctx.strokeStyle = PALETTE[44];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let fx = 72; fx <= 298; fx += 12) {
+    const fy = 128 + Math.sin(now * 3.5 + fx * 0.2) * 0.45;
+    if (fx === 72) ctx.moveTo(fx, fy);
+    else ctx.lineTo(fx, fy);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// Foreground ship rail with balusters, perspective deck floor strip, and left-side mast & rigging.
+function duelDrawDeckAndMast(duel) {
+  const outline = PALETTE[216];
   const deckTop = CONFIG.DUEL_DECK_TOP;
   const deckBottom = CONFIG.DUEL_DECK_BOTTOM;
+  const railTop = CONFIG.DUEL_RAIL_TOP_Y;
   const topL = CONFIG.DUEL_DECK_INSET_TOP;
   const topR = 320 - CONFIG.DUEL_DECK_INSET_TOP;
   const botL = CONFIG.DUEL_DECK_INSET_BOTTOM;
   const botR = 320 - CONFIG.DUEL_DECK_INSET_BOTTOM;
+  const vpX = 160;
+  const vpY = CONFIG.DUEL_HORIZON_Y - 2;
+  const cheer = (duel.player.flash > 0 || duel.enemy.flash > 0) ? 1 : 0;
 
-  // Sea behind and around the ship
-  ctx.fillStyle = PALETTE[21];
-  ctx.fillRect(0, 0, 320, 200);
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, deckTop + 12);
-  skyGrad.addColorStop(0, PALETTE[17]);
-  skyGrad.addColorStop(1, PALETTE[21]);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, 320, deckTop + 12);
-
-  // Deck: a plank trapezoid with a dark outline
+  // Left-side standing rigging behind the rail (shrouds + ratlines + stays)
+  const mastX = 34;
+  ctx.strokeStyle = PALETTE[114];
+  ctx.lineWidth = 0.7;
+  for (let i = 0; i < 4; i++) {
+    const sx = 14 + i * 4.5;
+    ctx.beginPath();
+    ctx.moveTo(mastX - 1.5, 34);
+    ctx.lineTo(sx, railTop + 13);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = PALETTE[115];
+  ctx.lineWidth = 0.45;
+  for (let ry = 44; ry <= railTop + 10; ry += 6.5) {
+    const t = (ry - 34) / (railTop + 13 - 34);
+    const x0 = mastX - 1.5 + (14 - (mastX - 1.5)) * t;
+    const x1 = mastX - 1.5 + (27.5 - (mastX - 1.5)) * t;
+    ctx.beginPath();
+    ctx.moveTo(x0, ry);
+    ctx.lineTo(x1, ry);
+    ctx.stroke();
+  }
+  // Forestay & halyard lines angled to the left side
+  ctx.strokeStyle = CPC.SEPIA;
+  ctx.lineWidth = 0.6;
   ctx.beginPath();
-  ctx.moveTo(topL, deckTop);
-  ctx.lineTo(topR, deckTop);
-  ctx.lineTo(botR, deckBottom);
-  ctx.lineTo(botL, deckBottom);
-  ctx.closePath();
+  ctx.moveTo(mastX + 2, 28);
+  ctx.lineTo(84, railTop);
+  ctx.moveTo(mastX - 2, 18);
+  ctx.lineTo(4, railTop + 4);
+  ctx.stroke();
+
+  // Cheering crew silhouettes at the far left/right end rails
+  const sideCrew = [5, 315];
+  for (let i = 0; i < sideCrew.length; i++) {
+    const cx = sideCrew[i];
+    const dir = cx < 160 ? 1 : -1;
+    const jump = cheer ? Math.abs(Math.sin(state.animTime * 13 + i)) * 2.2 : Math.sin(state.animTime * 2.8 + i) * 0.5;
+    ctx.fillStyle = PALETTE[217];
+    ctx.beginPath();
+    ctx.ellipse(cx, deckTop - 2 - jump, 3.8, 6.2, 0, 0, Math.PI * 2);
+    ctx.arc(cx, deckTop - 10.2 - jump, 2.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE[217];
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, deckTop - 6.5 - jump);
+    ctx.lineTo(cx + dir * 4.5, deckTop - (cheer ? 14.5 : 11.0) - jump);
+    ctx.stroke();
+  }
+
+  // Back rail behind the fighters: open turned balusters between waterway sill and top handrail
+  for (let x = topL + 8; x <= topR - 8; x += 12) {
+    const bx = x;
+    ctx.fillStyle = outline;
+    traceRoundedRect(bx - 2.1, railTop + 1.8, 4.2, deckTop - railTop - 2.6, 1.1);
+    ctx.fill();
+    ctx.fillStyle = PALETTE[116];
+    traceRoundedRect(bx - 1.35, railTop + 2.3, 2.7, deckTop - railTop - 3.6, 0.8);
+    ctx.fill();
+    // Turned spindle bulb + sunlit highlight on skyward/left face
+    ctx.fillStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(bx, (railTop + deckTop) * 0.5 + 0.4, 2.5, 2.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE[119];
+    ctx.beginPath();
+    ctx.ellipse(bx, (railTop + deckTop) * 0.5 + 0.4, 1.8, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE[122];
+    ctx.fillRect(bx - 1.1, railTop + 2.6, 1.0, deckTop - railTop - 4.2);
+  }
+
+  // Heavy corner bitt posts at both ends of the back rail
+  const posts = [topL, topR];
+  for (let i = 0; i < posts.length; i++) {
+    const px = posts[i];
+    ctx.fillStyle = PALETTE[116];
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.1;
+    traceRoundedRect(px - 3.2, railTop - 3.2, 6.4, deckTop - railTop + 5.2, 1.4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = PALETTE[122];
+    traceRoundedRect(px - 2.4, railTop - 2.4, 2.2, deckTop - railTop + 3.2, 0.8);
+    ctx.fill();
+  }
+
+  // Continuous wooden top handrail across the back
+  ctx.fillStyle = PALETTE[117];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.2;
+  traceRoundedRect(topL - 2, railTop - 0.6, topR - topL + 4, 3.6, 1.4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = PALETTE[123];
+  ctx.fillRect(topL - 0.5, railTop - 0.1, topR - topL + 1, 1.2);
+
+  // Perspective deck floor strip in the lower ~30% (planks running toward the viewer!)
+  const traceDeck = () => {
+    ctx.beginPath();
+    ctx.moveTo(topL, deckTop);
+    ctx.lineTo(topR, deckTop);
+    ctx.lineTo(botR, deckBottom);
+    ctx.lineTo(botL, deckBottom);
+    ctx.closePath();
+  };
+  traceDeck();
   ctx.fillStyle = PALETTE[120];
   ctx.fill();
 
   ctx.save();
+  traceDeck();
   ctx.clip();
-  for (let y = deckTop + 12, row = 0; y < deckBottom; y += 12, row++) {
-    ctx.strokeStyle = PALETTE[118];
-    ctx.lineWidth = 0.9;
+
+  // Converging planks running from the back rail toward the viewer
+  const scaleBot = (deckBottom - vpY) / Math.max(1, deckTop - vpY);
+  const plankTopW = 12.5;
+  const plankColors = [PALETTE[120], PALETTE[121], PALETTE[119], PALETTE[121]];
+  for (let i = -14; i < 14; i++) {
+    const xt0 = vpX + i * plankTopW;
+    const xt1 = xt0 + plankTopW;
+    const xb0 = vpX + (xt0 - vpX) * scaleBot;
+    const xb1 = vpX + (xt1 - vpX) * scaleBot;
+
+    ctx.fillStyle = plankColors[((i % 4) + 4) % 4];
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(320, y);
+    ctx.moveTo(xt0, deckTop);
+    ctx.lineTo(xt1, deckTop);
+    ctx.lineTo(xb1, deckBottom);
+    ctx.lineTo(xb0, deckBottom);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dark caulked seam running toward the viewer
+    ctx.strokeStyle = PALETTE[114];
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(xt0, deckTop);
+    ctx.lineTo(xb0, deckBottom);
     ctx.stroke();
 
-    ctx.strokeStyle = PALETTE[118];
-    ctx.lineWidth = 0.7;
-    for (let x = (row % 2 ? 22 : 57); x < 320; x += 70) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - 12);
-      ctx.lineTo(x, y);
-      ctx.stroke();
-    }
+    // Sunlit bevel edge along one side of each plank
+    ctx.strokeStyle = PALETTE[122];
+    ctx.lineWidth = 0.4;
+    ctx.beginPath();
+    ctx.moveTo(xt0 + 0.6, deckTop);
+    ctx.lineTo(xb0 + 1.0, deckBottom);
+    ctx.stroke();
+
+    // Foreshortened cross butt-joint with twin treenail pegs
+    const buttT = [0.22, 0.58, 0.38, 0.78][((i % 4) + 4) % 4];
+    const by = deckTop + (deckBottom - deckTop) * (buttT * buttT * 0.45 + buttT * 0.55);
+    const sAtY = (by - vpY) / Math.max(1, deckTop - vpY);
+    const jx0 = vpX + (xt0 - vpX) * sAtY;
+    const jx1 = vpX + (xt1 - vpX) * sAtY;
+    ctx.strokeStyle = PALETTE[114];
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(jx0, by);
+    ctx.lineTo(jx1, by);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE[113];
+    ctx.fillRect(jx0 + (jx1 - jx0) * 0.28, by - 1.3, 0.8, 0.8);
+    ctx.fillRect(jx0 + (jx1 - jx0) * 0.72, by - 1.3, 0.8, 0.8);
+    ctx.fillRect(jx0 + (jx1 - jx0) * 0.28, by + 0.6, 0.8, 0.8);
+    ctx.fillRect(jx0 + (jx1 - jx0) * 0.72, by + 0.6, 0.8, 0.8);
   }
+
+  // Subtle shadow strip right under the back rail waterway
+  ctx.fillStyle = PALETTE[115];
+  ctx.globalAlpha = 0.35;
+  ctx.fillRect(-16, deckTop, 352, 4.2);
+  ctx.globalAlpha = 1;
   ctx.restore();
 
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(topL, deckTop);
-  ctx.lineTo(topR, deckTop);
-  ctx.lineTo(botR, deckBottom);
-  ctx.lineTo(botL, deckBottom);
-  ctx.closePath();
+  // Waterway sill along the back edge of the deck
+  ctx.fillStyle = PALETTE[116];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.1;
+  traceRoundedRect(topL - 1, deckTop - 2.2, topR - topL + 2, 3.4, 1.0);
+  ctx.fill();
   ctx.stroke();
 
-  // Back and side rails with posts
+  // Side end-rails angling forward in perspective at left and right edges
+  const drawEndRail = (xTop, xBot) => {
+    for (let s = 1; s <= 3; s++) {
+      const f = s / 4;
+      const rx = xTop + (xBot - xTop) * f;
+      const ry = deckTop + (deckBottom - deckTop) * f;
+      ctx.fillStyle = PALETTE[116];
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.9;
+      traceRoundedRect(rx - 1.8, ry - 16, 3.6, 16, 1.0);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(xTop, railTop + 1);
+    ctx.lineTo(xBot, deckBottom - 16);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[121];
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  };
+  drawEndRail(topL, botL);
+  drawEndRail(topR, botR);
+
+  // Mainmast and rigging at the left side (x = 34)
+  const mastFootY = deckTop + 7.5;
+  // Wooden mast partner collar on the deck
+  ctx.fillStyle = PALETTE[115];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.ellipse(mastX, mastFootY, 6.4, 2.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Mast trunk rising past top of frame
+  ctx.fillStyle = PALETTE[119];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.3;
+  ctx.fillRect(mastX - 3.8, -10, 7.6, mastFootY + 10);
   ctx.fillStyle = PALETTE[116];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.0;
-  for (let x = topL + 10; x <= topR - 10; x += 24) {
-    traceRoundedRect(x - 1.2, deckTop - 8, 2.4, 8, 1);
+  ctx.fillRect(mastX - 3.8, -10, 2.5, mastFootY + 10);
+  ctx.fillStyle = PALETTE[122];
+  ctx.fillRect(mastX + 1.2, -10, 1.8, mastFootY + 10);
+  ctx.strokeRect(mastX - 3.8, -10, 7.6, mastFootY + 10);
+
+  // Rope woolding bands around the mast
+  for (let wy = 60; wy <= 126; wy += 22) {
+    ctx.fillStyle = PALETTE[148];
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.7;
+    traceRoundedRect(mastX - 4.2, wy, 8.4, 2.4, 0.7);
     ctx.fill();
     ctx.stroke();
   }
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 4.2;
-  ctx.beginPath();
-  ctx.moveTo(topL, deckTop - 1.6);
-  ctx.lineTo(topR, deckTop - 1.6);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[122];
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
 
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 4.2;
+  // Coiled halyard rope on the deck beside the mast
+  ctx.fillStyle = PALETTE[55];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.8;
   ctx.beginPath();
-  ctx.moveTo(topL, deckTop);
-  ctx.lineTo(botL, deckBottom);
-  ctx.moveTo(topR, deckTop);
-  ctx.lineTo(botR, deckBottom);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[122];
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  // Foreground beam
-  ctx.fillStyle = PALETTE[116];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.2;
-  traceRoundedRect(botL - 1, deckBottom - 6, botR - botL + 2, 6, 2.5);
+  ctx.ellipse(mastX + 9.5, mastFootY + 1.2, 4.8, 2.0, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-
-  // Mast, furled sail and rigging
-  const mastX = 160;
-  const mastTop = 18;
-  ctx.strokeStyle = CPC.SEPIA;
+  ctx.strokeStyle = CPC.INK_BROWN;
   ctx.lineWidth = 0.45;
   ctx.beginPath();
-  ctx.moveTo(mastX, mastTop);
-  ctx.lineTo(topL + 2, deckTop - 1);
-  ctx.moveTo(mastX, mastTop);
-  ctx.lineTo(topR - 2, deckTop - 1);
+  ctx.ellipse(mastX + 9.5, mastFootY + 1.0, 2.7, 1.0, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 5.0;
-  ctx.beginPath();
-  ctx.moveTo(mastX, deckTop + 2);
-  ctx.lineTo(mastX, mastTop);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[118];
+  // Yardarm and furled sail on the left mast (clear of stamina panel and fighters)
+  const yardY = 44.5;
+  ctx.strokeStyle = outline;
   ctx.lineWidth = 3.0;
-  ctx.stroke();
-
-  ctx.fillStyle = PALETTE[121];
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 1.0;
   ctx.beginPath();
-  ctx.arc(mastX, mastTop, 2.4, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(8, yardY);
+  ctx.lineTo(74, yardY);
   ctx.stroke();
-
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(140, 27);
-  ctx.lineTo(180, 27);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[118];
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = PALETTE[119];
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
   ctx.fillStyle = PALETTE[61];
-  ctx.strokeStyle = CPC.INK_BROWN;
-  ctx.lineWidth = 0.7;
-  traceRoundedRect(142, 28, 36, 7, 3);
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.85;
+  traceRoundedRect(10, yardY + 1.2, 62, 6.6, 2.8);
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = PALETTE[55];
-  ctx.lineWidth = 0.5;
-  ctx.beginPath();
-  ctx.moveTo(144, 30.5);
-  ctx.lineTo(176, 30.5);
-  ctx.moveTo(144, 33);
-  ctx.lineTo(176, 33);
-  ctx.stroke();
+  ctx.fillStyle = PALETTE[72];
+  traceRoundedRect(11, yardY + 4.8, 60, 2.4, 1.1);
+  ctx.fill();
   ctx.strokeStyle = CPC.INK_BROWN;
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  ctx.moveTo(150, 28);
-  ctx.lineTo(150, 35);
-  ctx.moveTo(170, 28);
-  ctx.lineTo(170, 35);
-  ctx.stroke();
+  ctx.lineWidth = 0.75;
+  for (let gx = 19; gx <= 63; gx += 11) {
+    ctx.beginPath();
+    ctx.moveTo(gx, yardY + 1.2);
+    ctx.lineTo(gx, yardY + 7.8);
+    ctx.stroke();
+  }
 
-  // The two captains, shifted by the rail advantage
+  // Heavy foreground deck beam and lower ship hull apron framing the bottom
+  ctx.fillStyle = PALETTE[113];
+  ctx.fillRect(-16, deckBottom - 1, 352, 28);
+  ctx.fillStyle = PALETTE[115];
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.3;
+  traceRoundedRect(-12, deckBottom - 2.8, 344, 4.4, 1.5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = PALETTE[120];
+  ctx.fillRect(-10, deckBottom - 2.2, 340, 1.2);
+}
+
+function drawDuelScreen() {
+  const duel = state.duel;
+  if (!duel) return;
+
+  const horizonY = CONFIG.DUEL_HORIZON_Y;
+  const deckTop = CONFIG.DUEL_DECK_TOP;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 320, 200);
+  ctx.clip();
+
+  // 1. Sunset sky, horizon and wave-crested sea
+  duelDrawSkyAndSea(horizonY, deckTop + 6);
+
+  // 2. Gentle slow ocean roll for the ships, deck and fencers (+/- ~1.2 deg)
+  const roll = Math.sin(state.animTime * 0.85) * 0.021;
+  ctx.save();
+  ctx.translate(160, 148);
+  ctx.rotate(roll);
+  ctx.translate(-160, -148);
+
+  // 3. Enemy ship hull, gunports and rail in the background
+  duelDrawEnemyShipBg(duel);
+
+  // 4. Foreground ship rail with balusters, perspective deck floor strip, and side mast
+  duelDrawDeckAndMast(duel);
+
+  // 5. The two captains, shifted by the rail advantage
   const advShift = duel.advantage * CONFIG.DUEL_RAIL_SHIFT;
   const playerX = CONFIG.DUEL_PLAYER_X + advShift;
   const enemyX = CONFIG.DUEL_ENEMY_X + advShift;
@@ -10884,12 +12135,13 @@ function drawDuelScreen() {
   const winner = duel.result ? duel.result.winner : null;
   const playerFall = done && winner === "ENEMY" && duel.result.reason === "RAIL";
   const enemyFall = done && winner === "PLAYER" && duel.result.reason === "RAIL";
-  drawDuelFencer(playerX, CONFIG.DUEL_FENCER_FEET_Y, 1, duel.player.faction, true,
-    playerPose.pose, playerPose.t, playerPose.dur, playerFall);
-  drawDuelFencer(enemyX, CONFIG.DUEL_FENCER_FEET_Y, -1, duel.enemy.faction, false,
-    enemyPose.pose, enemyPose.t, enemyPose.dur, enemyFall);
+  drawDuelFencer(duel.player, playerX, CONFIG.DUEL_FENCER_FEET_Y, 1, true, playerPose, playerFall);
+  drawDuelFencer(duel.enemy, enemyX, CONFIG.DUEL_FENCER_FEET_Y, -1, false, enemyPose, enemyFall);
   drawDuelSparks(duel);
   drawDuelTelegraph(duel, enemyX);
+
+  ctx.restore();
+  ctx.restore();
 
   // Title and practice label
   const title = t("DUEL_TITLE");

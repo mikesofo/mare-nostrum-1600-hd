@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -3737,13 +3737,15 @@ function startDuel(enemyRef) {
   // A boarding party bigger than the enemy's wears the enemy captain down.
   let playerCrew = Math.max(0, Number(state.crew) || 0);
   let enemyCrew = playerCrew;
-  let enemyFaction = "corsairs";
+  let enemyFaction = "ottoman";
   let enemyShipType = null;
+  let enemyFamousId = null;
   if (!practice) {
     const battleEnemy = state.battle && state.battle.enemy && state.battle.enemy.ref === enemyRef
       ? state.battle.enemy : null;
     enemyFaction = (battleEnemy && battleEnemy.faction) || (enemyRef && enemyRef.faction) || "corsairs";
     enemyShipType = (battleEnemy && battleEnemy.type) || (enemyRef && enemyRef.type) || null;
+    enemyFamousId = (enemyRef && enemyRef.famousId) || (battleEnemy && battleEnemy.ref && battleEnemy.ref.famousId) || null;
     const refCrew = Number(battleEnemy ? battleEnemy.crew : enemyRef && enemyRef.crew);
     enemyCrew = Number.isFinite(refCrew) && refCrew > 0 ? refCrew : Math.max(1, playerCrew);
   }
@@ -3762,6 +3764,7 @@ function startDuel(enemyRef) {
     practice,
     enemyRef: enemyRef || null,
     enemyFaction,
+    enemyFamousId,
     enemyShipType,
     phase: "FIGHT",
     elapsed: 0,
@@ -3778,6 +3781,7 @@ function startDuel(enemyRef) {
     player: createDuelFencer("venice", playerSpeed, playerMax),
     enemy: createDuelFencer(enemyFaction, enemySpeed, enemyMax)
   };
+  state.duel.enemy.famousId = enemyFamousId;
   state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
   state.screen = "DUEL";
   clearHeldKeys();
@@ -3792,9 +3796,29 @@ function exitDuel() {
   playBeep(440, 0.05);
 }
 
-function handleDuelKey(code) {
+const DUEL_DEBUG_COSTUME_FACTIONS = ["ottoman", "maniots", "malta", "england", "corsairs"];
+
+function cycleDebugDuelCostume() {
+  const duel = state.duel;
+  if (!duel || !duel.enemy) return;
+  const cur = getDuelCostume(duel.enemy.faction, false, duel.enemy.famousId).kind;
+  const kinds = ["ottoman", "maniots", "malta", "europe", "corsair"];
+  const idx = kinds.indexOf(cur);
+  const nextFaction = DUEL_DEBUG_COSTUME_FACTIONS[(idx + 1) % DUEL_DEBUG_COSTUME_FACTIONS.length];
+  duel.enemyFaction = nextFaction;
+  duel.enemyFamousId = null;
+  duel.enemy.faction = nextFaction;
+  duel.enemy.famousId = null;
+  playBeep(620, 0.04);
+}
+
+function handleDuelKey(code, shiftKey) {
   const duel = state.duel;
   if (!duel) return;
+  if (window.location.hash === "#debug" && shiftKey && code === "KeyK") {
+    cycleDebugDuelCostume();
+    return;
+  }
   if (duel.phase === "DONE") {
     if (code === "Enter" || code === "NumpadEnter" || code === "Space" || code === "Escape") exitDuel();
     return;
@@ -4040,7 +4064,7 @@ function isDuelOttomanFamily(factionId) {
 }
 
 // Costume colour set for a faction, built from PALETTE/CPC entries only.
-function getDuelCostume(factionId, isPlayer) {
+function getDuelCostume(factionId, isPlayer, famousId) {
   const id = factionId || "corsairs";
   const faction = FACTIONS[id] || FACTIONS.corsairs;
   if (isPlayer || id === "venice") {
@@ -4061,66 +4085,126 @@ function getDuelCostume(factionId, isPlayer) {
     };
   }
   if (isDuelOttomanFamily(id)) {
+    const barbary = id === "barbary" || id === "morocco";
     return {
       kind: "ottoman", curved: true,
-      coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[161],
-      breeches: PALETTE[220], breechesLight: PALETTE[223],
-      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[146],
-      shirt: PALETTE[250], trim: PALETTE[147],
-      hat: CPC.WHITE, hatLight: CPC.WHITE, hatDark: PALETTE[231],
-      beard: PALETTE[128], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[128]
+      coat: barbary ? PALETTE[163] : PALETTE[84],
+      coatLight: barbary ? PALETTE[166] : PALETTE[87],
+      coatDark: barbary ? PALETTE[160] : PALETTE[81],
+      coatFold: barbary ? PALETTE[160] : PALETTE[80],
+      sleeve: barbary ? PALETTE[163] : PALETTE[84],
+      sleeveLight: barbary ? PALETTE[166] : PALETTE[87],
+      sleeveDark: barbary ? PALETTE[160] : PALETTE[81],
+      breeches: barbary ? PALETTE[205] : PALETTE[163],
+      breechesLight: barbary ? PALETTE[208] : PALETTE[166],
+      breechesDark: barbary ? PALETTE[202] : PALETTE[160],
+      boot: PALETTE[134], bootLight: PALETTE[137], bootDark: PALETTE[130],
+      bootCuff: PALETTE[150], bootCuffDark: PALETTE[147],
+      sash: PALETTE[151], sashLight: PALETTE[153], sashDark: PALETTE[148],
+      glove: PALETTE[126], gloveLight: PALETTE[127], gloveDark: PALETTE[124], bareHands: true,
+      belt: PALETTE[151], buckle: PALETTE[152], button: PALETTE[152],
+      shirt: PALETTE[250], shirtDark: PALETTE[232], trim: PALETTE[151],
+      hat: CPC.WHITE, hatLight: CPC.WHITE, hatDark: PALETTE[232],
+      turbanCap: PALETTE[164], plume: CPC.WHITE,
+      beard: PALETTE[240], skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+      hair: PALETTE[240], hairDark: PALETTE[216]
     };
   }
   if (id === "malta") {
     return {
       kind: "malta", curved: false,
-      coat: PALETTE[219], coatLight: PALETTE[224], coatDark: PALETTE[217],
-      breeches: PALETTE[220], breechesLight: PALETTE[223],
-      boot: PALETTE[217], bootLight: PALETTE[221], bootCuff: PALETTE[224],
-      shirt: CPC.WHITE, trim: CPC.WHITE,
-      hat: PALETTE[218], hatLight: PALETTE[222], hatDark: PALETTE[216],
-      beard: PALETTE[219], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[219]
+      coat: PALETTE[218], coatLight: PALETTE[222], coatDark: PALETTE[216], coatFold: PALETTE[216],
+      sleeve: PALETTE[229], sleeveLight: PALETTE[234], sleeveDark: PALETTE[224],
+      cape: PALETTE[218], capeLight: PALETTE[221], capeDark: PALETTE[216], capeLining: PALETTE[162],
+      armor: PALETTE[231], armorLight: PALETTE[235], armorDark: PALETTE[225],
+      breeches: PALETTE[220], breechesLight: PALETTE[223], breechesDark: PALETTE[217],
+      boot: PALETTE[218], bootLight: PALETTE[222], bootDark: PALETTE[216],
+      bootCuff: PALETTE[223], bootCuffDark: PALETTE[219],
+      glove: PALETTE[227], gloveLight: PALETTE[232], gloveDark: PALETTE[222],
+      belt: PALETTE[113], beltLight: PALETTE[117], buckle: PALETTE[151], button: PALETTE[233],
+      shirt: CPC.WHITE, shirtDark: PALETTE[232], trim: CPC.WHITE,
+      hat: PALETTE[229], hatLight: PALETTE[235], hatDark: PALETTE[223],
+      beard: PALETTE[113], skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+      hair: PALETTE[113], hairDark: PALETTE[112]
     };
   }
-  if (id === "maniots") {
+  if (id === "maniots" || id === "uskok" || id === "ragusa" || id === "cossacks" || id === "georgia" || famousId === "uskok_senj") {
     return {
       kind: "maniots", curved: false,
-      coat: PALETTE[194], coatLight: PALETTE[196], coatDark: PALETTE[192],
-      breeches: PALETTE[220], breechesLight: PALETTE[223],
-      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
-      shirt: PALETTE[250], trim: PALETTE[122], vest: PALETTE[116],
-      hat: PALETTE[117], hatLight: PALETTE[122], hatDark: PALETTE[114],
-      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+      coat: PALETTE[194], coatLight: PALETTE[196], coatDark: PALETTE[191], coatFold: PALETTE[190],
+      sleeve: PALETTE[250], sleeveLight: CPC.WHITE, sleeveDark: PALETTE[232],
+      vest: PALETTE[162], vestLight: PALETTE[165], vestDark: PALETTE[160],
+      cape: PALETTE[193], capeLight: PALETTE[196], capeDark: PALETTE[190], capeLining: PALETTE[121],
+      sash: PALETTE[163], sashLight: PALETTE[166], sashDark: PALETTE[160],
+      breeches: PALETTE[204], breechesLight: PALETTE[207], breechesDark: PALETTE[202],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootDark: PALETTE[112],
+      bootCuff: PALETTE[121], bootCuffDark: PALETTE[117],
+      glove: PALETTE[126], gloveLight: PALETTE[127], gloveDark: PALETTE[124], bareHands: true,
+      belt: PALETTE[163], buckle: PALETTE[150], button: PALETTE[151],
+      shirt: PALETTE[250], shirtDark: PALETTE[232], trim: PALETTE[150],
+      hat: PALETTE[115], hatLight: PALETTE[120], hatDark: PALETTE[112], hatTop: PALETTE[163],
+      beard: PALETTE[113], skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+      hair: PALETTE[113], hairDark: PALETTE[112]
     };
   }
   if (id === "corsairs") {
     return {
       kind: "corsair", curved: false,
-      coat: PALETTE[250], coatLight: CPC.WHITE, coatDark: PALETTE[229],
-      breeches: PALETTE[220], breechesLight: PALETTE[223],
-      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
-      shirt: PALETTE[250], trim: PALETTE[164], vest: PALETTE[161],
+      coat: PALETTE[250], coatLight: CPC.WHITE, coatDark: PALETTE[231], coatFold: PALETTE[227],
+      sleeve: PALETTE[250], sleeveLight: CPC.WHITE, sleeveDark: PALETTE[231],
+      vest: PALETTE[178], vestLight: PALETTE[181], vestDark: PALETTE[176],
+      sash: PALETTE[164], sashLight: PALETTE[166], sashDark: PALETTE[161],
+      breeches: PALETTE[204], breechesLight: PALETTE[207], breechesDark: PALETTE[202],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootDark: PALETTE[112],
+      bootCuff: PALETTE[120], bootCuffDark: PALETTE[116],
+      glove: PALETTE[126], gloveLight: PALETTE[127], gloveDark: PALETTE[124], bareHands: true,
+      belt: PALETTE[114], buckle: PALETTE[151], button: PALETTE[150],
+      shirt: PALETTE[250], shirtDark: PALETTE[231], trim: PALETTE[164],
       hat: PALETTE[164], hatLight: PALETTE[166], hatDark: PALETTE[161],
-      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+      beard: PALETTE[113], skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+      hair: PALETTE[113], hairDark: PALETTE[112]
     };
   }
   if (FACTIONS[id]) {
-    // European powers: doublet in the faction colour, flat cap (morion for Spain).
-    let coat = faction.color;
-    let coatLight = PALETTE[230];
-    let coatDark = PALETTE[219];
-    if (id === "england") { coat = PALETTE[162]; coatLight = PALETTE[165]; coatDark = PALETTE[160]; }
-    else if (id === "france") { coat = PALETTE[206]; coatLight = PALETTE[209]; coatDark = PALETTE[203]; }
-    else if (id === "dutch") { coat = PALETTE[193]; coatLight = PALETTE[196]; coatDark = PALETTE[190]; }
-    else if (id === "spain") { coat = PALETTE[204]; coatLight = PALETTE[230]; coatDark = PALETTE[202]; }
+    // European powers (English, Dutch, Spanish, French, etc.): doublet, flat cap or steel morion.
+    let coat = PALETTE[205];
+    let coatLight = PALETTE[208];
+    let coatDark = PALETTE[203];
+    let hatStyle = "flatcap";
+    let hat = PALETTE[203];
+    let hatLight = PALETTE[207];
+    let hatDark = PALETTE[202];
+    if (id === "england" || id === "scotland") {
+      coat = PALETTE[205]; coatLight = PALETTE[208]; coatDark = PALETTE[203];
+      hat = PALETTE[162]; hatLight = PALETTE[165]; hatDark = PALETTE[160];
+      hatStyle = "flatcap";
+    } else if (id === "dutch") {
+      coat = PALETTE[194]; coatLight = PALETTE[197]; coatDark = PALETTE[191];
+      hatStyle = "morion";
+    } else if (id === "spain" || id === "hre" || id === "papal" || id === "swiss") {
+      coat = PALETTE[150]; coatLight = PALETTE[153]; coatDark = PALETTE[147];
+      hatStyle = "morion";
+    } else if (id === "france" || id === "savoy") {
+      coat = PALETTE[206]; coatLight = PALETTE[209]; coatDark = PALETTE[203];
+      hat = PALETTE[204]; hatLight = PALETTE[208]; hatDark = PALETTE[202];
+    } else {
+      coat = PALETTE[162]; coatLight = PALETTE[165]; coatDark = PALETTE[160];
+      hat = PALETTE[219]; hatLight = PALETTE[223]; hatDark = PALETTE[217];
+    }
     return {
-      kind: "europe", curved: false, weapon: id === "spain" ? "morion" : "flatcap",
-      coat, coatLight, coatDark,
-      breeches: PALETTE[220], breechesLight: PALETTE[223],
-      boot: PALETTE[115], bootLight: PALETTE[120], bootCuff: PALETTE[122],
-      shirt: CPC.WHITE, trim: PALETTE[147],
-      hat: PALETTE[116], hatLight: PALETTE[121], hatDark: PALETTE[114],
-      beard: PALETTE[114], skin: PALETTE[127], skinShade: PALETTE[125], hair: PALETTE[114]
+      kind: "europe", curved: false, hatStyle,
+      coat, coatLight, coatDark, coatFold: coatDark,
+      sleeve: coat, sleeveLight: coatLight, sleeveDark: coatDark,
+      cape: coatDark, capeLight: coat, capeDark: PALETTE[217], capeLining: PALETTE[150],
+      breeches: PALETTE[220], breechesLight: PALETTE[223], breechesDark: PALETTE[217],
+      boot: PALETTE[115], bootLight: PALETTE[120], bootDark: PALETTE[112],
+      bootCuff: PALETTE[121], bootCuffDark: PALETTE[117],
+      glove: PALETTE[120], gloveLight: PALETTE[122], gloveDark: PALETTE[116],
+      belt: PALETTE[113], beltLight: PALETTE[117], buckle: PALETTE[151], button: PALETTE[152],
+      shirt: CPC.WHITE, shirtDark: PALETTE[232], trim: PALETTE[150],
+      hat, hatLight, hatDark, plume: PALETTE[165],
+      beard: PALETTE[118], skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+      hair: PALETTE[118], hairDark: PALETTE[115]
     };
   }
   // Unknown faction: generic corsair.
@@ -5964,7 +6048,7 @@ window.addEventListener("keydown", (e) => {
 
   // Duel screen (full-screen): nine fencing keys, escape forfeits/exits
   if (state.screen === "DUEL") {
-    if (!e.repeat) handleDuelKey(code);
+    if (!e.repeat) handleDuelKey(code, e.shiftKey);
     return;
   }
 
@@ -11321,7 +11405,7 @@ function duelDrawSword(blade, costume) {
 }
 
 // Hand-drawn 1990s adventure-game cartoon fencer (~300 px tall on 1280x720).
-// Shared function parameterized by pose and costume; currently used for the player.
+// Shared function parameterized by pose and costume; used for both player and mirrored enemy.
 function drawFencer(ctx, x, y, pose, costume) {
   const info = pose || { pose: "idle", t: 0, dur: 1, height: 1 };
   const pName = info.pose || "idle";
@@ -11429,18 +11513,18 @@ function drawFencer(ctx, x, y, pose, costume) {
   }
 
   // S-curve skeleton (~83.5 view units = ~300 px tall):
-  // Extended back leg -> forward-weighted pelvis -> tucked waist -> proud 3/4 chest -> 1/7 head.
+  // Extended back leg -> forward-weighted pelvis -> tucked waist -> proud 3/4 chest -> ~1/6 head.
   const crouch = (pName === "attack" || pName === "telegraph") ? 1.8 * clampDuel(pt / 0.58, 0, 1) : 0;
-  const hipY = -37.2 + crouch - breathe * 0.18;
+  const hipY = -36.8 + crouch - breathe * 0.18;
   const hips = { x: 2.0 + lunge * 0.92, y: hipY };
-  const waist = { x: 0.4 + lunge * 0.95 + lean * 0.45, y: -44.8 + crouch * 0.55 - chestLift * 0.35 };
-  const chest = { x: 3.8 + lunge + lean * 0.92, y: -55.2 - chestLift };
-  const neck = { x: 3.8 + lunge + lean * 1.04, y: -62.6 - chestLift * 1.05 };
-  const head = { x: 4.5 + lunge + lean * 1.12, y: -71.2 - chestLift * 1.1 };
+  const waist = { x: 0.4 + lunge * 0.95 + lean * 0.45, y: -44.2 + crouch * 0.55 - chestLift * 0.35 };
+  const chest = { x: 3.8 + lunge + lean * 0.92, y: -54.2 - chestLift };
+  const neck = { x: 3.8 + lunge + lean * 1.04, y: -61.4 - chestLift * 1.05 };
+  const head = { x: 4.5 + lunge + lean * 1.12, y: -70.6 - chestLift * 1.1 };
 
-  const shoulderBack = { x: -5.8 + lunge * 0.9 + lean * 0.78, y: -58.4 - chestLift };
+  const shoulderBack = { x: -5.8 + lunge * 0.9 + lean * 0.78, y: -57.4 - chestLift };
   // Near 3/4 shoulder leaves the proud 3/4 front chest and doublet buttons unobstructed
-  const shoulderFront = { x: 0.2 + lunge + lean * 0.92, y: -56.4 - chestLift };
+  const shoulderFront = { x: 0.2 + lunge + lean * 0.92, y: -55.4 - chestLift };
 
   const hipBack = { x: -3.8 + lunge * 0.84, y: hipY + 0.5 };
   const kneeBack = { x: -12.4 + lunge * 0.72, y: -20.0 + crouch * 0.25 };
@@ -11480,12 +11564,13 @@ function drawFencer(ctx, x, y, pose, costume) {
 
   // Helper: ONE continuous filled leg outline (hip -> thigh -> smooth knee -> folded cuff -> calf -> heeled boot)
   const drawContinuousLeg = (hip, knee, ankle, isFront) => {
+    const baggy = c.kind === "ottoman";
     const toeLen = isFront ? 9.0 : 7.8;
     const heelBack = isFront ? 2.7 : 2.5;
-    const thighF = isFront ? 4.7 : 4.3;
-    const thighB = isFront ? 4.8 : 4.5;
-    const kneeF = isFront ? 2.9 : 2.7;
-    const kneeB = isFront ? 2.7 : 2.5;
+    const thighF = baggy ? (isFront ? 6.6 : 6.0) : (isFront ? 4.8 : 4.4);
+    const thighB = baggy ? (isFront ? 6.8 : 6.2) : (isFront ? 4.9 : 4.6);
+    const kneeF = baggy ? (isFront ? 4.5 : 4.2) : (isFront ? 3.1 : 2.9);
+    const kneeB = baggy ? (isFront ? 4.3 : 4.0) : (isFront ? 2.9 : 2.7);
 
     // Unit vectors & front-pointing normals along thigh and shin
     const dx1 = knee.x - hip.x, dy1 = knee.y - hip.y;
@@ -11500,12 +11585,12 @@ function drawFencer(ctx, x, y, pose, costume) {
     const hipF = { x: hip.x + n1x * thighF, y: hip.y + n1y * thighF };
     const hipB = { x: hip.x - n1x * thighB, y: hip.y - n1y * thighB };
     const midThighF = {
-      x: (hip.x + knee.x) * 0.5 + n1x * (thighF * 0.98),
-      y: (hip.y + knee.y) * 0.5 + n1y * (thighF * 0.98)
+      x: (hip.x + knee.x) * 0.5 + n1x * (thighF * (baggy ? 1.12 : 0.98)),
+      y: (hip.y + knee.y) * 0.5 + n1y * (thighF * (baggy ? 1.12 : 0.98))
     };
     const midThighB = {
-      x: (hip.x + knee.x) * 0.5 - n1x * (thighB * 0.90),
-      y: (hip.y + knee.y) * 0.5 - n1y * (thighB * 0.90)
+      x: (hip.x + knee.x) * 0.5 - n1x * (thighB * (baggy ? 1.10 : 0.90)),
+      y: (hip.y + knee.y) * 0.5 - n1y * (thighB * (baggy ? 1.10 : 0.90))
     };
     const preKneeF = { x: knee.x - dx1 * 0.14 + n1x * kneeF, y: knee.y - dy1 * 0.14 + n1y * kneeF };
     const preKneeB = { x: knee.x - dx1 * 0.14 - n1x * kneeB, y: knee.y - dy1 * 0.14 - n1y * kneeB };
@@ -11518,22 +11603,22 @@ function drawFencer(ctx, x, y, pose, costume) {
       y: knee.y - (n1y + n2y) * 0.5 * kneeB
     };
 
-    // Folded cavalier boot cuff subtly flares just below the knee as part of the single contour
-    const cuffTopF = { x: knee.x + u2x * 2.0 + n2x * 3.05, y: knee.y + u2y * 2.0 + n2y * 3.05 };
-    const cuffBotF = { x: knee.x + u2x * 5.3 + n2x * 2.95, y: knee.y + u2y * 5.3 + n2y * 2.95 };
-    const shinMidF = { x: knee.x + u2x * 9.2 + n2x * 2.40, y: knee.y + u2y * 9.2 + n2y * 2.40 };
-    const instep = { x: ankle.x + 2.1, y: -4.6 };
-    const toeTop = { x: ankle.x + toeLen, y: -1.25 };
+    // Folded boot cuff & fuller athletic calf tapering smoothly to the ankle
+    const cuffTopF = { x: knee.x + u2x * 2.0 + n2x * (baggy ? 3.55 : 3.25), y: knee.y + u2y * 2.0 + n2y * (baggy ? 3.55 : 3.25) };
+    const cuffBotF = { x: knee.x + u2x * 5.3 + n2x * (baggy ? 3.30 : 3.12), y: knee.y + u2y * 5.3 + n2y * (baggy ? 3.30 : 3.12) };
+    const shinMidF = { x: knee.x + u2x * 9.2 + n2x * 2.75, y: knee.y + u2y * 9.2 + n2y * 2.75 };
+    const instep = { x: ankle.x + 2.2, y: -4.7 };
+    const toeTop = { x: ankle.x + toeLen + (baggy ? 0.8 : 0), y: baggy ? -1.85 : -1.25 };
     const toeSole = { x: ankle.x + toeLen - 0.5, y: 0 };
     const ballSole = { x: ankle.x + 2.5, y: 0 };
     const archTop = { x: ankle.x + 0.9, y: -1.25 };
     const heelFront = { x: ankle.x + 0.2, y: 0 };
     const heelRear = { x: ankle.x - heelBack, y: 0 };
     const heelBackTop = { x: ankle.x - heelBack - 0.15, y: -4.4 };
-    const achilles = { x: ankle.x - n2x * 2.05, y: ankle.y - 1.2 };
-    const calfBelly = { x: knee.x + u2x * 8.2 - n2x * 3.25, y: knee.y + u2y * 8.2 - n2y * 3.25 };
-    const cuffBotB = { x: knee.x + u2x * 5.1 - n2x * 3.05, y: knee.y + u2y * 5.1 - n2y * 3.05 };
-    const cuffTopB = { x: knee.x + u2x * 2.0 - n2x * 2.95, y: knee.y + u2y * 2.0 - n2y * 2.95 };
+    const achilles = { x: ankle.x - n2x * 2.25, y: ankle.y - 1.2 };
+    const calfBelly = { x: knee.x + u2x * 7.6 - n2x * (isFront ? 4.35 : 4.15), y: knee.y + u2y * 7.6 - n2y * (isFront ? 4.35 : 4.15) };
+    const cuffBotB = { x: knee.x + u2x * 5.1 - n2x * (baggy ? 3.65 : 3.50), y: knee.y + u2y * 5.1 - n2y * (baggy ? 3.65 : 3.50) };
+    const cuffTopB = { x: knee.x + u2x * 2.0 - n2x * (baggy ? 3.70 : 3.30), y: knee.y + u2y * 2.0 - n2y * (baggy ? 3.70 : 3.30) };
 
     const traceLeg = () => {
       ctx.beginPath();
@@ -11685,77 +11770,87 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.stroke();
   };
 
-  // 2. Swaying cape hanging from the shoulders behind the body
-  const capeSway = sway * 1.8 - lunge * 0.65 - lean * 0.45;
-  const traceCape = () => {
+  // 2. Swaying cape / short coat behind the body (skipped for corsair & ottoman kaftan)
+  if (c.kind !== "corsair" && c.kind !== "ottoman") {
+    const capeSway = sway * 1.8 - lunge * 0.65 - lean * 0.45;
+    const shortCoat = c.kind === "maniots";
+    const hemY = shortCoat ? -30.5 : -23.5;
+    const traceCape = () => {
+      ctx.beginPath();
+      ctx.moveTo(shoulderBack.x + 0.5, shoulderBack.y - 1.2);
+      ctx.quadraticCurveTo(shoulderBack.x - 6.8 + capeSway * 0.4, -46.0, shoulderBack.x - (shortCoat ? 7.8 : 9.4) + capeSway, hemY);
+      ctx.quadraticCurveTo(shoulderBack.x - 3.2 + capeSway * 0.8, hemY + 2.4, hips.x - 1.2 + capeSway * 0.45, hemY - 0.5);
+      ctx.quadraticCurveTo(waist.x + 1.5, -40.0, shoulderFront.x - 2.5, shoulderFront.y - 1.2);
+      ctx.closePath();
+    };
+    traceCape();
+    ctx.fillStyle = c.cape;
+    ctx.fill();
+    ctx.save();
+    traceCape();
+    ctx.clip();
+    ctx.fillStyle = c.capeDark;
+    ctx.fillRect(sunSide > 0 ? -36 : shoulderBack.x - 4, -64, 14, 46);
+    ctx.strokeStyle = c.capeLight;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(shoulderBack.x + 0.5, shoulderBack.y - 1.2);
-    ctx.quadraticCurveTo(shoulderBack.x - 6.8 + capeSway * 0.4, -46.0, shoulderBack.x - 9.4 + capeSway, -23.5);
-    ctx.quadraticCurveTo(shoulderBack.x - 3.6 + capeSway * 0.8, -20.8, hips.x - 1.2 + capeSway * 0.45, -24.0);
-    ctx.quadraticCurveTo(waist.x + 1.5, -40.0, shoulderFront.x - 2.5, shoulderFront.y - 1.2);
-    ctx.closePath();
-  };
-  traceCape();
-  ctx.fillStyle = c.cape;
-  ctx.fill();
-  ctx.save();
-  traceCape();
-  ctx.clip();
-  ctx.fillStyle = c.capeDark;
-  ctx.fillRect(sunSide > 0 ? -36 : shoulderBack.x - 4, -64, 14, 46);
-  ctx.strokeStyle = c.capeLight;
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(shoulderBack.x - 0.2, shoulderBack.y);
-  ctx.quadraticCurveTo(shoulderBack.x - 6.2 + capeSway * 0.4, -46.0, shoulderBack.x - 8.6 + capeSway, -24.0);
-  ctx.stroke();
-  // Warm inner cape lining peek along the swaying hem
-  ctx.strokeStyle = c.capeLining;
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  ctx.moveTo(shoulderBack.x - 9.0 + capeSway, -23.5);
-  ctx.quadraticCurveTo(shoulderBack.x - 3.6 + capeSway * 0.8, -21.0, hips.x - 1.2 + capeSway * 0.45, -24.2);
-  ctx.stroke();
-  // 2 darker drape fold lines
-  ctx.strokeStyle = c.coatFold;
-  ctx.lineWidth = 0.52;
-  ctx.beginPath();
-  ctx.moveTo(shoulderBack.x - 1.8, shoulderBack.y + 4.0);
-  ctx.quadraticCurveTo(shoulderBack.x - 5.2 + capeSway * 0.5, -42.0, shoulderBack.x - 6.0 + capeSway * 0.85, -24.5);
-  ctx.moveTo(shoulderBack.x + 1.2, shoulderBack.y + 5.5);
-  ctx.quadraticCurveTo(shoulderBack.x - 2.0 + capeSway * 0.4, -41.5, shoulderBack.x - 2.4 + capeSway * 0.65, -25.2);
-  ctx.stroke();
-  ctx.restore();
-  traceCape();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = ow;
-  ctx.stroke();
+    ctx.moveTo(shoulderBack.x - 0.2, shoulderBack.y);
+    ctx.quadraticCurveTo(shoulderBack.x - 6.2 + capeSway * 0.4, -46.0, shoulderBack.x - (shortCoat ? 7.2 : 8.6) + capeSway, hemY - 0.5);
+    ctx.stroke();
+    // Warm inner cape lining peek along the swaying hem
+    ctx.strokeStyle = c.capeLining;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(shoulderBack.x - (shortCoat ? 7.4 : 9.0) + capeSway, hemY);
+    ctx.quadraticCurveTo(shoulderBack.x - 3.2 + capeSway * 0.8, hemY + 2.2, hips.x - 1.2 + capeSway * 0.45, hemY - 0.7);
+    ctx.stroke();
+    // 2 darker drape fold lines
+    ctx.strokeStyle = c.coatFold;
+    ctx.lineWidth = 0.52;
+    ctx.beginPath();
+    ctx.moveTo(shoulderBack.x - 1.8, shoulderBack.y + 4.0);
+    ctx.quadraticCurveTo(shoulderBack.x - 5.2 + capeSway * 0.5, -42.0, shoulderBack.x - 5.6 + capeSway * 0.85, hemY - 1.0);
+    ctx.moveTo(shoulderBack.x + 1.2, shoulderBack.y + 5.5);
+    ctx.quadraticCurveTo(shoulderBack.x - 2.0 + capeSway * 0.4, -41.5, shoulderBack.x - 2.4 + capeSway * 0.65, hemY - 1.5);
+    ctx.stroke();
+    ctx.restore();
+    traceCape();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = ow;
+    ctx.stroke();
+  }
 
-  // 3. Back arm: ONE continuous filled outline (shoulder -> puffed sleeve -> smooth elbow -> cuff -> bent-wrist gloved hand)
+  // 3. Back arm: ONE continuous filled outline (shoulder -> puffed sleeve -> smooth elbow -> cuff -> open relaxed back hand)
   {
     const sb = shoulderBack;
     const eb = elbowBack;
     const wb = wristBack;
-    // Relaxed hand bent outward/downward at the wrist (not straight)
-    const tipX = wb.x - 5.0;
-    const tipY = wb.y + 2.3 + sway * 0.2;
-    const thumbX = wb.x - 2.2;
-    const thumbY = wb.y + 3.4 + sway * 0.2;
+    const sw = sway * 0.18;
+    // Open, relaxed fencer balance hand: palm arched back, fingers fanned & softly curved, thumb dropped below
+    const idxTip = { x: wb.x - 5.8, y: wb.y - 1.1 + sw };
+    const midTip = { x: wb.x - 6.4, y: wb.y + 0.5 + sw };
+    const ringTip = { x: wb.x - 5.4, y: wb.y + 2.0 + sw };
+    const thumbTip = { x: wb.x - 2.3, y: wb.y + 3.9 + sw };
 
     const traceBackArm = () => {
       ctx.beginPath();
-      // Upper/outer contour: puffed shoulder -> inner elbow curve -> inner wrist -> bent hand top -> fingertips
+      // Upper/outer contour: puffed shoulder -> inner elbow curve -> inner wrist -> open arched fingers -> relaxed thumb
       ctx.moveTo(sb.x + 2.2, sb.y - 2.4);
       ctx.bezierCurveTo(sb.x - 2.2, sb.y - 5.4, eb.x + 3.8, eb.y - 3.6, eb.x + 1.8, eb.y - 2.2);
-      ctx.quadraticCurveTo(wb.x + 2.5, (eb.y + wb.y) * 0.5 - 1.2, wb.x + 1.9, wb.y - 0.6);
-      // Slight glove-cuff flare + graceful arched wrist into bent fingers
-      ctx.lineTo(wb.x + 2.4, wb.y - 1.2);
-      ctx.quadraticCurveTo(wb.x - 1.4, wb.y - 2.4, tipX, tipY - 0.7);
-      ctx.quadraticCurveTo(tipX - 1.1, tipY + 0.5, tipX + 0.8, tipY + 1.2);
-      ctx.quadraticCurveTo(wb.x - 2.8, wb.y + 1.4, thumbX, thumbY);
-      ctx.quadraticCurveTo(wb.x - 1.0, wb.y + 3.2, wb.x - 1.9, wb.y + 1.4);
+      ctx.quadraticCurveTo(wb.x + 2.5, (eb.y + wb.y) * 0.5 - 1.2, wb.x + 1.8, wb.y - 0.9);
+      if (!c.bareHands) ctx.lineTo(wb.x + 2.3, wb.y - 1.6);
+      // Graceful arched wrist into open index, middle, and ring/little fingers
+      ctx.quadraticCurveTo(wb.x - 2.0, wb.y - 2.6, idxTip.x, idxTip.y);
+      ctx.quadraticCurveTo(idxTip.x - 0.8, idxTip.y + 0.7, wb.x - 3.8, wb.y - 0.2 + sw);
+      ctx.quadraticCurveTo(midTip.x + 0.8, midTip.y - 0.4, midTip.x, midTip.y);
+      ctx.quadraticCurveTo(midTip.x - 0.5, midTip.y + 0.9, wb.x - 3.6, wb.y + 1.1 + sw);
+      ctx.quadraticCurveTo(ringTip.x + 0.6, ringTip.y - 0.2, ringTip.x, ringTip.y);
+      ctx.quadraticCurveTo(ringTip.x + 0.4, ringTip.y + 0.9, wb.x - 2.5, wb.y + 2.0 + sw);
+      // Open thumb separated from the palm
+      ctx.quadraticCurveTo(thumbTip.x - 0.7, thumbTip.y - 0.4, thumbTip.x, thumbTip.y);
+      ctx.quadraticCurveTo(thumbTip.x + 1.1, thumbTip.y + 0.2, wb.x - 1.4, wb.y + 1.8);
       // Forearm outer/underside -> smooth rounded elbow -> puffed underside back to shoulder
-      ctx.lineTo(wb.x - 2.5, wb.y + 1.9);
+      if (!c.bareHands) ctx.lineTo(wb.x - 2.3, wb.y + 2.2);
       ctx.quadraticCurveTo(eb.x - 3.0, (eb.y + wb.y) * 0.5 + 1.6, eb.x - 2.0, eb.y + 2.8);
       ctx.bezierCurveTo(eb.x + 1.6, eb.y + 4.4, sb.x - 2.8, sb.y + 4.8, sb.x + 1.6, sb.y + 3.2);
       ctx.closePath();
@@ -11778,25 +11873,35 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.closePath();
     ctx.fill();
 
-    // Gloved hand & gauntlet cuff region
-    const cuffCutX = wb.x + (eb.x - wb.x) * 0.28;
-    const cuffCutY = wb.y + (eb.y - wb.y) * 0.28;
+    // Hand / gauntlet cuff region
+    const cuffCutX = wb.x + (eb.x - wb.x) * (c.bareHands ? 0.10 : 0.28);
+    const cuffCutY = wb.y + (eb.y - wb.y) * (c.bareHands ? 0.10 : 0.28);
     ctx.fillStyle = c.glove;
     ctx.beginPath();
-    ctx.moveTo(cuffCutX + 4, cuffCutY - 1);
-    ctx.lineTo(cuffCutX - 4, cuffCutY + 2);
-    ctx.lineTo(tipX - 3, tipY + 6);
-    ctx.lineTo(tipX - 3, wb.y - 6);
+    ctx.moveTo(cuffCutX + 4, cuffCutY - 2);
+    ctx.lineTo(cuffCutX - 4, cuffCutY + 3);
+    ctx.lineTo(midTip.x - 4, thumbTip.y + 5);
+    ctx.lineTo(midTip.x - 4, wb.y - 6);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = c.gloveDark;
     ctx.beginPath();
-    ctx.moveTo(cuffCutX, cuffCutY + 0.4);
-    ctx.lineTo(cuffCutX - 4, cuffCutY + 2);
-    ctx.lineTo(tipX - 2, tipY + 5);
-    ctx.lineTo(tipX, tipY + 0.2);
+    ctx.moveTo(cuffCutX, cuffCutY + 0.5);
+    ctx.lineTo(cuffCutX - 4, cuffCutY + 3);
+    ctx.lineTo(midTip.x - 3, thumbTip.y + 5);
+    ctx.lineTo(ringTip.x, ringTip.y - 0.4);
     ctx.closePath();
     ctx.fill();
+
+    // Subtle palm/finger separation crease so the open hand reads immediately
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.42;
+    ctx.beginPath();
+    ctx.moveTo(wb.x - 3.8, wb.y - 0.2 + sw);
+    ctx.lineTo(wb.x - 2.3, wb.y + 0.1 + sw);
+    ctx.moveTo(wb.x - 3.6, wb.y + 1.1 + sw);
+    ctx.lineTo(wb.x - 2.2, wb.y + 1.0 + sw);
+    ctx.stroke();
 
     // White cuff ruffle peek + 2 puffed-sleeve fold lines
     ctx.strokeStyle = c.shirt;
@@ -11820,8 +11925,8 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.strokeStyle = outline;
     ctx.lineWidth = thinOw;
     ctx.beginPath();
-    ctx.moveTo(cuffCutX - 3.0, cuffCutY + 1.2);
-    ctx.quadraticCurveTo(cuffCutX, cuffCutY - 0.2, cuffCutX + 2.8, cuffCutY - 0.9);
+    ctx.moveTo(cuffCutX - 2.8, cuffCutY + 1.2);
+    ctx.quadraticCurveTo(cuffCutX, cuffCutY - 0.2, cuffCutX + 2.6, cuffCutY - 0.9);
     ctx.stroke();
     ctx.restore();
 
@@ -11837,178 +11942,461 @@ function drawFencer(ctx, x, y, pose, costume) {
   // 5. Weight-bearing bent front leg
   drawContinuousLeg(hipFront, kneeFront, ankleFront, true);
 
-  // 6. S-curve 3/4 doublet torso with buttons, belt & pleated white ruff
+  // 6. S-curve 3/4 torso: faction-specific doublet, kaftan, vest+shirt, or Maltese surcoat+breastplate
   {
-    const traceDoublet = () => {
+    const isOttoman = c.kind === "ottoman";
+    const isMalta = c.kind === "malta";
+    const isManiot = c.kind === "maniots";
+    const isCorsair = c.kind === "corsair";
+    const hasRuff = c.kind === "venice" || c.kind === "europe";
+
+    const traceTorso = () => {
       ctx.beginPath();
-      // Back shoulder -> tucked S-curve waist -> flared back peplum tab -> V-notch -> front peplum -> swelled 3/4 chest -> collar
-      ctx.moveTo(shoulderBack.x - 1.0, shoulderBack.y + 0.6);
-      ctx.bezierCurveTo(
-        shoulderBack.x - 1.8, -52.5,
-        waist.x - 6.0, waist.y - 2.5,
-        waist.x - 5.6, waist.y + 2.8
-      );
-      ctx.quadraticCurveTo(hips.x - 8.2, hips.y + 0.5, hips.x - 7.6, hips.y + 3.4);
-      ctx.quadraticCurveTo(hips.x - 2.2, hips.y + 4.8, hips.x + 2.4, hips.y + 2.4);
-      ctx.lineTo(hips.x + 3.4, hips.y + 0.6);
-      ctx.lineTo(hips.x + 4.4, hips.y + 2.8);
-      ctx.quadraticCurveTo(hips.x + 8.0, hips.y + 3.4, hips.x + 8.8, hips.y + 1.6);
-      ctx.quadraticCurveTo(waist.x + 7.4, waist.y + 2.8, waist.x + 7.2, waist.y + 1.2);
-      // Proud 3/4 chest curve swelling forward toward the opponent
-      ctx.bezierCurveTo(
-        chest.x + 7.4, chest.y + 5.0,
-        chest.x + 7.6, chest.y - 3.6,
-        neck.x + 3.6, neck.y + 1.0
-      );
-      ctx.quadraticCurveTo(neck.x, neck.y + 2.4, shoulderBack.x + 2.4, shoulderBack.y - 2.0);
+      if (isOttoman) {
+        // Long Ottoman/Barbary reis kaftan flaring gracefully down to the knees with a side riding slit
+        ctx.moveTo(shoulderBack.x - 1.0, shoulderBack.y + 0.6);
+        ctx.bezierCurveTo(
+          shoulderBack.x - 1.8, -51.5,
+          waist.x - 6.2, waist.y - 2.0,
+          waist.x - 6.2, waist.y + 2.6
+        );
+        ctx.quadraticCurveTo(hips.x - 11.4, -32.0, hips.x - 12.6, -22.2);
+        ctx.quadraticCurveTo(hips.x - 5.2, -20.4, hips.x + 1.4, -22.4);
+        ctx.lineTo(hips.x + 3.0, -30.5);
+        ctx.lineTo(hips.x + 4.8, -22.0);
+        ctx.quadraticCurveTo(hips.x + 11.2, -21.2, hips.x + 14.0, -23.0);
+        ctx.quadraticCurveTo(hips.x + 11.4, -32.0, waist.x + 7.6, waist.y + 1.6);
+        ctx.bezierCurveTo(
+          chest.x + 7.6, chest.y + 5.0,
+          chest.x + 7.8, chest.y - 3.6,
+          neck.x + 3.6, neck.y + 1.0
+        );
+        ctx.quadraticCurveTo(neck.x, neck.y + 2.4, shoulderBack.x + 2.4, shoulderBack.y - 2.0);
+      } else if (isMalta) {
+        // Black Hospitaller surcoat extending past the hips with split front tabard skirt
+        ctx.moveTo(shoulderBack.x - 1.0, shoulderBack.y + 0.6);
+        ctx.bezierCurveTo(
+          shoulderBack.x - 1.8, -51.5,
+          waist.x - 6.0, waist.y - 2.2,
+          waist.x - 5.8, waist.y + 2.8
+        );
+        ctx.quadraticCurveTo(hips.x - 9.8, -33.0, hips.x - 10.2, -25.8);
+        ctx.quadraticCurveTo(hips.x - 3.8, -24.2, hips.x + 2.2, -26.2);
+        ctx.lineTo(hips.x + 3.4, -32.2);
+        ctx.lineTo(hips.x + 4.8, -25.8);
+        ctx.quadraticCurveTo(hips.x + 9.6, -25.2, hips.x + 11.2, -26.8);
+        ctx.quadraticCurveTo(hips.x + 9.6, -33.2, waist.x + 7.4, waist.y + 1.4);
+        ctx.bezierCurveTo(
+          chest.x + 7.6, chest.y + 5.0,
+          chest.x + 7.8, chest.y - 3.6,
+          neck.x + 3.6, neck.y + 1.0
+        );
+        ctx.quadraticCurveTo(neck.x, neck.y + 2.4, shoulderBack.x + 2.4, shoulderBack.y - 2.0);
+      } else {
+        // Classic 1600 doublet / bloused shirt silhouette
+        ctx.moveTo(shoulderBack.x - 1.0, shoulderBack.y + 0.6);
+        ctx.bezierCurveTo(
+          shoulderBack.x - 1.8, -51.5,
+          waist.x - 6.0, waist.y - 2.5,
+          waist.x - 5.6, waist.y + 2.8
+        );
+        ctx.quadraticCurveTo(hips.x - 8.2, hips.y + 0.5, hips.x - 7.6, hips.y + 3.4);
+        ctx.quadraticCurveTo(hips.x - 2.2, hips.y + 4.8, hips.x + 2.4, hips.y + 2.4);
+        ctx.lineTo(hips.x + 3.4, hips.y + 0.6);
+        ctx.lineTo(hips.x + 4.4, hips.y + 2.8);
+        ctx.quadraticCurveTo(hips.x + 8.0, hips.y + 3.4, hips.x + 8.8, hips.y + 1.6);
+        ctx.quadraticCurveTo(waist.x + 7.4, waist.y + 2.8, waist.x + 7.2, waist.y + 1.2);
+        ctx.bezierCurveTo(
+          chest.x + 7.4, chest.y + 5.0,
+          chest.x + 7.6, chest.y - 3.6,
+          neck.x + 3.6, neck.y + 1.0
+        );
+        ctx.quadraticCurveTo(neck.x, neck.y + 2.4, shoulderBack.x + 2.4, shoulderBack.y - 2.0);
+      }
       ctx.closePath();
     };
 
-    traceDoublet();
-    ctx.fillStyle = c.coat;
+    traceTorso();
+    ctx.fillStyle = (isManiot || isCorsair) ? c.shirt : c.coat;
     ctx.fill();
 
     ctx.save();
-    traceDoublet();
+    traceTorso();
     ctx.clip();
 
     // Bold cel-shading on back/away-from-sunset side of torso + bright 3/4 chest rim
-    ctx.fillStyle = c.coatDark;
+    ctx.fillStyle = (isManiot || isCorsair) ? c.shirtDark : c.coatDark;
     if (sunSide > 0) {
       ctx.beginPath();
-      ctx.moveTo(shoulderBack.x - 4, -64);
+      ctx.moveTo(shoulderBack.x - 6, -64);
       ctx.lineTo(chest.x - 1.4, -64);
-      ctx.quadraticCurveTo(waist.x - 1.2, waist.y, hips.x - 0.8, hips.y + 6);
-      ctx.lineTo(hips.x - 12, hips.y + 6);
+      ctx.quadraticCurveTo(waist.x - 1.2, waist.y, hips.x - 1.0, -18);
+      ctx.lineTo(hips.x - 16, -18);
       ctx.closePath();
       ctx.fill();
     } else {
       ctx.beginPath();
       ctx.moveTo(chest.x + 0.5, -64);
-      ctx.lineTo(chest.x + 12, -64);
-      ctx.lineTo(hips.x + 12, hips.y + 6);
+      ctx.lineTo(chest.x + 16, -64);
+      ctx.lineTo(hips.x + 16, -18);
       ctx.quadraticCurveTo(waist.x + 1.2, waist.y, chest.x + 0.5, -64);
       ctx.closePath();
       ctx.fill();
     }
 
-    ctx.fillStyle = c.coatLight;
+    ctx.fillStyle = (isManiot || isCorsair) ? CPC.WHITE : c.coatLight;
     ctx.beginPath();
     ctx.ellipse(chest.x + (sunSide > 0 ? 2.4 : -2.6), chest.y + 0.6, 3.2, 5.6, -0.12, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3/4 front doublet placket seam + short waist fold strokes
-    const placketTopX = neck.x + 2.2;
-    const placketMidX = chest.x + 4.8;
-    const placketBotX = waist.x + 5.0;
-    ctx.strokeStyle = c.coatFold;
-    ctx.lineWidth = 0.55;
-    ctx.beginPath();
-    ctx.moveTo(placketTopX, neck.y + 2.0);
-    ctx.quadraticCurveTo(placketMidX, chest.y + 1.0, placketBotX, hips.y + 0.8);
-    // Waist gather fold lines
-    ctx.moveTo(waist.x - 3.6, waist.y + 0.8);
-    ctx.quadraticCurveTo(waist.x - 1.8, waist.y + 2.1, waist.x - 0.6, waist.y + 2.2);
-    ctx.moveTo(waist.x - 2.8, waist.y - 1.6);
-    ctx.quadraticCurveTo(waist.x - 1.2, waist.y - 0.5, waist.x + 0.2, waist.y - 0.4);
-    ctx.stroke();
+    if (isManiot || isCorsair) {
+      // Open V-neck skin triangle at chest (corsair deeper open shirt with chest laces, Maniot shorter collar slit)
+      ctx.fillStyle = c.skinShade;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(neck.x + 0.2, neck.y + 0.5);
+      ctx.lineTo(neck.x + 4.2, neck.y + 0.8);
+      ctx.lineTo(chest.x + (isCorsair ? 4.4 : 3.4), chest.y + (isCorsair ? 3.8 : 0.2));
+      ctx.quadraticCurveTo(chest.x + 1.8, chest.y + (isCorsair ? 1.8 : -0.6), neck.x + 0.2, neck.y + 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Row of 4 gold buttons along the exposed 3/4 chest placket
-    for (let i = 0; i < 4; i++) {
-      const bt = (i + 0.5) / 4.2;
-      const bx = lerpDuel(placketTopX, placketBotX, bt) + Math.sin(bt * Math.PI) * 0.8 - 1.1;
-      const by = lerpDuel(neck.y + 3.0, waist.y + 1.4, bt);
-      ctx.fillStyle = outline;
+      if (isCorsair) {
+        // Crossed shirt laces on open corsair collar
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 0.42;
+        ctx.beginPath();
+        ctx.moveTo(chest.x + 2.2, chest.y - 0.6);
+        ctx.lineTo(chest.x + 4.4, chest.y + 0.6);
+        ctx.moveTo(chest.x + 4.2, chest.y - 0.8);
+        ctx.lineTo(chest.x + 2.5, chest.y + 0.8);
+        ctx.stroke();
+      }
+
+      // Short embroidered vest (fermeli) or corsair waistcoat worn open over the white shirt
+      const vestBotY = waist.y + 2.0;
+      ctx.fillStyle = c.vest;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      // Back/side vest panel
       ctx.beginPath();
-      ctx.arc(bx, by, 0.96, 0, Math.PI * 2);
+      ctx.moveTo(shoulderBack.x - 1.5, shoulderBack.y + 0.2);
+      ctx.lineTo(neck.x + 0.2, neck.y + 1.2);
+      ctx.quadraticCurveTo(chest.x + 1.2, chest.y + 1.5, waist.x + 1.0, vestBotY);
+      ctx.lineTo(waist.x - 6.5, vestBotY + 0.5);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = c.button;
+      ctx.stroke();
+      // Front 3/4 vest panel edge
       ctx.beginPath();
-      ctx.arc(bx - 0.08, by - 0.08, 0.66, 0, Math.PI * 2);
+      ctx.moveTo(neck.x + 3.4, neck.y + 1.2);
+      ctx.lineTo(chest.x + 8.0, chest.y - 2.0);
+      ctx.lineTo(waist.x + 8.0, vestBotY);
+      ctx.lineTo(waist.x + 4.8, vestBotY);
+      ctx.quadraticCurveTo(chest.x + 5.2, chest.y + 1.5, neck.x + 3.4, neck.y + 1.2);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+
+      if (isManiot) {
+        // Gold braid trim along the Uskok/Maniot vest lapels
+        ctx.strokeStyle = c.trim;
+        ctx.lineWidth = 0.72;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 0.2, neck.y + 1.6);
+        ctx.quadraticCurveTo(chest.x + 0.8, chest.y + 1.5, waist.x + 0.5, vestBotY - 0.4);
+        ctx.moveTo(neck.x + 3.8, neck.y + 1.6);
+        ctx.quadraticCurveTo(chest.x + 5.6, chest.y + 1.5, waist.x + 5.3, vestBotY - 0.4);
+        ctx.stroke();
+      }
+    } else if (isMalta) {
+      // Steel half-breastplate worn over the upper black surcoat + crisp white eight-pointed Maltese cross
+      const bpBotY = waist.y - 0.2;
+      ctx.fillStyle = c.armor;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      ctx.beginPath();
+      ctx.moveTo(shoulderBack.x + 0.4, shoulderBack.y + 1.4);
+      ctx.lineTo(neck.x + 3.8, neck.y + 1.4);
+      ctx.bezierCurveTo(chest.x + 7.6, chest.y - 2.5, chest.x + 7.6, chest.y + 3.8, waist.x + 6.8, bpBotY);
+      ctx.quadraticCurveTo(waist.x + 1.2, bpBotY + 2.2, waist.x - 4.4, bpBotY - 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Steel breastplate specular glint on chest
+      ctx.fillStyle = c.armorLight;
+      ctx.beginPath();
+      ctx.ellipse(chest.x + 3.2, chest.y - 0.8, 2.2, 3.8, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.armorDark;
+      ctx.fillRect(waist.x - 6.0, shoulderBack.y, 5.2, 16);
+
+      // Black surcoat tabard panel over the breastplate center bearing the white 8-pointed Maltese cross
+      ctx.fillStyle = c.coat;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.52;
+      ctx.beginPath();
+      ctx.moveTo(neck.x - 1.0, neck.y + 1.5);
+      ctx.lineTo(neck.x + 3.6, neck.y + 1.6);
+      ctx.lineTo(waist.x + 5.6, waist.y + 4.0);
+      ctx.lineTo(waist.x - 2.6, waist.y + 4.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // White eight-pointed Maltese cross on the chest
+      const cxm = chest.x + 1.8;
+      const cym = chest.y + 0.6;
+      const arm = 4.3;
+      const notch = 2.5;
+      const spread = 1.65;
+      const inner = 0.72;
+      ctx.fillStyle = CPC.WHITE;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.36;
+      ctx.beginPath();
+      for (let a = 0; a < 4; a++) {
+        const ang = a * Math.PI * 0.5;
+        const cs = Math.cos(ang), sn = Math.sin(ang);
+        const rot = (lx, ly) => ({ x: cxm + lx * cs - ly * sn, y: cym + lx * sn + ly * cs });
+        const p0 = rot(inner, -inner);
+        const p1 = rot(arm, -spread);
+        const p2 = rot(notch, 0);
+        const p3 = rot(arm, spread);
+        if (a === 0) ctx.moveTo(p0.x, p0.y);
+        else ctx.lineTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (isOttoman) {
+      // Gold kaftan trim & frogging clasps down the front overlap, continuing to the knee hem
+      const placketTopX = neck.x + 2.0;
+      const placketBotX = hips.x + 3.2;
+      ctx.strokeStyle = c.trim;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(placketTopX, neck.y + 1.4);
+      ctx.quadraticCurveTo(chest.x + 4.8, waist.y, placketBotX, -22.2);
+      ctx.moveTo(hips.x - 12.2, -22.5);
+      ctx.quadraticCurveTo(hips.x - 5.2, -20.9, hips.x + 1.2, -22.6);
+      ctx.moveTo(hips.x + 5.0, -22.3);
+      ctx.quadraticCurveTo(hips.x + 11.0, -21.6, hips.x + 13.8, -23.2);
+      ctx.stroke();
+
+      // Horizontal gold frog clasps across chest
+      ctx.lineWidth = 0.6;
+      for (let i = 0; i < 3; i++) {
+        const fy = neck.y + 3.8 + i * 3.4;
+        const fx = chest.x + 3.4 + i * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(fx - 2.2, fy);
+        ctx.lineTo(fx + 1.8, fy);
+        ctx.stroke();
+      }
+    } else {
+      // 3/4 front doublet placket seam + short waist fold strokes + row of 4 gold buttons
+      const placketTopX = neck.x + 2.2;
+      const placketMidX = chest.x + 4.8;
+      const placketBotX = waist.x + 5.0;
+      ctx.strokeStyle = c.coatFold;
+      ctx.lineWidth = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(placketTopX, neck.y + 2.0);
+      ctx.quadraticCurveTo(placketMidX, chest.y + 1.0, placketBotX, hips.y + 0.8);
+      ctx.moveTo(waist.x - 3.6, waist.y + 0.8);
+      ctx.quadraticCurveTo(waist.x - 1.8, waist.y + 2.1, waist.x - 0.6, waist.y + 2.2);
+      ctx.moveTo(waist.x - 2.8, waist.y - 1.6);
+      ctx.quadraticCurveTo(waist.x - 1.2, waist.y - 0.5, waist.x + 0.2, waist.y - 0.4);
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        const bt = (i + 0.5) / 4.2;
+        const bx = lerpDuel(placketTopX, placketBotX, bt) + Math.sin(bt * Math.PI) * 0.8 - 1.1;
+        const by = lerpDuel(neck.y + 3.0, waist.y + 1.4, bt);
+        ctx.fillStyle = outline;
+        ctx.beginPath();
+        ctx.arc(bx, by, 0.96, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = c.button;
+        ctx.beginPath();
+        ctx.arc(bx - 0.08, by - 0.08, 0.66, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Leather sword-belt & brass 3/4 front buckle
-    const beltY = waist.y + 3.0;
-    ctx.fillStyle = c.belt;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = thinOw;
-    ctx.beginPath();
-    ctx.moveTo(waist.x - 7.5, beltY + 0.4);
-    ctx.quadraticCurveTo(waist.x + 1.4, beltY + 1.8, waist.x + 9.0, beltY + 0.1);
-    ctx.lineTo(waist.x + 9.0, beltY + 2.5);
-    ctx.quadraticCurveTo(waist.x + 1.4, beltY + 4.2, waist.x - 7.5, beltY + 2.8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Waist sash (Ottoman wide sash, Uskok/Maniot sash, Corsair sash) or leather sword-belt
+    const beltY = waist.y + 2.4;
+    if (isOttoman || isManiot || isCorsair) {
+      const sashH = isOttoman ? 4.8 : 3.6;
+      ctx.fillStyle = c.sash || c.belt;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      ctx.beginPath();
+      ctx.moveTo(waist.x - 8.2, beltY - 0.2);
+      ctx.quadraticCurveTo(waist.x + 1.4, beltY + 1.4, waist.x + 9.4, beltY - 0.4);
+      ctx.lineTo(waist.x + 9.4, beltY + sashH - 0.4);
+      ctx.quadraticCurveTo(waist.x + 1.4, beltY + sashH + 1.4, waist.x - 8.2, beltY + sashH - 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sash wrap folds
+      ctx.strokeStyle = c.sashDark || outline;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(waist.x - 6.0, beltY + sashH * 0.42);
+      ctx.quadraticCurveTo(waist.x + 1.4, beltY + sashH * 0.42 + 1.2, waist.x + 7.8, beltY + sashH * 0.36);
+      if (isOttoman) {
+        ctx.moveTo(waist.x - 5.5, beltY + sashH * 0.74);
+        ctx.quadraticCurveTo(waist.x + 1.4, beltY + sashH * 0.74 + 1.1, waist.x + 7.6, beltY + sashH * 0.68);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = c.belt;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      ctx.beginPath();
+      ctx.moveTo(waist.x - 7.5, beltY + 0.6);
+      ctx.quadraticCurveTo(waist.x + 1.4, beltY + 2.0, waist.x + 9.0, beltY + 0.3);
+      ctx.lineTo(waist.x + 9.0, beltY + 2.7);
+      ctx.quadraticCurveTo(waist.x + 1.4, beltY + 4.4, waist.x - 7.5, beltY + 3.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.restore();
 
-    traceDoublet();
+    traceTorso();
     ctx.strokeStyle = outline;
     ctx.lineWidth = ow;
     ctx.stroke();
 
-    // Brass belt buckle on the 3/4 front waist
-    const buckX = waist.x + 3.5;
-    const buckY = waist.y + 2.9;
-    ctx.fillStyle = c.buckle;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = thinOw;
-    traceRoundedRect(buckX, buckY, 3.0, 2.9, 0.5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = c.belt;
-    ctx.fillRect(buckX + 0.8, buckY + 0.7, 1.4, 1.5);
-  }
-
-  // 7. Pleated white Renaissance ruff collar snug under the jaw
-  {
-    const rx = neck.x + 0.2;
-    const ry = neck.y - 0.2;
-    ctx.fillStyle = c.shirt;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = ow * 0.85;
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, 5.8, 2.3, 0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Cel shadow on back half of ruff + figure-eight pleat arcs
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, 5.5, 2.0, 0.08, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = c.shirtDark;
-    ctx.fillRect(sunSide > 0 ? rx - 6.5 : rx + 0.5, ry - 3, 6.0, 6);
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.38;
-    for (let i = -2; i <= 2; i++) {
+    // Hanging sash tail at the hip OR brass belt buckle on the 3/4 front waist
+    if (isOttoman || isManiot || isCorsair) {
+      const tailX = waist.x - 4.4;
+      const tailY = waist.y + 4.8;
+      ctx.fillStyle = c.sash || c.belt;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
       ctx.beginPath();
-      ctx.arc(rx + i * 2.0, ry + 0.2, 0.95, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.moveTo(tailX, tailY);
+      ctx.quadraticCurveTo(tailX - 3.6, tailY + 5.8, tailX - 2.2, tailY + (isOttoman ? 11.5 : 8.6));
+      ctx.lineTo(tailX + 1.2, tailY + (isOttoman ? 10.4 : 7.8));
+      ctx.quadraticCurveTo(tailX + 0.4, tailY + 5.0, tailX + 2.6, tailY + 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (isOttoman) {
+        ctx.strokeStyle = c.trim;
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(tailX - 2.1, tailY + 10.6);
+        ctx.lineTo(tailX + 1.0, tailY + 9.6);
+        ctx.stroke();
+      }
+    } else {
+      const buckX = waist.x + 3.5;
+      const buckY = waist.y + 3.1;
+      ctx.fillStyle = c.buckle;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      traceRoundedRect(buckX, buckY, 3.0, 2.9, 0.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.belt;
+      ctx.fillRect(buckX + 0.8, buckY + 0.7, 1.4, 1.5);
+    }
+
+    // 7. Collar: pleated white Renaissance ruff for Venice/Europe, crisp gorget/collar for Malta, open shirt collar for Corsair/Maniot
+    if (hasRuff) {
+      const rx = neck.x + 0.2;
+      const ry = neck.y - 0.2;
+      ctx.fillStyle = c.shirt;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = ow * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, 5.8, 2.3, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, 5.5, 2.0, 0.08, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = c.shirtDark;
+      ctx.fillRect(sunSide > 0 ? rx - 6.5 : rx + 0.5, ry - 3, 6.0, 6);
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.38;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.arc(rx + i * 2.0, ry + 0.2, 0.95, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (isMalta) {
+      // Steel gorget rim at neck
+      ctx.fillStyle = c.armorLight;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      ctx.beginPath();
+      ctx.ellipse(neck.x + 0.3, neck.y + 0.6, 4.5, 1.5, 0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (isCorsair || isManiot) {
+      // Open folded white shirt collar flaps
+      ctx.fillStyle = c.shirt;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = thinOw;
+      ctx.beginPath();
+      ctx.moveTo(neck.x - 3.6, neck.y + 0.2);
+      ctx.lineTo(neck.x + 0.6, neck.y + 1.8);
+      ctx.lineTo(neck.x - 1.4, neck.y + 3.2);
+      ctx.lineTo(neck.x - 4.4, neck.y + 1.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(neck.x + 2.8, neck.y - 0.1);
+      ctx.lineTo(neck.x + 5.2, neck.y + 1.4);
+      ctx.lineTo(neck.x + 4.0, neck.y + 2.9);
+      ctx.lineTo(neck.x + 2.4, neck.y + 1.4);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
     }
-    ctx.restore();
   }
 
-  // 8. Sculpted 1/7 head (~11.8 vu = ~42.5 px tall): jaw, nose, eyebrows, eyes with pupils, moustache
+  // 8. Sculpted ~1/6 head (~14 vu = ~50 px tall): jaw, nose, eyebrows, eyes with pupils, beard & faction hat
   {
+    const headScale = 1.15;
     ctx.save();
     ctx.translate(head.x, head.y);
     ctx.rotate(headTilt);
 
-    // Muscular neck tucked into ruff with cast jaw shadow
+    // Muscular neck tucked into collar/ruff with cast jaw shadow
     ctx.fillStyle = c.skinShade;
     ctx.strokeStyle = outline;
     ctx.lineWidth = thinOw;
     ctx.beginPath();
-    ctx.moveTo(-2.4, 4.2);
-    ctx.lineTo(-2.6, 8.2);
-    ctx.quadraticCurveTo(0.2, 9.0, 2.2, 8.0);
-    ctx.lineTo(1.8, 4.8);
+    ctx.moveTo(-2.6, 4.4);
+    ctx.lineTo(-2.8, 9.2);
+    ctx.quadraticCurveTo(0.2, 10.0, 2.5, 9.0);
+    ctx.lineTo(2.0, 5.0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    ctx.scale(headScale, headScale);
+    const how = ow / headScale;
+    const hThinOw = thinOw / headScale;
 
     // Sculpted 3/4 head silhouette with clear cheekbone, jaw, chin & nose
     const traceHead = () => {
@@ -12074,22 +12462,34 @@ function drawFencer(ctx, x, y, pose, costume) {
 
     traceHead();
     ctx.strokeStyle = outline;
-    ctx.lineWidth = ow * 0.92;
+    ctx.lineWidth = how * 0.92;
     ctx.stroke();
 
-    // Sculpted ear
+    // Sculpted ear (+ gold hoop earring for corsair)
     ctx.fillStyle = c.skinShade;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = thinOw;
+    ctx.lineWidth = hThinOw;
     ctx.beginPath();
     ctx.ellipse(-2.5, 0.4, 1.25, 1.75, -0.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (c.kind === "corsair") {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.arc(-2.6, 2.5, 1.25, -0.3, Math.PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE[152];
+      ctx.lineWidth = 0.62;
+      ctx.beginPath();
+      ctx.arc(-2.6, 2.5, 1.25, -0.3, Math.PI * 1.35);
+      ctx.stroke();
+    }
 
     // Eyes (3/4 near eye + far eye peek) with white sclera & pupils locked on opponent
     ctx.fillStyle = CPC.WHITE;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.42;
+    ctx.lineWidth = 0.38;
     ctx.beginPath();
     ctx.ellipse(1.55, -1.35, 1.25, 0.85, -0.05, 0, Math.PI * 2);
     ctx.fill();
@@ -12110,7 +12510,7 @@ function drawFencer(ctx, x, y, pose, costume) {
 
     // Determined furrowed eyebrows
     ctx.strokeStyle = c.hairDark;
-    ctx.lineWidth = 0.68;
+    ctx.lineWidth = 0.62;
     ctx.beginPath();
     ctx.moveTo(0.0, -2.55);
     ctx.quadraticCurveTo(1.5, -2.85, 2.85, -2.25);
@@ -12120,115 +12520,500 @@ function drawFencer(ctx, x, y, pose, costume) {
 
     // Nostril crease
     ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.42;
+    ctx.lineWidth = 0.38;
     ctx.beginPath();
     ctx.moveTo(4.3, 1.55);
     ctx.quadraticCurveTo(3.7, 1.4, 3.5, 1.05);
     ctx.stroke();
 
-    // Sweeping Venetian handlebar moustache & pointed Van Dyke chin goatee
+    // Facial hair per costume
     ctx.fillStyle = c.beard;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.45;
-    ctx.beginPath();
-    ctx.moveTo(4.7, 2.2);
-    ctx.quadraticCurveTo(5.6, 2.5, 5.9, 1.9);
-    ctx.quadraticCurveTo(5.2, 3.3, 3.4, 3.0);
-    ctx.quadraticCurveTo(1.6, 3.5, -0.9, 2.5);
-    ctx.quadraticCurveTo(1.1, 1.8, 3.2, 2.0);
-    ctx.quadraticCurveTo(4.1, 1.9, 4.7, 2.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Pointed chin beard
-    ctx.beginPath();
-    ctx.moveTo(1.5, 4.5);
-    ctx.quadraticCurveTo(2.9, 4.3, 3.9, 4.5);
-    ctx.quadraticCurveTo(3.7, 6.4, 2.8, 6.7);
-    ctx.quadraticCurveTo(1.8, 6.2, 1.5, 4.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 9. Wide-brimmed cavalier hat fitted snugly onto the head + sweeping white feather
-    ctx.save();
-    ctx.rotate(-0.11);
-
-    // Sweeping ostrich plume arcing back from the hatband
-    ctx.fillStyle = c.plume;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = thinOw;
-    ctx.beginPath();
-    ctx.moveTo(-1.5, -5.2);
-    ctx.bezierCurveTo(-5.8, -11.8, -12.6, -13.6, -15.8, -9.2);
-    ctx.quadraticCurveTo(-12.4, -8.8, -10.4, -7.2);
-    ctx.lineTo(-11.4, -6.5);
-    ctx.quadraticCurveTo(-7.2, -7.2, -2.4, -4.0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = c.shirtDark;
-    ctx.lineWidth = 0.42;
-    ctx.beginPath();
-    ctx.moveTo(-2.4, -4.8);
-    ctx.quadraticCurveTo(-8.4, -9.8, -14.2, -9.0);
-    ctx.stroke();
-
-    // Snug fitted hat crown sitting down on the brow (y = -3.0)
-    const traceCrown = () => {
+    ctx.lineWidth = 0.40;
+    if (c.kind === "ottoman") {
+      // Full rounded reis beard + sweeping moustache
       ctx.beginPath();
-      ctx.moveTo(-5.4, -2.8);
-      ctx.bezierCurveTo(-5.6, -7.8, -3.4, -10.2, 0.2, -10.0);
-      ctx.bezierCurveTo(3.8, -9.8, 5.4, -7.2, 5.2, -2.8);
+      ctx.moveTo(-1.8, 1.4);
+      ctx.quadraticCurveTo(-0.8, 3.6, 2.2, 3.4);
+      ctx.lineTo(4.4, 3.2);
+      ctx.quadraticCurveTo(4.7, 6.2, 2.6, 6.9);
+      ctx.quadraticCurveTo(-0.8, 6.8, -2.4, 4.2);
       ctx.closePath();
-    };
-    traceCrown();
-    ctx.fillStyle = c.hat;
-    ctx.fill();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(4.8, 2.1);
+      ctx.quadraticCurveTo(5.8, 2.6, 5.6, 3.4);
+      ctx.quadraticCurveTo(3.8, 3.2, 1.8, 2.9);
+      ctx.quadraticCurveTo(-0.2, 3.3, -1.3, 2.5);
+      ctx.quadraticCurveTo(1.2, 1.7, 4.8, 2.1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (c.kind === "maniots") {
+      // Thick drooping Balkan/Aegean warrior moustache, clean strong jaw
+      ctx.beginPath();
+      ctx.moveTo(4.8, 2.0);
+      ctx.quadraticCurveTo(6.1, 2.7, 5.4, 4.2);
+      ctx.quadraticCurveTo(4.2, 3.6, 2.8, 3.0);
+      ctx.quadraticCurveTo(0.8, 3.6, -1.6, 4.1);
+      ctx.quadraticCurveTo(-1.2, 2.2, 1.4, 1.9);
+      ctx.quadraticCurveTo(3.4, 1.7, 4.8, 2.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (c.kind === "corsair") {
+      // Scruffy sea-rover jawline beard + moustache
+      ctx.beginPath();
+      ctx.moveTo(-1.9, 1.8);
+      ctx.quadraticCurveTo(-0.4, 4.0, 2.8, 4.0);
+      ctx.lineTo(4.2, 3.8);
+      ctx.quadraticCurveTo(4.2, 6.1, 2.4, 6.3);
+      ctx.quadraticCurveTo(-0.8, 6.0, -2.5, 4.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(4.6, 2.2);
+      ctx.quadraticCurveTo(3.2, 3.1, 0.2, 2.8);
+      ctx.quadraticCurveTo(2.0, 1.8, 4.6, 2.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Sweeping handlebar moustache & pointed Van Dyke chin goatee (Venice, Malta, Europe)
+      ctx.beginPath();
+      ctx.moveTo(4.7, 2.2);
+      ctx.quadraticCurveTo(5.6, 2.5, 5.9, 1.9);
+      ctx.quadraticCurveTo(5.2, 3.3, 3.4, 3.0);
+      ctx.quadraticCurveTo(1.6, 3.5, -0.9, 2.5);
+      ctx.quadraticCurveTo(1.1, 1.8, 3.2, 2.0);
+      ctx.quadraticCurveTo(4.1, 1.9, 4.7, 2.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(1.5, 4.5);
+      ctx.quadraticCurveTo(2.9, 4.3, 3.9, 4.5);
+      ctx.quadraticCurveTo(3.7, 6.4, 2.8, 6.7);
+      ctx.quadraticCurveTo(1.8, 6.2, 1.5, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 9. Headgear by faction costume
     ctx.save();
-    traceCrown();
-    ctx.clip();
-    ctx.fillStyle = c.hatDark;
-    ctx.fillRect(sunSide > 0 ? -6.2 : 0.4, -11, 5.8, 9);
-    ctx.fillStyle = c.hatLight;
-    ctx.beginPath();
-    ctx.ellipse(sunSide > 0 ? 1.8 : -1.8, -7.4, 2.2, 1.3, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    // Gold hatband
-    ctx.fillStyle = c.trim;
-    ctx.fillRect(-5.8, -4.5, 11.6, 1.5);
-    ctx.restore();
-    traceCrown();
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = ow * 0.92;
-    ctx.stroke();
+    if (c.kind === "ottoman") {
+      // Bulbous wrapped white Ottoman/Barbary turban around crimson kavuk cap + gold jewel & aigrette
+      ctx.rotate(-0.06);
+      // Crimson inner cap crown peeking at top
+      ctx.fillStyle = c.turbanCap || PALETTE[164];
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.ellipse(-0.3, -9.2, 3.0, 2.4, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Small brass hatband buckle
-    ctx.fillStyle = c.buckle;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.38;
-    traceRoundedRect(0.8, -4.9, 1.9, 1.9, 0.3);
-    ctx.fill();
-    ctx.stroke();
+      // Main bulbous turban cloth wrap
+      const traceTurban = () => {
+        ctx.beginPath();
+        ctx.moveTo(-6.2, -2.6);
+        ctx.bezierCurveTo(-8.2, -5.2, -7.4, -9.8, -2.8, -10.2);
+        ctx.quadraticCurveTo(0.2, -8.8, 2.6, -10.0);
+        ctx.bezierCurveTo(6.8, -9.6, 7.6, -5.2, 5.4, -2.4);
+        ctx.quadraticCurveTo(0.2, -4.0, -6.2, -2.6);
+        ctx.closePath();
+      };
+      traceTurban();
+      ctx.fillStyle = c.hat;
+      ctx.fill();
+      ctx.save();
+      traceTurban();
+      ctx.clip();
+      ctx.fillStyle = c.hatDark;
+      ctx.fillRect(sunSide > 0 ? -8.5 : 0.8, -11, 8.0, 10);
+      // Layered diagonal cloth wrap folds
+      ctx.strokeStyle = PALETTE[227];
+      ctx.lineWidth = 0.45;
+      ctx.beginPath();
+      ctx.moveTo(-6.6, -4.4);
+      ctx.quadraticCurveTo(-0.8, -7.8, 5.8, -4.2);
+      ctx.moveTo(-6.4, -6.6);
+      ctx.quadraticCurveTo(-0.4, -9.6, 5.4, -6.4);
+      ctx.moveTo(-2.4, -9.8);
+      ctx.quadraticCurveTo(1.0, -6.4, 4.4, -2.8);
+      ctx.stroke();
+      ctx.restore();
+      traceTurban();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
 
-    // Graceful S-curved cavalier brim framing the brow
-    ctx.fillStyle = c.hat;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = ow * 0.92;
-    ctx.beginPath();
-    ctx.moveTo(-10.8, -2.4);
-    ctx.bezierCurveTo(-6.2, -4.8, 4.8, -4.4, 10.6, -2.0);
-    ctx.bezierCurveTo(5.6, -0.9, -5.8, -0.8, -10.8, -2.4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = c.hatLight;
-    ctx.lineWidth = 0.55;
-    ctx.beginPath();
-    ctx.moveTo(-4.0, -3.3);
-    ctx.quadraticCurveTo(2.4, -3.5, 8.8, -2.1);
-    ctx.stroke();
+      // Gold & ruby sorguc brooch with white heron plume at front of turban
+      ctx.fillStyle = c.plume || CPC.WHITE;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.42;
+      ctx.beginPath();
+      ctx.moveTo(2.4, -6.6);
+      ctx.quadraticCurveTo(1.2, -12.4, -2.6, -14.0);
+      ctx.quadraticCurveTo(2.6, -11.6, 3.6, -6.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE[151];
+      ctx.beginPath();
+      ctx.ellipse(2.9, -6.0, 1.1, 1.35, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE[165];
+      ctx.beginPath();
+      ctx.arc(2.9, -6.0, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (c.kind === "maniots") {
+      // Uskok / Maniot fur cap (kalpak) with red cloth crown bag & fuzzy brown fur brim
+      ctx.rotate(-0.08);
+      // Red cloth top bag drooping slightly back
+      ctx.fillStyle = c.hatTop || PALETTE[163];
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -5.6);
+      ctx.bezierCurveTo(-5.8, -9.8, -1.8, -11.2, 2.2, -9.6);
+      ctx.quadraticCurveTo(4.2, -8.4, 4.2, -5.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Thick shaggy fur band snugly around brow
+      const traceFur = () => {
+        ctx.beginPath();
+        ctx.moveTo(-6.2, -2.4);
+        ctx.quadraticCurveTo(-6.8, -4.8, -5.6, -6.8);
+        ctx.quadraticCurveTo(-2.8, -7.8, 0.2, -7.4);
+        ctx.quadraticCurveTo(3.4, -7.8, 5.6, -6.4);
+        ctx.quadraticCurveTo(6.4, -4.4, 5.4, -2.2);
+        ctx.quadraticCurveTo(0.2, -3.4, -6.2, -2.4);
+        ctx.closePath();
+      };
+      traceFur();
+      ctx.fillStyle = c.hat;
+      ctx.fill();
+      ctx.save();
+      traceFur();
+      ctx.clip();
+      ctx.fillStyle = c.hatDark;
+      ctx.fillRect(sunSide > 0 ? -7.0 : 0.6, -8.5, 6.8, 7);
+      ctx.strokeStyle = c.hatLight;
+      ctx.lineWidth = 0.5;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 1.9 - 0.3, -6.6);
+        ctx.lineTo(i * 1.9 + 0.2, -3.4);
+        ctx.stroke();
+      }
+      ctx.restore();
+      traceFur();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
+    } else if (c.kind === "malta") {
+      // Polished steel cabasset / Spanish-comb morion helmet worn by Knights of Malta
+      ctx.rotate(-0.07);
+      // High forged steel comb along top of skull
+      ctx.fillStyle = c.hatDark;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.moveTo(-5.0, -5.8);
+      ctx.bezierCurveTo(-4.4, -11.4, 2.2, -11.6, 4.2, -6.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Domed steel skull bowl
+      const traceBowl = () => {
+        ctx.beginPath();
+        ctx.moveTo(-5.6, -2.6);
+        ctx.bezierCurveTo(-5.8, -7.8, -3.2, -9.8, 0.2, -9.8);
+        ctx.bezierCurveTo(3.8, -9.8, 5.6, -7.4, 5.2, -2.4);
+        ctx.closePath();
+      };
+      traceBowl();
+      ctx.fillStyle = c.hat;
+      ctx.fill();
+      ctx.save();
+      traceBowl();
+      ctx.clip();
+      ctx.fillStyle = c.hatDark;
+      ctx.fillRect(sunSide > 0 ? -6.2 : 0.8, -10.5, 5.8, 9);
+      ctx.fillStyle = c.hatLight;
+      ctx.beginPath();
+      ctx.ellipse(sunSide > 0 ? 1.8 : -1.6, -6.8, 2.1, 1.5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Brass rivets along helmet base
+      ctx.fillStyle = PALETTE[151];
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.arc(i * 1.9, -3.6, 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      traceBowl();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
+
+      // Peaked upturned steel morion brim
+      ctx.fillStyle = c.hat;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.90;
+      ctx.beginPath();
+      ctx.moveTo(-8.2, -3.8);
+      ctx.bezierCurveTo(-4.2, -1.8, 4.0, -1.6, 8.0, -3.4);
+      ctx.bezierCurveTo(4.2, -0.6, -4.2, -0.8, -8.2, -3.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (c.kind === "corsair") {
+      // Tightly knotted crimson sea-rover headscarf with fluttering knot & tails behind
+      ctx.rotate(-0.05);
+      // Fluttering scarf knot & two tails behind occiput
+      const tailWave = sway * 0.6;
+      ctx.fillStyle = c.hatDark;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -2.8);
+      ctx.quadraticCurveTo(-9.6, -3.8 + tailWave, -12.6, -0.8 + tailWave);
+      ctx.quadraticCurveTo(-9.2, -0.4 + tailWave, -5.2, -1.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.hat;
+      ctx.beginPath();
+      ctx.moveTo(-4.6, -2.2);
+      ctx.quadraticCurveTo(-8.8, -0.8 + tailWave, -10.8, 2.6 + tailWave);
+      ctx.quadraticCurveTo(-7.6, 1.8 + tailWave, -4.6, -0.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Knot bulb
+      ctx.beginPath();
+      ctx.arc(-5.2, -2.0, 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bandana skull wrap sitting low across the forehead
+      const traceScarf = () => {
+        ctx.beginPath();
+        ctx.moveTo(-5.0, -1.8);
+        ctx.bezierCurveTo(-5.2, -5.2, -2.8, -6.6, 0.2, -6.5);
+        ctx.bezierCurveTo(3.4, -6.4, 5.0, -4.8, 4.9, -2.4);
+        ctx.quadraticCurveTo(0.4, -3.3, -5.0, -1.8);
+        ctx.closePath();
+      };
+      traceScarf();
+      ctx.fillStyle = c.hat;
+      ctx.fill();
+      ctx.save();
+      traceScarf();
+      ctx.clip();
+      ctx.fillStyle = c.hatDark;
+      ctx.fillRect(sunSide > 0 ? -5.8 : 0.8, -7.2, 5.4, 6);
+      ctx.strokeStyle = c.hatLight;
+      ctx.lineWidth = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(-3.8, -3.2);
+      ctx.quadraticCurveTo(0.8, -4.2, 4.4, -3.1);
+      ctx.stroke();
+      ctx.restore();
+      traceScarf();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
+    } else if (c.kind === "europe" && c.hatStyle === "morion") {
+      // Steel Spanish/Dutch crested morion helmet with red plume
+      ctx.rotate(-0.08);
+      ctx.fillStyle = c.plume || PALETTE[165];
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.moveTo(-4.4, -4.4);
+      ctx.bezierCurveTo(-8.4, -8.2, -12.4, -7.6, -13.6, -4.2);
+      ctx.quadraticCurveTo(-9.6, -3.8, -5.0, -3.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = PALETTE[225];
+      ctx.beginPath();
+      ctx.moveTo(-5.0, -5.6);
+      ctx.bezierCurveTo(-4.4, -11.6, 2.2, -11.8, 4.4, -6.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const traceMorion = () => {
+        ctx.beginPath();
+        ctx.moveTo(-5.6, -2.6);
+        ctx.bezierCurveTo(-5.8, -7.8, -3.2, -9.8, 0.2, -9.8);
+        ctx.bezierCurveTo(3.8, -9.8, 5.6, -7.4, 5.2, -2.4);
+        ctx.closePath();
+      };
+      traceMorion();
+      ctx.fillStyle = PALETTE[230];
+      ctx.fill();
+      ctx.save();
+      traceMorion();
+      ctx.clip();
+      ctx.fillStyle = PALETTE[223];
+      ctx.fillRect(sunSide > 0 ? -6.2 : 0.8, -10.5, 5.8, 9);
+      ctx.fillStyle = PALETTE[235];
+      ctx.beginPath();
+      ctx.ellipse(sunSide > 0 ? 1.8 : -1.6, -6.8, 2.1, 1.5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      traceMorion();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
+
+      ctx.fillStyle = PALETTE[230];
+      ctx.beginPath();
+      ctx.moveTo(-8.6, -4.2);
+      ctx.bezierCurveTo(-4.2, -1.6, 4.0, -1.4, 8.4, -3.8);
+      ctx.bezierCurveTo(4.2, -0.4, -4.2, -0.6, -8.6, -4.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (c.kind === "europe") {
+      // Tudor / Elizabethan English/Dutch pleated velvet flat cap with side feather
+      ctx.rotate(-0.08);
+      ctx.fillStyle = CPC.WHITE;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.moveTo(-2.2, -5.2);
+      ctx.bezierCurveTo(-6.2, -9.8, -11.0, -10.4, -12.8, -7.0);
+      ctx.quadraticCurveTo(-8.8, -6.4, -3.0, -4.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Puffed flat-bonnet crown wider than the headband
+      const traceBonnet = () => {
+        ctx.beginPath();
+        ctx.moveTo(-5.4, -2.8);
+        ctx.bezierCurveTo(-8.4, -4.6, -7.8, -8.0, -1.4, -8.2);
+        ctx.bezierCurveTo(5.6, -8.2, 7.6, -5.2, 5.2, -2.8);
+        ctx.closePath();
+      };
+      traceBonnet();
+      ctx.fillStyle = c.hat;
+      ctx.fill();
+      ctx.save();
+      traceBonnet();
+      ctx.clip();
+      ctx.fillStyle = c.hatDark;
+      ctx.fillRect(sunSide > 0 ? -8.8 : 0.6, -9.0, 8.2, 7);
+      ctx.fillStyle = c.hatLight;
+      ctx.beginPath();
+      ctx.ellipse(sunSide > 0 ? 2.0 : -2.2, -6.2, 2.8, 1.2, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.trim;
+      ctx.fillRect(-5.8, -4.1, 11.4, 1.3);
+      ctx.restore();
+      traceBonnet();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
+
+      // Short front visor brim
+      ctx.fillStyle = c.hatDark;
+      ctx.beginPath();
+      ctx.moveTo(-2.0, -2.8);
+      ctx.quadraticCurveTo(3.6, -3.2, 7.4, -2.0);
+      ctx.quadraticCurveTo(3.2, -1.4, -2.0, -2.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Wide-brimmed Venetian cavalier hat fitted snugly onto the head + sweeping white feather
+      ctx.rotate(-0.11);
+
+      ctx.fillStyle = c.plume;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = hThinOw;
+      ctx.beginPath();
+      ctx.moveTo(-1.5, -5.2);
+      ctx.bezierCurveTo(-5.8, -11.8, -12.6, -13.6, -15.8, -9.2);
+      ctx.quadraticCurveTo(-12.4, -8.8, -10.4, -7.2);
+      ctx.lineTo(-11.4, -6.5);
+      ctx.quadraticCurveTo(-7.2, -7.2, -2.4, -4.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = c.shirtDark;
+      ctx.lineWidth = 0.38;
+      ctx.beginPath();
+      ctx.moveTo(-2.4, -4.8);
+      ctx.quadraticCurveTo(-8.4, -9.8, -14.2, -9.0);
+      ctx.stroke();
+
+      const traceCrown = () => {
+        ctx.beginPath();
+        ctx.moveTo(-5.4, -2.8);
+        ctx.bezierCurveTo(-5.6, -7.8, -3.4, -10.2, 0.2, -10.0);
+        ctx.bezierCurveTo(3.8, -9.8, 5.4, -7.2, 5.2, -2.8);
+        ctx.closePath();
+      };
+      traceCrown();
+      ctx.fillStyle = c.hat;
+      ctx.fill();
+      ctx.save();
+      traceCrown();
+      ctx.clip();
+      ctx.fillStyle = c.hatDark;
+      ctx.fillRect(sunSide > 0 ? -6.2 : 0.4, -11, 5.8, 9);
+      ctx.fillStyle = c.hatLight;
+      ctx.beginPath();
+      ctx.ellipse(sunSide > 0 ? 1.8 : -1.8, -7.4, 2.2, 1.3, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.trim;
+      ctx.fillRect(-5.8, -4.5, 11.6, 1.5);
+      ctx.restore();
+      traceCrown();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.stroke();
+
+      ctx.fillStyle = c.buckle;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.35;
+      traceRoundedRect(0.8, -4.9, 1.9, 1.9, 0.3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = c.hat;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = how * 0.92;
+      ctx.beginPath();
+      ctx.moveTo(-10.8, -2.4);
+      ctx.bezierCurveTo(-6.2, -4.8, 4.8, -4.4, 10.6, -2.0);
+      ctx.bezierCurveTo(5.6, -0.9, -5.8, -0.8, -10.8, -2.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = c.hatLight;
+      ctx.lineWidth = 0.50;
+      ctx.beginPath();
+      ctx.moveTo(-4.0, -3.3);
+      ctx.quadraticCurveTo(2.4, -3.5, 8.8, -2.1);
+      ctx.stroke();
+    }
 
     ctx.restore();
     ctx.restore();
@@ -12357,7 +13142,7 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.lineWidth = ow;
     ctx.stroke();
 
-    // 11. Sword (~120 px = 33.4 vu blade, 4-5 px = 1.26 vu wide, steel highlight, crossguard)
+    // 11. Sword (~120 px = 33.4 vu blade, 4-5 px = 1.26 vu wide, steel highlight, crossguard; curved scimitar for Ottoman/Barbary)
     const bLen = CONFIG.DUEL_SWORD_LENGTH;
     const ux = Math.cos(bladeAngle);
     const uy = Math.sin(bladeAngle);
@@ -12365,12 +13150,12 @@ function drawFencer(ctx, x, y, pose, costume) {
     const ny = ux;
     const guardX = wf.x + ux * 1.8;
     const guardY = wf.y + uy * 1.8;
-    const tipX = guardX + ux * bLen;
-    const tipY = guardY + uy * bLen;
+    const tipX = guardX + ux * bLen + (c.curved ? nx * -2.2 : 0);
+    const tipY = guardY + uy * bLen + (c.curved ? ny * -2.2 : 0);
     const halfW = CONFIG.DUEL_SWORD_WIDTH * 0.5;
-    const curve = c.curved ? -5.0 : 0;
-    const midX = guardX + ux * bLen * 0.54 + nx * curve;
-    const midY = guardY + uy * bLen * 0.54 + ny * curve;
+    const curve = c.curved ? 5.6 : 0;
+    const midX = guardX + ux * bLen * 0.56 + nx * curve;
+    const midY = guardY + uy * bLen * 0.56 + ny * curve;
     const steps = 10;
     const leftPts = [];
     const rightPts = [];
@@ -12385,8 +13170,10 @@ function drawFencer(ctx, x, y, pose, costume) {
       const tl = Math.hypot(tx, ty) || 1;
       const pnx = -ty / tl;
       const pny = tx / tl;
-      const swell = c.curved ? (1 + 0.22 * Math.sin(t * Math.PI)) : 1;
-      const w = halfW * swell * (1 - 0.92 * t * t);
+      // Kilij / scimitar swells into a broader yelman false-edge near the tip before tapering cleanly to a sharp point
+      const swell = c.curved ? (1.05 + 0.65 * Math.sin(Math.pow(t, 0.85) * Math.PI)) : 1;
+      const taper = c.curved ? (1 - 0.88 * Math.pow(t, 3.2)) : (1 - 0.92 * t * t);
+      const w = halfW * swell * taper;
       centerPts.push({ x: px, y: py });
       leftPts.push({ x: px + pnx * w, y: py + pny * w });
       rightPts.push({ x: px - pnx * w, y: py - pny * w });
@@ -12422,13 +13209,18 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.strokeStyle = CPC.WHITE;
     ctx.lineWidth = 0.36;
     ctx.beginPath();
-    ctx.moveTo(leftPts[1].x, leftPts[1].y);
-    for (let i = 2; i <= steps - 2; i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    if (c.curved) {
+      ctx.moveTo(rightPts[1].x, rightPts[1].y);
+      for (let i = 2; i <= steps - 1; i++) ctx.lineTo(rightPts[i].x, rightPts[i].y);
+    } else {
+      ctx.moveTo(leftPts[1].x, leftPts[1].y);
+      for (let i = 2; i <= steps - 2; i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    }
     ctx.stroke();
 
-    // Grip & brass pommel behind hilt
-    const pomX = wf.x - ux * 3.4;
-    const pomY = wf.y - uy * 3.4;
+    // Grip & brass pommel behind hilt (pistol-grip karabela/kilij pommel for scimitar)
+    const pomX = wf.x - ux * 3.4 + (c.curved ? nx * 0.9 : 0);
+    const pomY = wf.y - uy * 3.4 + (c.curved ? ny * 0.9 : 0);
     ctx.strokeStyle = outline;
     ctx.lineWidth = 1.9;
     ctx.beginPath();
@@ -12447,7 +13239,7 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.fill();
     ctx.stroke();
 
-    // Curled gloved fingers wrapping over the grip (seamless continuation of the glove)
+    // Curled fingers wrapping over the grip (seamless continuation of hand/glove)
     ctx.fillStyle = c.glove;
     ctx.strokeStyle = outline;
     ctx.lineWidth = thinOw;
@@ -12460,34 +13252,64 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.ellipse(wf.x + ux * 0.3 + nx * 0.45, wf.y + uy * 0.3 + ny * 0.45, 1.2, 0.65, bladeAngle, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ornate S-curved brass crossguard + side-ring + swept knuckle-bow
+    // Crossguard: straight flaring quillons with langets for Ottoman scimitar, swept S-guard + knuckle-bow for rapiers
     ctx.strokeStyle = outline;
     ctx.lineWidth = 1.55;
     ctx.beginPath();
-    ctx.moveTo(guardX - nx * 4.2 + ux * 0.5, guardY - ny * 4.2 + uy * 0.5);
-    ctx.quadraticCurveTo(guardX, guardY, guardX + nx * 4.2 - ux * 0.5, guardY + ny * 4.2 - uy * 0.5);
+    if (c.curved) {
+      ctx.moveTo(guardX - nx * 4.0, guardY - ny * 4.0);
+      ctx.lineTo(guardX + nx * 4.0, guardY + ny * 4.0);
+    } else {
+      ctx.moveTo(guardX - nx * 4.2 + ux * 0.5, guardY - ny * 4.2 + uy * 0.5);
+      ctx.quadraticCurveTo(guardX, guardY, guardX + nx * 4.2 - ux * 0.5, guardY + ny * 4.2 - uy * 0.5);
+    }
     ctx.stroke();
     ctx.strokeStyle = PALETTE[151];
     ctx.lineWidth = 0.82;
     ctx.stroke();
 
-    // Swept brass knuckle-bow protecting the gloved hand
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(guardX - nx * 2.8, guardY - ny * 2.8);
-    ctx.quadraticCurveTo(wf.x - nx * 3.4, wf.y - ny * 3.4, pomX - ux * 0.5, pomY - uy * 0.5);
-    ctx.stroke();
-    ctx.strokeStyle = PALETTE[150];
-    ctx.lineWidth = 0.58;
-    ctx.stroke();
+    if (c.curved) {
+      // Brass diamond langet at centre of kilij crossguard
+      ctx.fillStyle = PALETTE[152];
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.4;
+      ctx.beginPath();
+      ctx.moveTo(guardX + ux * 1.9, guardY + uy * 1.9);
+      ctx.lineTo(guardX + nx * 1.1, guardY + ny * 1.1);
+      ctx.lineTo(guardX - ux * 1.1, guardY - uy * 1.1);
+      ctx.lineTo(guardX - nx * 1.1, guardY - ny * 1.1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Swept brass knuckle-bow protecting the hand + decorative pas-d'ane ring
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(guardX - nx * 2.8, guardY - ny * 2.8);
+      ctx.quadraticCurveTo(wf.x - nx * 3.4, wf.y - ny * 3.4, pomX - ux * 0.5, pomY - uy * 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE[150];
+      ctx.lineWidth = 0.58;
+      ctx.stroke();
 
-    // Decorative pas-d'ane ring on hilt
-    ctx.strokeStyle = PALETTE[152];
-    ctx.lineWidth = 0.55;
-    ctx.beginPath();
-    ctx.ellipse(guardX + ux * 0.8, guardY + uy * 0.8, 1.15, 0.85, bladeAngle, 0, Math.PI * 2);
-    ctx.stroke();
+      ctx.strokeStyle = PALETTE[152];
+      ctx.lineWidth = 0.55;
+      ctx.beginPath();
+      ctx.ellipse(guardX + ux * 0.8, guardY + uy * 0.8, 1.15, 0.85, bladeAngle, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (pName === "telegraph") {
+      const pulse = 0.6 + Math.sin(state.animTime * 22) * 0.4;
+      ctx.fillStyle = CPC.WHITE;
+      ctx.strokeStyle = CPC.MUTED_GOLD;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 1.9 + pulse * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     if (pName === "hit") {
       ctx.strokeStyle = CPC.WHITE;
@@ -12507,132 +13329,8 @@ function drawFencer(ctx, x, y, pose, costume) {
 
 function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
   const info = poseInfo || { pose: "idle", t: 0, dur: 1, height: 1 };
-  const costume = getDuelCostume(fencer && fencer.faction, isPlayer);
-  if (isPlayer) {
-    drawFencer(ctx, cx, feetY, Object.assign({}, info, { facing, fallen }), costume);
-    return;
-  }
-  const rig = getDuelRig(fencer, info, facing);
-  const blade = getDuelBlade(fencer, info, facing);
-  const outline = PALETTE[216];
-  const ow = CONFIG.DUEL_BODY_OUTLINE;
-
-  ctx.save();
-  ctx.translate(cx, feetY);
-  ctx.scale(facing >= 0 ? 1 : -1, 1);
-  if (fallen) ctx.rotate(-1.15);
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
-  // Deck shadow.
-  ctx.fillStyle = PALETTE[113];
-  ctx.beginPath();
-  ctx.ellipse(rig.hips.x * 0.4, 0.9, 16.5, 3.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Coat tail / cape behind the body.
-  if (costume.kind === "venice" || costume.kind === "europe" || costume.kind === "malta") {
-    const bx = -7 + rig.lunge;
-    ctx.fillStyle = costume.coatDark;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = ow * 0.8;
-    ctx.beginPath();
-    ctx.moveTo(bx, -58);
-    ctx.quadraticCurveTo(bx - 11, -43, bx - 8, -26);
-    ctx.quadraticCurveTo(bx - 3, -30, bx + 2, -37);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Back arm, raised behind for balance.
-  duelCapsule(rig.shoulderBack.x, rig.shoulderBack.y, rig.elbowBack.x, rig.elbowBack.y,
-    3.5, 2.7, costume.coat, costume.coatLight, outline, ow);
-  duelCapsule(rig.elbowBack.x, rig.elbowBack.y, rig.handBack.x, rig.handBack.y,
-    2.7, 2.1, costume.coatLight, null, outline, ow);
-  duelEllipse(rig.handBack.x, rig.handBack.y, 2.3, 2.3, costume.skin, costume.skinShade, outline, ow * 0.8);
-
-  // Back leg: breeches, boot, cuff and foot.
-  duelCapsule(rig.hipBack.x, rig.hipBack.y, rig.kneeBack.x, rig.kneeBack.y,
-    4.4, 3.2, costume.breeches, costume.breechesLight, outline, ow);
-  duelCapsule(rig.kneeBack.x, rig.kneeBack.y, rig.ankleBack.x, rig.ankleBack.y,
-    3.1, 2.4, costume.boot, costume.bootLight, outline, ow);
-  duelCapsule(
-    rig.kneeBack.x + (rig.ankleBack.x - rig.kneeBack.x) * 0.06,
-    rig.kneeBack.y + (rig.ankleBack.y - rig.kneeBack.y) * 0.06,
-    rig.kneeBack.x + (rig.ankleBack.x - rig.kneeBack.x) * 0.22,
-    rig.kneeBack.y + (rig.ankleBack.y - rig.kneeBack.y) * 0.22,
-    4.0, 3.7, costume.bootCuff, null, outline, ow * 0.7);
-  duelFoot(rig.ankleBack.x, 0, costume, outline, ow);
-
-  // Torso, sash and costume details.
-  duelDrawTorso(rig, costume);
-
-  // Front leg.
-  duelCapsule(rig.hipFront.x, rig.hipFront.y, rig.kneeFront.x, rig.kneeFront.y,
-    4.5, 3.3, costume.breeches, costume.breechesLight, outline, ow);
-  duelCapsule(rig.kneeFront.x, rig.kneeFront.y, rig.ankleFront.x, rig.ankleFront.y,
-    3.2, 2.5, costume.boot, costume.bootLight, outline, ow);
-  duelCapsule(
-    rig.kneeFront.x + (rig.ankleFront.x - rig.kneeFront.x) * 0.06,
-    rig.kneeFront.y + (rig.ankleFront.y - rig.kneeFront.y) * 0.06,
-    rig.kneeFront.x + (rig.ankleFront.x - rig.kneeFront.x) * 0.22,
-    rig.kneeFront.y + (rig.ankleFront.y - rig.kneeFront.y) * 0.22,
-    4.1, 3.8, costume.bootCuff, null, outline, ow * 0.7);
-  duelFoot(rig.ankleFront.x, 0, costume, outline, ow);
-
-  // Front sword arm: puffed sleeve, forearm and cuff.
-  duelCapsule(rig.shoulderFront.x, rig.shoulderFront.y, rig.elbowFront.x, rig.elbowFront.y,
-    4.0, 3.0, costume.coat, costume.coatLight, outline, ow);
-  duelEllipse(rig.shoulderFront.x, rig.shoulderFront.y, 4.3, 4.0, costume.coatLight, null, outline, ow * 0.7);
-  duelCapsule(rig.elbowFront.x, rig.elbowFront.y, rig.wristFront.x, rig.wristFront.y,
-    2.9, 2.2, costume.coatLight, null, outline, ow);
-  duelCapsule(
-    rig.elbowFront.x + (rig.wristFront.x - rig.elbowFront.x) * 0.78,
-    rig.elbowFront.y + (rig.wristFront.y - rig.elbowFront.y) * 0.78,
-    rig.wristFront.x, rig.wristFront.y,
-    2.4, 2.3, costume.shirt, null, outline, ow * 0.7);
-
-  // Head and hat.
-  duelDrawHead(rig, costume);
-  duelDrawHat(rig, costume);
-
-  // Sword in the front hand.
-  duelDrawSword(blade, costume);
-
-  // Hand gripping the hilt.
-  duelEllipse(rig.hilt.x, rig.hilt.y, 2.5, 2.4, costume.skin, costume.skinShade, outline, ow * 0.8);
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.4;
-  ctx.beginPath();
-  ctx.moveTo(rig.hilt.x - 1.6, rig.hilt.y + 0.8);
-  ctx.lineTo(rig.hilt.x + 1.6, rig.hilt.y + 0.8);
-  ctx.stroke();
-
-  if (info.pose === "telegraph") {
-    const pulse = 0.6 + Math.sin(state.animTime * 22) * 0.4;
-    ctx.fillStyle = CPC.WHITE;
-    ctx.strokeStyle = CPC.MUTED_GOLD;
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    ctx.arc(blade.tipX, blade.tipY, 2.0 + pulse * 1.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  if (info.pose === "hit") {
-    ctx.strokeStyle = CPC.WHITE;
-    ctx.lineWidth = 1.1;
-    for (let i = 0; i < 3; i++) {
-      const ang = -0.9 + i * 0.9;
-      ctx.beginPath();
-      ctx.moveTo(rig.chest.x + Math.cos(ang) * 9, rig.chest.y + Math.sin(ang) * 9);
-      ctx.lineTo(rig.chest.x + Math.cos(ang) * 15, rig.chest.y + Math.sin(ang) * 15);
-      ctx.stroke();
-    }
-  }
-
-  ctx.restore();
+  const costume = getDuelCostume(fencer && fencer.faction, isPlayer, fencer && fencer.famousId);
+  drawFencer(ctx, cx, feetY, Object.assign({}, info, { facing, fallen }), costume);
 }
 
 // Sunset sky, horizon and animated wave-crested sea in the upper ~55-60% of the view.

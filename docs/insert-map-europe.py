@@ -1,4 +1,4 @@
-# Replaces the MAP DATA block in index.html with docs/map-data-europe.html (Europe, 390 ports, 36 rivers).
+# Replaces the MAP DATA block in index.html with docs/map-data-europe.html (Europe, 401 ports incl. 9 pirate hideouts, 36 rivers).
 import pathlib, re
 root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / "index.html").read_text(encoding="utf-8")

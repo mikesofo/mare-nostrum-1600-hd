@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelSplash, drawDuelResultPanel)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -369,8 +369,9 @@ const CONFIG = {
   DUEL_DECK_BOTTOM: 179,       // front edge of the perspective deck floor strip (lower ~30%)
   DUEL_DECK_INSET_TOP: 12,     // deck side inset at the back rail
   DUEL_DECK_INSET_BOTTOM: -6,  // deck widens toward the viewer in perspective
-  DUEL_PLAYER_X: 124,          // fencer home x positions (idle blades nearly meet)
+  DUEL_PLAYER_X: 124,          // fencer home x positions (idle blades cross in an X)
   DUEL_ENEMY_X: 196,
+  DUEL_REACH: 72,              // spacing where a full lunge tip touches the opponent's torso
   DUEL_FENCER_FEET_Y: 162,     // where the fencers stand on the deck floor strip
   DUEL_FIGHTER_HEIGHT: 83,     // intended fighter height in view units (~300 px on screen)
   DUEL_BLADE_LENGTH: 30.5,     // legacy enemy blade length in view units
@@ -382,12 +383,12 @@ const CONFIG = {
   DUEL_ARM_UPPER: 13,          // sword-arm upper length in view units
   DUEL_ARM_FORE: 12.5,         // sword-arm forearm length in view units
   DUEL_GUARD_TARGETS: [        // idle hilt target (x,y) and blade angle per guard height
-    { x: 14.0, y: -64.0, angle: -0.10 }, // 0 = high guard, blade at head height
-    { x: 15.2, y: -52.0, angle: -0.04 }, // 1 = middle guard, blade at chest height
-    { x: 15.6, y: -39.5, angle: -0.03 } // 2 = low guard, blade at hip height (never down at the legs)
+    { x: 14.0, y: -64.0, angle: -0.26 }, // 0 = high guard, blade angled up (~30 deg crossing)
+    { x: 15.2, y: -52.0, angle: -0.26 }, // 1 = middle guard, blade angled up (~30 deg crossing)
+    { x: 15.6, y: -39.5, angle: -0.25 }  // 2 = low guard, blade at hip height (~29 deg crossing)
   ],
-  DUEL_ATTACK_REACH: 9.5,      // extra hilt reach during a lunge (view units)
-  DUEL_LUNGE_SHIFT: 6.8,       // body shift forward during a lunge (view units)
+  DUEL_ATTACK_REACH: 13.5,     // extra hilt reach during a lunge so sword arm extends straight
+  DUEL_LUNGE_SHIFT: 7.2,       // body shift forward during a lunge so blade tip touches opponent torso
   DUEL_HINT_Y: 181,            // bottom controls strip top edge
   DUEL_RAIL_SHIFT: 42,         // x shift at full advantage (pushed to the rail)
   DUEL_ATTACK_WINDUP: 0.14,    // seconds before a player thrust becomes a strike (140 ms)
@@ -417,8 +418,16 @@ const CONFIG = {
   DUEL_AI_GAP_MIN: 1.0,        // enemy pause between attacks (min seconds)
   DUEL_AI_GAP_MAX: 1.9,        // ... max seconds
   DUEL_AI_PARRY_CHANCE: 0.3,   // chance the enemy tries to parry a windup
-  DUEL_HIT_FLASH: 0.30,        // white flash and recoil after being hit
-  DUEL_SPARK_TIME: 0.18,       // clash spark lifetime
+  DUEL_HIT_FLASH: 0.06,        // 60 ms white flash on the struck fighter
+  DUEL_HITSTOP_PARRY_MS: 50,   // 50 ms hit-stop freeze on a blade parry clash
+  DUEL_HITSTOP_HIT_MS: 80,     // 80 ms hit-stop freeze on a landed hit
+  DUEL_SHAKE_PARRY_PX: 2.5,    // 2-3 px screen shake on parry
+  DUEL_SHAKE_HIT_PX: 4.0,      // 4 px screen shake on hit
+  DUEL_SHAKE_TIME: 0.14,       // screen shake duration in seconds
+  DUEL_TEAR_TIME: 1.8,         // cloth-tear mark fade time on doublet (seconds)
+  DUEL_WHOOSH_TIME: 0.16,      // air whoosh streak lifetime on a miss
+  DUEL_CHIP_TIME: 0.65,        // floating stamina chip lifetime on hit
+  DUEL_SPARK_TIME: 0.20,       // clash spark lifetime
   DUEL_FENCE_SPEED_BASE: 0.70, // attack speed factor at fencing skill 0 (skill 3 = 1.0)
   DUEL_FENCE_SPEED_PER_POINT: 0.10, // extra attack speed per fencing point
   DUEL_ENEMY_SKILL: 4,         // enemy captain fencing skill used for speed
@@ -2344,6 +2353,8 @@ function playArcadeSound(effect, level = 1) {
       [92,  0.11,  0.055, "sine"]
     ], "triangle", 600);
     playSoftNoiseBurst(0.08, 0.034, 430, "lowpass");
+  } else if (effect === "duelWhoosh") {
+    playSoftNoiseBurst(0.085, 0.032, 1450, "bandpass");
   }
 }
 
@@ -3731,6 +3742,7 @@ function createDuelFencer(factionId, speed, maxStamina) {
     riposteUntil: 0,
     outcome: null,
     knockX: 0,
+    tears: [],
     anim: {
       clip: null,
       seed: Math.random() * 4,
@@ -3803,6 +3815,13 @@ function startDuel(enemyRef) {
     enemyCrew,
     crewShare,
     sparks: [],
+    whooshes: [],
+    chips: [],
+    hitStop: 0,
+    shakeTime: 0,
+    shakeDur: 0.14,
+    shakePx: 0,
+    animClock: 0,
     player: createDuelFencer("venice", playerSpeed, playerMax),
     enemy: createDuelFencer(enemyFaction, enemySpeed, enemyMax)
   };
@@ -3933,45 +3952,183 @@ function moveDuelAdvantage(duel, delta) {
   duel.advantage = Math.max(-1.5, Math.min(1.5, duel.advantage + delta));
 }
 
+function duelFencerWorldX(duel, who) {
+  const f = who === "PLAYER" ? duel.player : duel.enemy;
+  const base = who === "PLAYER" ? CONFIG.DUEL_PLAYER_X : CONFIG.DUEL_ENEMY_X;
+  return (f.anim.walkX != null ? f.anim.walkX : base) + (f.knockX || 0);
+}
+
+// World-space guard and blade tip for a fencer from the same geometry drawn in drawFencer.
+function duelWorldBlade(fencer, fx, fy, facing, poseInfo) {
+  const info = poseInfo || getDuelPose(fencer);
+  const p = (info && info.params) ? info.params : duelGuardParams(fencer ? fencer.guardHeight : 1);
+  const lunge = p.lunge || 0;
+  const lean = p.lean || 0;
+  const bladeAngle = p.angle || 0;
+  const wfX = p.hiltX + lunge + lean * 0.65;
+  const wfY = p.hiltY;
+  const ux = Math.cos(bladeAngle);
+  const uy = Math.sin(bladeAngle);
+  const nx = -uy;
+  const ny = ux;
+  const curved = isDuelOttomanFamily(fencer && fencer.faction);
+  const bLen = CONFIG.DUEL_SWORD_LENGTH;
+  const guardLX = wfX + ux * 1.8;
+  const guardLY = wfY + uy * 1.8;
+  const tipLX = guardLX + ux * bLen + (curved ? nx * -2.2 : 0);
+  const tipLY = guardLY + uy * bLen + (curved ? ny * -2.2 : 0);
+  const dir = facing >= 0 ? 1 : -1;
+  return {
+    guardX: fx + dir * guardLX,
+    guardY: fy + guardLY,
+    tipX: fx + dir * tipLX,
+    tipY: fy + tipLY,
+    angle: dir < 0 ? Math.PI - bladeAngle : bladeAngle,
+    curved
+  };
+}
+
+// Real crossing point of two blade segments (or closest point along the defender's blade).
+function duelSegmentCrossing(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1) {
+  const rX = ax1 - ax0;
+  const rY = ay1 - ay0;
+  const sX = bx1 - bx0;
+  const sY = by1 - by0;
+  const denom = rX * sY - rY * sX;
+  if (Math.abs(denom) > 0.0001) {
+    const qpX = bx0 - ax0;
+    const qpY = by0 - ay0;
+    const t = (qpX * sY - qpY * sX) / denom;
+    const u = (qpX * rY - qpY * rX) / denom;
+    if (t >= -0.08 && t <= 1.08 && u >= -0.08 && u <= 1.08) {
+      const ct = clampDuel(t, 0.05, 0.96);
+      return { x: ax0 + rX * ct, y: ay0 + rY * ct, crossed: true };
+    }
+  }
+  // Fallback: project attacker's tip onto defender's blade segment so sparks still sit on the parry steel
+  const sLenSq = sX * sX + sY * sY || 1;
+  const uProj = clampDuel(((ax1 - bx0) * sX + (ay1 - by0) * sY) / sLenSq, 0.12, 0.88);
+  return { x: bx0 + sX * uProj, y: by0 + sY * uProj, crossed: false };
+}
+
+function spawnDuelClashSparks(duel, cx, cy) {
+  const count = 8; // 6-10 sparks at the real blade crossing point
+  const rays = [];
+  const baseSeed = Math.random() * Math.PI * 2;
+  for (let i = 0; i < count; i++) {
+    const ang = baseSeed + (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
+    const speed = 22 + Math.random() * 26;
+    const len = 3.0 + Math.random() * 2.6;
+    rays.push({ ang, speed, len, bright: i % 2 === 0 });
+  }
+  duel.sparks.push({ x: cx, y: cy, age: 0, duration: CONFIG.DUEL_SPARK_TIME, rays });
+}
+
+function triggerDuelShake(duel, screenPx) {
+  duel.shakePx = Math.max(duel.shakePx || 0, screenPx);
+  duel.shakeDur = CONFIG.DUEL_SHAKE_TIME;
+  duel.shakeTime = CONFIG.DUEL_SHAKE_TIME;
+}
+
 function resolveDuelStrike(who, height) {
   const duel = state.duel;
   if (!duel || duel.phase !== "FIGHT") return;
   const attacker = who === "PLAYER" ? duel.player : duel.enemy;
   const defender = who === "PLAYER" ? duel.enemy : duel.player;
+  const feetY = CONFIG.DUEL_FENCER_FEET_Y;
+  const atkFacing = who === "PLAYER" ? 1 : -1;
+  const defFacing = -atkFacing;
+  const atkX = duelFencerWorldX(duel, who);
+  const defX = duelFencerWorldX(duel, who === "PLAYER" ? "ENEMY" : "PLAYER");
 
-  // A matching, still-active parry turns the thrust into a harmless clash.
+  // Sample attacker at full strike extension for accurate contact geometry
+  const strikePose = { pose: "strike", t: 1, dur: 1, height, params: duelApplyFighter(attacker, duelStrikeParams(height)) };
+  const atkBlade = duelWorldBlade(attacker, atkX, feetY, atkFacing, strikePose);
+
+  // A matching, still-active parry turns the thrust into a clash at the real blade crossing point.
   if (defender.parry && defender.parry.height === height && defender.parry.t < defender.parry.duration) {
+    const parryPose = { pose: "parry", t: 1, dur: 1, height, params: duelApplyFighter(defender, duelParryParams(height)) };
+    const defBlade = duelWorldBlade(defender, defX, feetY, defFacing, parryPose);
+    const cross = duelSegmentCrossing(
+      atkBlade.guardX, atkBlade.guardY, atkBlade.tipX, atkBlade.tipY,
+      defBlade.guardX, defBlade.guardY, defBlade.tipX, defBlade.tipY
+    );
     defender.parry = null;
-    defender.recover = Math.max(defender.recover, 0.06);
+    defender.recover = Math.max(defender.recover, 0.14);
     defender.stamina = Math.max(0, defender.stamina - CONFIG.DUEL_CLASH_COST_PARRY);
     attacker.stamina = Math.max(0, attacker.stamina - CONFIG.DUEL_CLASH_COST_ATTACKER);
     defender.riposteUntil = duel.elapsed + CONFIG.DUEL_RIPOSTE_MS / 1000;
+    // Hold the parry blade snapped across the line during hit-stop, then recoil attacker
+    duelSetClip(defender, "parryHold", height, 0.14);
     duelSetClip(attacker, "blocked", height, CONFIG.DUEL_BLOCK_RECOIL_MS / 1000);
-    const midX = ((duel.player.anim.walkX != null ? duel.player.anim.walkX : duelFencerX(duel, "PLAYER")) +
-      (duel.enemy.anim.walkX != null ? duel.enemy.anim.walkX : duelFencerX(duel, "ENEMY"))) * 0.5;
-    const lineY = [96, 110, 122][clampDuel(Math.round(height), 0, 2)];
-    duel.sparks.push({ x: midX, y: lineY, age: 0, duration: CONFIG.DUEL_SPARK_TIME, seed: Math.random() * Math.PI });
-    duel.player.knockX = Math.min(duel.player.knockX || 0, -2.6);
-    duel.enemy.knockX = Math.max(duel.enemy.knockX || 0, 2.6);
+    spawnDuelClashSparks(duel, cross.x, cross.y);
+    duel.hitStop = Math.max(duel.hitStop || 0, CONFIG.DUEL_HITSTOP_PARRY_MS / 1000);
+    triggerDuelShake(duel, CONFIG.DUEL_SHAKE_PARRY_PX);
+    attacker.pendingKnockX = attacker === duel.player ? -2.2 : 2.2;
+    defender.pendingKnockX = defender === duel.player ? -1.4 : 1.4;
     playArcadeSound("duelClash");
-  } else {
-    if (defender.parry) {
-      defender.parry = null;
-      defender.recover = Math.max(defender.recover, 0.12);
-    }
-    const riposte = !!(attacker.attack && attacker.attack.riposte);
-    if (riposte) attacker.riposteUntil = 0;
-    const hitStamina = CONFIG.DUEL_HIT_STAMINA + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_STAMINA : 0);
-    const push = CONFIG.DUEL_PUSH_HIT + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_PUSH : 0);
-    defender.flash = CONFIG.DUEL_HIT_FLASH;
-    defender.stamina = Math.max(0, defender.stamina - hitStamina);
-    defender.knockX = defender === duel.player
-      ? Math.min(defender.knockX || 0, -4.5)
-      : Math.max(defender.knockX || 0, 4.5);
-    duelSetClip(defender, "hit", height, CONFIG.DUEL_HIT_REACT_MS / 1000);
-    moveDuelAdvantage(duel, who === "PLAYER" ? push : -push);
-    playArcadeSound(riposte ? "duelClash" : "duelHit");
+    checkDuelEnd();
+    return;
   }
+
+  // Spacing check: if fighters stand out of lunge reach, the blade whooshes past cleanly (miss).
+  const dist = Math.abs(defX - atkX);
+  const maxReach = CONFIG.DUEL_REACH + 10;
+  if (dist > maxReach) {
+    duel.whooshes.push({
+      x0: atkBlade.guardX + atkFacing * 8,
+      y0: atkBlade.guardY - 2.5,
+      x1: atkBlade.tipX + atkFacing * 4,
+      y1: atkBlade.tipY + 1.5,
+      dir: atkFacing,
+      age: 0,
+      duration: CONFIG.DUEL_WHOOSH_TIME
+    });
+    playArcadeSound("duelWhoosh");
+    return;
+  }
+
+  if (defender.parry) {
+    defender.parry = null;
+    defender.recover = Math.max(defender.recover, 0.12);
+  }
+  const riposte = !!(attacker.attack && attacker.attack.riposte);
+  if (riposte) attacker.riposteUntil = 0;
+  const hitStamina = CONFIG.DUEL_HIT_STAMINA + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_STAMINA : 0);
+  const push = CONFIG.DUEL_PUSH_HIT + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_PUSH : 0);
+  defender.flash = CONFIG.DUEL_HIT_FLASH;
+  defender.stamina = Math.max(0, defender.stamina - hitStamina);
+
+  // Record a fading cloth-tear mark on the struck fighter's doublet at the attack height (no blood)
+  const hIdx = clampDuel(Math.round(height), 0, 2);
+  const tearY = [-57.0, -51.5, -45.5][hIdx];
+  const tearSlant = [-0.26, 0.22, -0.20][hIdx];
+  defender.tears.push({
+    lx: 1.8,
+    ly: tearY,
+    slant: tearSlant,
+    age: 0,
+    duration: CONFIG.DUEL_TEAR_TIME
+  });
+  if (defender.tears.length > 4) defender.tears.shift();
+
+  // Floating stamina chip rising above the struck fighter's hat/turban
+  duel.chips.push({
+    x: defX,
+    y: feetY - 88,
+    amount: Math.round(hitStamina),
+    riposte,
+    age: 0,
+    duration: CONFIG.DUEL_CHIP_TIME
+  });
+
+  duel.hitStop = Math.max(duel.hitStop || 0, CONFIG.DUEL_HITSTOP_HIT_MS / 1000);
+  triggerDuelShake(duel, CONFIG.DUEL_SHAKE_HIT_PX);
+  defender.pendingKnockX = defender === duel.player ? -3.8 : 3.8;
+  duelSetClip(attacker, "strikeHold", height, CONFIG.DUEL_ATTACK_RECOVER / attacker.speed);
+  duelSetClip(defender, "hit", height, CONFIG.DUEL_HIT_REACT_MS / 1000);
+  moveDuelAdvantage(duel, who === "PLAYER" ? push : -push);
+  playArcadeSound("duelHit");
   checkDuelEnd();
 }
 
@@ -4034,7 +4191,6 @@ function duelClipActive(fencer, name) {
 }
 
 function tickDuelFencer(fencer, dt, who) {
-  fencer.flash = Math.max(0, fencer.flash - dt);
   if (fencer.recover > 0) fencer.recover = Math.max(0, fencer.recover - dt);
 
   if (fencer.attack) {
@@ -4051,7 +4207,7 @@ function tickDuelFencer(fencer, dt, who) {
       if (!state.duel || state.duel.phase !== "FIGHT") return;
       fencer.attack = null;
       fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
-      if (!duelClipActive(fencer, "blocked") && !duelClipActive(fencer, "hit")) {
+      if (!duelClipActive(fencer, "blocked") && !duelClipActive(fencer, "hit") && !duelClipActive(fencer, "strikeHold")) {
         duelSetClip(fencer, "recover", a.height, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
       }
     }
@@ -4064,7 +4220,7 @@ function tickDuelFencer(fencer, dt, who) {
       fencer.parry = null;
       fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_PARRY_RECOVER / fencer.speed);
       if (!duelClipActive(fencer, "hit")) {
-        duelSetClip(fencer, "recover", height, CONFIG.DUEL_PARRY_RECOVER / fencer.speed);
+        duelSetClip(fencer, "parryRecover", height, CONFIG.DUEL_PARRY_RECOVER / fencer.speed);
       }
     }
   }
@@ -4107,6 +4263,7 @@ function duelFencerX(duel, who) {
 // gameplay ticks that decide hits, stamina and the rail advantage.
 function duelAnimNow(duel) {
   if (duel && typeof duel.animNowOverride === "number") return duel.animNowOverride;
+  if (duel && typeof duel.animClock === "number") return duel.animClock;
   return performance.now() / 1000;
 }
 
@@ -4121,41 +4278,46 @@ function duelGuardParams(height) {
 }
 
 function duelWindupParams(height) {
-  const g = duelGuardParams(height);
-  g.hiltX -= 3.8;
-  g.hiltY -= 4.2;
-  g.angle -= 0.40;
-  g.lean = -2.2;
-  g.lunge = -1.2;
-  g.crouch = 0.7;
+  const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
+  const g = duelGuardParams(h);
+  // High = sword up behind the head, mid = pulled back at shoulder height, low = down by the hip
+  g.hiltX = [-2.6, 2.2, 3.2][h];
+  g.hiltY = [-75.5, -55.5, -36.5][h];
+  g.angle = [-0.72, -0.10, 0.34][h];
+  g.lean = [-2.6, -2.2, -1.8][h];
+  g.lunge = -1.6;
+  g.crouch = [0.6, 0.9, 1.4][h];
   g.headTilt = -0.05;
-  g.stepBack = -0.5;
+  g.stepBack = -0.6;
   return g;
 }
 
 function duelStrikeParams(height) {
   const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
   const g = duelGuardParams(h);
+  // Big athletic lunge: long front step, lower leaning-in torso, straight back leg, arm fully extended
   g.hiltX += CONFIG.DUEL_ATTACK_REACH;
-  g.hiltY = [-64.0, -52.5, -40.5][h];
-  g.angle = [-0.06, -0.01, 0.03][h];
-  g.lean = 2.6;
+  g.hiltY = [-57.5, -50.0, -41.5][h];
+  g.angle = [-0.05, 0.00, 0.05][h];
+  g.lean = 5.2;
   g.lunge = CONFIG.DUEL_LUNGE_SHIFT;
-  g.crouch = 1.6;
-  g.chestLift = -1.0;
-  g.headTilt = 0.07;
-  g.stepFront = 2.4;
+  g.crouch = 4.6;
+  g.chestLift = -2.2;
+  g.headTilt = 0.09;
+  g.stepFront = 11.2;
+  g.stepBack = -6.0;
   return g;
 }
 
 function duelParryParams(height) {
   const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
   const g = duelGuardParams(h);
-  g.hiltX -= 2.6;
-  g.hiltY += [0.6, 0.4, 2.0][h];
-  g.angle -= [0.30, 0.22, 0.09][h];
+  // Defender's blade snaps near-vertical (high/mid) or slanted down (low) ACROSS the attacker's line
+  g.hiltX = [14.5, 16.0, 15.5][h];
+  g.hiltY = [-44.5, -36.0, -51.5][h];
+  g.angle = [-1.32, -1.28, 0.95][h];
   g.lean = -1.5;
-  g.crouch = 0.35;
+  g.crouch = 0.5;
   g.headTilt = -0.03;
   g.stepBack = -0.8;
   return g;
@@ -4178,12 +4340,15 @@ function duelHitParams(height) {
 
 function duelBlockedParams(height) {
   const g = duelStrikeParams(height);
-  g.hiltX -= 6.0;
-  g.hiltY += 2.6;
-  g.angle += 0.34;
-  g.lean = -2.0;
-  g.lunge = 1.4;
+  g.hiltX -= 7.2;
+  g.hiltY -= 1.8;
+  g.angle -= 0.36;
+  g.lean = -1.8;
+  g.lunge = 2.0;
+  g.crouch = 1.2;
   g.chestLift = 0.4;
+  g.stepFront = 2.0;
+  g.stepBack = -1.0;
   return g;
 }
 
@@ -4265,12 +4430,29 @@ function duelSetClip(fencer, name, height, duration) {
       { t: 0, p: duelStrikeParams(h), ease: "smooth" },
       { t: dur, p: guard, ease: "smooth" }
     ];
+  } else if (name === "strikeHold") {
+    keys = [
+      { t: 0, p: duelStrikeParams(h), ease: "smooth" },
+      { t: Math.min(dur * 0.25, 0.05), p: duelStrikeParams(h), ease: "smooth" },
+      { t: dur, p: guard, ease: "smooth" }
+    ];
   } else if (name === "parry") {
     const snap = Math.min(dur * 0.5, CONFIG.DUEL_PARRY_SNAP_MS / 1000);
     keys = [
       { t: 0, p: guard, ease: "out" },
       { t: snap, p: duelParryParams(h), ease: "smooth" },
       { t: dur, p: duelParryParams(h), ease: "smooth" }
+    ];
+  } else if (name === "parryHold") {
+    keys = [
+      { t: 0, p: duelParryParams(h), ease: "smooth" },
+      { t: Math.min(dur * 0.55, 0.08), p: duelParryParams(h), ease: "smooth" },
+      { t: dur, p: guard, ease: "smooth" }
+    ];
+  } else if (name === "parryRecover") {
+    keys = [
+      { t: 0, p: duelParryParams(h), ease: "smooth" },
+      { t: dur, p: guard, ease: "smooth" }
     ];
   } else if (name === "hit") {
     keys = [
@@ -4281,7 +4463,7 @@ function duelSetClip(fencer, name, height, duration) {
   } else if (name === "blocked") {
     keys = [
       { t: 0, p: duelStrikeParams(h), ease: "out" },
-      { t: Math.min(0.05, dur * 0.35), p: duelBlockedParams(h), ease: "smooth" },
+      { t: Math.min(0.06, dur * 0.4), p: duelBlockedParams(h), ease: "smooth" },
       { t: dur, p: guard, ease: "smooth" }
     ];
   }
@@ -4326,15 +4508,13 @@ function duelStepOffset(fencer, params) {
   return params;
 }
 
-// A small opposite tilt per side makes the two guard blades cross in a clear X
-// halfway between the fencers instead of lying along the same screen line.
+// Slight vertical offset keeps same-height hilts clear while the upward guard angles
+// (~15 deg per blade -> ~30 deg between blades) form a crisp X crossing between the fencers.
 function duelApplyFighter(fencer, params) {
   if (fencer && fencer.isPlayer) {
-    params.hiltY += 1.8;
-    params.angle -= 0.045;
+    params.hiltY += 0.9;
   } else {
-    params.hiltY -= 1.8;
-    params.angle += 0.045;
+    params.hiltY -= 0.9;
   }
   return duelStepOffset(fencer, params);
 }
@@ -4578,7 +4758,15 @@ function getDuelRig(fencer, poseInfo, facing) {
   let chestLift = breathe * 0.5;
   let headTilt = 0;
 
-  if (pose === "attack") {
+  if (info.params) {
+    hiltTX = info.params.hiltX;
+    hiltTY = info.params.hiltY;
+    bladeAngle = info.params.angle;
+    lean = info.params.lean || 0;
+    lunge = info.params.lunge || 0;
+    chestLift = info.params.chestLift || 0;
+    headTilt = info.params.headTilt || 0;
+  } else if (pose === "attack") {
     const resolveFrac = CONFIG.DUEL_ATTACK_WINDUP / (CONFIG.DUEL_ATTACK_WINDUP + CONFIG.DUEL_ATTACK_LUNGE);
     const ext = smoothDuel(pt / Math.max(0.05, resolveFrac * 1.02));
     lunge = CONFIG.DUEL_LUNGE_SHIFT * ext;
@@ -4670,7 +4858,7 @@ function getDuelRig(fencer, poseInfo, facing) {
 // angle is the on-screen angle so contact geometry can reuse it later.
 function getDuelBlade(fencer, poseInfo, facing) {
   const rig = getDuelRig(fencer, poseInfo, facing);
-  const len = CONFIG.DUEL_BLADE_LENGTH;
+  const len = CONFIG.DUEL_SWORD_LENGTH;
   const a = rig.bladeAngle;
   const hiltX = rig.hilt.x;
   const hiltY = rig.hilt.y;
@@ -4692,29 +4880,69 @@ function updateDuelSimulation(dt) {
   }
   const step = Math.min(dt, 0.1);
   state.animTime += step;
-  duel.elapsed += step;
 
+  // Sparks, whoosh streaks, floating stamina chips, screen shake and hit flashes tick even during hit-stop
   for (let i = duel.sparks.length - 1; i >= 0; i--) {
     duel.sparks[i].age += step;
     if (duel.sparks[i].age >= duel.sparks[i].duration) duel.sparks.splice(i, 1);
   }
-  duel.player.knockX = (duel.player.knockX || 0) * Math.max(0, 1 - step * 8);
-  duel.enemy.knockX = (duel.enemy.knockX || 0) * Math.max(0, 1 - step * 8);
+  for (let i = duel.whooshes.length - 1; i >= 0; i--) {
+    duel.whooshes[i].age += step;
+    if (duel.whooshes[i].age >= duel.whooshes[i].duration) duel.whooshes.splice(i, 1);
+  }
+  for (let i = duel.chips.length - 1; i >= 0; i--) {
+    duel.chips[i].age += step;
+    if (duel.chips[i].age >= duel.chips[i].duration) duel.chips.splice(i, 1);
+  }
+  for (let i = duel.player.tears.length - 1; i >= 0; i--) {
+    duel.player.tears[i].age += step;
+    if (duel.player.tears[i].age >= duel.player.tears[i].duration) duel.player.tears.splice(i, 1);
+  }
+  for (let i = duel.enemy.tears.length - 1; i >= 0; i--) {
+    duel.enemy.tears[i].age += step;
+    if (duel.enemy.tears[i].age >= duel.enemy.tears[i].duration) duel.enemy.tears.splice(i, 1);
+  }
+  duel.player.flash = Math.max(0, duel.player.flash - step);
+  duel.enemy.flash = Math.max(0, duel.enemy.flash - step);
+  if (duel.shakeTime > 0) duel.shakeTime = Math.max(0, duel.shakeTime - step);
+
+  // Hit-stop freezes both fencers (pose clock, attacks, footwork) briefly on clash or hit
+  let fStep = step;
+  if (duel.hitStop > 0) {
+    const freeze = Math.min(step, duel.hitStop);
+    duel.hitStop = Math.max(0, duel.hitStop - step);
+    fStep = step - freeze;
+    if (fStep <= 0.0001) return;
+  }
+
+  duel.animClock = (duel.animClock || 0) + fStep;
+  duel.elapsed += fStep;
+
+  if (duel.player.pendingKnockX) {
+    duel.player.knockX = Math.min(duel.player.knockX || 0, duel.player.pendingKnockX);
+    duel.player.pendingKnockX = 0;
+  }
+  if (duel.enemy.pendingKnockX) {
+    duel.enemy.knockX = Math.max(duel.enemy.knockX || 0, duel.enemy.pendingKnockX);
+    duel.enemy.pendingKnockX = 0;
+  }
+  duel.player.knockX = (duel.player.knockX || 0) * Math.max(0, 1 - fStep * 8);
+  duel.enemy.knockX = (duel.enemy.knockX || 0) * Math.max(0, 1 - fStep * 8);
   if (Math.abs(duel.player.knockX) < 0.05) duel.player.knockX = 0;
   if (Math.abs(duel.enemy.knockX) < 0.05) duel.enemy.knockX = 0;
   if (duel.phase !== "FIGHT") return;
 
-  tickDuelFencer(duel.player, step, "PLAYER");
+  tickDuelFencer(duel.player, fStep, "PLAYER");
   if (duel.phase !== "FIGHT") return;
-  tickDuelFencer(duel.enemy, step, "ENEMY");
+  tickDuelFencer(duel.enemy, fStep, "ENEMY");
   if (duel.phase !== "FIGHT") return;
 
-  updateDuelFootwork(duel, "PLAYER", step);
-  updateDuelFootwork(duel, "ENEMY", step);
-  duelConsumeBufferedInput(duel.player, step);
-  updateDuelEnemyAI(duel, step);
-  regenDuelStamina(duel.player, step);
-  regenDuelStamina(duel.enemy, step);
+  updateDuelFootwork(duel, "PLAYER", fStep);
+  updateDuelFootwork(duel, "ENEMY", fStep);
+  duelConsumeBufferedInput(duel.player, fStep);
+  updateDuelEnemyAI(duel, fStep);
+  regenDuelStamina(duel.player, fStep);
+  regenDuelStamina(duel.enemy, fStep);
   checkDuelEnd();
 }
 
@@ -11928,12 +12156,17 @@ function drawFencer(ctx, x, y, pose, costume) {
   const shoulderFront = { x: 0.2 + lunge + lean * 0.92, y: -55.4 - chestLift + kneelDown };
 
   const hipBack = { x: -3.8 + lunge * 0.84, y: hipY + 0.5 };
-  const kneeBack = { x: -12.4 + lunge * 0.72 + stepBack * 0.55, y: -20.0 + crouch * 0.25 + kneel * 16 };
-
-  const ankleBack = { x: -21.0 + lunge * 0.60 + stepBack, y: -4.2 + kneel * 2.5 };
+  const lungeStraight = clampDuel(lunge / 6.5, 0, 1);
+  const kneeBackNatX = -12.4 + lunge * 0.72 + stepBack * 0.55;
+  const kneeBackNatY = -20.0 + crouch * 0.25 + kneel * 16;
+  const ankleBack = { x: -21.0 + lunge * 0.36 + stepBack, y: -4.2 + kneel * 2.5 };
+  const kneeBack = {
+    x: lerpDuel(kneeBackNatX, (hipBack.x + ankleBack.x) * 0.5, lungeStraight * 0.88),
+    y: lerpDuel(kneeBackNatY, (hipBack.y + ankleBack.y) * 0.5, lungeStraight * 0.88)
+  };
 
   const hipFront = { x: 5.4 + lunge * 0.92, y: hipY + 0.3 };
-  const kneeFront = { x: 19.0 + lunge * 1.16 + (pName === "attack" ? 1.5 : 0) + stepFront * 0.55, y: -19.8 + crouch * 0.45 + kneel * 3 };
+  const kneeFront = { x: 19.0 + lunge * 1.16 + (pName === "attack" ? 1.5 : 0) + stepFront * 0.72, y: -19.8 + crouch * 0.45 + kneel * 3 };
   const ankleFront = { x: 15.8 + lunge * 1.10 + stepFront, y: -4.2 };
 
   // Front arm IK to sword hilt
@@ -11958,11 +12191,13 @@ function drawFencer(ctx, x, y, pose, costume) {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
-  // 1. Ground shadow on deck planks
-  ctx.fillStyle = PALETTE[113];
-  ctx.beginPath();
-  ctx.ellipse(hips.x * 0.45 - 1.0, 0.9, 20.5, 3.3, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // 1. Ground shadow on deck planks (skipped during white hit-flash silhouette pass)
+  if (!info.noShadow) {
+    ctx.fillStyle = PALETTE[113];
+    ctx.beginPath();
+    ctx.ellipse(hips.x * 0.45 - 1.0, 0.9, 20.5, 3.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Helper: ONE continuous filled leg outline (hip -> thigh -> smooth knee -> folded cuff -> calf -> heeled boot)
   const drawContinuousLeg = (hip, knee, ankle, isFront) => {
@@ -12672,6 +12907,44 @@ function drawFencer(ctx, x, y, pose, costume) {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+    }
+
+    // Fading cloth-tear slits on the doublet from landed hits (shirt/lining peeking through, no blood)
+    const tears = info.tears;
+    if (tears && tears.length) {
+      for (let ti = 0; ti < tears.length; ti++) {
+        const tr = tears[ti];
+        const tp = clampDuel(tr.age / tr.duration, 0, 1);
+        if (tp >= 1) continue;
+        const tx = chest.x + (tr.lx != null ? tr.lx - 3.8 : -1.2);
+        const ty = tr.ly + crouch * 0.45 - chestLift * 0.6 + kneelDown;
+        const dx = 4.5;
+        const dy = (tr.slant || -0.22) * 4.5;
+        ctx.save();
+        ctx.globalAlpha = 1 - tp * tp;
+        // Jagged fabric tear polygon showing pale linen undershirt (no blood)
+        ctx.fillStyle = CPC.PARCHMENT;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(tx - dx, ty - dy);
+        ctx.lineTo(tx - dx * 0.25, ty - dy * 0.25 - 1.15);
+        ctx.lineTo(tx + dx * 0.3, ty + dy * 0.3 - 0.85);
+        ctx.lineTo(tx + dx, ty + dy);
+        ctx.lineTo(tx + dx * 0.2, ty + dy * 0.2 + 1.15);
+        ctx.lineTo(tx - dx * 0.35, ty - dy * 0.35 + 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Dark slit center crease + two tiny frayed thread ticks
+        ctx.strokeStyle = PALETTE[113];
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(tx - dx * 0.72, ty - dy * 0.72);
+        ctx.lineTo(tx + dx * 0.72, ty + dy * 0.72);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     ctx.restore();
@@ -13702,17 +13975,6 @@ function drawFencer(ctx, x, y, pose, costume) {
       ctx.stroke();
     }
 
-    if (pName === "telegraph") {
-      const pulse = 0.6 + Math.sin(state.animTime * 22) * 0.4;
-      ctx.fillStyle = CPC.WHITE;
-      ctx.strokeStyle = CPC.MUTED_GOLD;
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 1.9 + pulse * 1.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
     if (pName === "hit") {
       ctx.strokeStyle = CPC.WHITE;
       ctx.lineWidth = 1.1;
@@ -13729,10 +13991,44 @@ function drawFencer(ctx, x, y, pose, costume) {
   ctx.restore();
 }
 
+let duelFlashCanvas = null;
+
 function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
   const info = poseInfo || { pose: "idle", t: 0, dur: 1, height: 1 };
   const costume = getDuelCostume(fencer && fencer.faction, isPlayer, fencer && fencer.famousId);
-  drawFencer(ctx, cx, feetY, Object.assign({}, info, { facing, fallen }), costume);
+  const poseArg = Object.assign({}, info, {
+    facing,
+    fallen,
+    tears: fencer && fencer.tears ? fencer.tears : null
+  });
+  drawFencer(ctx, cx, feetY, poseArg, costume);
+
+  // Crisp 60 ms white flash silhouette aligned in exact world/roll/shake coordinates on the struck fighter
+  if (fencer && fencer.flash > 0) {
+    if (!duelFlashCanvas) {
+      duelFlashCanvas = document.createElement("canvas");
+      duelFlashCanvas.width = SCREEN_W;
+      duelFlashCanvas.height = SCREEN_H;
+    }
+    const fctx = duelFlashCanvas.getContext("2d");
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.clearRect(0, 0, SCREEN_W, SCREEN_H);
+    fctx.save();
+    fctx.setTransform(ctx.getTransform());
+    drawFencer(fctx, cx, feetY, Object.assign({}, poseArg, { noShadow: true }), costume);
+    fctx.globalCompositeOperation = "source-in";
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.fillStyle = CPC.WHITE;
+    fctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    fctx.restore();
+
+    const alpha = clampDuel(fencer.flash / Math.max(0.01, CONFIG.DUEL_HIT_FLASH), 0, 1) * 0.85;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(duelFlashCanvas, 0, 0);
+    ctx.restore();
+  }
 }
 
 // Sunset sky, horizon and animated wave-crested sea in the upper ~55-60% of the view.
@@ -14407,6 +14703,16 @@ function drawDuelScreen() {
   ctx.rect(0, 0, 320, 200);
   ctx.clip();
 
+  // Screen shake on clash (2-3 px) or landed hit (4 px), respecting user shake toggle
+  ctx.save();
+  if (state.screenShake && duel.shakeTime > 0 && duel.shakeDur > 0) {
+    const u = clampDuel(duel.shakeTime / duel.shakeDur, 0, 1);
+    const magVu = ((duel.shakePx || 2.5) / VIEW_SCALE) * u;
+    const sx = Math.sin(state.animTime * 95) * magVu;
+    const sy = Math.cos(state.animTime * 118) * magVu * 0.75;
+    ctx.translate(sx, sy);
+  }
+
   // 1. Sunset sky, horizon and wave-crested sea
   duelDrawSkyAndSea(horizonY, deckTop + 6);
 
@@ -14451,9 +14757,12 @@ function drawDuelScreen() {
   if (enemyFall) drawDuelSplash(enemyX + enemyDX, CONFIG.DUEL_FENCER_FEET_Y, sinceEnd);
   drawDuelFencer(duel.player, playerX + playerDX, playerY, 1, true, playerPose, playerFall);
   drawDuelFencer(duel.enemy, enemyX + enemyDX, enemyY, -1, false, enemyPose, enemyFall);
+  drawDuelWhooshes(duel);
   drawDuelSparks(duel);
+  drawDuelChips(duel);
   drawDuelTelegraph(duel, enemyX);
 
+  ctx.restore();
   ctx.restore();
   ctx.restore();
 
@@ -14498,25 +14807,93 @@ function drawDuelScreen() {
   drawText(ctx, heights, (320 - heightW) / 2, CONFIG.DUEL_HINT_Y + 8.6, CPC.SEPIA, null, heightSize);
 }
 
-// Small palette-coloured spark burst at the clash point.
+// Burst of 6-10 yellow/white steel clash sparks at the real blade crossing point.
 function drawDuelSparks(duel) {
   for (let i = 0; i < duel.sparks.length; i++) {
     const s = duel.sparks[i];
     const p = s.age / s.duration;
     if (p >= 1) continue;
     ctx.save();
-    ctx.globalAlpha = 1 - p;
-    ctx.strokeStyle = PALETTE[221];
-    ctx.lineWidth = 0.9;
-    for (let j = 0; j < 4; j++) {
-      const ang = s.seed + (Math.PI * 2 * j) / 4;
-      const r0 = 1.5 + p * 5;
-      const r1 = r0 + 3.5;
+    ctx.lineCap = "round";
+    if (p < 0.42) {
+      ctx.globalAlpha = 1 - p / 0.42;
+      ctx.fillStyle = CPC.WHITE;
+      ctx.strokeStyle = PALETTE[153];
+      ctx.lineWidth = 0.7;
       ctx.beginPath();
-      ctx.moveTo(s.x + Math.cos(ang) * r0, s.y + Math.sin(ang) * r0);
-      ctx.lineTo(s.x + Math.cos(ang) * r1, s.y + Math.sin(ang) * r1);
+      ctx.arc(s.x, s.y, 2.2 * (1 - p * 0.6), 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
+    ctx.globalAlpha = 1 - p * p;
+    const rays = s.rays;
+    if (rays && rays.length) {
+      for (let j = 0; j < rays.length; j++) {
+        const r = rays[j];
+        const dist0 = 1.0 + p * r.speed * 0.36;
+        const dist1 = dist0 + r.len * (1 - p * 0.45);
+        const drop = p * p * 3.5;
+        const x0 = s.x + Math.cos(r.ang) * dist0;
+        const y0 = s.y + Math.sin(r.ang) * dist0 + drop * 0.4;
+        const x1 = s.x + Math.cos(r.ang) * dist1;
+        const y1 = s.y + Math.sin(r.ang) * dist1 + drop;
+        ctx.strokeStyle = PALETTE[216];
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.strokeStyle = r.bright ? CPC.WHITE : PALETTE[153];
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// Whoosh air streak when a thrust misses out of reach (no clash or hit effects).
+function drawDuelWhooshes(duel) {
+  if (!duel.whooshes) return;
+  for (let i = 0; i < duel.whooshes.length; i++) {
+    const w = duel.whooshes[i];
+    const p = clampDuel(w.age / w.duration, 0, 1);
+    if (p >= 1) continue;
+    ctx.save();
+    ctx.globalAlpha = (1 - p) * 0.82;
+    ctx.lineCap = "round";
+    const mx = (w.x0 + w.x1) * 0.5 + w.dir * 3.5;
+    const my = (w.y0 + w.y1) * 0.5 - 3.2;
+    ctx.strokeStyle = PALETTE[235];
+    ctx.lineWidth = 1.5 * (1 - p * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(w.x0, w.y0);
+    ctx.quadraticCurveTo(mx, my, w.x1, w.y1);
+    ctx.stroke();
+    ctx.strokeStyle = CPC.WHITE;
+    ctx.lineWidth = 0.7 * (1 - p * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(w.x0 + w.dir * 3, w.y0 + 1.4);
+    ctx.quadraticCurveTo(mx + w.dir * 1.5, my + 1.4, w.x1, w.y1 + 1.2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// Floating stamina damage chip rising above a struck fighter.
+function drawDuelChips(duel) {
+  if (!duel.chips) return;
+  for (let i = 0; i < duel.chips.length; i++) {
+    const ch = duel.chips[i];
+    const p = clampDuel(ch.age / ch.duration, 0, 1);
+    if (p >= 1) continue;
+    const y = ch.y - p * 11;
+    const text = `-${ch.amount}`;
+    const size = ch.riposte ? 5.8 : 5.0;
+    const tw = measureTextWidth(ctx, text, size, true);
+    ctx.save();
+    ctx.globalAlpha = p < 0.7 ? 1 : (1 - (p - 0.7) / 0.3);
+    drawText(ctx, text, ch.x - tw * 0.5, y, ch.riposte ? PALETTE[153] : CPC.PARCHMENT, PALETTE[216], size, true);
     ctx.restore();
   }
 }
@@ -14544,22 +14921,12 @@ function drawDuelSplash(x, y, t) {
   ctx.restore();
 }
 
-// Show which height the enemy is winding up for, at head/chest/leg height.
+// Show which height the enemy is winding up for via the old-book label (no yellow streak).
 function drawDuelTelegraph(duel, enemyX) {
   const a = duel.enemy.attack;
   if (!a || !a.telegraph || a.resolved || duel.phase !== "FIGHT") return;
   const ys = [96, 110, 122];
   const y = ys[a.height] || 110;
-
-  ctx.save();
-  ctx.globalAlpha = 0.45 + Math.abs(Math.sin(state.animTime * 16)) * 0.55;
-  ctx.strokeStyle = CPC.BRIGHT_YELLOW;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(enemyX + 12, y);
-  ctx.lineTo(enemyX + 30, y);
-  ctx.stroke();
-  ctx.restore();
 
   const key = DUEL_HEIGHT_WORDS[a.height] || "DUEL_ATTACK_MID";
   const label = t(key);

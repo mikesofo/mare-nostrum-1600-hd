@@ -88,7 +88,7 @@ Use a small state machine per fighter with keyframed poses, interpolated with ea
 - In a screenshot sequence of one exchange, a stranger can tell: who attacks, which line,
   that the blades met, and who got hit.
 - No console errors; Shift+F practice and boarding duels both use the new look.
-- Frame time in the duel stays under 8 ms of JS work.
+- Duel frame time: average under 4 ms, p99 under 8 ms, no frame over 16 ms (60 fps budget).
 
 ## Suggested split for Code sessions
 1. Skeleton, IK, costumes and sword drawing (static poses for guard high/mid/low).

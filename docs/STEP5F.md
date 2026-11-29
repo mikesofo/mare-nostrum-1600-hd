@@ -119,3 +119,10 @@ cycles nation on the title screen.
    Amsterdam show the right flag, ceremony text and relations; no "Venice" text leaks.
 6. Debug report-only: every nation starts, no console errors, PALETTE.length 256, save/load.
 Flags and ceremony art: if they look poor, one Carbon session after subtask 5 (drawing only).
+
+## 5F-6. Minimap zoom
+- 4 zoom levels for the minimap (M): coast (about 1 day of sailing), local, region, sea basin.
+- Keys + / - (and mouse wheel over the minimap) change the level; the level is saved.
+- Hidden hideouts and treasure sites stay hidden at every level.
+Done when: all 4 levels draw without lag (under 2 ms per frame), labels stay readable,
+and the level survives save/reload.

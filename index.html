@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
-   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, drawTreasureFragment, rollTavernMapEvent, restoreTreasureSave)
+   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, drawTreasureFragment, rollTavernMapEvent, restoreTreasureSave)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, openTreasureMaps, activatePortButton)
@@ -553,7 +553,7 @@ const STRINGS = {
     CHART_TITLE: "ΧΑΡΤΗΣ ΤΗΣ ΕΥΡΩΠΗΣ",
     CHART_KNOWN: "ΓΝΩΣΤΑ ΛΙΜΑΝΙΑ: {n}",
     CHART_HINT: "ΡΟΔΑ: ΖΟΥΜ  +/-: ΖΟΥΜ  ΣΥΡΣΙΜΟ: ΜΕΤΑΚΙΝΗΣΗ  V/ESC: ΚΛΕΙΣΙΜΟ",
-    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΜΙΝΙ V:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ G:ΑΝΑΓΛΥΦΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ J:ΗΜΕΡΟΛΟΓΙΟ",
+    CONTROLS_HINT: "A/D:ΤΙΜΟΝΙ W/S:ΠΑΝΙΑ ENTER:ΛΙΜΑΝΙ P:ΠΑΥΣΗ H:ΒΟΗΘΕΙΑ L:ΓΛΩΣΣΑ M:ΜΙΝΙ V:ΧΑΡΤΗΣ N:ΟΝΟΜΑΤΑ G:ΑΝΑΓΛΥΦΑ C:ΚΑΜΕΡΑ K:ΚΛΥΔΩΝ T:ΧΑΡΤΕΣ R:ΑΝΑΣΚΑΦΗ J:ΗΜΕΡΟΛΟΓΙΟ",
     PORT_LABELS_ON: "ΟΝΟΜΑΤΑ:ΝΑΙ",
     PORT_LABELS_OFF: "ΟΝΟΜΑΤΑ:ΟΧΙ",
     TERRAIN_ON: "ΑΝΑΓΛΥΦΑ:ΝΑΙ",
@@ -933,7 +933,7 @@ const STRINGS = {
     CHART_TITLE: "CHART OF EUROPE",
     CHART_KNOWN: "KNOWN PORTS: {n}",
     CHART_HINT: "WHEEL: ZOOM  +/-: ZOOM  DRAG: PAN  V/ESC: CLOSE",
-    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINI V:CHART N:NAMES G:TERRAIN C:CAMERA K:SHAKE J:LOG",
+    CONTROLS_HINT: "A/D:STEER W/S:SAILS ENTER:PORT P:PAUSE H:HELP L:LANG M:MINI V:CHART N:NAMES G:TERRAIN C:CAMERA K:SHAKE T:MAPS R:DIG J:LOG",
     PORT_LABELS_ON: "NAMES:ON",
     PORT_LABELS_OFF: "NAMES:OFF",
     TERRAIN_ON: "TERRAIN:ON",
@@ -3831,6 +3831,107 @@ function getNearestUndugSite(x, y, radius) {
     }
   }
   return best;
+}
+
+// Digging: the landing party takes half a day, a hostile coast can send
+// raiders, and only the site's water landing point counts (never the land X).
+function showTreasureNotice(msg) {
+  state.hudNoticeKey = "";
+  state.hudNoticeText = msg;
+  state.hudNoticeUntil = performance.now() + 2600;
+}
+
+function spendHalfDay() {
+  state.dayProgress += 0.5;
+  while (state.dayProgress >= 1.0) {
+    state.dayProgress -= 1.0;
+    state.day++;
+  }
+}
+
+function findHostilePortNear(x, y, range) {
+  const maxSq = range * range;
+  let best = null;
+  let bestSq = maxSq;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!isHostilePort(p)) continue;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    const d = dx * dx + dy * dy;
+    if (d <= bestSq) {
+      bestSq = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+function claimTreasure(site) {
+  if (!site) return null;
+  const goldSpan = Math.max(0, CONFIG.DIG_GOLD_MAX - CONFIG.DIG_GOLD_MIN);
+  let gold = CONFIG.DIG_GOLD_MIN + Math.floor(Math.random() * (goldSpan + 1));
+  let relicValue = 0;
+  let relicStored = false;
+  if (Math.random() < CONFIG.DIG_RELIC_CHANCE) {
+    const relicSpan = Math.max(0, CONFIG.DIG_RELIC_MAX - CONFIG.DIG_RELIC_MIN);
+    relicValue = CONFIG.DIG_RELIC_MIN + Math.floor(Math.random() * (relicSpan + 1));
+    if (state.relics.length < CONFIG.TREASURE_RELIC_MAX) {
+      state.relics.push({ siteId: site.id, value: relicValue, day: state.day });
+      relicStored = true;
+    } else {
+      gold += relicValue; // relic rack full: the appraiser pays in coin
+    }
+  }
+  state.mapDug[site.id] = state.day;
+  state.gold += gold;
+  addGoldFloat(gold);
+  let clue = false;
+  if (Math.random() < CONFIG.DIG_CLUE_CHANCE) {
+    clue = !!grantTreasureMap({ fakeChance: 0, source: "dig" });
+  }
+  const parts = [t("TREASURE_FOUND").replace("{gold}", String(gold))];
+  if (relicStored) parts.push(t("TREASURE_RELIC_LINE").replace("{value}", String(relicValue)));
+  if (clue) parts.push(t("TREASURE_CLUE"));
+  showTreasureNotice(parts.join("  "));
+  saveGame();
+  playBeep(880, 0.06, 1174);
+  return { gold, relicValue, relicStored, clue };
+}
+
+function attemptShoreDig() {
+  if (state.screen !== "MAP") return false;
+  const x = state.ship.x;
+  const y = state.ship.y;
+  if (getRiverAt(x, y)) {
+    showTreasureNotice(t("TREASURE_NOTHING"));
+    return false;
+  }
+  if (state.nearPort) {
+    showTreasureNotice(t("TREASURE_NOTHING"));
+    return false;
+  }
+  const shore = findLandNear(x, y, CONFIG.DIG_LAND_RANGE_PX);
+  if (!shore && !getNearestUndugSite(x, y, CONFIG.DIG_SITE_RADIUS_PX)) {
+    showTreasureNotice(t("TREASURE_NOTHING"));
+    return false;
+  }
+  spendHalfDay();
+  const hostile = findHostilePortNear(x, y, CONFIG.DIG_AMBUSH_PORT_PX);
+  if (hostile && Math.random() < CONFIG.DIG_AMBUSH_CHANCE) {
+    const raider = createAiShip(hostile, pickRandomDestPort(hostile.id));
+    raider.faction = getPortFaction(hostile);
+    openEncounterScreen(raider);
+    state.encounterNoticeKey = "TREASURE_AMBUSH";
+    return false;
+  }
+  const site = getNearestUndugSite(x, y, CONFIG.DIG_SITE_RADIUS_PX);
+  if (!site) {
+    showTreasureNotice(t("TREASURE_NOTHING"));
+    return false;
+  }
+  claimTreasure(site);
+  return true;
 }
 
 function getTreasureMapEntries() {
@@ -7906,6 +8007,12 @@ window.addEventListener("keydown", (e) => {
 
   if (state.paused) return;
 
+  // Landing party (R): dig at a mapped shore while sailing the map
+  if (state.screen === "MAP" && !e.repeat && (code === "KeyR" || k === "r" || k === "ρ")) {
+    attemptShoreDig();
+    return;
+  }
+
   // Ship's chart (V): opens on the map, closes while reading it
   if (code === "KeyV" || k === "v" || k === "ω") {
     openChartScreen();
@@ -10969,6 +11076,38 @@ function drawChartScreen() {
   drawText(ctx, hintText, 11, VIEW.H - 11.4, CPC.INK_BROWN, null, 3.8);
 }
 
+// Keep the long controls hint inside its 314 px bar without dropping entries.
+function fitHudHintFont(text, base, maxWidth) {
+  const w = measureTextWidth(ctx, text, base);
+  if (w <= maxWidth || w <= 0) return base;
+  const floor = Math.min(base, 4.2);
+  return Math.max(floor, base * (maxWidth / w));
+}
+
+// Small landing-party prompt at the bottom-right; it never shows a site marker.
+function drawHudDigPrompt() {
+  if (state.screen !== "MAP" || state.paused || state.nearPort) return;
+  const x = state.ship.x;
+  const y = state.ship.y;
+  if (!findLandNear(x, y, CONFIG.DIG_LAND_RANGE_PX) &&
+      !getNearestUndugSite(x, y, CONFIG.DIG_SITE_RADIUS_PX)) {
+    return;
+  }
+  const hs = getHudScale();
+  const label = t("TREASURE_DIG_PROMPT");
+  const pw = 80;
+  const ph = 14;
+  const px = 236;
+  const py = 176;
+  let pf = Math.max(3.35, getHudFontSize(5.4, hs));
+  const maxW = pw - 6;
+  const tw = measureTextWidth(ctx, label, pf);
+  if (tw > maxW) pf = Math.max(3.35, pf * (maxW / tw));
+  drawRoundedPanel(px, py, pw, ph, Math.max(1.8, 3.5 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
+  const tx = px + (pw - measureTextWidth(ctx, label, pf)) * 0.5;
+  drawText(ctx, label, tx, py + (ph - pf) * 0.5 - 0.3, CPC.INK_BROWN, null, pf);
+}
+
 function drawHUD() {
   const hs = getHudScale();
   const compact = hs < 0.75;
@@ -11069,6 +11208,7 @@ function drawHUD() {
   // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
   const showHint = state.playTime < 60 || state.showControlsHint;
   const hintStr = t("CONTROLS_HINT");
+  const hintFont = fitHudHintFont(hintStr, fSub, 314 - padX * 2);
 
   if (state.nearPort) {
     const p = state.nearPort;
@@ -11124,28 +11264,30 @@ function drawHUD() {
     }
 
     if (showHint) {
-      const hh = Math.ceil(fSub + padY * 2);
-      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, fSub) + padX * 2));
+      const hh = Math.ceil(hintFont + padY * 2);
+      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, hintFont) + padX * 2));
       const hy = portPanelY - Math.max(1.5, 2.5 * hs) - hh;
       drawRoundedPanel(3, hy, hw, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
-      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, fSub);
+      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, hintFont);
     }
   } else if (showHint) {
     if (compact) {
       // Single compact control-hints bar along bottom-left corner
-      const hh = Math.ceil(fSub + padY * 2);
-      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, fSub) + padX * 2));
+      const hh = Math.ceil(hintFont + padY * 2);
+      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, hintFont) + padX * 2));
       const hy = 200 - 2 - hh;
       drawRoundedPanel(3, hy, hw, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
-      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, fSub);
+      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, hintFont);
     } else {
       const hh = Math.ceil(fMain + fSub + padY * 2.6);
       const hy = 200 - 2 - hh;
       drawRoundedPanel(3, hy, 314, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
       drawText(ctx, `${t("TITLE")}  —  ${t("SUBTITLE")}`, 3 + padX, hy + padY - 0.3, CPC.SEPIA, null, fMain, true);
-      drawText(ctx, hintStr, 3 + padX, hy + padY + fMain + 1.2, CPC.INK_BROWN, null, fSub);
+      drawText(ctx, hintStr, 3 + padX, hy + padY + fMain + 1.2, CPC.INK_BROWN, null, hintFont);
     }
   }
+
+  drawHudDigPrompt();
 }
 
 function drawPauseOverlay() {

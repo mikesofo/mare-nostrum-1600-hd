@@ -166,9 +166,26 @@ mapFound 2
 
 ## Commit
 
-- Commit hash: pending (recorded below after the local commit).
-- Message: `Step 5E (2/5): maps from prizes and taverns`
-- Staged files: `index.html`, `ai/reports/F-20261129-treasure-maps-T2.md`.
+Implementation commit (staged `index.html` and this report only):
+
+```
+$ git add index.html ai/reports/F-20261129-treasure-maps-T2.md
+$ git commit -m "Step 5E (2/5): maps from prizes and taverns"
+[master 566ea2a] Step 5E (2/5): maps from prizes and taverns
+ 2 files changed, 294 insertions(+), 9 deletions(-)
+ create mode 100644 ai/reports/F-20261129-treasure-maps-T2.md
+
+$ git log --oneline -3
+566ea2a Step 5E (2/5): maps from prizes and taverns
+48edb31 Step 5E (1/5): treasure data, sites and saved state
+6bc74f5 Plan for Step 5E (refined)
+```
+
+Real hash: `566ea2a` (`566ea2a` is the full short hash reported by git; use
+`git show 566ea2a` for the full SHA).
+
+Because a commit cannot contain its own hash and the card forbids amend/rebase, this Commit
+section was recorded in a report-only follow-up commit after `566ea2a`.
 
 ## Deviations / notes
 

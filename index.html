@@ -97,7 +97,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
-   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
+   - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
@@ -383,9 +383,9 @@ const CONFIG = {
   DUEL_ARM_UPPER: 13,          // sword-arm upper length in view units
   DUEL_ARM_FORE: 12.5,         // sword-arm forearm length in view units
   DUEL_GUARD_TARGETS: [        // idle hilt target (x,y) and blade angle per guard height
-    { x: 14.0, y: -64.0, angle: -0.26 }, // 0 = high guard, blade angled up (~30 deg crossing)
-    { x: 15.2, y: -52.0, angle: -0.26 }, // 1 = middle guard, blade angled up (~30 deg crossing)
-    { x: 15.6, y: -39.5, angle: -0.25 }  // 2 = low guard, blade at hip height (~29 deg crossing)
+    { x: 14.0, y: -64.0, angle: -0.35 }, // 0 = high guard, blade angled up for a clear X
+    { x: 15.2, y: -52.0, angle: -0.35 }, // 1 = middle guard, blade angled up for a clear X
+    { x: 15.6, y: -39.5, angle: -0.34 }  // 2 = low guard, blade at hip height, clear X
   ],
   DUEL_ATTACK_REACH: 13.5,     // extra hilt reach during a lunge so sword arm extends straight
   DUEL_LUNGE_SHIFT: 7.2,       // body shift forward during a lunge so blade tip touches opponent torso
@@ -4267,14 +4267,24 @@ function duelAnimNow(duel) {
   return performance.now() / 1000;
 }
 
-function duelGuardParams(height) {
+function duelGuardParams(height, out) {
   const h = clampDuel(Math.round(height == null ? 1 : height), 0, 2);
   const s = CONFIG.DUEL_GUARD_TARGETS[h] || CONFIG.DUEL_GUARD_TARGETS[1];
-  return {
-    hiltX: s.x, hiltY: s.y, angle: s.angle,
-    lean: 0, lunge: 0, crouch: 0, chestLift: 0, headTilt: 0,
-    kneel: 0, stepFront: 0, stepBack: 0, breathe: 0, sway: 0
-  };
+  const g = out || {};
+  g.hiltX = s.x;
+  g.hiltY = s.y;
+  g.angle = s.angle;
+  g.lean = 0;
+  g.lunge = 0;
+  g.crouch = 0;
+  g.chestLift = 0;
+  g.headTilt = 0;
+  g.kneel = 0;
+  g.stepFront = 0;
+  g.stepBack = 0;
+  g.breathe = 0;
+  g.sway = 0;
+  return g;
 }
 
 function duelWindupParams(height) {
@@ -4326,7 +4336,7 @@ function duelParryParams(height) {
 function duelHitParams(height) {
   const g = duelGuardParams(height);
   g.hiltX -= 4.2;
-  g.hiltY += 3.4;
+  g.hiltY += 10.0; // arm drops clear of the chest line so the attacker's tip reads on the torso
   g.angle += 0.32;
   g.lean = -3.2;
   g.lunge = -4.6;
@@ -4389,24 +4399,30 @@ function duelEase(t, kind) {
   return t * t * (3 - 2 * t);
 }
 
-function duelSampleKeys(keys, t) {
-  if (!keys || !keys.length) return duelGuardParams(1);
-  if (t <= keys[0].t) return Object.assign({}, keys[0].p);
+function duelSampleKeys(keys, t, out) {
+  const dst = out || {};
+  for (const k in dst) dst[k] = 0;
+  if (!keys || !keys.length) return duelGuardParams(1, dst);
+  if (t <= keys[0].t) {
+    for (const k in keys[0].p) dst[k] = keys[0].p[k];
+    return dst;
+  }
   for (let i = 1; i < keys.length; i++) {
     if (t <= keys[i].t) {
       const a = keys[i - 1];
       const b = keys[i];
       const span = Math.max(0.0001, b.t - a.t);
       const u = duelEase((t - a.t) / span, b.ease || "smooth");
-      const out = {};
       for (const k in a.p) {
         const bv = b.p[k] != null ? b.p[k] : a.p[k];
-        out[k] = a.p[k] + (bv - a.p[k]) * u;
+        dst[k] = a.p[k] + (bv - a.p[k]) * u;
       }
-      return out;
+      return dst;
     }
   }
-  return Object.assign({}, keys[keys.length - 1].p);
+  const last = keys[keys.length - 1].p;
+  for (const k in last) dst[k] = last[k];
+  return dst;
 }
 
 function duelSetClip(fencer, name, height, duration) {
@@ -4455,9 +4471,12 @@ function duelSetClip(fencer, name, height, duration) {
       { t: dur, p: guard, ease: "smooth" }
     ];
   } else if (name === "hit") {
+    // Start in the hit pose: the struck arm is already out of the attacker's
+    // blade line on the contact frame, then it settles back to guard.
+    const hitPose = duelHitParams(h);
     keys = [
-      { t: 0, p: guard, ease: "out" },
-      { t: Math.min(0.09, dur * 0.4), p: duelHitParams(h), ease: "smooth" },
+      { t: 0, p: hitPose, ease: "smooth" },
+      { t: Math.min(0.09, dur * 0.4), p: hitPose, ease: "smooth" },
       { t: dur, p: guard, ease: "smooth" }
     ];
   } else if (name === "blocked") {
@@ -4471,8 +4490,8 @@ function duelSetClip(fencer, name, height, duration) {
   fencer.anim.clip = { name, height: h, t0: duelAnimNow(state.duel), dur, keys };
 }
 
-function duelIdleParams(fencer, now, height) {
-  const g = duelGuardParams(height);
+function duelIdleParams(fencer, now, height, out) {
+  const g = duelGuardParams(height, out);
   const seed = fencer && fencer.anim ? fencer.anim.seed : 0;
   const phase = fencer && fencer.isPlayer ? 0 : 1.7;
   const t = now + seed;
@@ -4509,7 +4528,7 @@ function duelStepOffset(fencer, params) {
 }
 
 // Slight vertical offset keeps same-height hilts clear while the upward guard angles
-// (~15 deg per blade -> ~30 deg between blades) form a crisp X crossing between the fencers.
+// (~20 deg per blade) form a clear X crossing between the fencers.
 function duelApplyFighter(fencer, params) {
   if (fencer && fencer.isPlayer) {
     params.hiltY += 0.9;
@@ -4519,36 +4538,73 @@ function duelApplyFighter(fencer, params) {
   return duelStepOffset(fencer, params);
 }
 
+function duelDrawCache(fencer) {
+  if (!fencer) {
+    return {
+      pose: { pose: "idle", t: 0, dur: 1, height: 1, now: 0, params: {} },
+      params: {}
+    };
+  }
+  if (!fencer.drawCache) {
+    fencer.drawCache = {
+      pose: { pose: "idle", t: 0, dur: 1, height: 1, now: 0, params: {} },
+      params: {}
+    };
+  }
+  return fencer.drawCache;
+}
+
 function getDuelPose(fencer) {
   const duel = state.duel;
   const now = duelAnimNow(duel);
   const guardHeight = fencer && fencer.guardHeight != null ? fencer.guardHeight : 1;
+  const cache = duelDrawCache(fencer);
+  const pose = cache.pose;
+  pose.now = now;
+  pose.height = guardHeight;
   if (fencer && fencer.outcome === "WIN") {
-    return { pose: "win", t: 0, dur: 1, height: guardHeight, now, params: duelApplyFighter(fencer, duelWinParams(now)) };
+    pose.pose = "win";
+    pose.t = 0;
+    pose.dur = 1;
+    pose.params = duelApplyFighter(fencer, duelWinParams(now));
+    return pose;
   }
   if (fencer && fencer.outcome === "KNEEL") {
-    return { pose: "kneel", t: 0, dur: 1, height: guardHeight, now, params: duelApplyFighter(fencer, duelKneelParams(guardHeight)) };
+    pose.pose = "kneel";
+    pose.t = 0;
+    pose.dur = 1;
+    pose.params = duelApplyFighter(fencer, duelKneelParams(guardHeight));
+    return pose;
   }
   if (fencer && fencer.outcome === "FALL") {
-    const p = duelGuardParams(guardHeight);
+    pose.pose = "fall";
+    pose.t = 0;
+    pose.dur = 1;
+    const p = duelGuardParams(guardHeight, cache.params);
     p.lunge = -2.0;
     p.lean = -2.6;
     p.hiltY += 3.0;
     p.angle += 0.4;
-    return { pose: "fall", t: 0, dur: 1, height: guardHeight, now, params: duelApplyFighter(fencer, p) };
+    pose.params = duelApplyFighter(fencer, p);
+    return pose;
   }
   const clip = fencer && fencer.anim ? fencer.anim.clip : null;
   if (clip) {
     const t = now - clip.t0;
     if (t < clip.dur) {
-      const params = duelApplyFighter(fencer, duelSampleKeys(clip.keys, t));
-      return { pose: clip.name, t, dur: clip.dur, height: clip.height, now, params };
+      pose.pose = clip.name;
+      pose.t = t;
+      pose.dur = clip.dur;
+      pose.height = clip.height;
+      pose.params = duelApplyFighter(fencer, duelSampleKeys(clip.keys, t, cache.params));
+      return pose;
     }
   }
-  return {
-    pose: "idle", t: 0, dur: 1, height: guardHeight, now,
-    params: duelApplyFighter(fencer, duelIdleParams(fencer, now, guardHeight))
-  };
+  pose.pose = "idle";
+  pose.t = 0;
+  pose.dur = 1;
+  pose.params = duelApplyFighter(fencer, duelIdleParams(fencer, now, guardHeight, cache.params));
+  return pose;
 }
 
 // --- Duel rig helpers (drawing only; gameplay state stays untouched) ---
@@ -4588,6 +4644,51 @@ function solveDuelArmIK(shoulderX, shoulderY, targetX, targetY, upperLen, foreLe
 function isDuelOttomanFamily(factionId) {
   return factionId === "ottoman" || factionId === "barbary" || factionId === "morocco" ||
     factionId === "crimea" || factionId === "wallachia";
+}
+
+// Defaults every duel costume needs. Merged once per costume change, never per frame.
+const DUEL_DEFAULT_COSTUME = {
+  kind: "venice", curved: false,
+  coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[162], coatFold: PALETTE[160],
+  sleeve: PALETTE[164], sleeveLight: PALETTE[166], sleeveDark: PALETTE[162],
+  cape: PALETTE[162], capeLight: PALETTE[165], capeDark: PALETTE[160], capeLining: PALETTE[148],
+  breeches: PALETTE[221], breechesLight: PALETTE[224], breechesDark: PALETTE[218],
+  boot: PALETTE[116], bootLight: PALETTE[120], bootDark: PALETTE[113],
+  bootCuff: PALETTE[121], bootCuffDark: PALETTE[117],
+  glove: PALETTE[120], gloveLight: PALETTE[122], gloveDark: PALETTE[116],
+  belt: PALETTE[113], beltLight: PALETTE[117], buckle: PALETTE[151], button: PALETTE[152],
+  shirt: CPC.WHITE, shirtDark: PALETTE[232], trim: PALETTE[150],
+  hat: PALETTE[115], hatLight: PALETTE[120], hatDark: PALETTE[112], plume: CPC.WHITE,
+  skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
+  hair: PALETTE[114], hairDark: PALETTE[112], beard: PALETTE[114]
+};
+
+function mergeDuelCostume(costume) {
+  const c = Object.assign({}, DUEL_DEFAULT_COSTUME, costume || {});
+  if (!c.sleeve) c.sleeve = c.coat;
+  if (!c.sleeveLight) c.sleeveLight = c.coatLight || c.coat;
+  if (!c.sleeveDark) c.sleeveDark = c.coatDark || c.coat;
+  if (!c.coatFold) c.coatFold = c.coatDark || PALETTE[216];
+  if (!c.cape) c.cape = c.coatDark || c.coat;
+  if (!c.capeDark) c.capeDark = PALETTE[160];
+  if (!c.capeLight) c.capeLight = c.coat;
+  if (!c.breechesDark) c.breechesDark = PALETTE[218];
+  if (!c.bootDark) c.bootDark = PALETTE[113];
+  if (!c.bootCuffDark) c.bootCuffDark = c.boot;
+  c.__merged = true;
+  return c;
+}
+
+// The merged costume is cached on the fencer; Shift+K or a faction/famous change
+// produces a new key and rebuilds it once.
+function getDuelFencerCostume(fencer, isPlayer) {
+  const key = `${fencer && fencer.faction ? fencer.faction : ""}|${isPlayer ? "P" : "E"}|${fencer && fencer.famousId ? fencer.famousId : ""}`;
+  if (fencer && fencer.costumeCache && fencer.costumeCache.key === key) {
+    return fencer.costumeCache.costume;
+  }
+  const costume = mergeDuelCostume(getDuelCostume(fencer && fencer.faction, isPlayer, fencer && fencer.famousId));
+  if (fencer) fencer.costumeCache = { key, costume };
+  return costume;
 }
 
 // Costume colour set for a faction, built from PALETTE/CPC entries only.
@@ -11430,6 +11531,8 @@ function drawBattleScreen() {
 function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
   const faction = FACTIONS[factionId] || FACTIONS.venice;
   const frac = Math.max(0, Math.min(1, maxStamina > 0 ? stamina / maxStamina : 0));
+  // Malta's white banner is a poor stamina fill on parchment; use a pale grey-blue bar instead.
+  const barColor = factionId === "malta" ? PALETTE[231] : faction.color;
 
   drawRoundedPanel(rect.x, rect.y, rect.w, rect.h, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
 
@@ -11474,11 +11577,11 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
   ctx.stroke();
 
   if (frac > 0) {
-    ctx.fillStyle = faction.color;
+    ctx.fillStyle = barColor;
     traceRoundedRect(tx + 0.5, ty + 0.5, Math.max(1, (tw - 1) * frac), th - 1, 1.5);
     ctx.fill();
     ctx.strokeStyle = CPC.INK_BROWN;
-    ctx.lineWidth = 0.4;
+    ctx.lineWidth = 0.55;
     ctx.stroke();
   }
 }
@@ -12008,6 +12111,13 @@ function duelDrawSword(blade, costume) {
   duelEllipse(hx - ux * 5.0, hy - uy * 5.0, 1.0, 1.0, gold, goldLight, outline, 0.45);
 }
 
+// Legacy fallback guard targets for callers that do not supply keyframed params.
+const DUEL_LEGACY_GUARD_POSES = [
+  { x: 14.0, y: -64.0, angle: -0.35 }, // 0 = high
+  { x: 15.2, y: -52.0, angle: -0.35 }, // 1 = mid
+  { x: 15.6, y: -39.5, angle: -0.34 }  // 2 = low
+];
+
 // Hand-drawn 1990s adventure-game cartoon fencer (~300 px tall on 1280x720).
 // Shared function parameterized by pose and costume; used for both player and mirrored enemy.
 function drawFencer(ctx, x, y, pose, costume) {
@@ -12022,31 +12132,9 @@ function drawFencer(ctx, x, y, pose, costume) {
   // so the darker cel-shaded side is toward -x (away from the sunset) and undersides.
   const sunSide = (sunX - x) * facing >= 0 ? 1 : -1;
 
-  const c = Object.assign({
-    kind: "venice", curved: false,
-    coat: PALETTE[164], coatLight: PALETTE[166], coatDark: PALETTE[162], coatFold: PALETTE[160],
-    sleeve: PALETTE[164], sleeveLight: PALETTE[166], sleeveDark: PALETTE[162],
-    cape: PALETTE[162], capeLight: PALETTE[165], capeDark: PALETTE[160], capeLining: PALETTE[148],
-    breeches: PALETTE[221], breechesLight: PALETTE[224], breechesDark: PALETTE[218],
-    boot: PALETTE[116], bootLight: PALETTE[120], bootDark: PALETTE[113],
-    bootCuff: PALETTE[121], bootCuffDark: PALETTE[117],
-    glove: PALETTE[120], gloveLight: PALETTE[122], gloveDark: PALETTE[116],
-    belt: PALETTE[113], beltLight: PALETTE[117], buckle: PALETTE[151], button: PALETTE[152],
-    shirt: CPC.WHITE, shirtDark: PALETTE[232], trim: PALETTE[150],
-    hat: PALETTE[115], hatLight: PALETTE[120], hatDark: PALETTE[112], plume: CPC.WHITE,
-    skin: PALETTE[126], skinLight: PALETTE[127], skinShade: PALETTE[124],
-    hair: PALETTE[114], hairDark: PALETTE[112], beard: PALETTE[114]
-  }, costume || {});
-  if (!c.sleeve) c.sleeve = c.coat;
-  if (!c.sleeveLight) c.sleeveLight = c.coatLight || c.coat;
-  if (!c.sleeveDark) c.sleeveDark = c.coatDark || c.coat;
-  if (!c.coatFold) c.coatFold = c.coatDark || PALETTE[216];
-  if (!c.cape) c.cape = c.coatDark || c.coat;
-  if (!c.capeDark) c.capeDark = PALETTE[160];
-  if (!c.capeLight) c.capeLight = c.coat;
-  if (!c.breechesDark) c.breechesDark = PALETTE[218];
-  if (!c.bootDark) c.bootDark = PALETTE[113];
-  if (!c.bootCuffDark) c.bootCuffDark = c.boot;
+  // drawDuelFencer passes a merged costume cached on the fencer, so this is
+  // just a cheap guard against a future caller passing a raw costume.
+  const c = costume && costume.__merged ? costume : mergeDuelCostume(costume);
 
   const outline = PALETTE[216];
   const ow = CONFIG.DUEL_FENCER_OUTLINE;
@@ -12059,11 +12147,7 @@ function drawFencer(ctx, x, y, pose, costume) {
   const phase = facing > 0 ? 0 : 1.7;
   let breathe = Math.sin(state.animTime * 2.2 + phase);
   let sway = Math.sin(state.animTime * 1.7 + phase);
-  const guardPoses = [
-    { x: 14.0, y: -64.0, angle: -0.10 }, // 0 = high
-    { x: 15.2, y: -52.0, angle: -0.04 }, // 1 = mid
-    { x: 15.6, y: -39.5, angle: -0.03 }   // 2 = low
-  ];
+  const guardPoses = DUEL_LEGACY_GUARD_POSES;
   const g = guardPoses[height] || guardPoses[1];
   let hiltTX = g.x;
   let hiltTY = g.y;
@@ -13992,16 +14076,16 @@ function drawFencer(ctx, x, y, pose, costume) {
 }
 
 let duelFlashCanvas = null;
+const DUEL_IDLE_POSE = { pose: "idle", t: 0, dur: 1, height: 1 };
 
 function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
-  const info = poseInfo || { pose: "idle", t: 0, dur: 1, height: 1 };
-  const costume = getDuelCostume(fencer && fencer.faction, isPlayer, fencer && fencer.famousId);
-  const poseArg = Object.assign({}, info, {
-    facing,
-    fallen,
-    tears: fencer && fencer.tears ? fencer.tears : null
-  });
-  drawFencer(ctx, cx, feetY, poseArg, costume);
+  const info = poseInfo || DUEL_IDLE_POSE;
+  const costume = getDuelFencerCostume(fencer, isPlayer);
+  // Reuse the pose object instead of allocating a copy every frame.
+  info.facing = facing;
+  info.fallen = fallen;
+  info.tears = fencer && fencer.tears ? fencer.tears : null;
+  drawFencer(ctx, cx, feetY, info, costume);
 
   // Crisp 60 ms white flash silhouette aligned in exact world/roll/shake coordinates on the struck fighter
   if (fencer && fencer.flash > 0) {
@@ -14015,7 +14099,9 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
     fctx.clearRect(0, 0, SCREEN_W, SCREEN_H);
     fctx.save();
     fctx.setTransform(ctx.getTransform());
-    drawFencer(fctx, cx, feetY, Object.assign({}, poseArg, { noShadow: true }), costume);
+    info.noShadow = true;
+    drawFencer(fctx, cx, feetY, info, costume);
+    info.noShadow = false;
     fctx.globalCompositeOperation = "source-in";
     fctx.setTransform(1, 0, 0, 1, 0, 0);
     fctx.fillStyle = CPC.WHITE;
@@ -14031,19 +14117,39 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
   }
 }
 
+// Static duel-backdrop data and per-context gradients, rebuilt only when needed.
+let duelGradientCache = { ctx: null, horizonY: -1, seaBottomY: -1, sky: null, sea: null };
+const DUEL_SKY_CLOUDS = [
+  { x: 92, y: 55, w: 56, h: 5.2 },
+  { x: 256, y: 50, w: 52, h: 4.8 },
+  { x: 154, y: 67, w: 44, h: 4.0 }
+];
+const DUEL_SEA_WAVE_ROWS = [92, 98, 106, 116, 127];
+
 // Sunset sky, horizon and animated wave-crested sea in the upper ~55-60% of the view.
 function duelDrawSkyAndSea(horizonY, seaBottomY) {
   const now = state.animTime;
 
   // Sunset sky gradient (deep evening blue at zenith -> dusk plum -> coral -> warm gold horizon)
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-  skyGrad.addColorStop(0.00, PALETTE[202]);
-  skyGrad.addColorStop(0.28, PALETTE[204]);
-  skyGrad.addColorStop(0.50, PALETTE[178]);
-  skyGrad.addColorStop(0.72, PALETTE[138]);
-  skyGrad.addColorStop(0.88, PALETTE[197]);
-  skyGrad.addColorStop(1.00, PALETTE[59]);
-  ctx.fillStyle = skyGrad;
+  const grad = duelGradientCache;
+  if (grad.ctx !== ctx || grad.horizonY !== horizonY || grad.seaBottomY !== seaBottomY) {
+    grad.ctx = ctx;
+    grad.horizonY = horizonY;
+    grad.seaBottomY = seaBottomY;
+    grad.sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    grad.sky.addColorStop(0.00, PALETTE[202]);
+    grad.sky.addColorStop(0.28, PALETTE[204]);
+    grad.sky.addColorStop(0.50, PALETTE[178]);
+    grad.sky.addColorStop(0.72, PALETTE[138]);
+    grad.sky.addColorStop(0.88, PALETTE[197]);
+    grad.sky.addColorStop(1.00, PALETTE[59]);
+    grad.sea = ctx.createLinearGradient(0, horizonY, 0, seaBottomY);
+    grad.sea.addColorStop(0.00, PALETTE[22]);
+    grad.sea.addColorStop(0.30, PALETTE[21]);
+    grad.sea.addColorStop(0.72, PALETTE[17]);
+    grad.sea.addColorStop(1.00, PALETTE[16]);
+  }
+  ctx.fillStyle = grad.sky;
   ctx.fillRect(-16, -12, 352, horizonY + 13);
 
   // Low setting sun clipped at the horizon
@@ -14070,11 +14176,7 @@ function duelDrawSkyAndSea(horizonY, seaBottomY) {
   ctx.fill();
 
   // Stylized sunset cloud bands
-  const clouds = [
-    { x: 92, y: 55, w: 56, h: 5.2 },
-    { x: 256, y: 50, w: 52, h: 4.8 },
-    { x: 154, y: 67, w: 44, h: 4.0 }
-  ];
+  const clouds = DUEL_SKY_CLOUDS;
   for (let i = 0; i < clouds.length; i++) {
     const c = clouds[i];
     const drift = Math.sin(now * 0.18 + i * 2.1) * 2.5;
@@ -14101,13 +14203,8 @@ function duelDrawSkyAndSea(horizonY, seaBottomY) {
   ctx.fill();
   ctx.restore();
 
-  // Sea gradient below the horizon
-  const seaGrad = ctx.createLinearGradient(0, horizonY, 0, seaBottomY);
-  seaGrad.addColorStop(0.00, PALETTE[22]);
-  seaGrad.addColorStop(0.30, PALETTE[21]);
-  seaGrad.addColorStop(0.72, PALETTE[17]);
-  seaGrad.addColorStop(1.00, PALETTE[16]);
-  ctx.fillStyle = seaGrad;
+  // Sea gradient below the horizon (cached with the sky gradient)
+  ctx.fillStyle = grad.sea;
   ctx.fillRect(-16, horizonY, 352, seaBottomY - horizonY + 12);
 
   // Horizon glint line
@@ -14134,7 +14231,7 @@ function duelDrawSkyAndSea(horizonY, seaBottomY) {
   // Moving bowed wave crests (same two-lobed crest language as the sea map, scaled with depth)
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  const rows = [92, 98, 106, 116, 127];
+  const rows = DUEL_SEA_WAVE_ROWS;
   for (let ri = 0; ri < rows.length; ri++) {
     const wy = rows[ri];
     const depth = (wy - horizonY) / Math.max(1, seaBottomY - horizonY);

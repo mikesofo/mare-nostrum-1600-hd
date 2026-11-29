@@ -36,6 +36,13 @@ per frame for shapes; randomness only for sparks/particles).
 - Motion trail: during a strike, draw the last 4-5 blade positions as a fading smear arc.
 
 ## 3. Animation: every action has anticipation, strike and recovery
+
+All timings below are quoted at fencing speed 1.0 (fencing skill 3). Attack wind-up
+and recovery, and the parry window, scale with fencing skill (`DUEL_FENCE_SPEED_BASE`
+plus 0.1 per point); the enemy's telegraph scales with its own fencing skill. A
+skill-6 fencer therefore has a 1.3x speed factor: shorter wind-up/recovery and a
+slightly longer parry window than the quoted figures.
+
 Use a small state machine per fighter with keyframed poses, interpolated with easing.
 - Idle: guard at the current height; slight breathing (chest up/down), knees bob, sword tip
   makes a small circle. Footwork shuffle every few seconds.

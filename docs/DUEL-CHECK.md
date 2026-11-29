@@ -14,6 +14,9 @@ Report only. No game code was changed and no commit was made.
 - The English toggle was used for the deterministic storyboard; live screenshots
   keep the default Greek UI.
 
+> Sections 1–9 record the pre-fix verification. Section 10 records the post-fix
+> re-measurement after the perf cache, Malta bar, guard-X and hit-tip changes.
+
 ## 1. Section 7 "done when" — verdicts
 
 | # | Item | Verdict |
@@ -208,3 +211,57 @@ frame-cost runs top up stamina and zero the advantage every 80–100 ms to keep
 exit with `exitDuel()`. In the boarding flow, the accelerated loss is the only
 place a transient fixture was used (stamina 1, hull 12); the win and the organic
 loss control used no fixtures beyond autopilot input.
+
+## 10. Post-fix re-measurement
+
+The fixes in this step were:
+
+- `drawFencer` no longer builds a costume object every frame. The merged
+  costume is cached on each fencer and rebuilt only when faction / player /
+  famous-id changes. A wrapper counted **2 merges at duel start, then 0 over the
+  next 1.2 s of frames**; Shift+K produced exactly **1** rebuild.
+- The per-fencer pose object and clip/idle parameter object are reused instead
+  of allocated every frame. Sky and sea gradients, cloud bands and wave-row
+  data are cached too.
+- Malta's stamina bar uses a pale grey-blue fill (`PALETTE[231]`) with a
+  slightly heavier ink outline.
+- Guard targets use steeper blade angles: all three guards now cross at an
+  acute angle of **46.3–47.4°**, and the crossing stays well inside both blades
+  (0.70–0.76 along the player's blade, 0.50–0.55 along the enemy's) instead of
+  bunching at the player's tip.
+- On a landed hit the struck arm drops immediately out of the blade line. At
+  contact the defender's wrist is **3.2 / 6.2 / 8.8 px** from the attacker's
+  blade for high / mid / low, and the tip is on the torso rather than the hand
+  or hilt.
+
+Frame cost was re-measured with the same harness: Chromium 158, headless,
+1280x720, three fresh 10-second trials per mode. The duel was kept alive for the
+whole window; active runs also exercised attacks, parries and clashes.
+
+| Mode | Trial | Frames | Avg | p99 | Worst | > 8 ms |
+|---|---|---|---|---|---|---|
+| Idle | 1 | 564 | 1.62 ms | 9.70 ms | 12.70 ms | 9 |
+| Idle | 2 | 580 | 1.48 ms | 7.20 ms | 10.70 ms | 1 |
+| Idle | 3 | 599 | 1.32 ms | 7.00 ms | 11.80 ms | 2 |
+| Active | 1 | 564 | 1.78 ms | 7.90 ms | 10.00 ms | 5 |
+| Active | 2 | 554 | 1.94 ms | 10.10 ms | 11.80 ms | 16 |
+| Active | 3 | 579 | 1.76 ms | 7.30 ms | 10.10 ms | 1 |
+
+Summary (median of the three trials):
+
+- Idle: avg **1.48 ms**, p99 **7.20 ms**, worst **10.7–12.7 ms**.
+- Active: avg **1.78 ms**, p99 **7.90 ms**, worst **10.0–11.8 ms**.
+
+Compared with the pre-fix report, the average is slightly lower idle (1.58 →
+1.48 ms) and effectively unchanged active (pre-fix 1.75–1.92 ms; post-fix median
+1.78 ms). The p99 is similar (7.2–7.9 ms). The tail is not eliminated: the worst
+frame is still 10–12.7 ms, and individual trials still have 1–16 frames over
+8 ms. The remaining spikes are in `render()`, not in game logic
+(`updateSimulation` was ~0.035 ms/frame in the phase-split run); canvas work/GC
+remains the likely cause.
+
+**Post-fix Section 7 item 3 verdict: FAIL (strict worst-case).** Average and
+median p99 are under 8 ms, but the literal "stays under 8 ms" is still not met
+because the worst frame remains above 8 ms. Live practice and a real boarding
+win were re-run after the fixes; both played normally with 0 page errors and 0
+console errors, and `PALETTE.length` stayed 256.

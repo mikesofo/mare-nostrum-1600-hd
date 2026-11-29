@@ -92,7 +92,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -277,6 +277,8 @@ const CONFIG = {
   // Venetian ranks & deeds (Step 5B). Threshold arrays follow VENICE_RANKS order.
   RANK_REP_THRESHOLDS: [0, 65, 75, 85, 95],  // Venetian relation needed per rank
   RANK_DEED_THRESHOLDS: [0, 5, 20, 45, 90],  // deed points needed per rank
+  // Pirate-clan fame ladder (Step 5F-2): fame needed at ranks 1..5.
+  FAME_THRESHOLDS: [0, 40, 120, 300, 600],
   DEED_POINTS: { corsair: 4, captive: 1, prize: 3 }, // points per deed
   DISGRACE_LIMIT: 3,          // disgrace that costs one rank
   DISGRACE_VENETIAN: 2,       // disgrace for attacking a Venetian ship
@@ -768,10 +770,29 @@ const STRINGS = {
       provveditore: "ΠΡΟΒΛΕΠΤΗΣ",
       capitano_generale: "ΚΑΠΕΤΑΝΙΟΣ ΓΕΝΙΚΟΣ ΤΗΣ ΘΑΛΑΣΣΑΣ"
     },
+    NATION_RANKS: {
+      venice: ["ΠΑΤΡΩΝ", "ΣΟΠΡΑΚΟΜΙΤΟΣ", "ΚΑΠΕΤΑΝΙΟΣ", "ΠΡΟΒΛΕΠΤΗΣ", "ΚΑΠΕΤΑΝΙΟΣ ΓΕΝΙΚΟΣ ΤΗΣ ΘΑΛΑΣΣΑΣ"],
+      spain: ["Αλφέρεθ", "Καπιτάν ντε μαρ", "Αλμιράντε", "Γενικός Καπιτάν", "Γκράντε της Ισπανίας"],
+      france: ["Ανσένιο", "Καπιτέν", "Αρχηγός μοίρας", "Αντιστράτηγος", "Ναύαρχος της Ανατολής"],
+      england: ["Μάστερ", "Κάπτεν", "Υποναύαρχος", "Αντιναύαρχος", "Σερ και Ναύαρχος"],
+      dutch: ["Σχίπερ", "Καπιτέιν", "Σχάουτ-μπάι-ναχτ", "Αντιναύαρχος", "Λόιτεναντ-ναύαρχος"],
+      ottoman: ["Ρεΐς", "Καπουδάν", "Σαντζάκμπεης", "Μπεηλέρμπεης", "Καπουδάν Πασάς"],
+      genoa: ["Παντρόνε", "Καπιτάνο", "Κυβερνήτης των γαλέρων", "Αμιράλιο", "Πατρίκιος της Χρυσής Βίβλου"],
+      malta: ["Ιππότης", "Καπετάνιος γαλέρας", "Γενικός Καπετάνιος", "Ναύαρχος του Τάγματος", "Μεγαλόσταυρος"],
+      tuscany: ["Μίλιτε", "Ιππότης του Αγ. Στεφάνου", "Καπιτάνο", "Αμιράλιο", "Μέγας Πρίορας"],
+      barbary: ["Λεβέντης", "Ρεΐς", "Ταϊφά Ρεΐσης", "Καπουδάν", "Πασάς"],
+      denmark: ["Σκίπερ", "Κάπταϊν", "Κομαντέρ", "Ναύαρχος", "Ναύαρχος του Βασιλείου"],
+      sweden: ["Σεπάρε", "Κάπτεν", "Ταγματάρχης του στόλου", "Ναύαρχος", "Ναύαρχος του Βασιλείου"],
+      hansa: ["Σίφερ", "Καπιτέν", "Ναύαρχος της Χάνσας", "Δημοτικός σύμβουλος", "Δήμαρχος"],
+      poland: ["Σίπερ", "Καπιτάν", "Αντμίραλ", "Σταρόστας", "Καστελάνος"],
+      maniots: ["Λεβέντης", "Καπετάνιος", "Πρωτοκαπετάνιος", "Γενάρχης", "Μπέης της Μάνης"],
+      uskoks: ["Ουσκόκος", "Χαράμπασας", "Βοεβόδας", "Βοεβόδας της Σένια", "Καπετάνιος της Σένια"]
+    },
     LOG_RANK: "ΒΑΘΜΟΣ",
     LOG_DEEDS: "ΚΑΤΟΡΘΩΜΑΤΑ",
     RANK_PENDING: "ΠΡΟΑΓΩΓΗ ΣΕ ΑΝΑΜΟΝΗ",
     RANK_DEMOTED: "Η ΒΕΝΕΤΙΑ ΣΟΥ ΑΦΑΙΡΕΣΕ ΕΝΑΝ ΒΑΘΜΟ.",
+    RANK_GRANTED: "Οι σύντροφοί σου σε αναγνωρίζουν ως {rank}.",
     PROMOTION_TITLE: "ΓΡΑΜΜΑ ΤΗΣ ΓΕΡΟΥΣΙΑΣ",
     PROMOTION_RANK_UP: "Η Βενετία σε υψώνει στον βαθμό του {rank}.",
     PROMOTION_BODY: "Στο όνομα του Αγίου Μάρκου, η Γαληνοτάτη Δημοκρατία αναγνωρίζει τις υπηρεσίες σου στη θάλασσα.",
@@ -779,6 +800,9 @@ const STRINGS = {
     PROMOTION_REWARD_GOLD: "Δώρο: {gold} χρυσά δουκάτα.",
     PROMOTION_REWARD_SHIP: "Το οπλοστάσιο προσφέρει μια {ship} για {gold} δουκάτα, στη μισή τιμή.",
     PROMOTION_REWARD_LAND: "Σου παραχωρείται γη κοντά στην {port}: {gold} δουκάτα τον χρόνο.",
+    PROMOTION_REWARD_LAND_MANIOT: "Σου παραχωρείται ένας πύργος κοντά στην {port}: {gold} δουκάτα τον χρόνο.",
+    PROMOTION_REWARD_LAND_USKOK: "Σου παραχωρείται ένα οχυρωμένο σπίτι στη Σένια: {gold} δουκάτα τον χρόνο.",
+    PROMOTION_REWARD_LAND_BARBARY: "Σου παραχωρείται ένα παλάτι στην {port}: {gold} δουκάτα τον χρόνο.",
     PROMOTION_HINT: "ENTER: ΣΥΝΕΧΕΙΑ",
     PROMOTION_ACCEPTED: "Η προαγωγή καταχωρήθηκε στο ημερολόγιό σου.",
     BTN_ACCEPT: "ΑΠΟΔΟΧΗ",
@@ -1148,10 +1172,29 @@ const STRINGS = {
       provveditore: "PROVVEDITORE",
       capitano_generale: "CAPITANO GENERALE DA MAR"
     },
+    NATION_RANKS: {
+      venice: ["PATRON", "SOPRACOMITO", "CAPITANO", "PROVVEDITORE", "CAPITANO GENERALE DA MAR"],
+      spain: ["Alférez", "Capitán de mar", "Almirante", "Capitán General", "Grande de España"],
+      france: ["Enseigne", "Capitaine", "Chef d'escadre", "Lieutenant général", "Amiral du Levant"],
+      england: ["Master", "Captain", "Rear-Admiral", "Vice-Admiral", "Sir & Admiral"],
+      dutch: ["Schipper", "Kapitein", "Schout-bij-nacht", "Vice-admiraal", "Luitenant-admiraal"],
+      ottoman: ["Reis", "Kapudan", "Sancak Beyi", "Beylerbeyi", "Kapudan Pasha"],
+      genoa: ["Padrone", "Capitano", "Governatore delle galee", "Ammiraglio", "Patrizio del Libro d'Oro"],
+      malta: ["Cavaliere", "Capitano di galera", "Capitano Generale", "Ammiraglio dell'Ordine", "Gran Croce"],
+      tuscany: ["Milite", "Cavaliere di S. Stefano", "Capitano", "Ammiraglio", "Gran Priore"],
+      barbary: ["Levend", "Reis", "Taifa Reisi", "Kapudan", "Pasha"],
+      denmark: ["Skipper", "Kaptajn", "Kommandør", "Admiral", "Rigsadmiral"],
+      sweden: ["Skeppare", "Kapten", "Major vid flottan", "Amiral", "Riksamiral"],
+      hansa: ["Schiffer", "Kapitän", "Admiral der Hanse", "Ratsherr", "Bürgermeister"],
+      poland: ["Szyper", "Kapitan", "Admirał", "Starosta", "Kasztelan"],
+      maniots: ["Leventis", "Kapetanios", "Protokapetanios", "Head of the clan", "Bey of Mani"],
+      uskoks: ["Uskok", "Harambaša", "Vojvoda", "Vojvoda of Senj", "Kapetan of Senj"]
+    },
     LOG_RANK: "RANK",
     LOG_DEEDS: "DEEDS",
     RANK_PENDING: "PROMOTION PENDING",
     RANK_DEMOTED: "VENICE HAS TAKEN ONE RANK FROM YOU.",
+    RANK_GRANTED: "Your comrades hail you as {rank}.",
     PROMOTION_TITLE: "LETTER FROM THE SIGNORIA",
     PROMOTION_RANK_UP: "Venice raises you to the rank of {rank}.",
     PROMOTION_BODY: "In the name of Saint Mark, the Most Serene Republic acknowledges your service at sea.",
@@ -1159,6 +1202,9 @@ const STRINGS = {
     PROMOTION_REWARD_GOLD: "Reward: {gold} gold ducats.",
     PROMOTION_REWARD_SHIP: "The arsenal offers a {ship} for {gold} ducats, at half price.",
     PROMOTION_REWARD_LAND: "You are granted land near {port}: {gold} ducats a year.",
+    PROMOTION_REWARD_LAND_MANIOT: "You are granted a tower house near {port}: {gold} ducats a year.",
+    PROMOTION_REWARD_LAND_USKOK: "You are granted a fortified house in Senj: {gold} ducats a year.",
+    PROMOTION_REWARD_LAND_BARBARY: "You are granted a palace in {port}: {gold} ducats a year.",
     PROMOTION_HINT: "ENTER: CONTINUE",
     PROMOTION_ACCEPTED: "The promotion is entered in your log.",
     BTN_ACCEPT: "ACCEPT",
@@ -3093,8 +3139,20 @@ function getDeedPoints() {
     + (Number(d.enemyShipsTaken) || 0) * w.prize;
 }
 
-function getEarnedVeniceRank() {
-  const rep = Number(state.relations.venice) || 0;
+function getEarnedVeniceRank(nationId = state.nation) {
+  const nation = getNation(nationId) || getNation("venice");
+  // Pirate clans rank from fame only (Step 5F-2).
+  if (nation.type === "pirate") {
+    const fame = Math.max(0, Number(state.fame) || 0);
+    let earned = 0;
+    for (let i = 1; i < CONFIG.FAME_THRESHOLDS.length; i++) {
+      if (fame >= CONFIG.FAME_THRESHOLDS[i]) earned = i;
+      else break;
+    }
+    return earned;
+  }
+  const factionId = OWNER_TO_FACTION[nation.faction];
+  const rep = Number(state.relations[factionId]) || 0;
   const points = getDeedPoints();
   let earned = 0;
   for (let i = 1; i < VENICE_RANKS.length; i++) {
@@ -3108,15 +3166,36 @@ function getEarnedVeniceRank() {
 }
 
 // Promotions are pending only for now; the ceremony arrives in the second half of 5B.
-function updateVeniceRank() {
-  const earned = getEarnedVeniceRank();
+function updateVeniceRank(nationId = state.nation) {
+  const earned = getEarnedVeniceRank(nationId);
   state.pendingRank = earned > state.rank ? earned : -1;
 }
 
+// Rank titles are 1-based (rank 1..5); missing nations fall back to the Venetian ladder.
+function getRankTitle(nationId, rank) {
+  const n = Math.floor(Number(rank) || 0);
+  const nation = getNation(nationId);
+  const byNation = t("NATION_RANKS") || {};
+  const key = nation && nation.rankKey;
+  const ladder = key && byNation[key];
+  if (Array.isArray(ladder) && n >= 1 && n <= ladder.length) return ladder[n - 1];
+  const venetian = byNation.venice;
+  if (Array.isArray(venetian) && n >= 1 && n <= venetian.length) return venetian[n - 1];
+  return `rank ${n}`;
+}
+
+// Legacy 0-based helper, kept for callers that still use it.
 function getVeniceRankName(index) {
-  const i = Math.max(0, Math.min(VENICE_RANKS.length - 1, Math.floor(Number(index) || 0)));
-  const names = t("RANKS");
-  return (names && names[VENICE_RANKS[i]]) || VENICE_RANKS[i];
+  return getRankTitle("venice", Math.floor(Number(index) || 0) + 1);
+}
+
+// Fame (Step 5F-2) is the pirate-clan rank currency; crowns still use reputation and deeds.
+function addFame(amount) {
+  const gain = Math.max(0, Math.floor(Number(amount) || 0));
+  if (!gain) return 0;
+  state.fame = Math.max(0, Math.floor(Number(state.fame) || 0) + gain);
+  updateVeniceRank();
+  return gain;
 }
 
 // Attacking Venice or neutral shipping adds disgrace; enough of it costs one rank.
@@ -3214,41 +3293,9 @@ function payLandIncomeIfDue() {
   }
 }
 
-function maybeStartPromotion(port) {
-  updateVeniceRank();
-  if (!port || state.pendingRank <= state.rank) return false;
-  if (CONFIG.PROMOTION_PORT_IDS.indexOf(port.id) < 0) return false;
-  const rank = state.pendingRank;
-  state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank) };
-  state.promotionBtnIndex = 0;
-  state.screen = "PROMOTION";
-  clearHeldKeys();
-  playArcadeSound("portArrive");
-  return true;
-}
-
-// Debug helper: stage the next promotion at the current port.
-function debugStagePromotion() {
-  const port = state.currentPort || state.nearPort;
-  if (!port || CONFIG.PROMOTION_PORT_IDS.indexOf(port.id) < 0 || state.rank >= VENICE_RANKS.length - 1) {
-    playArcadeSound("warning");
-    return false;
-  }
-  const rank = state.rank + 1;
-  state.pendingRank = rank;
-  state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank) };
-  state.promotionBtnIndex = 0;
-  state.screen = "PROMOTION";
-  clearHeldKeys();
-  playArcadeSound("portArrive");
-  return true;
-}
-
-function acceptPromotion() {
-  const promo = state.promotion;
-  if (!promo) return;
-  state.rank = Math.max(state.rank, promo.rank);
-  const reward = promo.reward || { type: "gold", gold: 0 };
+// Shared 5B rank reward (gold, ship discount, land grant); pirates use it on the spot.
+function applyRankReward(promo) {
+  const reward = (promo && promo.reward) || { type: "gold", gold: 0 };
   if (reward.type === "gold") {
     state.gold += Math.max(0, Number(reward.gold) || 0);
     addGoldFloat(Number(reward.gold) || 0, 160, 90);
@@ -3266,6 +3313,59 @@ function acceptPromotion() {
       day: state.day
     });
   }
+  return reward;
+}
+
+function maybeStartPromotion(port, nationId = state.nation) {
+  const nation = getNation(nationId) || getNation("venice");
+  updateVeniceRank(nation.id);
+  if (!port || state.pendingRank <= state.rank) return false;
+  const homes = getNationHomePorts(nation.id);
+  if (!homes.some((home) => home.id === port.id)) return false;
+  const rank = state.pendingRank;
+  if (nation.type === "pirate") {
+    // Pirate clans have no governor: a home-harbour visit grants the rank at once.
+    state.rank = rank;
+    state.pendingRank = -1;
+    applyRankReward({ rank: rank, portId: port.id, reward: getRankReward(rank) });
+    state.hudNoticeKey = "RANK_GRANTED";
+    state.hudNoticeText = t("RANK_GRANTED").replace("{rank}", getRankTitle(nation.id, rank + 1));
+    state.hudNoticeUntil = performance.now() + 3600;
+    saveGame();
+    playArcadeSound("sell");
+    return true;
+  }
+  state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank), nationId: nation.id };
+  state.promotionBtnIndex = 0;
+  state.screen = "PROMOTION";
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+  return true;
+}
+
+// Debug helper: stage the next promotion at the current port.
+function debugStagePromotion() {
+  const nation = getNation(state.nation) || getNation("venice");
+  const port = state.currentPort || state.nearPort;
+  if (!port || state.rank >= VENICE_RANKS.length - 1) {
+    playArcadeSound("warning");
+    return false;
+  }
+  const rank = state.rank + 1;
+  state.pendingRank = rank;
+  state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank), nationId: nation.id };
+  state.promotionBtnIndex = 0;
+  state.screen = "PROMOTION";
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+  return true;
+}
+
+function acceptPromotion() {
+  const promo = state.promotion;
+  if (!promo) return;
+  state.rank = Math.max(state.rank, promo.rank);
+  applyRankReward(promo);
   state.promotion = null;
   state.pendingRank = -1;
   updateVeniceRank();
@@ -3862,6 +3962,8 @@ function applyFamousCaptainDefeat(def, ref) {
     for (const factionId in def.rep) adjustRelation(factionId, def.rep[factionId]);
   }
   markFactionMet(def.faction);
+  // Fame (Step 5F-2): +12 for beating a famous captain.
+  addFame(12);
   updateVeniceRank();
   addGoldFloat(reward, 118, 70);
   return reward;
@@ -5033,6 +5135,10 @@ function resolveSeaBattle(outcome) {
     if (b.enemy.faction === "corsairs" || b.enemy.faction === "ottoman") {
       state.deeds.captivesFreed += 1 + Math.floor(Math.random() * 3);
     }
+    // Fame (Step 5F-2): +1 for the loot, +1 per full 100 gold captured, capped at +5.
+    addFame(1 + Math.min(5, Math.floor(lootGold / 100)));
+    // Fame (Step 5F-2): +2 for taking the prize itself.
+    addFame(2);
     updateVeniceRank();
 
     summary.goldDelta = lootGold;
@@ -11555,7 +11661,7 @@ function drawHUD() {
   drawText(ctx, speedText, 3 + padX, speedY + padY - 0.3, CPC.INK_BROWN, null, fSub);
 
   // 3. Small Venetian rank badge (Step 5B)
-  const rankText = `${t("LOG_RANK")}: ${getVeniceRankName(state.rank)}`;
+  const rankText = `${t("LOG_RANK")}: ${getRankTitle(state.nation, state.rank + 1)}`;
   const rankH = Math.ceil(fSub + padY * 2);
   const rankW = Math.ceil(measureTextWidth(ctx, rankText, fSub) + padX * 2);
   const rankY = speedY + speedH + Math.max(1.5, 2.5 * hs);
@@ -12434,7 +12540,7 @@ function drawLogScreen() {
   drawHeadingRule(24, 26, 272, CPC.SEPIA);
 
   if (logTab === "CAPTAIN") {
-    const rankName = getVeniceRankName(state.rank);
+    const rankName = getRankTitle(state.nation, state.rank + 1);
     const pendingStr = state.pendingRank > state.rank ? `  (${t("RANK_PENDING")})` : "";
     const captainLine = `${t("CAPTAIN_AGE")}: ${captain.age}   ${t("CAPTAIN_HEALTH")}: ${captain.health}   ${t("CAPTAIN_SPECIALTY")}: ${specialtyName}   ${t("LOG_RANK")}: ${rankName}${pendingStr}`;
     let fCaptainLine = fBody;
@@ -12778,6 +12884,21 @@ function drawMarketScreen() {
   drawUiButton(215, 173, 87, 16, t("BTN_BACK_PORT"), backSelected, 5.8);
 }
 
+function getLandGrantRewardText(reward, promo) {
+  const port = PORTS.find((p) => p.id === promo.portId);
+  const portName = port ? getPortDisplayName(port, false) : promo.portId;
+  const nation = getNation((promo && promo.nationId) || state.nation);
+  let key = "PROMOTION_REWARD_LAND";
+  if (nation && nation.type === "pirate") {
+    if (nation.id === "maniots") key = "PROMOTION_REWARD_LAND_MANIOT";
+    else if (nation.id === "uskoks") key = "PROMOTION_REWARD_LAND_USKOK";
+    else if (nation.id === "barbary") key = "PROMOTION_REWARD_LAND_BARBARY";
+  }
+  return t(key)
+    .replace("{port}", portName)
+    .replace("{gold}", String(reward.income || 0));
+}
+
 // Old-book promotion ceremony: a letter from the Signoria and its reward.
 function drawPromotionScreen() {
   const promo = state.promotion;
@@ -12791,7 +12912,7 @@ function drawPromotionScreen() {
   drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 8, CPC.SEPIA, null, 9.6, true);
   drawHeadingRule(px + 28, py + 18, pw - 56, CPC.SEPIA);
 
-  const rankStr = t("PROMOTION_RANK_UP").replace("{rank}", getVeniceRankName(promo.rank));
+  const rankStr = t("PROMOTION_RANK_UP").replace("{rank}", getRankTitle(state.nation, promo.rank + 1));
   drawWrappedText(ctx, rankStr, px + 16, py + 26, pw - 32, 8, CPC.INK_BROWN, null, 7.0, true);
   drawWrappedText(ctx, t("PROMOTION_BODY"), px + 16, py + 46, pw - 32, 7.2, CPC.INK_BROWN, null, 5.8, true);
 
@@ -12804,10 +12925,7 @@ function drawPromotionScreen() {
       .replace("{ship}", getShipTypeName(reward.ship))
       .replace("{gold}", String(getRankShipPrice(reward)));
   } else if (reward.type === "land") {
-    const port = PORTS.find((p) => p.id === promo.portId);
-    rewardStr = t("PROMOTION_REWARD_LAND")
-      .replace("{port}", port ? getPortDisplayName(port, false) : promo.portId)
-      .replace("{gold}", String(reward.income || 0));
+    rewardStr = getLandGrantRewardText(reward, promo);
   }
 
   drawRoundedPanel(px + 22, py + 68, pw - 44, 30, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.7);

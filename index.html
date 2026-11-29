@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
-   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, restoreTreasureSave)
+   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, rollTavernMapEvent, restoreTreasureSave)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
@@ -3849,6 +3849,28 @@ function isShadyPort(port) {
   return !!(mp && mp.hideout);
 }
 
+// One map event per tavern visit: a free gift, otherwise a shady seller's offer.
+// The seller's "fake" field is the fake chance for this port.
+function rollTavernMapEvent(port) {
+  state.tavernMapOffer = null;
+  state.tavernOfferMsg = "";
+  if (state.maps.length >= CONFIG.TREASURE_MAP_MAX) return;
+  if (!pickTreasureSiteForMap()) return;
+  if (Math.random() < CONFIG.TAVERN_GIFT_CHANCE) {
+    if (grantTreasureMap({ fakeChance: 0, source: "tavern" })) {
+      state.tavernOfferMsg = t("TREASURE_TAVERN_GIFT");
+    }
+    return;
+  }
+  if (Math.random() < CONFIG.TAVERN_SELLER_CHANCE) {
+    const span = Math.max(0, CONFIG.MAP_PRICE_MAX - CONFIG.MAP_PRICE_MIN);
+    const price = CONFIG.MAP_PRICE_MIN + Math.floor(Math.random() * (span + 1));
+    const fakeChance = isShadyPort(port) ? CONFIG.FAKE_MAP_HAVEN_CHANCE : CONFIG.FAKE_MAP_CHANCE;
+    state.tavernMapOffer = { price, fake: fakeChance };
+    state.tavernOfferMsg = t("TREASURE_OFFER").replace("{price}", String(price));
+  }
+}
+
 // Nearest port, 8-way bearing from the port to the X and a distance in days.
 function makeTreasureHint(lon, lat) {
   if (!PORTS.length) return null;
@@ -4420,6 +4442,15 @@ function resolveSeaBattle(outcome) {
       replacement.cooldown = 8.0;
       const idx = state.aiShips.indexOf(ref);
       if (idx >= 0) state.aiShips[idx] = replacement;
+    }
+
+    // Prize chart: sometimes the captured ship carries a treasure chart.
+    if (state.maps.length < CONFIG.TREASURE_MAP_MAX) {
+      const chartChance = summary.famous ? CONFIG.MAP_FAMOUS_CHANCE : CONFIG.MAP_FIND_CHANCE;
+      if (Math.random() < chartChance) {
+        const foundMap = grantTreasureMap({ fakeChance: 0, source: "prize" });
+        if (foundMap) summary.mapFound = true;
+      }
     }
     playArcadeSound("portArrive");
   } else if (outcome === "LOSE") {
@@ -6508,7 +6539,9 @@ function openTavernScreen() {
   state.tavernBtnIndex = 0;
   state.tavernMsgKey = "";
   state.tavernRumours = generateTavernRumours();
-  saveGame(); // keep newly heard-of ports in the save
+  const p = state.currentPort || state.nearPort || candiaPort;
+  rollTavernMapEvent(p);
+  saveGame(); // keep newly heard-of ports and a gifted chart in the save
   playBeep(587, 0.06, 784);
 }
 
@@ -6517,8 +6550,13 @@ function getTavernItems() {
   if (state.debt > 0 && state.gold > 0) {
     items.push({ id: "REPAY", label: t("BTN_REPAY_DEBT") });
   }
+  if (state.tavernMapOffer) {
+    items.push({ id: "BUY_MAP", label: t("BTN_BUY_MAP") });
+  } else if (state.relics.length > 0) {
+    items.push({ id: "SELL_RELICS", label: t("BTN_SELL_RELICS") });
+  }
   items.push({ id: "BACK", label: t("BTN_BACK_PORT") });
-  return items;
+  return items.slice(0, 4);
 }
 
 function activateTavernButton(idx) {
@@ -6530,6 +6568,36 @@ function activateTavernButton(idx) {
     hireSailors();
   } else if (id === "REPAY") {
     repayDebt();
+  } else if (id === "BUY_MAP") {
+    const offer = state.tavernMapOffer;
+    if (!offer) return;
+    if (state.gold < offer.price) {
+      state.tavernMsgKey = "ERR_NO_GOLD";
+      playArcadeSound("warning");
+      return;
+    }
+    state.gold -= offer.price;
+    const bought = grantTreasureMap({ fakeChance: offer.fake, source: "tavern" });
+    if (!bought) {
+      state.gold += offer.price;
+      return;
+    }
+    state.tavernMapOffer = null;
+    state.tavernOfferMsg = "";
+    state.tavernMsgKey = "TREASURE_BOUGHT";
+    addGoldFloat(-offer.price, 260, 150);
+    saveGame();
+    playArcadeSound("buy");
+  } else if (id === "SELL_RELICS") {
+    const value = getRelicTotalValue();
+    if (value <= 0) return;
+    state.gold += value;
+    state.relics = [];
+    state.tavernMsgKey = "";
+    state.tavernOfferMsg = t("TREASURE_RELICS_SOLD").replace("{value}", String(value));
+    addGoldFloat(value, 260, 150);
+    saveGame();
+    playArcadeSound("sell");
   } else if (id === "BACK") {
     state.screen = "PORT";
     state.tavernMsgKey = "";
@@ -11027,6 +11095,19 @@ const TAVERN_BTN_RECTS = [
   { x: 208, y: 148, w: 84, h: 16 }
 ];
 
+// Compact row used when the tavern has four items (map action added).
+const TAVERN_BTN_RECTS_4 = [
+  { x: 24,  y: 148, w: 62, h: 16 },
+  { x: 92,  y: 148, w: 62, h: 16 },
+  { x: 160, y: 148, w: 62, h: 16 },
+  { x: 228, y: 148, w: 62, h: 16 }
+];
+
+function getTavernButtonRect(i, count) {
+  const rects = count >= 4 ? TAVERN_BTN_RECTS_4 : TAVERN_BTN_RECTS;
+  return rects[i] || null;
+}
+
 const LOG_CLOSE_RECT = { x: 120, y: 168, w: 80, h: 14 };
 
 const ENCOUNTER_BTN_RECTS = [
@@ -11146,8 +11227,9 @@ canvas.addEventListener("mousemove", (e) => {
 
   if (state.screen === "TAVERN") {
     const tItems = getTavernItems();
-    for (let i = 0; i < tItems.length && i < TAVERN_BTN_RECTS.length; i++) {
-      const b = TAVERN_BTN_RECTS[i];
+    for (let i = 0; i < tItems.length; i++) {
+      const b = getTavernButtonRect(i, tItems.length);
+      if (!b) break;
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.tavernBtnIndex = i;
         return;
@@ -11288,8 +11370,9 @@ canvas.addEventListener("click", (e) => {
 
   if (state.screen === "TAVERN") {
     const tItems = getTavernItems();
-    for (let i = 0; i < tItems.length && i < TAVERN_BTN_RECTS.length; i++) {
-      const b = TAVERN_BTN_RECTS[i];
+    for (let i = 0; i < tItems.length; i++) {
+      const b = getTavernButtonRect(i, tItems.length);
+      if (!b) break;
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         activateTavernButton(i);
         return;
@@ -11708,6 +11791,12 @@ function drawTavernScreen() {
     ry += 19;
   }
 
+  if (state.tavernOfferMsg) {
+    let fOffer = fSmall;
+    const offerW = measureTextWidth(ctx, state.tavernOfferMsg, fOffer);
+    if (offerW > 264) fOffer = Math.max(4.6, fOffer * (264 / offerW));
+    drawText(ctx, state.tavernOfferMsg, 28, 129, CPC.SEPIA, null, fOffer);
+  }
   if (state.tavernMsgKey) {
     drawText(ctx, t(state.tavernMsgKey), 28, 129, CPC.FADED_RED, null, fSmall);
   }
@@ -11715,8 +11804,9 @@ function drawTavernScreen() {
 
   const items = getTavernItems();
   if (state.tavernBtnIndex >= items.length) state.tavernBtnIndex = 0;
-  for (let i = 0; i < items.length && i < TAVERN_BTN_RECTS.length; i++) {
-    const b = TAVERN_BTN_RECTS[i];
+  for (let i = 0; i < items.length; i++) {
+    const b = getTavernButtonRect(i, items.length);
+    if (!b) break;
     drawUiButton(b.x, b.y, b.w, b.h, items[i].label, state.tavernBtnIndex === i, 5.4);
   }
 }
@@ -15916,6 +16006,14 @@ function drawBattleResultModal() {
   if (res.duel) {
     const duelWon = res.duel === "WON";
     drawText(ctx, t(duelWon ? "DUEL_WON" : "DUEL_LOST"), 58, 114, duelWon ? CPC.SEPIA : CPC.FADED_RED, null, 6.2);
+  }
+
+  if (res.mapFound) {
+    const chartStr = t("TREASURE_MAP_FOUND");
+    let fChart = 6.2;
+    const chartW = measureTextWidth(ctx, chartStr, fChart);
+    if (chartW > 204) fChart = Math.max(4.6, fChart * (204 / chartW));
+    drawText(ctx, chartStr, 58, 123, CPC.MUTED_GOLD, null, fChart, true);
   }
 
   // Continue button

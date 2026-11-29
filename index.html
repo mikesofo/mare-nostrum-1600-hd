@@ -94,7 +94,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
@@ -285,10 +285,9 @@ const CONFIG = {
   PERK_HANSA_SELL_MULT: 1.15,  // Hansa: +15% selling in Hanseatic ports
   PERK_GRAIN_MULT: 1.20,       // Poland: grain sells for +20%
   ADRIATIC_BOX: [12.0, 39.0, 19.5, 46.0], // lonMin, latMin, lonMax, latMax
-  LIVORNO_TAX: 0.05,           // Livorno market tax; Tuscany is exempt
   SOUND_TOLL_GOLD: 50,         // base Sound Toll (Step 7); Denmark pays none
-  START_MORALE: 90,            // ordinary starting crew morale
-  MANIOT_START_MORALE: 100,    // Maniots: brave crew at the start
+  START_MORALE: 100,           // ordinary starting crew morale (862829e baseline)
+  MANIOT_MORALE_GAIN_MULT: 1.25, // Maniots: morale gains are 25% stronger
 
   // Venetian ranks & deeds (Step 5B). Threshold arrays follow VENICE_RANKS order.
   RANK_REP_THRESHOLDS: [0, 65, 75, 85, 95],  // Venetian relation needed per rank
@@ -1981,6 +1980,13 @@ function hasPerk(perkId, nationId = state.nation) {
 // Sound Toll is collected by Step 7; this hook waives Denmark-Norway's share.
 function getSoundTollGold(baseGold = CONFIG.SOUND_TOLL_GOLD) {
   return hasPerk("sound_toll_free") ? 0 : Math.max(0, Math.round(Number(baseGold) || 0));
+}
+
+// 5F has no morale-gain point yet (only morale losses), so the Maniot "brave
+// crew" perk is exposed here for later steps, like the Sound Toll hook.
+function getMoraleGain(baseGain) {
+  const gain = Math.max(0, Math.round(Number(baseGain) || 0));
+  return hasPerk("fencing_1_morale") ? Math.round(gain * CONFIG.MANIOT_MORALE_GAIN_MULT) : gain;
 }
 
 // Map a player nation to the FACTIONS key used by relations, flags and duels.
@@ -7394,10 +7400,10 @@ function isVenetianGood(goodId) {
   return !!venetianGoodsCache[goodId];
 }
 
-// Livorno charges a small market tax; Tuscany's perk waives it.
+// No Livorno market tax exists in 5F. This documents Tuscany's waiver perk so a
+// later tax rule can call it; today it returns 0 for every nation (no-op).
 function getLivornoTaxRate(port) {
-  if (!port || port.id !== "livorno") return 0;
-  return hasPerk("livorno_tax_free") ? 0 : CONFIG.LIVORNO_TAX;
+  return 0;
 }
 
 // Sell-side nation bonuses. Each perk is checked once, so repeated calls cannot stack.
@@ -7425,7 +7431,6 @@ function getBuyPrice(port, good) {
     price = base / bargain;
   }
   if (hasPerk("buy_10")) price *= CONFIG.PERK_BUY_MULT;
-  price *= 1 + getLivornoTaxRate(p);
   return Math.max(1, Math.round(price));
 }
 
@@ -7434,7 +7439,6 @@ function getSellPrice(port, good) {
   const gId = typeof good === "string" ? good : (good && good.id);
   let price = getPrice(port, good) * CONFIG.SELL_SPREAD * getCaptainSkillFactor("trading");
   if (p) price *= getNationGoodSellMultiplier(p, gId);
-  price *= 1 - getLivornoTaxRate(p);
   // Preserve the spread at low prices instead of rounding it away.
   return Math.max(1, Math.floor(price));
 }
@@ -8031,7 +8035,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.debt = 0;
   state.food = 60;
   state.crew = 30;
-  state.morale = hasPerk("fencing_1_morale", chosenNation) ? CONFIG.MANIOT_START_MORALE : CONFIG.START_MORALE;
+  state.morale = CONFIG.START_MORALE;
   state.ship.type = shipSpec.id;
   const startMaxHull = getPlayerShipMaxHull(shipSpec);
   state.ship.hull = startMaxHull;

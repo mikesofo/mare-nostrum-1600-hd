@@ -92,7 +92,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
@@ -399,6 +399,19 @@ const CONFIG = {
   DUEL_WOUND_WIN: 3,           // health lost for winning a duel
   DUEL_WOUND_LOSS: 14,         // health lost for losing a duel
 
+  // Famous captains (Step 5D)
+  FAMOUS_SPAWN_CREW_MIN: 35,      // crew on a famous ship: minimum
+  FAMOUS_SPAWN_CREW_MAX: 70,      // crew on a famous ship: maximum
+  FAMOUS_SPAWN_GOLD_MIN: 120,     // gold carried by a famous ship: minimum
+  FAMOUS_SPAWN_GOLD_MAX: 240,     // gold carried by a famous ship: maximum
+  FAMOUS_SPAWN_CARGO_MIN: 10,     // cargo units carried by a famous ship: minimum
+  FAMOUS_SPAWN_CARGO_MAX: 22,     // cargo units carried by a famous ship: maximum
+  FAMOUS_PATROL_DRIFT: 1.4,       // how far a famous ship may drift from home waters
+  FAMOUS_RUMOUR_CHANCE: 0.35,     // tavern chance of a famous-captain rumour
+  FAMOUS_LABEL_FONT: 9.0,         // map label size for famous captains
+  FAMOUS_REWARD_FALLBACK: 200,    // bonus gold if a captain has no rewardGold
+  FAMOUS_TROPHY_MAX: 4,           // trophies listed in the captain's log
+
   // Ports & tavern
   HOSTILE_RELATION: -25,      // relation at or below this counts as hostile
   HOSTILE_REFUSE_AT: -60,     // relation at or below this refuses port entry
@@ -603,6 +616,13 @@ const STRINGS = {
     LOG_HINT: "J ή ESC: ΚΛΕΙΣΙΜΟ",
     LOG_SCROLL: "W/S: ΚΥΛΗΣΗ",
     LOG_CLOSE: "ΚΛΕΙΣΙΜΟ",
+    FAMOUS_ENCOUNTER_TITLE: "ΠΛΟΙΟ ΘΡΥΛΟΥ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
+    FAMOUS_TAG: "ΟΝΟΜΑΣΤΟΣ ΚΑΠΕΤΑΝΙΟΣ",
+    FAMOUS_RUMOUR: "Λένε πως ο {name} εθεάθη τελευταία φορά ανοιχτά της {place}.",
+    FAMOUS_DEFEATED: "Ο {name} ηττήθηκε!",
+    FAMOUS_TROPHY: "ΤΡΟΠΑΙΟ: {name}",
+    LOG_TROPHIES: "ΤΡΟΠΑΙΑ ΤΩΝ ΘΑΛΑΣΣΩΝ",
+    LOG_TROPHIES_COUNT: "Τρόπαια: {have}/{total}",
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
     MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
     ENCOUNTER_TITLE: "ΠΛΟΙΟ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
@@ -950,6 +970,13 @@ const STRINGS = {
     LOG_HINT: "J or ESC: CLOSE",
     LOG_SCROLL: "W/S: SCROLL",
     LOG_CLOSE: "CLOSE",
+    FAMOUS_ENCOUNTER_TITLE: "A LEGEND SAILS INTO VIEW!",
+    FAMOUS_TAG: "FAMOUS CAPTAIN",
+    FAMOUS_RUMOUR: "They say {name} was last seen off {place}.",
+    FAMOUS_DEFEATED: "{name} is defeated!",
+    FAMOUS_TROPHY: "TROPHY: {name}",
+    LOG_TROPHIES: "TROPHIES OF THE SEAS",
+    LOG_TROPHIES_COUNT: "Trophies: {have}/{total}",
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
     MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
     ENCOUNTER_TITLE: "SAIL ON THE HORIZON!",
@@ -1326,6 +1353,148 @@ const REGIONS = [
     }
   }
 ];
+
+// Famous captains (Step 5D). Home waters are lon/lat ellipses so they survive
+// any map change; helpers below convert them to the current world projection.
+const FAMOUS_CAPTAINS = {
+  rhodes_reis: {
+    id: "rhodes_reis",
+    name: { el: "Ρέις Σελίμ της Ρόδου", en: "Reis Selim of Rhodes" },
+    faction: "ottoman",
+    ship: "galley",
+    home: { lon: 28.2, lat: 36.3, rx: 1.2, ry: 0.7 },
+    strength: 1.55,
+    rewardGold: 320,
+    rep: { ottoman: -25, venice: 18 },
+    bio: {
+      el: "Λέγεται πως ο Σελίμ γνωρίζει κάθε ύφαλο της Ρόδου σαν το χέρι του και πως κανένα πλοίο δεν ξέφυγε ποτέ από τα κουπιά του. Οι ναύτες ορκίζονται πως το όνομά του ακούγεται στα κύματα πριν φανεί η γαλέρα του.",
+      en: "They say Selim knows every reef around Rhodes like the back of his hand, and that no ship has ever slipped past his oars. Sailors swear his name rises from the waves before his galley is even sighted."
+    }
+  },
+  tunis_renegade: {
+    id: "tunis_renegade",
+    name: { el: "Τζον Γουόρντ της Τύνιδας", en: "John Ward of Tunis" },
+    faction: "corsairs",
+    ship: "galiot",
+    home: { lon: 10.4, lat: 37.0, rx: 1.4, ry: 0.8 },
+    strength: 1.50,
+    rewardGold: 300,
+    rep: { corsairs: -25, venice: 15, england: 8 },
+    bio: {
+      el: "Ο Γουόρντ άφησε πίσω του ένα όνομα και μια φήμη που ταξιδεύει πιο γρήγορα από τον άνεμο. Στα καπηλειά της Τύνιδας λένε πως μοιράζει τη λεία του στους φτωχούς και κρατά για τον εαυτό του μόνο τις ιστορίες.",
+      en: "Ward left behind a name and a reputation that travels faster than the wind. In the taverns of Tunis they say he shares his plunder with the poor and keeps only the stories for himself."
+    }
+  },
+  malta_knight: {
+    id: "malta_knight",
+    name: { el: "Αδελφός Ματτέο, Ιππότης της Μάλτας", en: "Fra Matteo, the Maltese Knight" },
+    faction: "malta",
+    ship: "brigantine",
+    home: { lon: 14.5, lat: 35.9, rx: 1.1, ry: 0.7 },
+    strength: 1.70,
+    rewardGold: 360,
+    rep: { malta: -30, venice: -12, ottoman: 8 },
+    bio: {
+      el: "Ο Αδελφός Ματτέο φοράει τον σταυρό της Μάλτας σαν ασπίδα και λένε πως καμία καταιγίδα δεν τόλμησε να τον σταματήσει. Όσοι τον είδαν στη μάχη τον θυμούνται να ψέλνει ήρεμα πάνω από τον καπνό.",
+      en: "Fra Matteo wears the cross of Malta like a shield, and they say no storm has ever dared to stop him. Those who saw him fight remember him chanting calmly above the smoke."
+    }
+  },
+  uskok_senj: {
+    id: "uskok_senj",
+    name: { el: "Βουκ ο Ουσκόκος", en: "Vuk the Uskok" },
+    faction: "corsairs",
+    ship: "fusta",
+    home: { lon: 15.0, lat: 45.0, rx: 0.9, ry: 0.6 },
+    strength: 1.45,
+    rewardGold: 280,
+    rep: { corsairs: -20, venice: 12, hre: -8 },
+    bio: {
+      el: "Ο Βουκ θεωρείται φάντασμα των ακτών της Σένιας· εμφανίζεται από τους βράχους, χτυπά και χάνεται πριν προλάβει κανείς να σηκώσει τα πανιά. Οι εχθροί του λένε πως τα βουνά τον γεννούν ξανά κάθε φορά.",
+      en: "Vuk is thought to be a ghost of the Senj coast: he appears from the rocks, strikes, and vanishes before anyone can raise sail. His enemies say the mountains give birth to him anew each time."
+    }
+  },
+  mani_chief: {
+    id: "mani_chief",
+    name: { el: "Πέτρος ο Μανιάτης", en: "Petros the Maniot" },
+    faction: "maniots",
+    ship: "galiot",
+    home: { lon: 22.4, lat: 36.5, rx: 0.8, ry: 0.6 },
+    strength: 1.50,
+    rewardGold: 300,
+    rep: { maniots: -25, ottoman: 10, venice: -8 },
+    bio: {
+      el: "Ο Πέτρος κρατάει την περηφάνια της Μάνης πιο ψηλά από το κατάρτι του. Λέγεται πως όποιος τον προσβάλει στο τραπέζι του βρίσκει το πλοίο του άδειο το επόμενο πρωί.",
+      en: "Petros holds the pride of Mani higher than his own mast. They say that whoever insults him at his table finds their ship empty the next morning."
+    }
+  },
+  algiers_reis: {
+    id: "algiers_reis",
+    name: { el: "Αλή Μπιτσίν του Αλγερίου", en: "Ali Bitchin of Algiers" },
+    faction: "barbary",
+    ship: "galiot",
+    home: { lon: 3.0, lat: 36.9, rx: 1.3, ry: 0.8 },
+    strength: 1.65,
+    rewardGold: 340,
+    rep: { barbary: -25, venice: 15, spain: 8 },
+    bio: {
+      el: "Ο Αλή Μπιτσίν λέγεται πως αγόρασε την ελευθερία του με θράσος και την κράτησε με σίδερο. Στο Αλγέρι τα παιδιά τραγουδάνε το όνομά του όταν θέλουν να φοβηθούν τα σκοτάδια της θάλασσας.",
+      en: "Ali Bitchin is said to have bought his freedom with audacity and kept it with iron. In Algiers children sing his name when they want to frighten away the dark things of the sea."
+    }
+  },
+  dunkirk_privateer: {
+    id: "dunkirk_privateer",
+    name: { el: "Κλάες ο Δουνκέρκιος", en: "Claes the Dunkirker" },
+    faction: "spain",
+    ship: "brigantine",
+    home: { lon: 2.4, lat: 51.0, rx: 1.8, ry: 0.8 },
+    strength: 1.60,
+    rewardGold: 330,
+    rep: { spain: -25, dutch: 12, venice: 8 },
+    bio: {
+      el: "Ο Κλάες κυνηγάει τα πλοία της Μάγχης σαν γεράκι και ξέρει κάθε ρεύμα που κρύβεται στην ομίχλη. Οι έμποροι του Βορρά λένε πως το όνομά του αρκεί για να αλλάξει ρότα ένα καράβι.",
+      en: "Claes hunts the ships of the Channel like a hawk and knows every current that hides in the fog. Northern merchants say his name alone is enough to make a ship change course."
+    }
+  },
+  ligurian_wolf: {
+    id: "ligurian_wolf",
+    name: { el: "Ο Λύκος της Λιγουρίας", en: "The Wolf of Liguria" },
+    faction: "corsairs",
+    ship: "fusta",
+    home: { lon: 8.9, lat: 43.8, rx: 1.1, ry: 0.7 },
+    strength: 1.45,
+    rewardGold: 290,
+    rep: { corsairs: -25, genoa: 12, venice: 10 },
+    bio: {
+      el: "Ο Λύκος της Λιγουρίας δεν αφήνει ποτέ ίχνος παρά μόνο μια ιστορία και ένα άδειο αμπάρι. Λένε πως τα βράχια της ακτής τον αναγνωρίζουν και του ανοίγουν δρόμο μέσα στην ομίχλη.",
+      en: "The Wolf of Liguria never leaves a trace but a story and an empty hold. They say the coastal rocks recognise him and open a path for him through the mist."
+    }
+  }
+};
+
+function getFamousCaptain(id) {
+  return FAMOUS_CAPTAINS[id] || null;
+}
+
+function getFamousHomePort(def) {
+  if (!def || !def.home) return null;
+  const target = projectLonLat(def.home.lon, def.home.lat);
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const port = PORTS[i];
+    const px = Number.isFinite(port.seaX) ? port.seaX : port.x;
+    const py = Number.isFinite(port.seaY) ? port.seaY : port.y;
+    if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+    const dx = px - target[0];
+    const dy = py - target[1];
+    const dist = dx * dx + dy * dy;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = port;
+    }
+  }
+  return best;
+}
 
 // Big cities are large ports; all others get a deterministic small/medium size.
 const LARGE_PORT_IDS = {
@@ -2235,6 +2404,8 @@ function saveGame() {
     markets: state.markets,
     relations: state.relations,
     metFactions: state.metFactions,
+    famousDefeated: state.famousDefeated,
+    trophies: state.trophies,
     knownPorts: state.knownPorts,
     sailorPools: state.sailorPools || null
   };
@@ -2410,6 +2581,26 @@ function loadGame() {
       if (data.metFactions[k] && FACTIONS[k]) state.metFactions[k] = true;
     }
   }
+  state.famousDefeated = Object.create(null);
+  if (data.famousDefeated && typeof data.famousDefeated === "object") {
+    for (const id in data.famousDefeated) {
+      if (data.famousDefeated[id] && FAMOUS_CAPTAINS[id]) state.famousDefeated[id] = true;
+    }
+  }
+  state.trophies = [];
+  if (Array.isArray(data.trophies)) {
+    const seenTrophies = Object.create(null);
+    for (let i = 0; i < data.trophies.length; i++) {
+      const trophy = data.trophies[i];
+      const id = trophy && typeof trophy.id === "string" ? trophy.id : "";
+      if (!FAMOUS_CAPTAINS[id] || seenTrophies[id]) continue;
+      seenTrophies[id] = true;
+      const savedDay = Number(trophy.day);
+      const day = Number.isFinite(savedDay) ? Math.floor(savedDay) : 1;
+      state.trophies.push({ id, day: Math.max(1, Math.min(state.day, day)) });
+    }
+  }
+  state.aiShips = state.aiShips.filter((ai) => !ai.famousId || !state.famousDefeated[ai.famousId]);
   if (data.knownPorts && typeof data.knownPorts === "object") {
     state.knownPorts = Object.create(null);
     for (const pId in data.knownPorts) {
@@ -2828,6 +3019,8 @@ const state = {
   tavernMsgKey: "",
   tavernRumours: [],
   aiShips: [],
+  famousDefeated: Object.create(null),
+  trophies: [],
   relations: Object.create(null),
   metFactions: Object.create(null),
   logScroll: 0,
@@ -4405,6 +4598,8 @@ function resetNewGame(specialtyId = "merchant") {
   initRelations();
   initKnownPorts();
   initSailorPools();
+  state.famousDefeated = Object.create(null);
+  state.trophies.length = 0;
   initAiShips();
   clearPriceCache();
   shipWakeTrail.length = 0;
@@ -9308,7 +9503,14 @@ function drawLogScreen() {
   drawText(ctx, skillStr, 24, 40, CPC.SEPIA, null, fSkillLine);
   drawText(ctx, `${t("LOG_DAYS_AT_SEA")}: ${state.day}   ${t("GOLD")}: ${state.gold}   ${t("FOOD")}: ${state.food}`, 24, 48, CPC.INK_BROWN, null, fBody);
   drawText(ctx, `${t("SHIP")}: ${getShipTypeName(state.ship.type)}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}`, 24, 56, CPC.INK_BROWN, null, fBody);
-  const cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "") + `   ${t("LOG_DEEDS")}: ${getDeedPoints()}`;
+  let cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "") + `   ${t("LOG_DEEDS")}: ${getDeedPoints()}`;
+  if (state.trophies.length > 0) {
+    const trophyCountStr = t("LOG_TROPHIES_COUNT")
+      .replace("{have}", String(state.trophies.length))
+      .replace("{total}", String(Object.keys(FAMOUS_CAPTAINS).length));
+    const cargoWithTrophies = `${cargoStr}   ${trophyCountStr}`;
+    if (measureTextWidth(ctx, cargoWithTrophies, fBody) <= 272) cargoStr = cargoWithTrophies;
+  }
   drawText(ctx, cargoStr, 24, 64, state.debt > 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fBody);
 
   drawHeadingRule(24, 68, 272, CPC.SEPIA);
@@ -9334,8 +9536,29 @@ function drawLogScreen() {
 
   drawHeadingRule(24, 126, 272, CPC.SEPIA);
   drawRoundedPanel(24, 131, 272, 34, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.7);
-  drawText(ctx, t("LOG_LETTER"), 30, 135.5, CPC.SEPIA, null, fSmall, true);
-  drawWrappedText(ctx, t("LOG_LETTER_TEXT"), 30, 143.5, 258, 7.6, CPC.INK_BROWN, null, fSmall - 0.2);
+  if (state.trophies.length > 0) {
+    drawText(ctx, t("LOG_TROPHIES"), 30, 135.5, CPC.SEPIA, null, fSmall, true);
+    const trophyNames = state.trophies
+      .slice(0, CONFIG.FAMOUS_TROPHY_MAX)
+      .map((trophy) => {
+        const def = getFamousCaptain(trophy.id);
+        return def ? def.name[state.lang] : "";
+      })
+      .filter(Boolean);
+    for (let i = 0; i < trophyNames.length; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 30 + col * 128;
+      const y = 143.5 + row * 7.6;
+      let fTrophy = fSmall - 0.2;
+      const trophyW = measureTextWidth(ctx, trophyNames[i], fTrophy);
+      if (trophyW > 122) fTrophy = Math.max(4.6, fTrophy * (122 / trophyW));
+      drawText(ctx, trophyNames[i], x, y, CPC.INK_BROWN, null, fTrophy);
+    }
+  } else {
+    drawText(ctx, t("LOG_LETTER"), 30, 135.5, CPC.SEPIA, null, fSmall, true);
+    drawWrappedText(ctx, t("LOG_LETTER_TEXT"), 30, 143.5, 258, 7.6, CPC.INK_BROWN, null, fSmall - 0.2);
+  }
 
   let grantLine = t("LOG_LAND_GRANTS_NONE");
   if (state.landGrants.length > 0) {

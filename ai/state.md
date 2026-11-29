@@ -5,13 +5,13 @@
 - Status: IMPLEMENTING
 - Brief: ai/briefs/F-20261129-nations-5f.md
 - Plan: docs/PLAN-5F.md (user-approved, plan of record)
-- Updated: 2026-11-29 21:56
+- Updated: 2026-11-29 22:02
 
 ## Task board
 | Card | Title | Status | Attempts | Report | Review |
 |---|---|---|---|---|---|
-| T1 | Nation data and start ships | TODO | 0 | | |
-| T2 | Save v5 and migration | TODO | 0 | | |
+| T1 | Nation data and start ships | DONE | 1 | ai/reports/F-20261129-nations-5f-T1.md | |
+| T2 | Save v5 and migration | IN_PROGRESS | 1 | | |
 | T3 | Rank ladders and pirate fame | TODO | 0 | | |
 | T4 | New-game nation and home screen | TODO | 0 | | |
 | T5 | Pirate hideouts and pirate play | TODO | 0 | | |

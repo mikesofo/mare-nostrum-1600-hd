@@ -92,7 +92,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -258,7 +258,7 @@ const CONFIG = {
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 4,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 5,            // bump when the saved game format changes (older saves load with defaults)
 
   // Captain (Step 5A)
   CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
@@ -2709,6 +2709,11 @@ function readSave() {
   }
 }
 
+// Save v5 stores one of the four minimap zoom levels (T7 wires the scales).
+function isValidMinimapZoom(value) {
+  return value === "coast" || value === "local" || value === "region" || value === "basin";
+}
+
 // Serialize the whole voyage: resources, ship, cargo, markets, relations and sailor pools.
 function saveGame() {
   const data = {
@@ -2721,6 +2726,10 @@ function saveGame() {
     food: state.food,
     crew: state.crew,
     morale: state.morale,
+    nation: state.nation,
+    homePortId: state.homePortId,
+    fame: state.fame,
+    minimapZoom: state.minimapZoom,
     captain: {
       specialty: state.captain.specialty,
       age: state.captain.age,
@@ -2788,10 +2797,22 @@ function loadGame() {
     return false;
   }
 
+  const version = Number(data.version || 0);
+  // v5 saves name the chosen nation and home harbour; older saves load as Venice/Candia.
+  const savedNation = version >= 5 ? data.nation : "venice";
+  const nationId = getNation(savedNation) ? savedNation : "venice";
+  const nationHomes = getNationHomePorts(nationId);
+  const savedHomeId = version >= 5 ? data.homePortId : "candia";
+  const homeOk = nationHomes.some((p) => p.id === savedHomeId);
+  state.nation = nationId;
+  state.homePortId = homeOk ? savedHomeId : (nationHomes[0] ? nationHomes[0].id : "candia");
   resetNewGame();
+  const savedFame = Number(data.fame);
+  state.fame = version >= 5 && Number.isFinite(savedFame) && savedFame >= 0 ? savedFame : 0;
+  state.minimapZoom = version >= 5 && isValidMinimapZoom(data.minimapZoom) ? data.minimapZoom : "local";
   // Saves before v4 store pixel coordinates from the old Aegean map, which do
   // not exist on the Europe map: resume at the last port visited (or Candia).
-  const legacyMapSave = Number(data.version || 0) < CONFIG.SAVE_VERSION;
+  const legacyMapSave = version < 4;
   const legacyPortId = data.lastNearPortId || data.nearPortId || "";
   const legacyHomePort = legacyMapSave
     ? (PORTS.find((p) => p.id === legacyPortId) || candiaPort)
@@ -3285,6 +3306,11 @@ const state = {
   animTime: 0,
   playTime: 0,
   showControlsHint: false,
+  // Saved player nation and presentation state (Step 5F)
+  nation: "venice",
+  homePortId: "candia",
+  fame: 0,
+  minimapZoom: "local",
   paused: false,
   screen: "TITLE", // "TITLE", "MAP", "MENU", ...
   menuIndex: 0,
@@ -3404,14 +3430,25 @@ const state = {
   debugTreasureIndex: 0
 };
 
-function initRelations() {
+function initRelations(nationId) {
+  const id = getNation(nationId) ? nationId : (getNation(state.nation) ? state.nation : "venice");
+  const faction = getNationFaction(id);
+  const table = (CONFIG.NATION_RELATIONS && CONFIG.NATION_RELATIONS[faction]) || null;
   const fKeys = Object.keys(FACTIONS);
   for (let i = 0; i < fKeys.length; i++) {
     const k = fKeys[i];
     state.relations[k] = FACTIONS[k].initialRelation || 0;
   }
+  // NATION_RELATIONS is keyed by MAP_DATA faction names; translate to FACTIONS ids.
+  if (table) {
+    for (const owner in table) {
+      const fid = OWNER_TO_FACTION[owner];
+      if (fid && FACTIONS[fid] && typeof table[owner] === "number") state.relations[fid] = table[owner];
+    }
+  }
   state.metFactions = Object.create(null);
-  markFactionMet(getPortFaction(candiaPort));
+  const homes = getNationHomePorts(id);
+  markFactionMet(getPortFaction(homes[0] || candiaPort));
 }
 
 function initCargo() {
@@ -7244,9 +7281,12 @@ function activatePortButton(idx) {
 }
 
 function resetNewGame(specialtyId = "merchant") {
+  state.nation = getNation(state.nation) ? state.nation : "venice";
+  state.homePortId = state.homePortId || "candia";
+  state.fame = 0;
   initCargo();
   initMarkets();
-  initRelations();
+  initRelations(state.nation);
   initKnownPorts();
   initSailorPools();
   state.famousDefeated = Object.create(null);

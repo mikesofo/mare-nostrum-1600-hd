@@ -98,6 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
+   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, restoreTreasureSave)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
@@ -453,6 +454,54 @@ const CONFIG = {
   FAMOUS_REWARD_FALLBACK: 200,    // bonus gold if a captain has no rewardGold
   FAMOUS_TROPHY_MAX: 4,           // trophies listed in the captain's log
 
+  // Treasure maps (Step 5E)
+  TREASURE_SITE_COUNT: 20,        // treasure sites generated at New Game
+  TREASURE_REGION_MAX: 3,         // at most this many sites per REGIONS area
+  TREASURE_EAST_MED_MIN: 6,       // minimum sites in the eastern Mediterranean
+  TREASURE_EAST_MED_LON: 15.5,    // east-Med quota: lon at or beyond this
+  TREASURE_EAST_MED_LAT_MIN: 30,  // east-Med quota: latitude band
+  TREASURE_EAST_MED_LAT_MAX: 46,
+  TREASURE_MIN_SEP_DEG: 0.6,      // minimum separation between sites (degrees)
+  TREASURE_PORT_CLEAR_PX: 70,     // no site within this many px of a port anchor
+  TREASURE_ISLET_AREA_MAX: 6000,  // rings up to this area count as islets first
+  TREASURE_CANDIDATES_PER_REGION: 14, // coast candidates kept per region
+  TREASURE_CANDIDATE_LIMIT: 160,  // total coast candidates considered
+  TREASURE_RING_SAMPLES: 5,       // coast vertices sampled on a large ring
+  TREASURE_ISLET_VERTICES: 16,    // rings this small are sampled once (islets)
+  TREASURE_LAND_MIN_PX: 4,        // inland nudge from a coast vertex
+  TREASURE_LAND_MAX_PX: 12,
+  TREASURE_LANDING_MIN_PX: 8,     // landing point search distance from the coast
+  TREASURE_LANDING_MAX_PX: 20,
+  TREASURE_MAP_SPAN_PX: 300,      // world px shown on a map fragment
+  TREASURE_PIECE_FUZZ_DEG: 0.09,  // X offset on a single map piece (degrees)
+  TREASURE_FAKE_MIN_SITE_PX: 90,  // fake decoys stay this far from every real site
+  TREASURE_MAP_MAX: 40,           // maximum charts in the collection
+  TREASURE_HINT_PX_PER_DAY: 500,  // px of distance per hint day
+  TREASURE_HINT_DAYS_MAX: 9,      // longest hint in days
+  TREASURE_RELIC_MAX: 12,         // maximum relics carried
+  TREASURE_DECOY_TRIES: 80,       // attempts to place a fake decoy
+  TREASURE_SEP_RELAX: [1, 0.6, 0.35, 0.15], // separation retries if sites run short
+  MAP_PIECE_CHANCE: 0.35,         // chance a granted real map is one piece
+  FAKE_MAP_CHANCE: 0.25,          // chance a bought/found map is a fake
+  FAKE_MAP_HAVEN_CHANCE: 0.55,    // fake chance in pirate havens
+  FAKE_MAP_HAVENS: ["milo", "vitylo"], // ports that always sell fakes more often
+  MAP_FIND_CHANCE: 0.22,          // chance a sea prize yields a chart
+  MAP_FAMOUS_CHANCE: 0.7,         // chart chance after defeating a famous captain
+  TAVERN_GIFT_CHANCE: 0.08,       // chance of a free chart in the tavern
+  TAVERN_SELLER_CHANCE: 0.4,      // chance a shady seller appears
+  MAP_PRICE_MIN: 90,              // shady seller price range in gold
+  MAP_PRICE_MAX: 180,
+  DIG_LAND_RANGE_PX: 30,          // shore must be this close for a landing party
+  DIG_SITE_RADIUS_PX: 20,         // ship-to-landing-point radius for a real find
+  DIG_AMBUSH_CHANCE: 0.2,         // chance of a raider ambush on a hostile shore
+  DIG_AMBUSH_PORT_PX: 380,        // hostile ports this close can send raiders
+  DIG_GOLD_MIN: 60,               // gold found at a site
+  DIG_GOLD_MAX: 180,
+  DIG_RELIC_CHANCE: 0.3,          // chance a dig also finds a relic
+  DIG_RELIC_MIN: 80,              // relic value range in gold
+  DIG_RELIC_MAX: 220,
+  DIG_CLUE_CHANCE: 0.25,          // chance a dig yields another chart
+
   // Ports & tavern
   HOSTILE_RELATION: -25,      // relation at or below this counts as hostile
   HOSTILE_REFUSE_AT: -60,     // relation at or below this refuses port entry
@@ -665,6 +714,31 @@ const STRINGS = {
     FAMOUS_REWARD: "+{gold} δουκάτα",
     LOG_TROPHIES: "ΤΡΟΠΑΙΑ ΤΩΝ ΘΑΛΑΣΣΩΝ",
     LOG_TROPHIES_COUNT: "Τρόπαια: {have}/{total}",
+    TREASURE_NO_MAPS: "Δεν έχεις κανέναν χάρτη θησαυρού.",
+    TREASURE_MAP_FULL: "ΠΛΗΡΗΣ ΧΑΡΤΗΣ",
+    TREASURE_MAP_PIECE: "ΜΙΣΟΣ ΧΑΡΤΗΣ",
+    TREASURE_MAP_DUG: "ΑΝΑΣΚΑΜΜΕΝΟ",
+    TREASURE_HINT_1: "Χ: {dir} από {port}, μία μέρα.",
+    TREASURE_HINT_N: "Χ: {dir} από {port}, {days} μέρες.",
+    TREASURE_DIRS: ["βόρεια", "βορειοανατολικά", "ανατολικά", "νοτιοανατολικά", "νότια", "νοτιοδυτικά", "δυτικά", "βορειοδυτικά"],
+    LOG_TAB_CAPTAIN: "ΚΑΠΕΤΑΝΙΟΣ",
+    LOG_TAB_MAPS: "ΧΑΡΤΕΣ",
+    LOG_MAPS_HINT: "T:ΚΛΕΙΣΙΜΟ  ←/→:ΚΑΡΤΕΛΕΣ",
+    LOG_RELICS: "ΚΕΙΜΗΛΙΑ: {count} ({value} δουκάτα)",
+    TREASURE_DIG_PROMPT: "R:ΑΝΑΣΚΑΦΗ ΣΤΗΝ ΑΚΤΗ",
+    TREASURE_NOTHING: "Δεν βρήκες τίποτα εδώ.",
+    TREASURE_FOUND: "ΘΗΣΑΥΡΟΣ! +{gold} δουκάτα",
+    TREASURE_FOUND_PLAIN: "ΘΗΣΑΥΡΟΣ!",
+    TREASURE_RELIC_LINE: "Κειμήλιο: +{value} δουκάτα",
+    TREASURE_CLUE: "Ένα κομμάτι χάρτη ανάμεσα στα κόκαλα!",
+    TREASURE_AMBUSH: "Ενέδρα στην ακτή!",
+    TREASURE_MAP_FOUND: "Βρήκες χάρτη θησαυρού!",
+    TREASURE_TAVERN_GIFT: "Ένας μεθυσμένος σου χαρίζει έναν χάρτη.",
+    TREASURE_OFFER: "Μια σκιώδης φιγούρα πουλάει χάρτη θησαυρού: {price} δουκάτα.",
+    TREASURE_BOUGHT: "Ο χάρτης άλλαξε χέρια.",
+    BTN_BUY_MAP: "ΑΓΟΡΑ ΧΑΡΤΗ",
+    BTN_SELL_RELICS: "ΠΟΥΛΗΜΑ ΚΕΙΜΗΛΙΩΝ",
+    TREASURE_RELICS_SOLD: "Πούλησες τα κειμήλια για {value} δουκάτα.",
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
     MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
     ENCOUNTER_TITLE: "ΠΛΟΙΟ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
@@ -1020,6 +1094,31 @@ const STRINGS = {
     FAMOUS_REWARD: "+{gold} gold",
     LOG_TROPHIES: "TROPHIES OF THE SEAS",
     LOG_TROPHIES_COUNT: "Trophies: {have}/{total}",
+    TREASURE_NO_MAPS: "You carry no treasure charts.",
+    TREASURE_MAP_FULL: "FULL CHART",
+    TREASURE_MAP_PIECE: "TORN PIECE",
+    TREASURE_MAP_DUG: "DUG",
+    TREASURE_HINT_1: "X: {dir} of {port}, one day.",
+    TREASURE_HINT_N: "X: {dir} of {port}, {days} days.",
+    TREASURE_DIRS: ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"],
+    LOG_TAB_CAPTAIN: "CAPTAIN",
+    LOG_TAB_MAPS: "MAPS",
+    LOG_MAPS_HINT: "T:CLOSE  ←/→:TABS",
+    LOG_RELICS: "RELICS: {count} ({value} gold)",
+    TREASURE_DIG_PROMPT: "R:LANDING PARTY",
+    TREASURE_NOTHING: "You found nothing here.",
+    TREASURE_FOUND: "TREASURE! +{gold} gold",
+    TREASURE_FOUND_PLAIN: "TREASURE!",
+    TREASURE_RELIC_LINE: "Relic: +{value} gold",
+    TREASURE_CLUE: "A scrap of chart among the bones!",
+    TREASURE_AMBUSH: "Ambush on the shore!",
+    TREASURE_MAP_FOUND: "You found a treasure chart!",
+    TREASURE_TAVERN_GIFT: "A drunkard gifts you a chart.",
+    TREASURE_OFFER: "A shady figure sells a treasure chart: {price} gold.",
+    TREASURE_BOUGHT: "The chart changed hands.",
+    BTN_BUY_MAP: "BUY CHART",
+    BTN_SELL_RELICS: "SELL RELICS",
+    TREASURE_RELICS_SOLD: "You sold the relics for {value} gold.",
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
     MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
     ENCOUNTER_TITLE: "SAIL ON THE HORIZON!",
@@ -2452,7 +2551,11 @@ function saveGame() {
     famousDefeated: state.famousDefeated,
     trophies: state.trophies,
     knownPorts: state.knownPorts,
-    sailorPools: state.sailorPools || null
+    sailorPools: state.sailorPools || null,
+    treasureSites: state.treasureSites,
+    maps: state.maps,
+    mapDug: state.mapDug,
+    relics: state.relics
   };
   savePref(SAVE_KEY, JSON.stringify(data));
   return true;
@@ -2665,6 +2768,8 @@ function loadGame() {
       }
     }
   }
+
+  restoreTreasureSave(data);
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
@@ -3069,6 +3174,14 @@ const state = {
   relations: Object.create(null),
   metFactions: Object.create(null),
   logScroll: 0,
+  logTab: "CAPTAIN",           // transient: captain log or maps tab
+  mapIndex: 0,                 // transient: selected chart in the Maps tab
+  tavernMapOffer: null,        // transient: { price, fake } shady seller offer
+  tavernOfferMsg: "",          // transient: tavern map event message
+  treasureSites: [],           // saved: { id, lon, lat, seaLon, seaLat }
+  maps: [],                    // saved: owned charts
+  mapDug: Object.create(null), // saved: siteId -> day it was dug
+  relics: [],                  // saved: [{ siteId, value, day }]
   encounterShip: null,
   encounterBtnIndex: 0,
   encounterNoticeKey: "",
@@ -3503,6 +3616,635 @@ function applyFamousCaptainDefeat(def, ref) {
   updateVeniceRank();
   addGoldFloat(reward, 118, 70);
   return reward;
+}
+
+// === SECTION: TREASURE ===
+// Treasure sites, charts, hints and the main connected sea. Sites come from
+// the projected coast rings at New Game and are saved as lon/lat only.
+
+// Coarse main-sea mask: 16 px cells reachable by BFS from Candia. Lakes,
+// rivers and landlocked water stay unreachable, so landing points are water
+// the player's ship can actually reach.
+let MAIN_SEA = null;
+let treasureMapCounter = 0;
+
+function isLonLatInBox(lon, lat) {
+  const b = getMapBBox();
+  return Number.isFinite(lon) && Number.isFinite(lat) &&
+    lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
+}
+
+function treasureRound4(v) {
+  return Math.round(v * 10000) / 10000;
+}
+
+function buildMainSeaMask() {
+  if (MAIN_SEA) return MAIN_SEA;
+  const grid = LAND_GRID;
+  if (!grid || !grid.cells || !grid.cols || !grid.rows) return null;
+  const factor = 2; // 8 px land cells -> 16 px coarse sea cells
+  const cs = grid.CELL_SIZE * factor;
+  const cols = Math.ceil(grid.cols / factor);
+  const rows = Math.ceil(grid.rows / factor);
+  const sea = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    const r0 = r * factor;
+    const r1 = Math.min(grid.rows - 1, r0 + factor - 1);
+    for (let c = 0; c < cols; c++) {
+      const c0 = c * factor;
+      const c1 = Math.min(grid.cols - 1, c0 + factor - 1);
+      let water = false;
+      let river = false;
+      for (let rr = r0; rr <= r1 && !river; rr++) {
+        const rowOff = rr * grid.cols;
+        for (let cc = c0; cc <= c1; cc++) {
+          const v = grid.cells[rowOff + cc];
+          if (v === 3) {
+            river = true;
+            break;
+          }
+          if (v === 0) {
+            water = true;
+          } else if (v === 2 && !isPointOnLandPrecise((cc + 0.5) * grid.CELL_SIZE, (rr + 0.5) * grid.CELL_SIZE)) {
+            water = true;
+          }
+        }
+      }
+      if (water && !river) sea[r * cols + c] = 1;
+    }
+  }
+
+  const startC = Math.max(0, Math.min(cols - 1, Math.floor(candiaPort.seaX / cs)));
+  const startR = Math.max(0, Math.min(rows - 1, Math.floor(candiaPort.seaY / cs)));
+  let start = startR * cols + startC;
+  if (!sea[start]) {
+    let found = false;
+    for (let rad = 1; rad <= 6 && !found; rad++) {
+      for (let dr = -rad; dr <= rad && !found; dr++) {
+        for (let dc = -rad; dc <= rad; dc++) {
+          if (Math.abs(dr) !== rad && Math.abs(dc) !== rad) continue;
+          const rr = startR + dr;
+          const cc = startC + dc;
+          if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+          if (sea[rr * cols + cc]) {
+            start = rr * cols + cc;
+            found = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!found) return null;
+  }
+
+  const reach = new Uint8Array(cols * rows);
+  const queue = new Int32Array(cols * rows);
+  let head = 0;
+  let tail = 0;
+  reach[start] = 1;
+  queue[tail++] = start;
+  while (head < tail) {
+    const idx = queue[head++];
+    const r = Math.floor(idx / cols);
+    const c = idx - r * cols;
+    if (c > 0 && sea[idx - 1] && !reach[idx - 1]) {
+      reach[idx - 1] = 1;
+      queue[tail++] = idx - 1;
+    }
+    if (c + 1 < cols && sea[idx + 1] && !reach[idx + 1]) {
+      reach[idx + 1] = 1;
+      queue[tail++] = idx + 1;
+    }
+    if (r > 0 && sea[idx - cols] && !reach[idx - cols]) {
+      reach[idx - cols] = 1;
+      queue[tail++] = idx - cols;
+    }
+    if (r + 1 < rows && sea[idx + cols] && !reach[idx + cols]) {
+      reach[idx + cols] = 1;
+      queue[tail++] = idx + cols;
+    }
+  }
+
+  MAIN_SEA = { cols, rows, cs, mask: reach };
+  return MAIN_SEA;
+}
+
+function isMainSeaPoint(x, y) {
+  const sea = MAIN_SEA || buildMainSeaMask();
+  if (!sea) return false;
+  const c = Math.floor(x / sea.cs);
+  const r = Math.floor(y / sea.cs);
+  if (c < 0 || c >= sea.cols || r < 0 || r >= sea.rows) return false;
+  return sea.mask[r * sea.cols + c] === 1;
+}
+
+// Nudge a coast vertex inland to a dry point clear of rivers.
+function findLandPointNear(x, y) {
+  const riverHalf = CONFIG.RIVER_WIDTH_PX * 0.5;
+  const dirs = 8;
+  const rMin = CONFIG.TREASURE_LAND_MIN_PX;
+  const rMax = CONFIG.TREASURE_LAND_MAX_PX;
+  for (let ri = 0; ri < 5; ri++) {
+    const rad = rMin + (rMax - rMin) * (ri / 4);
+    for (let d = 0; d < dirs; d++) {
+      const a = (d / dirs) * Math.PI * 2;
+      const px = x + Math.cos(a) * rad;
+      const py = y + Math.sin(a) * rad;
+      if (!isPointOnLandPrecise(px, py)) continue;
+      if (isPointNearRiver(px, py, riverHalf)) continue;
+      return { x: px, y: py };
+    }
+  }
+  return null;
+}
+
+// Water near a coast vertex that belongs to the main connected sea.
+function findMainSeaLandingPoint(x, y) {
+  const riverHalf = CONFIG.RIVER_WIDTH_PX * 0.5;
+  const dirs = 16;
+  const rMin = CONFIG.TREASURE_LANDING_MIN_PX;
+  const rMax = CONFIG.TREASURE_LANDING_MAX_PX;
+  for (let ri = 0; ri < 5; ri++) {
+    const rad = rMin + (rMax - rMin) * (ri / 4);
+    for (let d = 0; d < dirs; d++) {
+      const a = (d / dirs) * Math.PI * 2;
+      const px = x + Math.cos(a) * rad;
+      const py = y + Math.sin(a) * rad;
+      if (isPointOnLandPrecise(px, py)) continue;
+      if (isPointNearRiver(px, py, riverHalf)) continue;
+      if (!isMainSeaPoint(px, py)) continue;
+      return { x: px, y: py };
+    }
+  }
+  return null;
+}
+
+// Nearest dry shore within range (used by the landing-party prompt).
+function findLandNear(x, y, range) {
+  const maxR = Number.isFinite(range) ? range : CONFIG.DIG_LAND_RANGE_PX;
+  const riverHalf = CONFIG.RIVER_WIDTH_PX * 0.5;
+  const dirs = 16;
+  for (let rad = 2; rad <= maxR; rad += 2) {
+    for (let d = 0; d < dirs; d++) {
+      const a = (d / dirs) * Math.PI * 2;
+      const px = x + Math.cos(a) * rad;
+      const py = y + Math.sin(a) * rad;
+      if (isPointOnLandPrecise(px, py) && !isPointNearRiver(px, py, riverHalf)) {
+        return { x: px, y: py };
+      }
+    }
+  }
+  return null;
+}
+
+function getSiteById(id) {
+  if (!id) return null;
+  for (let i = 0; i < state.treasureSites.length; i++) {
+    if (state.treasureSites[i].id === id) return state.treasureSites[i];
+  }
+  return null;
+}
+
+function getRelicTotalValue() {
+  let total = 0;
+  for (let i = 0; i < state.relics.length; i++) {
+    total += Math.max(0, Math.round(Number(state.relics[i].value) || 0));
+  }
+  return total;
+}
+
+function getNearestUndugSite(x, y, radius) {
+  const r = Number.isFinite(radius) ? radius : CONFIG.DIG_SITE_RADIUS_PX;
+  let best = null;
+  let bestD = r * r;
+  for (let i = 0; i < state.treasureSites.length; i++) {
+    const site = state.treasureSites[i];
+    if (state.mapDug[site.id]) continue;
+    const p = projectLonLat(site.seaLon, site.seaLat);
+    const dx = p[0] - x;
+    const dy = p[1] - y;
+    const d = dx * dx + dy * dy;
+    if (d <= bestD) {
+      bestD = d;
+      best = site;
+    }
+  }
+  return best;
+}
+
+function getTreasureMapEntries() {
+  return state.maps.map((map) => {
+    const site = map.siteId ? getSiteById(map.siteId) : null;
+    return { map, site, dug: !!(map.siteId && state.mapDug[map.siteId]) };
+  });
+}
+
+function isShadyPort(port) {
+  if (!port) return false;
+  if (port.note === "pirate_haven") return true;
+  if (CONFIG.FAKE_MAP_HAVENS.indexOf(port.id) !== -1) return true;
+  const md = window.MAP_DATA;
+  const mdId = port.mdId || (port.id === "napoli" ? "napoli_romania" : port.id);
+  const mp = md && md.ports ? md.ports[mdId] : null;
+  return !!(mp && mp.hideout);
+}
+
+// Nearest port, 8-way bearing from the port to the X and a distance in days.
+function makeTreasureHint(lon, lat) {
+  if (!PORTS.length) return null;
+  const pt = projectLonLat(lon, lat);
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    const dx = p.x - pt[0];
+    const dy = p.y - pt[1];
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  if (!best) return null;
+  const dx = pt[0] - best.x;
+  const dy = pt[1] - best.y;
+  let bearing = (Math.atan2(dy, dx) + Math.PI / 2) % (Math.PI * 2);
+  if (bearing < 0) bearing += Math.PI * 2;
+  const dir = Math.round((bearing / (Math.PI * 2)) * 8) % 8;
+  const days = Math.max(1, Math.min(CONFIG.TREASURE_HINT_DAYS_MAX,
+    Math.round(Math.sqrt(bestD) / CONFIG.TREASURE_HINT_PX_PER_DAY)));
+  return { portId: best.id, dir, days };
+}
+
+// Build the 20 saved sites: islets first, no port clearances, at most three
+// per region, at least six east of Sicily, then fill the rest.
+function generateTreasureSites() {
+  if (!COAST_POLYGONS.length || !LAND_GRID.cells) return [];
+  if (!buildMainSeaMask()) return [];
+  const clearSq = CONFIG.TREASURE_PORT_CLEAR_PX * CONFIG.TREASURE_PORT_CLEAR_PX;
+  const nearPort = (x, y) => {
+    for (let i = 0; i < PORTS.length; i++) {
+      const dx = PORTS[i].x - x;
+      const dy = PORTS[i].y - y;
+      if (dx * dx + dy * dy < clearSq) return true;
+    }
+    return false;
+  };
+
+  const byRegion = Object.create(null);
+  const vertices = CONFIG.TREASURE_ISLET_VERTICES;
+  for (let p = 0; p < COAST_POLYGONS.length; p++) {
+    const poly = COAST_POLYGONS[p];
+    const pts = poly.points;
+    if (!pts || pts.length < 3) continue;
+    const samples = pts.length <= vertices ? 1 : CONFIG.TREASURE_RING_SAMPLES;
+    const step = Math.max(1, Math.floor(pts.length / samples));
+    for (let i = 0; i < pts.length; i += step) {
+      const vx = pts[i][0];
+      const vy = pts[i][1];
+      if (vx < 8 || vx > WORLD.WIDTH - 8 || vy < 8 || vy > WORLD.HEIGHT - 8) continue;
+      if (nearPort(vx, vy)) continue;
+      const land = findLandPointNear(vx, vy);
+      if (!land || nearPort(land.x, land.y)) continue;
+      const sea = findMainSeaLandingPoint(vx, vy);
+      if (!sea || nearPort(sea.x, sea.y)) continue;
+      const ll = worldToLonLat(land.x, land.y);
+      if (!isLonLatInBox(ll[0], ll[1])) continue;
+      const seaLL = worldToLonLat(sea.x, sea.y);
+      if (!isLonLatInBox(seaLL[0], seaLL[1])) continue;
+      const region = getRegionForLonLat(ll[0], ll[1]);
+      const eastMed = ll[0] >= CONFIG.TREASURE_EAST_MED_LON &&
+        ll[1] >= CONFIG.TREASURE_EAST_MED_LAT_MIN &&
+        ll[1] <= CONFIG.TREASURE_EAST_MED_LAT_MAX &&
+        region.id !== "black_sea";
+      if (!byRegion[region.id]) byRegion[region.id] = [];
+      byRegion[region.id].push({
+        lon: ll[0],
+        lat: ll[1],
+        seaLon: seaLL[0],
+        seaLat: seaLL[1],
+        area: poly.area,
+        regionId: region.id,
+        eastMed
+      });
+    }
+  }
+
+  const regionIds = Object.keys(byRegion);
+  const isletMax = CONFIG.TREASURE_ISLET_AREA_MAX;
+  for (let i = 0; i < regionIds.length; i++) {
+    byRegion[regionIds[i]].sort((a, b) => {
+      const aIslet = a.area <= isletMax ? 0 : 1;
+      const bIslet = b.area <= isletMax ? 0 : 1;
+      if (aIslet !== bIslet) return aIslet - bIslet;
+      return a.area - b.area;
+    });
+  }
+  const pool = [];
+  for (let round = 0; round < CONFIG.TREASURE_CANDIDATES_PER_REGION; round++) {
+    for (let i = 0; i < regionIds.length; i++) {
+      const list = byRegion[regionIds[i]];
+      if (!list || !list[round]) continue;
+      pool.push(list[round]);
+      if (pool.length >= CONFIG.TREASURE_CANDIDATE_LIMIT) break;
+    }
+    if (pool.length >= CONFIG.TREASURE_CANDIDATE_LIMIT) break;
+  }
+
+  const chosen = [];
+  const regionCount = Object.create(null);
+  const sepSteps = CONFIG.TREASURE_SEP_RELAX;
+  const canAdd = (c, factor) => {
+    if ((regionCount[c.regionId] || 0) >= CONFIG.TREASURE_REGION_MAX) return false;
+    const minSep = CONFIG.TREASURE_MIN_SEP_DEG * factor;
+    for (let i = 0; i < chosen.length; i++) {
+      const dx = c.lon - chosen[i].lon;
+      const dy = c.lat - chosen[i].lat;
+      if (Math.sqrt(dx * dx + dy * dy) < minSep) return false;
+    }
+    chosen.push(c);
+    regionCount[c.regionId] = (regionCount[c.regionId] || 0) + 1;
+    return true;
+  };
+
+  for (let s = 0; s < sepSteps.length; s++) {
+    for (let i = 0; i < pool.length; i++) {
+      if (chosen.length >= CONFIG.TREASURE_EAST_MED_MIN) break;
+      if (!pool[i].eastMed || chosen.indexOf(pool[i]) !== -1) continue;
+      canAdd(pool[i], sepSteps[s]);
+    }
+    if (chosen.length >= CONFIG.TREASURE_EAST_MED_MIN) break;
+  }
+  for (let s = 0; s < sepSteps.length; s++) {
+    for (let i = 0; i < pool.length; i++) {
+      if (chosen.length >= CONFIG.TREASURE_SITE_COUNT) break;
+      if (chosen.indexOf(pool[i]) !== -1) continue;
+      canAdd(pool[i], sepSteps[s]);
+    }
+    if (chosen.length >= CONFIG.TREASURE_SITE_COUNT) break;
+  }
+
+  const sites = [];
+  for (let i = 0; i < chosen.length && i < CONFIG.TREASURE_SITE_COUNT; i++) {
+    const c = chosen[i];
+    sites.push({
+      id: "ts" + i,
+      lon: treasureRound4(c.lon),
+      lat: treasureRound4(c.lat),
+      seaLon: treasureRound4(c.seaLon),
+      seaLat: treasureRound4(c.seaLat)
+    });
+  }
+  return sites;
+}
+
+// A coast point far from every real site and port, for fake charts.
+function pickTreasureDecoy() {
+  if (!COAST_POLYGONS.length) return null;
+  const fakeSq = CONFIG.TREASURE_FAKE_MIN_SITE_PX * CONFIG.TREASURE_FAKE_MIN_SITE_PX;
+  const portSq = CONFIG.TREASURE_PORT_CLEAR_PX * CONFIG.TREASURE_PORT_CLEAR_PX;
+  for (let attempt = 0; attempt < CONFIG.TREASURE_DECOY_TRIES; attempt++) {
+    const poly = COAST_POLYGONS[Math.floor(Math.random() * COAST_POLYGONS.length)];
+    const pts = poly && poly.points;
+    if (!pts || pts.length < 3) continue;
+    const v = pts[Math.floor(Math.random() * pts.length)];
+    const land = findLandPointNear(v[0], v[1]);
+    if (!land) continue;
+    const ll = worldToLonLat(land.x, land.y);
+    if (!isLonLatInBox(ll[0], ll[1])) continue;
+    let ok = true;
+    for (let i = 0; i < state.treasureSites.length && ok; i++) {
+      const sp = projectLonLat(state.treasureSites[i].lon, state.treasureSites[i].lat);
+      const dx = sp[0] - land.x;
+      const dy = sp[1] - land.y;
+      if (dx * dx + dy * dy < fakeSq) ok = false;
+    }
+    for (let i = 0; i < PORTS.length && ok; i++) {
+      const dx = PORTS[i].x - land.x;
+      const dy = PORTS[i].y - land.y;
+      if (dx * dx + dy * dy < portSq) ok = false;
+    }
+    if (ok) return { lon: treasureRound4(ll[0]), lat: treasureRound4(ll[1]) };
+  }
+  return null;
+}
+
+function nextTreasureMapId() {
+  let id = "";
+  do {
+    treasureMapCounter++;
+    id = "tm" + treasureMapCounter;
+  } while (state.maps.some((map) => map.id === id));
+  return id;
+}
+
+function pickTreasureSiteForMap() {
+  const candidates = state.treasureSites.filter((site) => {
+    if (state.mapDug[site.id]) return false;
+    return !state.maps.some((map) => !map.fake && map.siteId === site.id && map.piece === null);
+  });
+  if (!candidates.length) return null;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+// Grant a chart. A second piece of the same site merges into one full chart.
+// opts: { fakeChance, fake (force), source }
+function grantTreasureMap(opts) {
+  const o = opts || {};
+  if (state.maps.length >= CONFIG.TREASURE_MAP_MAX) return null;
+  const source = typeof o.source === "string" ? o.source : "unknown";
+  let fakeChance = CONFIG.FAKE_MAP_CHANCE;
+  if (Number.isFinite(Number(o.fakeChance))) {
+    fakeChance = Math.max(0, Math.min(1, Number(o.fakeChance)));
+  }
+  const fake = o.fake === true || (o.fake !== false && Math.random() < fakeChance);
+
+  if (fake) {
+    const decoy = pickTreasureDecoy();
+    if (!decoy) return null;
+    const hint = makeTreasureHint(decoy.lon, decoy.lat) || { portId: null, dir: 0, days: 1 };
+    const map = {
+      id: nextTreasureMapId(),
+      siteId: null,
+      piece: null,
+      fake: true,
+      decoy,
+      fuzz: { dlon: 0, dlat: 0 },
+      hint,
+      foundDay: state.day,
+      source
+    };
+    state.maps.push(map);
+    return map;
+  }
+
+  const site = pickTreasureSiteForMap();
+  if (!site) return null;
+  const existing = state.maps.find((map) => !map.fake && map.siteId === site.id && map.piece !== null);
+  if (existing) {
+    existing.piece = null;
+    existing.fuzz = { dlon: 0, dlat: 0 };
+    existing.hint = makeTreasureHint(site.lon, site.lat) || existing.hint;
+    return existing;
+  }
+
+  let piece = null;
+  let fuzz = { dlon: 0, dlat: 0 };
+  if (Math.random() < CONFIG.MAP_PIECE_CHANCE) {
+    piece = Math.random() < 0.5 ? 0 : 1;
+    const f = CONFIG.TREASURE_PIECE_FUZZ_DEG;
+    fuzz = {
+      dlon: (Math.random() < 0.5 ? -1 : 1) * f,
+      dlat: (Math.random() < 0.5 ? -1 : 1) * f
+    };
+  }
+  const hint = makeTreasureHint(site.lon, site.lat) || { portId: null, dir: 0, days: 1 };
+  const map = {
+    id: nextTreasureMapId(),
+    siteId: site.id,
+    piece,
+    fake: false,
+    decoy: null,
+    fuzz,
+    hint,
+    foundDay: state.day,
+    source
+  };
+  state.maps.push(map);
+  return map;
+}
+
+// Restore and validate the five 5E save fields. Missing fields keep the fresh
+// New Game sites and empty chart state (old v4 saves load unchanged).
+function restoreTreasureSave(data) {
+  const savedSites = Array.isArray(data.treasureSites) ? data.treasureSites : null;
+  if (savedSites) {
+    const sites = [];
+    const seenSites = Object.create(null);
+    for (let i = 0; i < savedSites.length && sites.length < CONFIG.TREASURE_SITE_COUNT; i++) {
+      const raw = savedSites[i];
+      if (!raw || typeof raw !== "object") continue;
+      const id = String(raw.id || "");
+      if (!/^ts\d+$/.test(id) || seenSites[id]) continue;
+      const lon = Number(raw.lon);
+      const lat = Number(raw.lat);
+      const seaLon = Number(raw.seaLon);
+      const seaLat = Number(raw.seaLat);
+      if (!isLonLatInBox(lon, lat) || !isLonLatInBox(seaLon, seaLat)) continue;
+      seenSites[id] = true;
+      sites.push({ id, lon, lat, seaLon, seaLat });
+    }
+    if (sites.length) state.treasureSites = sites;
+  }
+
+  const siteIds = Object.create(null);
+  for (let i = 0; i < state.treasureSites.length; i++) {
+    siteIds[state.treasureSites[i].id] = true;
+  }
+
+  state.maps = [];
+  if (Array.isArray(data.maps)) {
+    const seenMaps = Object.create(null);
+    for (let i = 0; i < data.maps.length && state.maps.length < CONFIG.TREASURE_MAP_MAX; i++) {
+      const raw = data.maps[i];
+      if (!raw || typeof raw !== "object") continue;
+      const id = String(raw.id || "");
+      if (!id || seenMaps[id]) continue;
+      const fake = !!raw.fake;
+      const siteId = raw.siteId === null || raw.siteId === undefined ? null : String(raw.siteId);
+      if (!fake && (!siteId || !siteIds[siteId])) continue;
+      const piece = !fake && (raw.piece === 0 || raw.piece === 1) ? raw.piece : null;
+      let decoy = null;
+      if (fake) {
+        const d = raw.decoy;
+        if (!d || typeof d !== "object") continue;
+        const dLon = Number(d.lon);
+        const dLat = Number(d.lat);
+        if (!isLonLatInBox(dLon, dLat)) continue;
+        const dp = projectLonLat(dLon, dLat);
+        let tooClose = false;
+        for (let s = 0; s < state.treasureSites.length && !tooClose; s++) {
+          const sp = projectLonLat(state.treasureSites[s].lon, state.treasureSites[s].lat);
+          const dx = sp[0] - dp[0];
+          const dy = sp[1] - dp[1];
+          if (dx * dx + dy * dy < CONFIG.TREASURE_FAKE_MIN_SITE_PX * CONFIG.TREASURE_FAKE_MIN_SITE_PX) {
+            tooClose = true;
+          }
+        }
+        if (tooClose) continue;
+        decoy = { lon: dLon, lat: dLat };
+      }
+      let fuzz = { dlon: 0, dlat: 0 };
+      let fuzzOk = false;
+      if (piece !== null && raw.fuzz && typeof raw.fuzz === "object") {
+        const fLon = Number(raw.fuzz.dlon);
+        const fLat = Number(raw.fuzz.dlat);
+        if (Number.isFinite(fLon) && Number.isFinite(fLat) && (fLon !== 0 || fLat !== 0)) {
+          fuzz = { dlon: fLon, dlat: fLat };
+          fuzzOk = true;
+        }
+      }
+      if (piece !== null && !fuzzOk) {
+        const f = CONFIG.TREASURE_PIECE_FUZZ_DEG;
+        fuzz = {
+          dlon: (Math.random() < 0.5 ? -1 : 1) * f,
+          dlat: (Math.random() < 0.5 ? -1 : 1) * f
+        };
+      }
+      const savedFound = Number(raw.foundDay);
+      const foundDay = Number.isFinite(savedFound)
+        ? Math.max(1, Math.min(state.day, Math.floor(savedFound)))
+        : state.day;
+      let hint = null;
+      if (raw.hint && typeof raw.hint === "object") {
+        const portId = raw.hint.portId ? String(raw.hint.portId) : null;
+        const dir = Math.max(0, Math.min(7, Math.floor(Number(raw.hint.dir) || 0)));
+        const days = Math.max(1, Math.min(CONFIG.TREASURE_HINT_DAYS_MAX,
+          Math.floor(Number(raw.hint.days) || 1)));
+        if (portId && PORTS.some((p) => p.id === portId)) hint = { portId, dir, days };
+      }
+      if (!hint) {
+        const site = siteId ? getSiteById(siteId) : null;
+        const source = fake ? decoy : site;
+        hint = source ? makeTreasureHint(source.lon, source.lat) : null;
+      }
+      seenMaps[id] = true;
+      state.maps.push({
+        id,
+        siteId,
+        piece,
+        fake,
+        decoy,
+        fuzz,
+        hint,
+        foundDay,
+        source: typeof raw.source === "string" ? raw.source : "unknown"
+      });
+    }
+  }
+
+  state.mapDug = Object.create(null);
+  if (data.mapDug && typeof data.mapDug === "object") {
+    for (const id in data.mapDug) {
+      if (!siteIds[id]) continue;
+      const day = Math.floor(Number(data.mapDug[id]));
+      if (!Number.isFinite(day)) continue;
+      state.mapDug[id] = Math.max(1, Math.min(state.day, day));
+    }
+  }
+
+  state.relics = [];
+  if (Array.isArray(data.relics)) {
+    for (let i = 0; i < data.relics.length && state.relics.length < CONFIG.TREASURE_RELIC_MAX; i++) {
+      const raw = data.relics[i];
+      if (!raw || typeof raw !== "object") continue;
+      const siteId = String(raw.siteId || "");
+      if (!siteIds[siteId]) continue;
+      const value = Math.max(0, Math.round(Number(raw.value) || 0));
+      const day = Math.max(1, Math.min(state.day, Math.floor(Number(raw.day) || 1)));
+      state.relics.push({ siteId, value, day });
+    }
+  }
 }
 
 // === SECTION: BATTLE ===
@@ -5847,6 +6589,14 @@ function resetNewGame(specialtyId = "merchant") {
   state.famousDefeated = Object.create(null);
   state.trophies.length = 0;
   initAiShips();
+  state.treasureSites = generateTreasureSites();
+  state.maps = [];
+  state.mapDug = Object.create(null);
+  state.relics = [];
+  state.logTab = "CAPTAIN";
+  state.mapIndex = 0;
+  state.tavernMapOffer = null;
+  state.tavernOfferMsg = "";
   clearPriceCache();
   shipWakeTrail.length = 0;
   wakeSpawnAccum = 0;

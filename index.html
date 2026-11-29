@@ -95,7 +95,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
-   - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, createFamousCaptainShip, spawnFamousCaptains)
+   - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, createFamousCaptainShip, spawnFamousCaptains, applyFamousCaptainDefeat)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, buildFamousCaptainRumour, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
@@ -622,6 +622,7 @@ const STRINGS = {
     FAMOUS_RUMOUR: "Λένε πως ο {name} εθεάθη τελευταία φορά ανοιχτά της {place}.",
     FAMOUS_DEFEATED: "Ο {name} ηττήθηκε!",
     FAMOUS_TROPHY: "ΤΡΟΠΑΙΟ: {name}",
+    FAMOUS_REWARD: "+{gold} δουκάτα",
     LOG_TROPHIES: "ΤΡΟΠΑΙΑ ΤΩΝ ΘΑΛΑΣΣΩΝ",
     LOG_TROPHIES_COUNT: "Τρόπαια: {have}/{total}",
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
@@ -976,6 +977,7 @@ const STRINGS = {
     FAMOUS_RUMOUR: "They say {name} was last seen off {place}.",
     FAMOUS_DEFEATED: "{name} is defeated!",
     FAMOUS_TROPHY: "TROPHY: {name}",
+    FAMOUS_REWARD: "+{gold} gold",
     LOG_TROPHIES: "TROPHIES OF THE SEAS",
     LOG_TROPHIES_COUNT: "Trophies: {have}/{total}",
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
@@ -3431,6 +3433,23 @@ function spawnFamousCaptains() {
   }
 }
 
+function applyFamousCaptainDefeat(def, ref) {
+  if (!def) return 0;
+  const reward = Math.max(0, Math.round(Number(def.rewardGold) || CONFIG.FAMOUS_REWARD_FALLBACK));
+  state.famousDefeated[def.id] = true;
+  if (!state.trophies.some((trophy) => trophy.id === def.id)) {
+    state.trophies.push({ id: def.id, day: state.day });
+  }
+  state.gold += reward;
+  if (def.rep) {
+    for (const factionId in def.rep) adjustRelation(factionId, def.rep[factionId]);
+  }
+  markFactionMet(def.faction);
+  updateVeniceRank();
+  addGoldFloat(reward, 118, 70);
+  return reward;
+}
+
 // === SECTION: BATTLE ===
 function startSeaBattle(aiShip) {
   if (getRiverAt(state.ship.x, state.ship.y)) {
@@ -3587,8 +3606,17 @@ function resolveSeaBattle(outcome) {
     summary.crewDelta = joinedCrew;
     addGoldFloat(lootGold, 118, 70);
 
-    // Replace defeated AI ship at a distant random port
-    if (ref) {
+    // A famous captain is a one-time prize: mark the trophy and remove the ship for good.
+    if (ref && ref.famousId) {
+      const famousDef = getFamousCaptain(ref.famousId);
+      if (famousDef) {
+        summary.famous = ref.famousId;
+        summary.famousGold = applyFamousCaptainDefeat(famousDef, ref);
+      }
+      const famousIdx = state.aiShips.indexOf(ref);
+      if (famousIdx >= 0) state.aiShips.splice(famousIdx, 1);
+    } else if (ref) {
+      // Replace defeated AI ship at a distant random port
       const respawnOrigin = pickRandomDestPort(candiaPort.id);
       const respawnDest = pickRandomDestPort(respawnOrigin.id);
       const replacement = createAiShip(respawnOrigin, respawnDest);
@@ -11046,6 +11074,17 @@ function drawBattleResultModal() {
     drawText(ctx, line2, 58, 86, CPC.FADED_RED, null, 6.2);
   } else {
     drawText(ctx, t("ESCAPE_LINE"), 58, 78, CPC.INK_BROWN, null, 6.4);
+  }
+
+  if (res.famous) {
+    const trophyDef = getFamousCaptain(res.famous);
+    if (trophyDef) {
+      const trophyStr = `${t("FAMOUS_TROPHY").replace("{name}", trophyDef.name[state.lang])}  ${t("FAMOUS_REWARD").replace("{gold}", String(res.famousGold || 0))}`;
+      let fTrophy = 6.2;
+      const trophyW = measureTextWidth(ctx, trophyStr, fTrophy);
+      if (trophyW > 204) fTrophy = Math.max(4.6, fTrophy * (204 / trophyW));
+      drawText(ctx, trophyStr, 58, 95, CPC.MUTED_GOLD, null, fTrophy, true);
+    }
   }
 
   const relSign = res.veniceDelta >= 0 ? "+" : "";

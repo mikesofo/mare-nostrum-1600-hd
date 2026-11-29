@@ -5,7 +5,7 @@
 - Status: IMPLEMENTING
 - Brief: ai/briefs/F-20261129-nations-5f.md
 - Plan: docs/PLAN-5F.md (user-approved, plan of record)
-- Updated: 2026-11-29 22:56
+- Updated: 2026-11-30 01:04
 
 ## Task board
 | Card | Title | Status | Attempts | Report | Review |
@@ -16,8 +16,8 @@
 | T4 | New-game nation and home screen | DONE | 1 | ai/reports/F-20261129-nations-5f-T4.md | |
 | T5 | Pirate hideouts and pirate play | DONE | 1 | ai/reports/F-20261129-nations-5f-T5.md | |
 | T6a | Replace hard-coded Venice (UI, ceremony, Shift+O) | DONE | 1 | ai/reports/F-20261129-nations-5f-T6a.md | |
-| T6b | Wire nation perks | IN_PROGRESS | 2 | ai/reports/F-20261129-nations-5f-T6b.md | |
-| T7 | Minimap zoom levels | TODO | 0 | | |
+| T6b | Wire nation perks | DONE | 2 | ai/reports/F-20261129-nations-5f-T6b.md | |
+| T7 | Minimap zoom levels | IN_PROGRESS | 1 | | |
 | D1 | Debug report-only -> docs/NATIONS-DEBUG.md | TODO | 0 | | |
 
 ## Decisions & user approvals

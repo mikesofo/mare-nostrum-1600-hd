@@ -95,6 +95,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, createFamousCaptainShip, spawnFamousCaptains)
    - BATTLE     (startSeaBattle, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleSimulation, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, getDuelPose, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, getSailorHireCost, hireSailors, repayDebt, openTavernScreen, getTavernItems, activateTavernButton, toggleLogScreen, activatePortButton)
@@ -3030,7 +3031,8 @@ const state = {
   battle: null,
   battleResult: null,
   duel: null,              // transient duel state (never saved)
-  debugPortIndex: 0
+  debugPortIndex: 0,
+  debugFamousIndex: 0
 };
 
 function initRelations() {
@@ -3238,13 +3240,19 @@ function initAiShips() {
     }
     state.aiShips.push(ship);
   }
+  spawnFamousCaptains();
 }
 
 // Bring a roaming ship alongside so ocean encounters keep a steady 2-4 day cadence.
 function forceOceanEncounter() {
   if (getRiverAt(state.ship.x, state.ship.y)) return false; // no sea battles on rivers
   if (!state.aiShips.length) return false;
-  const ai = state.aiShips[Math.floor(Math.random() * state.aiShips.length)];
+  const roamerIds = [];
+  for (let i = 0; i < state.aiShips.length; i++) {
+    if (!state.aiShips[i].famousId) roamerIds.push(i);
+  }
+  if (!roamerIds.length) return false;
+  const ai = state.aiShips[roamerIds[Math.floor(Math.random() * roamerIds.length)]];
   for (let attempt = 0; attempt < 24; attempt++) {
     const a = Math.random() * Math.PI * 2;
     const r = 11 + Math.random() * 3;
@@ -3310,6 +3318,117 @@ function adjustRelation(factionId, delta) {
   }
   markFactionMet(factionId);
   state.relations[factionId] = Math.max(-100, Math.min(100, state.relations[factionId] + delta));
+}
+
+// === SECTION: FAMOUS ===
+// LAND_GRID is declared later in the MAP section, so the startup initAiShips()
+// call cannot inspect it. This flag turns true once the collision grid exists.
+let landCollisionReady = false;
+
+function getFamousHomeRect(def) {
+  if (!def || !def.home) return null;
+  const center = projectLonLat(def.home.lon, def.home.lat);
+  const east = projectLonLat(def.home.lon + def.home.rx, def.home.lat);
+  const north = projectLonLat(def.home.lon, def.home.lat + def.home.ry);
+  return {
+    x: center[0],
+    y: center[1],
+    rx: Math.max(1, Math.abs(east[0] - center[0])),
+    ry: Math.max(1, Math.abs(north[1] - center[1]))
+  };
+}
+
+function pickFamousPointInHome(def, angle, radiusFrac) {
+  const rect = getFamousHomeRect(def);
+  if (!rect) {
+    const port = getFamousHomePort(def);
+    return { x: port ? port.seaX : 0, y: port ? port.seaY : 0 };
+  }
+  let a = Number.isFinite(angle) ? angle : Math.random() * Math.PI * 2;
+  let frac = Number.isFinite(radiusFrac) ? Math.max(0, Math.min(1, radiusFrac)) : 0.55;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const x = rect.x + Math.cos(a) * rect.rx * frac;
+    const y = rect.y + Math.sin(a) * rect.ry * frac;
+    if (
+      x >= 8 && x <= WORLD.WIDTH - 8 && y >= 8 && y <= WORLD.HEIGHT - 8 &&
+      !isHullOnLand(x, y, a) && !isPointOnLand(x, y)
+    ) {
+      return { x, y };
+    }
+    // Golden-angle retry spreads attempts around the whole home ellipse.
+    a += 2.399963229728653;
+    frac = 0.25 + Math.random() * 0.75;
+  }
+  const port = getFamousHomePort(def);
+  return port ? { x: port.seaX, y: port.seaY } : { x: rect.x, y: rect.y };
+}
+
+function createFamousCaptainShip(def) {
+  const spec = SHIPS[def.ship] || SHIPS.nave;
+  const rect = getFamousHomeRect(def);
+  const homePort = getFamousHomePort(def);
+  const startX = homePort ? homePort.seaX : (rect ? rect.x : 0);
+  const startY = homePort ? homePort.seaY : (rect ? rect.y : 0);
+  const targetX = startX;
+  const targetY = startY;
+  const goodKeys = Object.keys(GOODS);
+  const maxHull = Math.max(1, Math.round(spec.maxHull * (def.strength || 1)));
+  const crew = CONFIG.FAMOUS_SPAWN_CREW_MIN +
+    Math.floor(Math.random() * (CONFIG.FAMOUS_SPAWN_CREW_MAX - CONFIG.FAMOUS_SPAWN_CREW_MIN + 1));
+  const gold = CONFIG.FAMOUS_SPAWN_GOLD_MIN +
+    Math.floor(Math.random() * (CONFIG.FAMOUS_SPAWN_GOLD_MAX - CONFIG.FAMOUS_SPAWN_GOLD_MIN + 1));
+  const cargoQty = CONFIG.FAMOUS_SPAWN_CARGO_MIN +
+    Math.floor(Math.random() * (CONFIG.FAMOUS_SPAWN_CARGO_MAX - CONFIG.FAMOUS_SPAWN_CARGO_MIN + 1));
+
+  return {
+    id: nextAiShipId++,
+    famousId: def.id,
+    faction: def.faction,
+    type: def.ship,
+    isMerchant: false,
+    x: startX,
+    y: startY,
+    angle: Math.atan2(targetY - startY, targetX - startX) || 0,
+    speed: spec.maxSpeed * 0.55,
+    hull: maxHull,
+    maxHull,
+    crew,
+    gold,
+    cargoGood: goodKeys[Math.floor(Math.random() * goodKeys.length)],
+    cargoQty,
+    targetPortId: homePort ? homePort.id : null,
+    targetX,
+    targetY,
+    cooldown: 0,
+    homeX: rect ? rect.x : startX,
+    homeY: rect ? rect.y : startY,
+    homeRX: rect ? rect.rx : 1,
+    homeRY: rect ? rect.ry : 1
+  };
+}
+
+function spawnFamousCaptains() {
+  for (const id in FAMOUS_CAPTAINS) {
+    if (state.famousDefeated[id]) continue;
+    const def = FAMOUS_CAPTAINS[id];
+    const ship = createFamousCaptainShip(def);
+    if (landCollisionReady) {
+      const pt = pickFamousPointInHome(def, Math.random() * Math.PI * 2, 0.55);
+      ship.x = pt.x;
+      ship.y = pt.y;
+      const homePort = getFamousHomePort(def);
+      if (homePort) {
+        ship.targetPortId = homePort.id;
+        ship.targetX = homePort.seaX;
+        ship.targetY = homePort.seaY;
+      } else {
+        ship.targetX = pt.x;
+        ship.targetY = pt.y;
+      }
+      ship.angle = Math.atan2(ship.targetY - ship.y, ship.targetX - ship.x) || 0;
+    }
+    state.aiShips.push(ship);
+  }
 }
 
 // === SECTION: BATTLE ===
@@ -5277,6 +5396,7 @@ function buildLandCollisionGrid() {
   }
   stampRiversIntoTerrainGrid(cells, cols, rows);
   LAND_GRID.cells = cells;
+  landCollisionReady = true;
 
   // Ensure every port's sea anchor has hull clearance in water
   for (let i = 0; i < PORTS.length; i++) {
@@ -5553,7 +5673,9 @@ window.addEventListener("keydown", (e) => {
   }
 
   // Pause toggle (P)
-  if ((code === "KeyP" || k === "p" || k === "π") && !(window.location.hash === "#debug" && e.shiftKey)) {
+  if ((code === "KeyP" || k === "p" || k === "π") &&
+      !(window.location.hash === "#debug" && e.shiftKey) &&
+      window.location.hash !== "#debug") {
     if (state.paused) {
       togglePause();
       return;
@@ -5837,6 +5959,51 @@ window.addEventListener("keydown", (e) => {
       state.camera.y = p.seaY;
       clampShipToWorld();
       playBeep(740, 0.06);
+    } else if (code === "KeyB" && e.shiftKey) {
+      const living = Object.keys(FAMOUS_CAPTAINS).filter((id) => !state.famousDefeated[id]);
+      if (living.length) {
+        if (!Number.isInteger(state.debugFamousIndex) ||
+            state.debugFamousIndex < 0 || state.debugFamousIndex >= living.length) {
+          state.debugFamousIndex = 0;
+        }
+        const def = getFamousCaptain(living[state.debugFamousIndex]);
+        state.debugFamousIndex = (state.debugFamousIndex + 1) % living.length;
+        const ship = state.aiShips.find((ai) => ai.famousId === def.id);
+        let anchorX = 0;
+        let anchorY = 0;
+        if (ship) {
+          anchorX = ship.x;
+          anchorY = ship.y;
+        } else {
+          const homePort = getFamousHomePort(def);
+          if (homePort) {
+            anchorX = homePort.seaX;
+            anchorY = homePort.seaY;
+          }
+        }
+        let placed = false;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const a = (attempt / 24) * Math.PI * 2;
+          const radius = 30 + (attempt % 3) * 6;
+          const nx = anchorX + Math.cos(a) * radius;
+          const ny = anchorY + Math.sin(a) * radius;
+          if (nx < 12 || nx > WORLD.WIDTH - 12 || ny < 12 || ny > WORLD.HEIGHT - 12) continue;
+          if (isHullOnLand(nx, ny)) continue;
+          state.ship.x = nx;
+          state.ship.y = ny;
+          placed = true;
+          break;
+        }
+        if (!placed) {
+          state.ship.x = anchorX;
+          state.ship.y = anchorY;
+        }
+        state.nearPort = null;
+        clampShipToWorld();
+        state.camera.x = state.ship.x;
+        state.camera.y = state.ship.y;
+        playBeep(820, 0.06);
+      }
     } else if (code === "KeyF" && e.shiftKey) {
       startDuel();
     } else if (code === "KeyF") {
@@ -5884,7 +6051,24 @@ function updateAiShips(dt) {
     const dy = ai.targetY - ai.y;
     const distToTarget = Math.hypot(dx, dy);
 
-    if (distToTarget < 12) {
+    const famousDef = ai.famousId ? getFamousCaptain(ai.famousId) : null;
+    if (famousDef) {
+      const hx = Number.isFinite(ai.homeX) ? ai.homeX : ai.x;
+      const hy = Number.isFinite(ai.homeY) ? ai.homeY : ai.y;
+      const hrx = Math.max(1, Number.isFinite(ai.homeRX) ? ai.homeRX : 1);
+      const hry = Math.max(1, Number.isFinite(ai.homeRY) ? ai.homeRY : 1);
+      const drift = CONFIG.FAMOUS_PATROL_DRIFT || 1.4;
+      const nx = (ai.x - hx) / hrx;
+      const ny = (ai.y - hy) / hry;
+      const outsideHome = nx * nx + ny * ny > drift * drift;
+      if (distToTarget < 12 || outsideHome) {
+        const pt = pickFamousPointInHome(famousDef, Math.random() * Math.PI * 2, 0.25 + Math.random() * 0.7);
+        ai.targetX = pt.x;
+        ai.targetY = pt.y;
+        const homePort = getFamousHomePort(famousDef);
+        if (homePort) ai.targetPortId = homePort.id;
+      }
+    } else if (distToTarget < 12) {
       const nextPort = pickRandomDestPort(ai.targetPortId);
       ai.targetPortId = nextPort.id;
       ai.targetX = nextPort.seaX;
@@ -7749,7 +7933,30 @@ function drawAiShips() {
     ctx.fill();
     ctx.stroke();
 
+    // Gold pennant marks a famous captain.
+    if (ai.famousId) {
+      ctx.fillStyle = CPC.MUTED_GOLD;
+      ctx.strokeStyle = PALETTE[216];
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-0.5, 0);
+      ctx.lineTo(4.8, -2.4);
+      ctx.lineTo(3.8, 1.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
     ctx.restore();
+
+    if (ai.famousId) {
+      const def = getFamousCaptain(ai.famousId);
+      if (def) {
+        const label = def.name[state.lang] || def.name.en;
+        const labelW = measureTextWidth(ctx, label, CONFIG.FAMOUS_LABEL_FONT);
+        drawText(ctx, label, s.x - labelW * 0.5, s.y - 14.5, CPC.WHITE, CPC.BLACK, CONFIG.FAMOUS_LABEL_FONT);
+      }
+    }
   }
 }
 
@@ -9816,11 +10023,12 @@ function drawEncounterModal() {
   const faction = FACTIONS[ai.faction] || FACTIONS.ottoman;
   const spec = SHIPS[ai.type] || SHIPS.nave;
   const now = state.animTime;
+  const famousDef = ai.famousId ? getFamousCaptain(ai.famousId) : null;
 
   drawRoundedPanel(46, 36, 228, 126, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
   // Header
-  const encTitle = t("ENCOUNTER_TITLE");
+  const encTitle = t(famousDef ? "FAMOUS_ENCOUNTER_TITLE" : "ENCOUNTER_TITLE");
   drawText(ctx, encTitle, 58, 42, CPC.SEPIA, null, 8.2, true);
   drawHeadingRule(58, 53.5, 204, CPC.SEPIA);
 
@@ -9844,15 +10052,46 @@ function drawEncounterModal() {
   ctx.fill();
   ctx.stroke();
 
-  // Ship Type, Faction Name, Hull & Crew
+  // Ship Type / Captain Name, Faction Name, Hull & Crew
   const shipTypeName = getShipTypeName(ai.type);
   const factionName = t("FACTIONS")[ai.faction];
-  drawText(ctx, `${shipTypeName}`, 102, 60, CPC.SEPIA, null, 7.6, true);
+  const topLabel = famousDef ? (famousDef.name[state.lang] || famousDef.name.en) : shipTypeName;
+  const hullLine = `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   ${t("CANNONS")}: ${spec.cannonsPerSide * 2}`;
+  drawText(ctx, `${topLabel}`, 102, 60, CPC.SEPIA, null, 7.6, true);
   drawText(ctx, `${t("OWNER")}: ${factionName}`, 102, 72.5, CPC.INK_BROWN, null, 6.4);
-  drawText(ctx, `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   ${t("CANNONS")}: ${spec.cannonsPerSide * 2}`, 102, 85, CPC.INK_BROWN, null, 6.0);
+
+  if (famousDef) {
+    drawText(ctx, t("FAMOUS_TAG"), 102, 82.5, CPC.MUTED_GOLD, null, 5.4, true);
+    const bioWords = String(famousDef.bio[state.lang] || famousDef.bio.en || "").split(" ");
+    const bioLines = [];
+    let cursor = 0;
+    for (let lineNo = 0; lineNo < 2 && cursor < bioWords.length; lineNo++) {
+      let line = "";
+      while (cursor < bioWords.length) {
+        const test = line ? line + " " + bioWords[cursor] : bioWords[cursor];
+        if (line && measureTextWidth(ctx, test, 5.0) > 164) break;
+        line = test;
+        cursor++;
+      }
+      bioLines.push(line);
+    }
+    if (cursor < bioWords.length && bioLines.length) {
+      bioLines[bioLines.length - 1] = bioLines[bioLines.length - 1].replace(/[\s,.;:·]+$/, "") + "...";
+    }
+    for (let i = 0; i < bioLines.length; i++) {
+      drawText(ctx, bioLines[i], 102, 89 + i * 7, CPC.INK_BROWN, null, 5.0);
+    }
+    drawText(ctx, hullLine, 58, 105, CPC.INK_BROWN, null, 5.6);
+  } else {
+    drawText(ctx, hullLine, 102, 85, CPC.INK_BROWN, null, 6.0);
+  }
 
   if (state.encounterNoticeKey) {
-    drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 102, 204, 9.2, CPC.FADED_RED, null, 6.0);
+    if (famousDef) {
+      drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 114, 204, 7.2, CPC.FADED_RED, null, 5.4);
+    } else {
+      drawWrappedText(ctx, t(state.encounterNoticeKey), 58, 102, 204, 9.2, CPC.FADED_RED, null, 6.0);
+    }
   }
 
   // Attack / Sail away buttons

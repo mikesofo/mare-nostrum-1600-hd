@@ -105,7 +105,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, SEA_BAYER_INDICES, BAYER_4X4, SEA_BAYER_LUT, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, strokeShadedCliffEdges, blitTileSprite, buildLandTile, getLandTile, getLandTileCache, prebuildLandTileCache, drawLandTileFallback, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+   - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, SEA_BAYER_INDICES, BAYER_4X4, SEA_BAYER_LUT, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, smoothCoastlinePoints, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, strokeShadedCliffEdges, blitTileSprite, buildLandTile, getLandTile, getLandTileCache, prebuildLandTileCache, drawLandTileFallback, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, resolvePortLabelOverlaps, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, getAdriaticSpeedMultiplier, getPlayerSpeedPerkFactor, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, drawAiShips, drawPlayerShip)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, buildModalBackground, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -2753,11 +2753,83 @@ function buildRiverLinesFromData() {
           }
         }
       }
-      RIVER_LINES.push({ id, kind, points, segments, segDists, seaBelowDist, minX, minY, maxX, maxY });
+      RIVER_LINES.push({ id, kind, points, segments, segDists, totalLen: total, seaBelowDist, hasDelta: false, minX, minY, maxX, maxY });
     }
   };
   addGroup(md.rivers, "river");
   addGroup(md.channels, "channel");
+}
+
+// Smooth coastline rings for rendering ONLY (poly.points stays untouched for collision):
+// 1. Chaikin corner-cutting rounds angular polygon vertices while pinning map-border edges.
+// 2. Subdivide straight shore segments into ~5.5 world-px steps and add 1-2 px deterministic
+//    normal noise so shores have organic coves instead of ruler-straight lines.
+function smoothCoastlinePoints(pts, polyId) {
+  const n0 = pts.length;
+  if (n0 < 3) return pts;
+  const eps = 3;
+  const onBorder = (x, y) => x <= eps || x >= WORLD.WIDTH - eps || y <= eps || y >= WORLD.HEIGHT - eps;
+  const borderEdge = (a, b) =>
+    (a[0] <= eps && b[0] <= eps) ||
+    (a[0] >= WORLD.WIDTH - eps && b[0] >= WORLD.WIDTH - eps) ||
+    (a[1] <= eps && b[1] <= eps) ||
+    (a[1] >= WORLD.HEIGHT - eps && b[1] >= WORLD.HEIGHT - eps);
+
+  let cur = pts;
+  for (let pass = 0; pass < 2; pass++) {
+    const m = cur.length;
+    const next = [];
+    for (let i = 0; i < m; i++) {
+      const pPrev = cur[(i - 1 + m) % m];
+      const p0 = cur[i];
+      const p1 = cur[(i + 1) % m];
+      const bPrev = borderEdge(pPrev, p0);
+      const bCurr = borderEdge(p0, p1);
+      if (bCurr) {
+        next.push([p0[0], p0[1]]);
+        continue;
+      }
+      if (bPrev || onBorder(p0[0], p0[1])) {
+        next.push([p0[0], p0[1]]);
+      } else {
+        next.push([p0[0] * 0.75 + p1[0] * 0.25, p0[1] * 0.75 + p1[1] * 0.25]);
+      }
+      if (!onBorder(p1[0], p1[1])) {
+        next.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+      }
+    }
+    cur = next;
+  }
+
+  const out = [];
+  const m = cur.length;
+  for (let i = 0; i < m; i++) {
+    const a = cur[i];
+    const b = cur[(i + 1) % m];
+    out.push(a);
+    if (borderEdge(a, b)) continue;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len <= 6.0) continue;
+    const steps = Math.min(48, Math.ceil(len / 5.2));
+    const nx = -dy / len;
+    const ny = dx / len;
+    const amp = Math.min(1.55, len * 0.14);
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      const bx = a[0] + dx * t;
+      const by = a[1] + dy * t;
+      let h1 = Math.imul((bx * 0.5) | 0, 374761393) ^ Math.imul((by * 0.5) | 0, 668265263) ^ Math.imul(polyId + 17, 2246822519);
+      h1 = Math.imul(h1 ^ (h1 >>> 13), 1274126177);
+      const n1 = (((h1 ^ (h1 >>> 16)) & 1023) / 511.5) - 1.0;
+      const fade = Math.sin(t * Math.PI);
+      const wave = Math.sin(bx * 0.19 + by * 0.17 + polyId * 0.7) * 0.55 + n1 * 0.55;
+      const disp = wave * amp * (0.45 + 0.55 * fade);
+      out.push([bx + nx * disp, by + ny * disp]);
+    }
+  }
+  return out;
 }
 
 function syncMapAndPortsFromData() {
@@ -2788,17 +2860,76 @@ function syncMapAndPortsFromData() {
     for (let j = 0, k = pts.length - 1; j < pts.length; k = j++) {
       signedArea2 += (pts[k][0] * pts[j][1]) - (pts[j][0] * pts[k][1]);
     }
+    const drawPoints = smoothCoastlinePoints(pts, i);
     COAST_POLYGONS.push({
       id: i,
       points: pts,
-      minX,
-      minY,
-      maxX,
-      maxY,
+      drawPoints,
+      minX: minX - 2,
+      minY: minY - 2,
+      maxX: maxX + 2,
+      maxY: maxY + 2,
       area: Math.abs(signedArea2) * 0.5
     });
   }
   prepareCoastEdgeBuckets();
+
+  // Flag true sea mouths on rivers (not inland tributaries) and locate the exact shoreline
+  // exit point so drawRiversInto clips rivers and deltas cleanly to land without poking into sea!
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (rv.kind !== "river" || rv.points.length < 2) continue;
+    const pts = rv.points;
+    const endPt = pts[pts.length - 1];
+    let joinsOther = false;
+    for (let k = 0; k < RIVER_LINES.length; k++) {
+      const other = RIVER_LINES[k];
+      if (other === rv || other.kind !== "river") continue;
+      const segs = other.segments;
+      for (let j = 0; j < segs.length; j += 4) {
+        if (distanceSqToSegment(endPt[0], endPt[1], segs[j], segs[j + 1], segs[j + 2], segs[j + 3]) < 324) {
+          joinsOther = true;
+          break;
+        }
+      }
+      if (joinsOther) break;
+    }
+    rv.hasDelta = !joinsOther && (!isPointOnLandPrecise(endPt[0], endPt[1]) || rv.id === "danube_kilia");
+
+    // Walk backward from river end to find the last land -> sea crossing along the polyline
+    let mouthX = endPt[0], mouthY = endPt[1];
+    let mouthUx = pts[pts.length - 1][0] - pts[pts.length - 2][0];
+    let mouthUy = pts[pts.length - 1][1] - pts[pts.length - 2][1];
+    const mLen = Math.hypot(mouthUx, mouthUy) || 1;
+    mouthUx /= mLen;
+    mouthUy /= mLen;
+    if (!isPointOnLandPrecise(endPt[0], endPt[1])) {
+      for (let s = pts.length - 2; s >= 0; s--) {
+        const a = pts[s], b = pts[s + 1];
+        if (isPointOnLandPrecise(a[0], a[1])) {
+          // Binary search the coastline crossing on segment a -> b
+          let lo = 0, hi = 1;
+          for (let it = 0; it < 7; it++) {
+            const mid = (lo + hi) * 0.5;
+            if (isPointOnLandPrecise(a[0] + (b[0] - a[0]) * mid, a[1] + (b[1] - a[1]) * mid)) lo = mid;
+            else hi = mid;
+          }
+          const tHit = (lo + hi) * 0.5;
+          mouthX = a[0] + (b[0] - a[0]) * tHit;
+          mouthY = a[1] + (b[1] - a[1]) * tHit;
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const dl = Math.hypot(dx, dy) || 1;
+          mouthUx = dx / dl;
+          mouthUy = dy / dl;
+          break;
+        }
+      }
+    }
+    rv.mouthX = mouthX;
+    rv.mouthY = mouthY;
+    rv.mouthUx = mouthUx;
+    rv.mouthUy = mouthUy;
+  }
 
   // Update PORTS positions from window.MAP_DATA.ports (anchor for docking/markers, town for houses)
   const mdPorts = md.ports || {};
@@ -2961,8 +3092,9 @@ function snapPaletteU32(r, g, b) {
 }
 
 // Hard alpha cut and colour snap: no soft edges, no half-transparent pixels.
-// dither=true adds tiny 4x4 Bayer jitter so shaded land tints step cleanly.
-function pixelizeSprite(c, w, h, dither = false) {
+// dither=true adds tiny 4x4 Bayer jitter so shaded land tints step cleanly;
+// ox/oy keep the Bayer phase continuous in global tile pixel space across seams.
+function pixelizeSprite(c, w, h, dither = false, ox = 0, oy = 0) {
   const img = c.getImageData(0, 0, w, h);
   const data = img.data;
   const u32 = new Uint32Array(data.buffer);
@@ -2986,8 +3118,10 @@ function pixelizeSprite(c, w, h, dither = false) {
     c.putImageData(img, 0, 0);
     return;
   }
+  const xPhase = (((ox | 0) % 4) + 4) & 3;
+  const yPhase = (((oy | 0) % 4) + 4) & 3;
   for (let py = 0; py < h; py++) {
-    const byRow = (py & 3) << 2;
+    const byRow = ((py + yPhase) & 3) << 2;
     const ro = py * w;
     for (let px = 0; px < w; px++) {
       const p = ro + px;
@@ -3004,7 +3138,7 @@ function pixelizeSprite(c, w, h, dither = false) {
         u32[p] = GFX_PALETTE_U32[exact];
         continue;
       }
-      const j = (BAYER_4X4[byRow | (px & 3)] - 7) >> 1;
+      const j = (BAYER_4X4[byRow | ((px + xPhase) & 3)] - 7) >> 1;
       const rj = Math.max(0, Math.min(255, r + j));
       const gj = Math.max(0, Math.min(255, g + j));
       const bj = Math.max(0, Math.min(255, b + j));
@@ -8678,27 +8812,113 @@ function buildLandTintCanvas() {
   if (!TERRAIN.cells) return;
   const w = TERRAIN.w;
   const h = TERRAIN.h;
+  const n = w * h;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const c = canvas.getContext("2d");
   const img = c.createImageData(w, h);
   const rgb = BIOME_TINTS.map((hex) => {
-    const n = parseInt(hex.slice(1), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const num = parseInt(hex.slice(1), 16);
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
   });
-  const base = new Uint8Array(w * h * 3);
-  for (let i = 0; i < TERRAIN.cells.length; i++) {
+
+  // 1. Extrapolate nearest inland biome into coastal water & wetland cells (biome 0 & marsh 10)
+  // up to 4 cells out so coastal plains/lagoons never bleed a grey-cyan marsh band into land dither!
+  const effBiome = new Uint8Array(n);
+  const landElev = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
     const byte = TERRAIN.cells[i];
-    const biome = TERRAIN.biome(byte);
-    const height = TERRAIN.height(byte);
-    const colour = rgb[biome < 1 || biome > 12 ? 0 : biome];
-    const darken = height >= 13 ? 0.75 : height >= 11 ? 0.82 : height >= 9 ? 0.88 : 1.0;
-    const o = i * 3;
-    base[o] = Math.round(colour[0] * darken);
-    base[o + 1] = Math.round(colour[1] * darken);
-    base[o + 2] = Math.round(colour[2] * darken);
+    const b = TERRAIN.biome(byte);
+    const ht = TERRAIN.height(byte);
+    effBiome[i] = (b >= 1 && b <= 12 && b !== 10) ? b : 0;
+    landElev[i] = ht >= 6 ? (ht - 6) : 0;
   }
+  const nextBiome = new Uint8Array(n);
+  for (let pass = 0; pass < 4; pass++) {
+    nextBiome.set(effBiome);
+    for (let r = 0; r < h; r++) {
+      const rOff = r * w;
+      for (let col = 0; col < w; col++) {
+        const idx = rOff + col;
+        if (effBiome[idx] !== 0) continue;
+        let found = 0;
+        if (col > 0 && effBiome[idx - 1]) found = effBiome[idx - 1];
+        else if (col + 1 < w && effBiome[idx + 1]) found = effBiome[idx + 1];
+        else if (r > 0 && effBiome[idx - w]) found = effBiome[idx - w];
+        else if (r + 1 < h && effBiome[idx + w]) found = effBiome[idx + w];
+        else if (r > 0 && col > 0 && effBiome[idx - w - 1]) found = effBiome[idx - w - 1];
+        else if (r > 0 && col + 1 < w && effBiome[idx - w + 1]) found = effBiome[idx - w + 1];
+        else if (r + 1 < h && col > 0 && effBiome[idx + w - 1]) found = effBiome[idx + w - 1];
+        else if (r + 1 < h && col + 1 < w && effBiome[idx + w + 1]) found = effBiome[idx + w + 1];
+        if (found) nextBiome[idx] = found;
+      }
+    }
+    effBiome.set(nextBiome);
+  }
+  for (let i = 0; i < n; i++) {
+    if (effBiome[i] === 0 && TERRAIN.biome(TERRAIN.cells[i]) === 10) effBiome[i] = 12;
+  }
+
+  // 2. Smooth the land elevation field twice so even low coastal hills and plains have gentle relief.
+  let elevSm = new Float32Array(n);
+  let elevTmp = new Float32Array(n);
+  elevSm.set(landElev);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let r = 0; r < h; r++) {
+      const r0 = Math.max(0, r - 1) * w;
+      const r1 = r * w;
+      const r2 = Math.min(h - 1, r + 1) * w;
+      for (let col = 0; col < w; col++) {
+        const c0 = Math.max(0, col - 1);
+        const c2 = Math.min(w - 1, col + 1);
+        elevTmp[r1 + col] = (
+          elevSm[r0 + c0] + elevSm[r0 + col] * 2 + elevSm[r0 + c2] +
+          elevSm[r1 + c0] * 2 + elevSm[r1 + col] * 4 + elevSm[r1 + c2] * 2 +
+          elevSm[r2 + c0] + elevSm[r2 + col] * 2 + elevSm[r2 + c2]
+        ) * 0.0625;
+      }
+    }
+    const swap = elevSm;
+    elevSm = elevTmp;
+    elevTmp = swap;
+  }
+
+  // 3. NW hillshade across the whole land (Sobel slope lit from NW (-1, -1)) + elevation ramp.
+  const base = new Uint8Array(n * 3);
+  for (let r = 0; r < h; r++) {
+    const r0 = Math.max(0, r - 1) * w;
+    const r1 = r * w;
+    const r2 = Math.min(h - 1, r + 1) * w;
+    for (let col = 0; col < w; col++) {
+      const idx = r1 + col;
+      const c0 = Math.max(0, col - 1);
+      const c2 = Math.min(w - 1, col + 1);
+      const bIdx = effBiome[idx];
+      const colour = rgb[bIdx >= 1 && bIdx <= 12 ? bIdx : 0];
+      const e = elevSm[idx];
+
+      // Sobel gradient (dz/dx east, dz/dy south); NW light brightens when slope rises toward SE
+      const dzdx = (
+        (elevSm[r0 + c2] + 2 * elevSm[r1 + c2] + elevSm[r2 + c2]) -
+        (elevSm[r0 + c0] + 2 * elevSm[r1 + c0] + elevSm[r2 + c0])
+      ) * 0.125;
+      const dzdy = (
+        (elevSm[r2 + c0] + 2 * elevSm[r2 + col] + elevSm[r2 + c2]) -
+        (elevSm[r0 + c0] + 2 * elevSm[r0 + col] + elevSm[r0 + c2])
+      ) * 0.125;
+      const nwSlope = (dzdx + dzdy) * 0.7071;
+      const hillshade = Math.max(-0.24, Math.min(0.24, nwSlope * 0.22));
+      const altDarken = e >= 5.5 ? 0.80 : e >= 3.8 ? 0.87 : e >= 2.2 ? 0.93 : 1.0;
+      const shade = Math.max(0.66, Math.min(1.22, altDarken * (1.0 + hillshade)));
+
+      const o = idx * 3;
+      base[o] = Math.min(255, Math.round(colour[0] * shade));
+      base[o + 1] = Math.min(255, Math.round(colour[1] * shade));
+      base[o + 2] = Math.min(255, Math.round(colour[2] * shade));
+    }
+  }
+
   for (let r = 0; r < h; r++) {
     const r0 = Math.max(0, r - 1) * w;
     const r1 = r * w;
@@ -8719,6 +8939,8 @@ function buildLandTintCanvas() {
   }
   c.putImageData(img, 0, 0);
   TERRAIN.landTint = canvas;
+  TERRAIN.effBiome = effBiome;
+  TERRAIN.elevSm = elevSm;
 }
 
 // World y of a terrain grid pixel edge (u = row index; row 0 = image top).
@@ -10808,19 +11030,14 @@ function getPortLabelRect(port, worldViewTop) {
   };
 }
 
-// One exclusion rectangle per port: label rect union port icon.
+// One compact exclusion rectangle per port town icon so terrain hills don't sit directly on houses.
 function buildPortExclusionRects() {
   const rects = [];
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
-    const lr = getPortLabelRect(p, 0);
     const tx = p.townX !== undefined ? p.townX : p.x;
     const ty = p.townY !== undefined ? p.townY : p.y;
-    const left = Math.min(lr.x, tx - 5, p.x - 3);
-    const right = Math.max(lr.x + lr.w, tx + 8, p.x + 3);
-    const top = Math.min(lr.y, ty - 12);
-    const bottom = Math.max(lr.y + lr.h, ty + 6, p.y + 3);
-    rects.push({ x: left, y: top, w: right - left, h: bottom - top });
+    rects.push({ x: tx - 6, y: ty - 8, w: 13, h: 12 });
   }
   return rects;
 }
@@ -10835,61 +11052,57 @@ function nearPortOrLabel(x, y, pad, rects) {
   return false;
 }
 
-// Draw the soft biome tint over the land fill, clipped to one coastline polygon.
-function drawLandTintInto(c, poly, bounds) {
+// Draw the hillshaded biome tint over the land fill, clipped to coastline polygons.
+// For Mercator we pre-bake one column-interpolated image strip or bilinearly draw in one smooth
+// stretch per latitude band so adjacent 5 km rows never leave horizontal row seams.
+function drawLandTintInto(c, bounds) {
   if (!TERRAIN.landTint) return;
-  // Pixel size and origin always come from projectLonLat, so Mercator lines up.
   const px = projectLonLat(TERRAIN.west + TERRAIN.step, 0)[0] - projectLonLat(TERRAIN.west, 0)[0];
   const originX = projectLonLat(TERRAIN.west - TERRAIN.step * 0.5, 0)[0];
   const nw = projectLonLat(TERRAIN.west, TERRAIN.north);
   const py = TERRAIN.step * CONFIG.MAP_SCALE;
   const originY = nw[1] - py * 0.5;
-  let sx0 = Math.floor((poly.minX - originX) / px);
-  let sy0, sy1;
-  if (isMercatorMap()) {
-    sy0 = Math.floor((TERRAIN.north - worldToLonLat(0, poly.minY)[1]) / TERRAIN.step);
-    sy1 = Math.ceil((TERRAIN.north - worldToLonLat(0, poly.maxY)[1]) / TERRAIN.step);
-  } else {
-    sy0 = Math.floor((poly.minY - originY) / py);
-    sy1 = Math.ceil((poly.maxY - originY) / py);
+  let sx0 = 0;
+  let sx1 = TERRAIN.w;
+  let sy0 = 0;
+  let sy1 = TERRAIN.h;
+  if (bounds) {
+    sx0 = Math.max(0, Math.floor((bounds.x0 - originX) / px) - 2);
+    sx1 = Math.min(TERRAIN.w, Math.ceil((bounds.x1 - originX) / px) + 2);
+    if (isMercatorMap()) {
+      const uTop = (TERRAIN.north - worldToLonLat(0, bounds.y0)[1]) / TERRAIN.step;
+      const uBot = (TERRAIN.north - worldToLonLat(0, bounds.y1)[1]) / TERRAIN.step;
+      sy0 = Math.max(0, Math.floor(uTop) - 2);
+      sy1 = Math.min(TERRAIN.h, Math.ceil(uBot) + 2);
+    } else {
+      sy0 = Math.max(0, Math.floor((bounds.y0 - originY) / py) - 2);
+      sy1 = Math.min(TERRAIN.h, Math.ceil((bounds.y1 - originY) / py) + 2);
+    }
   }
-  let sx1 = Math.ceil((poly.maxX - originX) / px);
-  sx0 = Math.max(0, sx0);
-  sy0 = Math.max(0, sy0);
-  sx1 = Math.min(TERRAIN.w, sx1);
-  sy1 = Math.min(TERRAIN.h, sy1);
   if (sx1 <= sx0 || sy1 <= sy0) return;
 
   if (isMercatorMap()) {
-    let mx0 = sx0;
-    let mx1 = sx1;
-    let mr0 = sy0;
-    let mr1 = sy1;
-    if (bounds) {
-      mx0 = Math.max(mx0, Math.floor((bounds.x0 - originX) / px) - 1);
-      mx1 = Math.min(mx1, Math.ceil((bounds.x1 - originX) / px) + 1);
-      const uTop = (TERRAIN.north - worldToLonLat(0, bounds.y0)[1]) / TERRAIN.step;
-      const uBot = (TERRAIN.north - worldToLonLat(0, bounds.y1)[1]) / TERRAIN.step;
-      mr0 = Math.max(mr0, Math.floor(uTop) - 1);
-      mr1 = Math.min(mr1, Math.ceil(uBot) + 1);
-    }
-    if (mx1 <= mx0 || mr1 <= mr0) return;
-    const destX = originX + mx0 * px;
-    const destW = (mx1 - mx0) * px;
+    // Fixed 16-row global latitude bands give full 2D bilinear smoothing (no 1-row banding)
+    // AND guarantee identical source/dest coordinates across adjacent tiles (zero tile seams).
+    const destX = originX + sx0 * px;
+    const destW = (sx1 - sx0) * px;
+    const bandRows = 16;
+    const b0 = Math.floor(sy0 / bandRows) * bandRows;
     c.save();
-    c.globalAlpha = 0.58;
+    c.globalAlpha = 0.66;
     c.imageSmoothingEnabled = true;
-    for (let r = mr0; r < mr1; r++) {
-      const yTop = terrainRowWorldY(r);
-      const yBot = terrainRowWorldY(r + 1);
-      c.drawImage(TERRAIN.landTint, mx0, r, mx1 - mx0, 1, destX, yTop, destW, yBot - yTop);
+    for (let r = b0; r < sy1; r += bandRows) {
+      const rEnd = Math.min(TERRAIN.h, r + bandRows);
+      const yTop = terrainRowWorldY(r - 0.5);
+      const yBot = terrainRowWorldY(rEnd - 0.5);
+      c.drawImage(TERRAIN.landTint, sx0, r, sx1 - sx0, rEnd - r, destX, yTop, destW, yBot - yTop);
     }
     c.restore();
     return;
   }
 
   c.save();
-  c.globalAlpha = 0.58;
+  c.globalAlpha = 0.66;
   c.imageSmoothingEnabled = true;
   c.drawImage(
     TERRAIN.landTint,
@@ -10899,279 +11112,629 @@ function drawLandTintInto(c, poly, bounds) {
   c.restore();
 }
 
-// Rivers as pixel ribbons over land: dark bank, mid river blue, sunlit glint,
-// and in Fine mode a thin sedge/bank accent and broken water ripples.
-function drawRiversInto(c, bounds, fine = true, tileScale = 3.6) {
+// Rivers as narrow ribbons (2-4 px) with dark banks and a small delta at the mouth, no stripes.
+// Clipped to landPolys so neither banks nor delta channels ever poke out into open sea,
+// followed by a tiny water-only cut through the shoreline contour right at each river mouth.
+function drawRiversInto(c, bounds, fine = true, tileScale = 3.6, landPolys = null) {
   if (!RIVER_LINES.length) return;
-  const width = CONFIG.RIVER_WIDTH_PX;
-  // Push each stroke a little past both ends, so the coastal rim cannot dam a mouth.
-  const over = width * 0.65;
-  const margin = width * 0.5 + over + 4;
   const pxW = 1 / Math.max(0.5, tileScale);
-  c.lineJoin = "round";
-  c.lineCap = "round";
+  const margin = 24;
+  const visible = [];
   for (let i = 0; i < RIVER_LINES.length; i++) {
     const rv = RIVER_LINES[i];
+    if (rv.kind === "channel" && rv.id.startsWith("strait_")) continue;
+    if (rv.kind === "channel" && rv.id === "christiania") continue;
     if (!riverOverlapsBounds(rv, bounds.x0 - margin, bounds.y0 - margin, bounds.x1 + margin, bounds.y1 + margin)) continue;
+    if (rv.points.length >= 2) visible.push({ rv, idx: i });
+  }
+  if (!visible.length) return;
+
+  c.save();
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  if (landPolys && landPolys.length) {
+    c.beginPath();
+    for (let i = 0; i < landPolys.length; i++) {
+      const pts = landPolys[i].drawPoints || landPolys[i].points;
+      for (let j = 0; j < pts.length; j++) {
+        if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
+        else c.lineTo(pts[j][0], pts[j][1]);
+      }
+      c.closePath();
+    }
+    c.clip();
+  }
+
+  for (let v = 0; v < visible.length; v++) {
+    const { rv, idx } = visible[v];
     const pts = rv.points;
     const n = pts.length;
+
+    // Narrow pixel-art ribbon width (2-4 px on screen): major ~1.9 world, medium ~1.5, minor ~1.2
+    const isMajor = rv.totalLen > 750 || rv.id === "po" || rv.id === "danube" || rv.id === "rhine" || rv.id === "nile" || rv.id === "nile_damietta";
+    const waterW = Math.max(pxW * 2.0, isMajor ? 1.95 : (rv.totalLen > 240 ? 1.55 : 1.25));
     const ax = pts[1][0] - pts[0][0], ay = pts[1][1] - pts[0][1];
     const al = Math.hypot(ax, ay) || 1;
-    const bx = pts[n - 1][0] - pts[n - 2][0], by = pts[n - 1][1] - pts[n - 2][1];
-    const bl = Math.hypot(bx, by) || 1;
-    c.beginPath();
-    c.moveTo(pts[0][0] - (ax / al) * over, pts[0][1] - (ay / al) * over);
-    for (let j = 0; j < n; j++) c.lineTo(pts[j][0], pts[j][1]);
-    c.lineTo(pts[n - 1][0] + (bx / bl) * over, pts[n - 1][1] + (by / bl) * over);
+    const ux = rv.mouthUx !== undefined ? rv.mouthUx : (pts[n - 1][0] - pts[n - 2][0]) / (Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]) || 1);
+    const uy = rv.mouthUy !== undefined ? rv.mouthUy : (pts[n - 1][1] - pts[n - 2][1]) / (Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]) || 1);
+    const nx = -uy, ny = ux;
 
-    // Outer earth/reed bank pixel border
-    c.strokeStyle = PALETTE[37];
-    c.lineWidth = width + pxW * 3.0;
-    c.stroke();
+    const traceRiver = () => {
+      c.beginPath();
+      c.moveTo(pts[0][0] - (ax / al) * pxW, pts[0][1] - (ay / al) * pxW);
+      for (let j = 0; j < n - 1; j++) {
+        const p0 = pts[j], p1 = pts[j + 1];
+        const sdx = p1[0] - p0[0], sdy = p1[1] - p0[1];
+        const slen = Math.hypot(sdx, sdy);
+        if (slen > 14) {
+          const mx = (p0[0] + p1[0]) * 0.5;
+          const my = (p0[1] + p1[1]) * 0.5;
+          const bend = (((j + idx) & 1) ? 1 : -1) * Math.min(1.8, slen * 0.055);
+          c.quadraticCurveTo(mx - (sdy / slen) * bend, my + (sdx / slen) * bend, p1[0], p1[1]);
+        } else {
+          c.lineTo(p1[0], p1[1]);
+        }
+      }
+      c.lineTo(pts[n - 1][0] + ux * 3, pts[n - 1][1] + uy * 3);
+    };
 
-    // Shaded deep bank edge
-    c.strokeStyle = PALETTE[17];
-    c.lineWidth = width + pxW * 1.2;
-    c.stroke();
-
-    // Main river ribbon water
-    c.strokeStyle = PALETTE[22];
-    c.lineWidth = Math.max(2, width - pxW * 1.2);
-    c.stroke();
-
-    // Inner shallow current ribbon
-    c.strokeStyle = PALETTE[24];
-    c.lineWidth = Math.max(1.2, width * 0.52);
+    // Pass A: 1 px dark earth/olive bank on each side of the river ribbon
+    traceRiver();
+    c.strokeStyle = PALETTE[98];
+    c.lineWidth = waterW + pxW * 2.1;
     c.stroke();
 
     if (fine) {
-      c.save();
-      c.setLineDash([pxW * 5, pxW * 4]);
-      c.strokeStyle = PALETTE[26];
-      c.lineWidth = Math.max(pxW * 1.3, width * 0.16);
+      c.strokeStyle = PALETTE[37];
+      c.lineWidth = waterW + pxW * 1.2;
       c.stroke();
-      c.restore();
+    }
+
+    // Small inland delta fan anchored at the true shoreline mouth (clipped strictly to land!)
+    const mX = rv.mouthX !== undefined ? rv.mouthX : pts[n - 1][0];
+    const mY = rv.mouthY !== undefined ? rv.mouthY : pts[n - 1][1];
+    let forkX = 0, forkY = 0, dSpread = 0, dReach = 0;
+    if (rv.hasDelta) {
+      const backDist = isMajor ? 10.5 : 7.0;
+      forkX = mX - ux * backDist;
+      forkY = mY - uy * backDist;
+      dSpread = isMajor ? 4.4 : 3.0;
+      dReach = backDist + 3.5;
+
+      c.beginPath();
+      c.moveTo(forkX, forkY);
+      c.quadraticCurveTo(forkX + ux * dReach * 0.52 + nx * dSpread * 0.5, forkY + uy * dReach * 0.52 + ny * dSpread * 0.5, forkX + ux * dReach + nx * dSpread, forkY + uy * dReach + ny * dSpread);
+      c.moveTo(forkX, forkY);
+      c.quadraticCurveTo(forkX + ux * dReach * 0.52 - nx * dSpread * 0.5, forkY + uy * dReach * 0.52 - ny * dSpread * 0.5, forkX + ux * dReach - nx * dSpread, forkY + uy * dReach - ny * dSpread);
+      c.strokeStyle = PALETTE[98];
+      c.lineWidth = waterW * 0.68 + pxW * 1.8;
+      c.stroke();
+
+      if (fine) {
+        c.fillStyle = PALETTE[50];
+        c.beginPath();
+        c.moveTo(forkX + ux * 2.2 + nx * 0.7, forkY + uy * 2.2 + ny * 0.7);
+        c.lineTo(mX + nx * (dSpread * 0.62), mY + ny * (dSpread * 0.62));
+        c.lineTo(mX + nx * 0.7, mY + ny * 0.7);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(forkX + ux * 2.2 - nx * 0.7, forkY + uy * 2.2 - ny * 0.7);
+        c.lineTo(mX - nx * (dSpread * 0.62), mY - ny * (dSpread * 0.62));
+        c.lineTo(mX - nx * 0.7, mY - ny * 0.7);
+        c.closePath();
+        c.fill();
+      }
+    }
+
+    // Pass B: Solid river water ribbon (uniform river blue, no stripes)
+    traceRiver();
+    c.strokeStyle = PALETTE[22];
+    c.lineWidth = waterW;
+    c.stroke();
+
+    if (rv.hasDelta) {
+      c.beginPath();
+      c.moveTo(forkX, forkY);
+      c.quadraticCurveTo(forkX + ux * dReach * 0.52 + nx * dSpread * 0.5, forkY + uy * dReach * 0.52 + ny * dSpread * 0.5, forkX + ux * dReach + nx * dSpread, forkY + uy * dReach + ny * dSpread);
+      c.moveTo(forkX, forkY);
+      c.quadraticCurveTo(forkX + ux * dReach * 0.52 - nx * dSpread * 0.5, forkY + uy * dReach * 0.52 - ny * dSpread * 0.5, forkX + ux * dReach - nx * dSpread, forkY + uy * dReach - ny * dSpread);
+      c.strokeStyle = PALETTE[22];
+      c.lineWidth = Math.max(pxW * 1.4, waterW * 0.66);
+      c.stroke();
     }
   }
+  c.restore();
+
+  // Unclipped mouth breach: erase the 1 px shoreline contour strictly where river water meets sea
+  c.save();
+  c.lineCap = "round";
+  for (let v = 0; v < visible.length; v++) {
+    const { rv } = visible[v];
+    if (!rv.hasDelta && rv.kind !== "channel") continue;
+    const isMajor = rv.totalLen > 750 || rv.id === "po" || rv.id === "danube" || rv.id === "rhine" || rv.id === "nile" || rv.id === "nile_damietta";
+    const waterW = Math.max(pxW * 2.0, isMajor ? 1.95 : (rv.totalLen > 240 ? 1.55 : 1.25));
+    const mX = rv.mouthX !== undefined ? rv.mouthX : rv.points[rv.points.length - 1][0];
+    const mY = rv.mouthY !== undefined ? rv.mouthY : rv.points[rv.points.length - 1][1];
+    const ux = rv.mouthUx || 0, uy = rv.mouthUy || 0;
+    const nx = -uy, ny = ux;
+    c.strokeStyle = PALETTE[24];
+    c.lineWidth = waterW * 0.9;
+    c.beginPath();
+    c.moveTo(mX - ux * 1.4, mY - uy * 1.4);
+    c.lineTo(mX + ux * 1.4, mY + uy * 1.4);
+    if (rv.hasDelta) {
+      const dSpread = (isMajor ? 4.4 : 3.0) * 0.72;
+      c.moveTo(mX + nx * dSpread - ux * 1.1, mY + ny * dSpread - uy * 1.1);
+      c.lineTo(mX + nx * dSpread + ux * 1.1, mY + ny * dSpread + uy * 1.1);
+      c.moveTo(mX - nx * dSpread - ux * 1.1, mY - ny * dSpread - uy * 1.1);
+      c.lineTo(mX - nx * dSpread + ux * 1.1, mY - ny * dSpread + uy * 1.1);
+    }
+    c.stroke();
+  }
+  c.restore();
 }
 
 // Register G1 map terrain & wave sprites (drawn once per scale/variant via getSprite
 // and snapped to PALETTE with pixelizeSprite).
 registerSprite("g1_hill", {
-  w: 22,
-  h: 14,
-  draw(g, p) {
+  w: 18,
+  h: 11,
+  draw(g, p, scale = 3.6) {
     const v = p.v || 0;
+    const sz = p.sz || 0; // 0 = small knoll, 1 = medium hill, 2 = broad ridge mound
     const fine = !!p.fine;
     const rocky = !!p.rocky;
     const dry = !!p.dry;
-    const baseShadow = rocky ? PALETTE[66] : (dry ? PALETTE[39] : (v & 1 ? PALETTE[39] : PALETTE[31]));
-    const nwLight = rocky ? PALETTE[70] : (dry ? PALETTE[27] : (v & 1 ? PALETTE[28] : PALETTE[48]));
-    const nwRim = rocky ? PALETTE[72] : (dry ? PALETTE[53] : PALETTE[105]);
-    const n = 2 + (v & 1);
-    const w = 18;
-    const x0 = 2;
-    const baseY = 12.5;
-    const stepW = w / n;
+    const px = 1 / Math.max(0.5, scale);
+
+    // 4-step local colour ramp + 1 px outline in a darker shade of the local colour (never thick, never black)
+    const rim = rocky ? PALETTE[72] : (dry ? PALETTE[53] : PALETTE[104]);
+    const lit = rocky ? PALETTE[70] : (dry ? PALETTE[27] : PALETTE[40]);
+    const mid = rocky ? PALETTE[68] : (dry ? PALETTE[49] : PALETTE[28]);
+    const shd = rocky ? PALETTE[66] : (dry ? PALETTE[39] : PALETTE[52]);
+    const out = rocky ? PALETTE[65] : (dry ? PALETTE[99] : PALETTE[98]);
+
+    const span = sz === 2 ? 13.6 : (sz === 1 ? 10.6 : 7.8);
+    const hgt = sz === 2 ? 4.8 : (sz === 1 ? 3.8 : 2.9);
+    const baseY = 9.8;
+    const cx = 9.0 + (((v & 3) - 1.5) * 0.45);
+    const lx = cx - span * 0.5;
+    const rx = cx + span * 0.5;
+    const crestX = cx - span * (0.08 - (v & 1) * 0.05);
+    const crestY = baseY - hgt;
 
     g.lineJoin = "round";
     g.lineCap = "round";
-    for (let i = 0; i < n; i++) {
-      const lx = x0 + i * stepW - (i > 0 ? 1.2 : 0);
-      const rx = x0 + (i + 1) * stepW + (i < n - 1 ? 0.8 : 0);
-      const mx = (lx + rx) * 0.5;
-      const h = (rocky ? 6.8 : 5.4) + (((v + i) % 3) * 0.9);
 
-      // Full mound in SE shadow tone
+    // Optional smaller companion hump behind/beside on larger variants
+    if (sz >= 1 || (v & 2)) {
+      const side = (v & 1) ? 1 : -1;
+      const sx = cx + side * span * 0.34;
+      const sw = span * 0.56;
+      const sh = hgt * 0.68;
       g.beginPath();
-      g.moveTo(lx, baseY);
-      g.quadraticCurveTo(mx, baseY - h * 1.85, rx, baseY);
+      g.moveTo(sx - sw * 0.5, baseY);
+      g.quadraticCurveTo(sx, baseY - sh * 1.85, sx + sw * 0.5, baseY);
       g.closePath();
-      g.fillStyle = baseShadow;
+      g.fillStyle = shd;
       g.fill();
 
-      // NW sunlit face (top-left light from NW)
       g.beginPath();
-      g.moveTo(lx + 0.5, baseY - 0.3);
-      g.quadraticCurveTo(mx - stepW * 0.12, baseY - h * 1.78, mx + stepW * 0.08, baseY - h * 0.85);
-      g.lineTo(mx - stepW * 0.06, baseY - 0.3);
+      g.moveTo(sx - sw * 0.48, baseY - 0.15);
+      g.quadraticCurveTo(sx - sw * 0.12, baseY - sh * 1.78, sx + sw * 0.04, baseY - sh * 0.88);
+      g.lineTo(sx - sw * 0.05, baseY - 0.15);
       g.closePath();
-      g.fillStyle = nwLight;
+      g.fillStyle = mid;
       g.fill();
 
-      if (fine) {
-        g.strokeStyle = nwRim;
-        g.lineWidth = 0.85;
-        g.beginPath();
-        g.moveTo(lx + 0.9, baseY - 1.1);
-        g.quadraticCurveTo(mx - stepW * 0.14, baseY - h * 1.68, mx + 0.2, baseY - h * 0.92);
-        g.stroke();
-      }
-
-      // Crisp dark ridge contour (open at bottom so hills blend into the land)
-      g.strokeStyle = PALETTE[37];
-      g.lineWidth = 0.95;
+      g.strokeStyle = out;
+      g.lineWidth = px * 0.95;
       g.beginPath();
-      g.moveTo(lx, baseY - 0.2);
-      g.quadraticCurveTo(mx, baseY - h * 1.85, rx, baseY - 0.2);
+      g.moveTo(sx - sw * 0.5, baseY - 0.15);
+      g.quadraticCurveTo(sx, baseY - sh * 1.85, sx + sw * 0.5, baseY - 0.15);
       g.stroke();
     }
+
+    // Step 4 (darkest fill): SE shadow slope
+    g.beginPath();
+    g.moveTo(lx, baseY);
+    g.quadraticCurveTo(crestX, baseY - hgt * 1.9, rx, baseY);
+    g.closePath();
+    g.fillStyle = shd;
+    g.fill();
+
+    // Step 3: mid-tone central spine transition
+    g.beginPath();
+    g.moveTo(lx + span * 0.05, baseY - 0.1);
+    g.quadraticCurveTo(crestX - span * 0.04, baseY - hgt * 1.86, crestX + span * 0.18, baseY - 0.1);
+    g.closePath();
+    g.fillStyle = mid;
+    g.fill();
+
+    // Step 2: NW sunlit left face
+    g.beginPath();
+    g.moveTo(lx + span * 0.04, baseY - 0.15);
+    g.quadraticCurveTo(crestX - span * 0.15, baseY - hgt * 1.82, crestX + span * 0.02, crestY + hgt * 0.14);
+    g.lineTo(crestX - span * 0.06, baseY - 0.15);
+    g.closePath();
+    g.fillStyle = lit;
+    g.fill();
+
+    // Step 1: Fine sunlit NW crest highlight + subtle ridge crease
+    if (fine) {
+      g.strokeStyle = rim;
+      g.lineWidth = px * 1.05;
+      g.beginPath();
+      g.moveTo(lx + span * 0.14, baseY - hgt * 0.34);
+      g.quadraticCurveTo(crestX - span * 0.14, baseY - hgt * 1.72, crestX, crestY + px * 0.6);
+      g.stroke();
+    }
+
+    // 1 px local-shade outline along upper slopes (open at bottom so hills sit inside the terrain)
+    g.strokeStyle = out;
+    g.lineWidth = px * 0.98;
+    g.beginPath();
+    g.moveTo(lx, baseY - 0.2);
+    g.quadraticCurveTo(crestX, baseY - hgt * 1.9, rx, baseY - 0.2);
+    g.stroke();
   }
 });
 
 registerSprite("g1_peak", {
-  w: 26,
-  h: 22,
-  draw(g, p) {
+  w: 22,
+  h: 17,
+  draw(g, p, scale = 3.6) {
     const v = p.v || 0;
+    const sz = p.sz || 0; // 0 = upland crag, 1 = mountain peak, 2 = high alpine summit
     const snow = !!p.snow;
-    const high = !!p.high;
     const fine = !!p.fine;
-    const cx = 13 + ((v % 3) - 1) * 1.1;
-    const baseY = 20.5;
-    const half = high ? 10.5 : 8.8;
-    const h = high ? 16.5 : 13.0;
-    const peakY = baseY - h;
+    const px = 1 / Math.max(0.5, scale);
+
+    // Grey rock ramp (lit from NW -> dark right SE face) + 1 px darker slate-rock outline
+    const rockBright = PALETTE[232]; // sunlit cool limestone/granite NW highlight
+    const rockLit = PALETTE[248];    // bright NW grey rock face
+    const rockMid = PALETTE[246];    // mid grey rock facet
+    const rockShd = PALETTE[244];    // dark SE grey rock face
+    const rockOut = PALETTE[242];    // 1 px darker grey-rock outline (not black, not brown)
+    const snowLit = PALETTE[75];     // sunlit NW snow cap
+    const snowMid = PALETTE[234];    // cool snow mid-tone
+    const snowShd = PALETTE[231];    // blue-grey SE shaded snow
+
+    const baseY = 15.6;
+    const half = sz === 2 ? 8.2 : (sz === 1 ? 6.6 : 5.1);
+    const hgt = sz === 2 ? 12.2 : (sz === 1 ? 9.4 : 7.0);
+    const cx = 11.0 + (((v & 3) - 1.5) * 0.55);
+    const peakY = baseY - hgt;
+    const ridgeX = cx + ((v & 1) ? -0.55 : 0.45);
 
     g.lineJoin = "round";
     g.lineCap = "round";
 
-    // Optional secondary shoulder peak on high mountains
-    if (high) {
-      const sx = cx + (v & 1 ? 4.8 : -4.8);
-      const sy = peakY + 5.2;
+    // Secondary rocky shoulder spur so ridge peaks interlock naturally
+    if (sz >= 1 || (v & 1)) {
+      const side = (v & 2) ? 1 : -1;
+      const sx = cx + side * half * 0.56;
+      const shHalf = half * 0.58;
+      const sy = baseY - hgt * 0.64;
+
       g.beginPath();
-      g.moveTo(sx - 5.5, baseY);
+      g.moveTo(sx - shHalf, baseY);
       g.lineTo(sx, sy);
-      g.lineTo(sx + 5.5, baseY);
+      g.lineTo(sx + shHalf, baseY);
       g.closePath();
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.rockDark;
+      g.fillStyle = rockShd;
       g.fill();
+
       g.beginPath();
-      g.moveTo(sx - 5.0, baseY - 0.4);
-      g.lineTo(sx, sy + 0.6);
-      g.lineTo(sx - 0.4, baseY - 0.4);
+      g.moveTo(sx - shHalf + px * 0.8, baseY - 0.2);
+      g.lineTo(sx, sy + px * 0.5);
+      g.lineTo(sx + shHalf * 0.08, baseY - 0.2);
       g.closePath();
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.mid;
+      g.fillStyle = side < 0 ? rockLit : rockMid;
       g.fill();
-      g.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
-      g.lineWidth = 0.95;
+
+      g.strokeStyle = rockOut;
+      g.lineWidth = px * 0.95;
       g.beginPath();
-      g.moveTo(sx - 5.5, baseY - 0.2);
+      g.moveTo(sx - shHalf, baseY - 0.2);
       g.lineTo(sx, sy);
-      g.lineTo(sx + 5.5, baseY - 0.2);
+      g.lineTo(sx + shHalf, baseY - 0.2);
       g.stroke();
     }
 
-    // Main rocky mountain body (SE shaded slate/brown rock)
+    // Step 4: Main mountain SE dark grey rock face
     g.beginPath();
     g.moveTo(cx - half, baseY);
+    g.lineTo(cx - half * 0.42, peakY + hgt * 0.36);
     g.lineTo(cx, peakY);
+    g.lineTo(cx + half * 0.46, peakY + hgt * 0.38);
     g.lineTo(cx + half, baseY);
     g.closePath();
-    g.fillStyle = TERRAIN_GLYPH_COLOURS.rockDark;
+    g.fillStyle = rockShd;
     g.fill();
 
-    // NW sunlit rocky slope
-    const ridgeMidX = cx + ((v & 1) ? -0.8 : 0.6);
+    // Step 3: Central crag facet in mid grey rock
     g.beginPath();
-    g.moveTo(cx - half + 0.8, baseY - 0.4);
-    g.lineTo(cx, peakY + 0.7);
-    g.lineTo(ridgeMidX, baseY - 0.4);
+    g.moveTo(cx - half * 0.35, baseY - 0.15);
+    g.lineTo(cx, peakY + px * 0.4);
+    g.lineTo(ridgeX + half * 0.28, baseY - 0.15);
     g.closePath();
-    g.fillStyle = TERRAIN_GLYPH_COLOURS.light;
+    g.fillStyle = rockMid;
     g.fill();
 
+    // Step 2: Bright NW sunlit grey rock face
+    g.beginPath();
+    g.moveTo(cx - half + px * 0.7, baseY - 0.15);
+    g.lineTo(cx - half * 0.42, peakY + hgt * 0.36);
+    g.lineTo(cx, peakY + px * 0.4);
+    g.lineTo(ridgeX - half * 0.04, peakY + hgt * 0.52);
+    g.lineTo(ridgeX - half * 0.14, baseY - 0.15);
+    g.closePath();
+    g.fillStyle = rockLit;
+    g.fill();
+
+    // Step 1 (Fine): sunlit NW arête highlight + dark rock couloir fissure
     if (fine) {
-      // Rocky crag facet along central ridge
+      g.strokeStyle = rockBright;
+      g.lineWidth = px * 1.0;
       g.beginPath();
-      g.moveTo(cx, peakY + 1.2);
-      g.lineTo(ridgeMidX - 2.1, baseY - h * 0.42);
-      g.lineTo(ridgeMidX + 0.9, baseY - h * 0.24);
-      g.closePath();
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.mid;
-      g.fill();
+      g.moveTo(cx - half * 0.72, baseY - hgt * 0.25);
+      g.lineTo(cx - half * 0.40, peakY + hgt * 0.37);
+      g.lineTo(cx - px * 0.3, peakY + px * 0.8);
+      g.stroke();
+
+      g.strokeStyle = rockOut;
+      g.lineWidth = px * 0.9;
+      g.beginPath();
+      g.moveTo(cx + px * 0.2, peakY + hgt * 0.22);
+      g.lineTo(ridgeX + half * 0.12, peakY + hgt * 0.58);
+      g.stroke();
     }
 
+    // Snow cap on highest peaks (NW sunlit white + SE cool blue-grey shadow)
     if (snow) {
-      const t = high ? 0.40 : 0.30;
-      const capY = peakY + h * t;
-      const lx = cx - half * t;
-      const rx = cx + half * t;
-      // SE shaded snow side
+      const t = sz === 2 ? 0.40 : 0.32;
+      const capY = peakY + hgt * t;
+      const lx = cx - half * t * 1.05;
+      const rx = cx + half * t * 1.05;
+
+      // SE shaded snow face
       g.beginPath();
       g.moveTo(cx, peakY);
       g.lineTo(lx, capY);
-      g.lineTo(cx - 1.4, capY - 0.9);
-      g.lineTo(cx + 0.8, capY + 1.1);
-      g.lineTo(rx, capY);
+      g.lineTo(cx - half * 0.10, capY + hgt * 0.07);
+      g.lineTo(cx + half * 0.08, capY - hgt * 0.04);
+      g.lineTo(rx, capY + hgt * 0.03);
       g.closePath();
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.snowShade;
+      g.fillStyle = snowShd;
       g.fill();
-      // NW bright sunlit snow cap
+
+      // Mid snow transition
+      if (fine) {
+        g.beginPath();
+        g.moveTo(cx, peakY);
+        g.lineTo(lx + half * 0.08, capY);
+        g.lineTo(cx + half * 0.05, capY + hgt * 0.04);
+        g.closePath();
+        g.fillStyle = snowMid;
+        g.fill();
+      }
+
+      // NW bright sunlit snow face
       g.beginPath();
       g.moveTo(cx, peakY);
       g.lineTo(lx, capY);
-      g.lineTo(cx - 0.3, capY + 0.5);
+      g.lineTo(cx - half * 0.06, capY + hgt * 0.06);
+      g.lineTo(cx + px * 0.2, peakY + hgt * (t * 0.68));
       g.closePath();
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.snow;
+      g.fillStyle = snowLit;
       g.fill();
     }
 
-    // Crisp rocky outline on the two upper slopes
-    g.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
-    g.lineWidth = 1.05;
+    // 1 px darker grey-rock outline along the upper slopes only
+    g.strokeStyle = rockOut;
+    g.lineWidth = px * 0.98;
     g.beginPath();
     g.moveTo(cx - half, baseY - 0.2);
+    g.lineTo(cx - half * 0.42, peakY + hgt * 0.36);
     g.lineTo(cx, peakY);
+    g.lineTo(cx + half * 0.46, peakY + hgt * 0.38);
     g.lineTo(cx + half, baseY - 0.2);
     g.stroke();
   }
 });
 
 registerSprite("g1_rock", {
-  w: 12,
-  h: 8,
-  draw(g, p) {
+  w: 10,
+  h: 7,
+  draw(g, p, scale = 3.6) {
     const v = p.v || 0;
     const fine = !!p.fine;
-    g.fillStyle = TERRAIN_GLYPH_COLOURS.rockDark;
-    g.fillRect(2, 3, 7, 3);
-    g.fillStyle = TERRAIN_GLYPH_COLOURS.light;
-    g.fillRect(2, 2, 4, 2);
+    const px = 1 / Math.max(0.5, scale);
+    // Grey high-ground talus/outcrop with NW light, SE shadow, and 1 px slate outline
+    g.fillStyle = PALETTE[244];
+    g.beginPath();
+    g.moveTo(1.8, 5.4);
+    g.lineTo(3.6, 2.2);
+    g.lineTo(6.8, 2.8);
+    g.lineTo(8.2, 5.4);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = PALETTE[248];
+    g.beginPath();
+    g.moveTo(2.0, 5.2);
+    g.lineTo(3.6, 2.3);
+    g.lineTo(5.1, 3.4);
+    g.lineTo(4.6, 5.2);
+    g.closePath();
+    g.fill();
+
     if (fine && (v & 1)) {
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.mid;
-      g.fillRect(7, 4, 3, 2);
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.outline;
-      g.fillRect(2, 5, 8, 1);
-    } else {
-      g.fillStyle = TERRAIN_GLYPH_COLOURS.outline;
-      g.fillRect(2, 5, 7, 1);
+      g.fillStyle = PALETTE[232];
+      g.fillRect(3.1, 2.5, 1.4, 1.1);
     }
+
+    g.strokeStyle = PALETTE[242];
+    g.lineWidth = px * 0.95;
+    g.beginPath();
+    g.moveTo(1.8, 5.3);
+    g.lineTo(3.6, 2.2);
+    g.lineTo(6.8, 2.8);
+    g.lineTo(8.2, 5.3);
+    g.stroke();
+  }
+});
+
+registerSprite("g1_tree", {
+  w: 11,
+  h: 10,
+  draw(g, p, scale = 3.6) {
+    const kind = p.k || 0; // 0 = round deciduous/olive, 1 = conifer, 2 = cypress
+    const v = p.v || 0;
+    const fine = !!p.fine;
+    const px = 1 / Math.max(0.5, scale);
+    g.lineJoin = "round";
+    g.lineCap = "round";
+
+    if (kind === 1) {
+      // Boreal / alpine conifer with NW sunlit left boughs & 1 px dark pine outline
+      g.beginPath();
+      g.moveTo(5.5, 1.4);
+      g.lineTo(8.4, 8.4);
+      g.lineTo(2.6, 8.4);
+      g.closePath();
+      g.fillStyle = PALETTE[32];
+      g.fill();
+
+      g.beginPath();
+      g.moveTo(5.5, 1.6);
+      g.lineTo(5.6, 8.2);
+      g.lineTo(2.9, 8.2);
+      g.closePath();
+      g.fillStyle = PALETTE[31];
+      g.fill();
+
+      if (fine) {
+        g.fillStyle = PALETTE[30];
+        g.fillRect(4.3, 3.0, 1.1, 2.4);
+      }
+
+      g.strokeStyle = PALETTE[82];
+      g.lineWidth = px * 0.92;
+      g.beginPath();
+      g.moveTo(2.6, 8.3);
+      g.lineTo(5.5, 1.4);
+      g.lineTo(8.4, 8.3);
+      g.stroke();
+      return;
+    }
+
+    if (kind === 2) {
+      // Mediterranean cypress spire
+      g.beginPath();
+      g.moveTo(5.5, 1.2);
+      g.quadraticCurveTo(7.5, 5.2, 6.2, 8.5);
+      g.lineTo(4.8, 8.5);
+      g.quadraticCurveTo(3.5, 5.2, 5.5, 1.2);
+      g.closePath();
+      g.fillStyle = PALETTE[43];
+      g.fill();
+
+      g.beginPath();
+      g.moveTo(5.5, 1.4);
+      g.quadraticCurveTo(4.0, 5.0, 4.9, 8.3);
+      g.lineTo(5.6, 8.3);
+      g.closePath();
+      g.fillStyle = PALETTE[45];
+      g.fill();
+
+      g.strokeStyle = PALETTE[82];
+      g.lineWidth = px * 0.9;
+      g.beginPath();
+      g.moveTo(4.8, 8.4);
+      g.quadraticCurveTo(3.5, 5.2, 5.5, 1.2);
+      g.quadraticCurveTo(7.5, 5.2, 6.2, 8.4);
+      g.stroke();
+      return;
+    }
+
+    // Small pixel-art tree / copse (replaces giant cartoon circles)
+    const olive = !!(p.olive);
+    const shd = olive ? PALETTE[52] : PALETTE[31];
+    const mid = olive ? PALETTE[28] : PALETTE[30];
+    const lit = olive ? PALETTE[40] : PALETTE[48];
+    const out = olive ? PALETTE[98] : PALETTE[83];
+    const r = 2.5 + (v & 1) * 0.4;
+    const cx = 5.5;
+    const cy = 5.4;
+
+    // Trunk hint
+    g.fillStyle = PALETTE[65];
+    g.fillRect(cx - 0.45, cy + r * 0.65, 0.9, 1.5);
+
+    // SE shadow canopy
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fillStyle = shd;
+    g.fill();
+
+    // Mid crown
+    g.beginPath();
+    g.arc(cx - r * 0.14, cy - r * 0.12, r * 0.82, 0, Math.PI * 2);
+    g.fillStyle = mid;
+    g.fill();
+
+    // NW sunlit crown puff
+    g.beginPath();
+    g.arc(cx - r * 0.34, cy - r * 0.34, r * 0.50, 0, Math.PI * 2);
+    g.fillStyle = lit;
+    g.fill();
+
+    if (fine && (v & 2)) {
+      g.fillStyle = olive ? PALETTE[104] : PALETTE[105];
+      g.fillRect(cx - r * 0.55, cy - r * 0.55, px * 1.2, px * 1.2);
+    }
+
+    // 1 px darker local-green outline
+    g.strokeStyle = out;
+    g.lineWidth = px * 0.92;
+    g.beginPath();
+    g.arc(cx, cy, r, Math.PI * 0.82, Math.PI * 2.18);
+    g.stroke();
   }
 });
 
 registerSprite("g1_scrub", {
-  w: 8,
-  h: 6,
-  draw(g, p) {
+  w: 6,
+  h: 4,
+  draw(g, p, scale = 3.6) {
     const v = p.v || 0;
     const dry = !!p.dry;
     const fine = !!p.fine;
-    const dark = dry ? PALETTE[39] : PALETTE[32];
+    const px = 1 / Math.max(0.5, scale);
+    const out = dry ? PALETTE[99] : PALETTE[84];
+    const shd = dry ? PALETTE[39] : PALETTE[31];
     const lit = dry ? PALETTE[40] : PALETTE[48];
-    // Compact pixel-art scrub dot cluster with NW light + SE shadow pixel
-    g.fillStyle = PALETTE[37];
-    g.fillRect(3, 3, 2, 1);
-    g.fillStyle = dark;
-    g.fillRect(2, 2, 3, 1);
+    // Delicate 2-3 px rounded pixel-art scrub tuft with NW light & local-green shadow
+    g.fillStyle = shd;
+    g.beginPath();
+    g.arc(2.6, 2.3, 1.05, 0, Math.PI * 2);
+    g.fill();
     g.fillStyle = lit;
-    g.fillRect(2, 1, 2, 1);
+    g.beginPath();
+    g.arc(2.25, 1.95, 0.72, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = out;
+    g.fillRect(2.6, 2.7, px * 1.1, px * 0.9);
     if (fine && (v & 1)) {
-      g.fillStyle = dark;
-      g.fillRect(5, 3, 2, 1);
+      g.fillStyle = shd;
+      g.beginPath();
+      g.arc(4.2, 2.6, 0.75, 0, Math.PI * 2);
+      g.fill();
       g.fillStyle = lit;
-      g.fillRect(5, 2, 1, 1);
+      g.fillRect(3.8, 2.1, px * 1.1, px * 1.1);
     }
   }
 });
@@ -11233,199 +11796,156 @@ function blitTileSprite(c, spr, wx, wy, scale, anchorY = 0.85) {
   c.drawImage(spr, wx - lw * 0.5, wy - lh * anchorY, lw, lh);
 }
 
-function drawPeakGlyph(c, x, baseY, w, h, seed, snow, fine = true, scale = 3.6, high = false) {
-  const spr = getSprite("g1_peak", { v: seed & 3, snow: !!snow, high: !!high, fine: !!fine }, scale * (w / 18));
-  blitTileSprite(c, spr, x, baseY, scale * (w / 18), 0.93);
+function drawPeakGlyph(c, x, baseY, sz, seed, snow, fine = true, scale = 3.6) {
+  const spr = getSprite("g1_peak", { v: seed & 3, sz, snow: !!snow, fine: !!fine }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.92);
 }
 
-function drawHillsGlyph(c, x, baseY, w, h, seed, fine = true, scale = 3.6, rocky = false, dry = false) {
-  const spr = getSprite("g1_hill", { v: seed & 3, rocky: !!rocky, dry: !!dry, fine: !!fine }, scale * (w / 15));
-  blitTileSprite(c, spr, x, baseY, scale * (w / 15), 0.9);
+function drawHillsGlyph(c, x, baseY, sz, seed, fine = true, scale = 3.6, rocky = false, dry = false) {
+  const spr = getSprite("g1_hill", { v: seed & 3, sz, rocky: !!rocky, dry: !!dry, fine: !!fine }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.89);
 }
 
-// Small vegetation glyphs for low ground (docs/MAP-EYECANDY.md Part C).
-function vegOutline(c, width) {
-  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
-  c.lineWidth = Math.max(0.8, width * 0.13);
+// Small vegetation glyphs for low ground (pixel-art scaled via getSprite / 1 px local outlines).
+function vegOutline(c, scale = 3.6, color = PALETTE[83]) {
+  c.strokeStyle = color;
+  c.lineWidth = 1 / Math.max(0.5, scale);
 }
 
-function drawBushGlyph(c, x, baseY, r, seed) {
-  const n = 1 + (seed & 1);
-  for (let i = 0; i < n; i++) {
-    const bx = x + (i - (n - 1) * 0.5) * r * 1.5;
-    const br = r * (1 - i * 0.14);
-    c.beginPath();
-    c.arc(bx, baseY - br, br, 0, Math.PI * 2);
-    c.fillStyle = VEGETATION_COLOURS.bush;
-    c.fill();
-    vegOutline(c, br);
-    c.stroke();
-  }
+function drawBushGlyph(c, x, baseY, r, seed, scale = 3.6) {
+  const spr = getSprite("g1_scrub", { v: seed & 3, dry: true, fine: true }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.85);
 }
 
-function drawRoundTreeGlyph(c, x, baseY, r, shade, light) {
-  c.beginPath();
-  c.arc(x, baseY - r, r, 0, Math.PI * 2);
-  c.fillStyle = shade;
-  c.fill();
-  c.beginPath();
-  c.arc(x - r * 0.3, baseY - r * 1.3, r * 0.52, 0, Math.PI * 2);
-  c.fillStyle = light;
-  c.fill();
-  c.beginPath();
-  c.arc(x, baseY - r, r, 0, Math.PI * 2);
-  vegOutline(c, r);
-  c.stroke();
+function drawRoundTreeGlyph(c, x, baseY, olive, seed, fine = true, scale = 3.6) {
+  const spr = getSprite("g1_tree", { k: 0, olive: !!olive, v: seed & 3, fine: !!fine }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.86);
 }
 
-function drawCypressGlyph(c, x, baseY, w, h) {
-  c.beginPath();
-  c.moveTo(x, baseY - h);
-  c.quadraticCurveTo(x + w * 0.75, baseY - h * 0.4, x + w * 0.1, baseY);
-  c.lineTo(x - w * 0.1, baseY);
-  c.quadraticCurveTo(x - w * 0.75, baseY - h * 0.4, x, baseY - h);
-  c.closePath();
-  c.fillStyle = VEGETATION_COLOURS.cypress;
-  c.fill();
-  vegOutline(c, w * 0.4);
-  c.stroke();
+function drawCypressGlyph(c, x, baseY, seed, fine = true, scale = 3.6) {
+  const spr = getSprite("g1_tree", { k: 2, v: seed & 3, fine: !!fine }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.88);
 }
 
-function drawConiferGlyph(c, x, baseY, w, h) {
-  c.beginPath();
-  c.moveTo(x, baseY - h);
-  c.lineTo(x + w * 0.5, baseY);
-  c.lineTo(x - w * 0.5, baseY);
-  c.closePath();
-  c.fillStyle = VEGETATION_COLOURS.conifer;
-  c.fill();
-  vegOutline(c, w);
-  c.stroke();
+function drawConiferGlyph(c, x, baseY, seed, fine = true, scale = 3.6) {
+  const spr = getSprite("g1_tree", { k: 1, v: seed & 3, fine: !!fine }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.88);
 }
 
-function drawPineGlyph(c, x, baseY, w, h) {
-  c.strokeStyle = VEGETATION_COLOURS.oliveShade;
-  c.lineWidth = Math.max(1, w * 0.12);
+function drawPineGlyph(c, x, baseY, w, h, scale = 3.6) {
+  const px = 1 / Math.max(0.5, scale);
+  c.strokeStyle = PALETTE[65];
+  c.lineWidth = px * 1.1;
   c.beginPath();
   c.moveTo(x, baseY);
   c.lineTo(x, baseY - h * 0.55);
   c.stroke();
   c.beginPath();
-  c.ellipse(x, baseY - h * 0.62, w * 0.55, h * 0.22, 0, 0, Math.PI * 2);
-  c.fillStyle = VEGETATION_COLOURS.cypress;
+  c.ellipse(x, baseY - h * 0.62, w * 0.45, h * 0.20, 0, 0, Math.PI * 2);
+  c.fillStyle = PALETTE[43];
   c.fill();
-  vegOutline(c, w);
+  vegOutline(c, scale, PALETTE[82]);
   c.stroke();
 }
 
-function drawTuftGlyph(c, x, baseY, h, seed) {
+function drawTuftGlyph(c, x, baseY, h, seed, scale = 3.6) {
+  const px = 1 / Math.max(0.5, scale);
   c.strokeStyle = VEGETATION_COLOURS.grass;
-  c.lineWidth = Math.max(0.8, h * 0.13);
+  c.lineWidth = px;
   c.lineCap = "round";
   c.beginPath();
   for (let i = 0; i < 3; i++) {
-    const ox = (i - 1) * h * 0.3;
+    const ox = (i - 1) * h * 0.25;
     c.moveTo(x + ox, baseY);
-    c.lineTo(x + ox + (((seed >>> i) & 3) - 1.5) * h * 0.12, baseY - h * (0.65 + i * 0.12));
+    c.lineTo(x + ox + (((seed >>> i) & 3) - 1.5) * h * 0.10, baseY - h * (0.55 + i * 0.1));
   }
   c.stroke();
 }
 
-function drawDuneGlyph(c, x, baseY, w, h, seed) {
+function drawDuneGlyph(c, x, baseY, w, h, seed, scale = 3.6) {
+  const px = 1 / Math.max(0.5, scale);
   c.strokeStyle = VEGETATION_COLOURS.dune;
-  c.lineWidth = Math.max(1, w * 0.09);
+  c.lineWidth = px * 1.05;
   c.lineCap = "round";
   const n = 2 + (seed & 1);
   for (let i = 0; i < n; i++) {
-    const off = (i - (n - 1) * 0.5) * w * 0.6;
-    const yy = baseY - i * h * 0.4;
+    const off = (i - (n - 1) * 0.5) * w * 0.5;
+    const yy = baseY - i * h * 0.35;
     c.beginPath();
-    c.moveTo(x + off - w * 0.3, yy);
-    c.quadraticCurveTo(x + off, yy - h * 0.8, x + off + w * 0.3, yy);
+    c.moveTo(x + off - w * 0.26, yy);
+    c.quadraticCurveTo(x + off, yy - h * 0.65, x + off + w * 0.26, yy);
     c.stroke();
   }
 }
 
-function drawPalmGlyph(c, x, baseY, w, h) {
-  c.strokeStyle = VEGETATION_COLOURS.oliveShade;
-  c.lineWidth = Math.max(0.9, w * 0.1);
+function drawPalmGlyph(c, x, baseY, w, h, scale = 3.6) {
+  const px = 1 / Math.max(0.5, scale);
+  c.strokeStyle = PALETTE[65];
+  c.lineWidth = px;
   c.beginPath();
   c.moveTo(x, baseY);
-  c.quadraticCurveTo(x + w * 0.12, baseY - h * 0.55, x, baseY - h);
+  c.quadraticCurveTo(x + w * 0.10, baseY - h * 0.55, x, baseY - h);
   c.stroke();
   c.strokeStyle = VEGETATION_COLOURS.crown;
-  c.lineWidth = Math.max(0.8, w * 0.09);
+  c.lineWidth = px;
   c.beginPath();
   for (let i = 0; i < 4; i++) {
     const a = Math.PI * (0.15 + i * 0.9);
     c.moveTo(x, baseY - h);
-    c.quadraticCurveTo(x + Math.cos(a) * w * 0.4, baseY - h - h * 0.18, x + Math.cos(a) * w * 0.65, baseY - h + h * 0.12);
+    c.quadraticCurveTo(x + Math.cos(a) * w * 0.35, baseY - h - h * 0.15, x + Math.cos(a) * w * 0.55, baseY - h + h * 0.10);
   }
   c.stroke();
 }
 
-function drawReedsGlyph(c, x, baseY, h, seed) {
-  c.strokeStyle = VEGETATION_COLOURS.cypress;
-  c.lineWidth = Math.max(0.8, h * 0.1);
+function drawReedsGlyph(c, x, baseY, h, seed, scale = 3.6) {
+  const px = 1 / Math.max(0.5, scale);
+  c.strokeStyle = PALETTE[43];
+  c.lineWidth = px;
   c.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const ox = (i - 1.5) * h * 0.22;
-    const lean = ((seed >>> i) & 1) ? h * 0.12 : -h * 0.12;
+  for (let i = 0; i < 3; i++) {
+    const ox = (i - 1) * h * 0.22;
+    const lean = ((seed >>> i) & 1) ? h * 0.10 : -h * 0.10;
     c.moveTo(x + ox, baseY);
-    c.lineTo(x + ox + lean, baseY - h * (0.65 + ((seed >>> i) & 3) * 0.1));
+    c.lineTo(x + ox + lean, baseY - h * (0.55 + ((seed >>> i) & 3) * 0.08));
   }
   c.stroke();
-  c.fillStyle = VEGETATION_COLOURS.marsh;
-  c.beginPath();
-  c.arc(x + h * 0.5, baseY - h * 0.12, h * 0.12, 0, Math.PI * 2);
-  c.fill();
 }
 
-function drawStoneGlyph(c, x, baseY, w, h, seed) {
-  c.fillStyle = VEGETATION_COLOURS.moss;
-  c.beginPath();
-  c.ellipse(x, baseY - h * 0.3, w * 0.35, h * 0.3, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
-  c.lineWidth = Math.max(0.7, w * 0.06);
-  c.stroke();
-  if (seed & 1) {
-    c.fillStyle = PALETTE[15];
-    c.beginPath();
-    c.ellipse(x + w * 0.5, baseY - h * 0.25, w * 0.18, h * 0.16, 0, 0, Math.PI * 2);
-    c.fill();
-  }
+function drawStoneGlyph(c, x, baseY, seed, fine = true, scale = 3.6) {
+  const spr = getSprite("g1_rock", { v: seed & 3, fine: !!fine }, scale);
+  blitTileSprite(c, spr, x, baseY, scale, 0.85);
 }
 
 function drawFieldGlyph(c, x, baseY, cw, seed) {
   c.save();
-  c.globalAlpha = 0.5;
+  c.globalAlpha = 0.42;
   c.fillStyle = (seed & 1) ? BIOME_TINTS[12] : VEGETATION_COLOURS.fieldLight;
-  const fw = Math.min(cw * 0.45, 11);
+  const fw = Math.min(cw * 0.38, 8.5);
   c.beginPath();
   c.moveTo(x - fw, baseY);
-  c.lineTo(x + fw, baseY - fw * 0.4);
-  c.lineTo(x + fw * 0.75, baseY - fw * 1.0);
-  c.lineTo(x - fw * 0.85, baseY - fw * 0.55);
+  c.lineTo(x + fw, baseY - fw * 0.36);
+  c.lineTo(x + fw * 0.72, baseY - fw * 0.92);
+  c.lineTo(x - fw * 0.82, baseY - fw * 0.50);
   c.closePath();
   c.fill();
   c.restore();
 }
 
-function drawFarmGlyph(c, x, baseY, w) {
-  const bw = Math.max(3, w * 0.22);
-  const bh = bw * 1.2;
+function drawFarmGlyph(c, x, baseY, w, scale = 3.6) {
+  const px = 1 / Math.max(0.5, scale);
+  const bw = Math.max(2.6, w * 0.20);
+  const bh = bw * 1.05;
   c.fillStyle = PALETTE[249];
   c.fillRect(x - bw * 0.5, baseY - bh, bw, bh);
-  c.fillStyle = TERRAIN_GLYPH_COLOURS.shadow;
+  c.fillStyle = PALETTE[120];
   c.beginPath();
-  c.moveTo(x - bw * 0.7, baseY - bh);
-  c.lineTo(x, baseY - bh * 1.7);
-  c.lineTo(x + bw * 0.7, baseY - bh);
+  c.moveTo(x - bw * 0.65, baseY - bh);
+  c.lineTo(x, baseY - bh * 1.6);
+  c.lineTo(x + bw * 0.65, baseY - bh);
   c.closePath();
   c.fill();
-  c.strokeStyle = TERRAIN_GLYPH_COLOURS.outline;
-  c.lineWidth = Math.max(0.6, w * 0.04);
+  c.strokeStyle = PALETTE[65];
+  c.lineWidth = px * 0.9;
   c.strokeRect(x - bw * 0.5, baseY - bh, bw, bh);
 }
 
@@ -11447,61 +11967,61 @@ function isNearCoastCell(row, col) {
   return false;
 }
 
-function drawVegetationGlyph(c, x, baseY, hash, biome, v, cw, nearCoast) {
-  const r = (3.5 + (hash & 3) * 1.0) * v;
+function drawVegetationGlyph(c, x, baseY, hash, biome, v, cw, nearCoast, fine = true, scale = 3.6) {
+  const r = (2.6 + (hash & 3) * 0.65) * v;
   switch (biome) {
-    case 1: // Med scrub: bushes, sometimes a small olive tree
-      if ((hash & 7) === 0) drawRoundTreeGlyph(c, x, baseY, r * 1.1, VEGETATION_COLOURS.oliveShade, VEGETATION_COLOURS.oliveLight);
-      else drawBushGlyph(c, x, baseY, r, hash);
+    case 1: // Med scrub: pixel scrub clusters, sometimes a small olive tree
+      if ((hash & 7) === 0) drawRoundTreeGlyph(c, x, baseY, true, hash, fine, scale);
+      else drawBushGlyph(c, x, baseY, r, hash, scale);
       break;
     case 2: { // Med woodland: olive, cypress or umbrella pine
       const pick = hash % 3;
-      if (pick === 0) drawCypressGlyph(c, x, baseY, r * 1.1, r * 3.0);
-      else if (pick === 1) drawPineGlyph(c, x, baseY, r * 2.1, r * 2.4);
-      else drawRoundTreeGlyph(c, x, baseY, r * 1.15, VEGETATION_COLOURS.oliveShade, VEGETATION_COLOURS.oliveLight);
+      if (pick === 0) drawCypressGlyph(c, x, baseY, hash, fine, scale);
+      else if (pick === 1) drawPineGlyph(c, x, baseY, r * 2.1, r * 2.2, scale);
+      else drawRoundTreeGlyph(c, x, baseY, true, hash, fine, scale);
       break;
     }
-    case 3: { // deciduous woodland: small groups of round crowns
-      const n = 2 + ((hash >>> 1) & 1) + ((hash >>> 2) & 1);
+    case 3: { // deciduous woodland: compact pixel-art copses (2-3 small trees)
+      const n = 2 + ((hash >>> 1) & 1);
       for (let i = 0; i < n; i++) {
-        const ox = (i - (n - 1) * 0.5) * r * 1.5 + (((hash >>> (3 + i)) & 3) - 1.5) * r * 0.4;
-        const oy = (((hash >>> (6 + i)) & 3) - 1.5) * r * 0.35;
-        drawRoundTreeGlyph(c, x + ox, baseY + oy, r * (0.75 + ((hash >>> i) & 3) * 0.08), VEGETATION_COLOURS.crown, VEGETATION_COLOURS.crownLight);
+        const ox = (i - (n - 1) * 0.5) * 4.2 + (((hash >>> (3 + i)) & 3) - 1.5) * 0.8;
+        const oy = i * 1.1;
+        drawRoundTreeGlyph(c, x + ox, baseY + oy, false, hash + i, fine, scale);
       }
       break;
     }
-    case 4: // mixed: round crowns and small conifers
-      if (hash & 1) drawRoundTreeGlyph(c, x, baseY, r * 1.1, VEGETATION_COLOURS.crown, VEGETATION_COLOURS.crownLight);
-      else drawConiferGlyph(c, x, baseY, r * 1.5, r * 2.4);
+    case 4: // mixed: small deciduous crown and conifer pair
+      if (hash & 1) drawRoundTreeGlyph(c, x, baseY, false, hash, fine, scale);
+      else drawConiferGlyph(c, x, baseY, hash, fine, scale);
       break;
     case 5: { // boreal: dense small dark conifers in groups
-      const n = 3 + ((hash >>> 1) & 1) + ((hash >>> 2) & 1);
+      const n = 2 + ((hash >>> 1) & 1);
       for (let i = 0; i < n; i++) {
-        const ox = (i - (n - 1) * 0.5) * r * 0.9;
-        const oy = ((hash >>> i) & 1) ? -r * 0.2 : 0;
-        drawConiferGlyph(c, x + ox, baseY + oy, r * 0.9, r * (1.8 + ((hash >>> (i + 2)) & 3) * 0.3));
+        const ox = (i - (n - 1) * 0.5) * 3.8;
+        const oy = i * 1.0;
+        drawConiferGlyph(c, x + ox, baseY + oy, hash + i, fine, scale);
       }
       break;
     }
-    case 6: // steppe: a few short grass tufts
-      drawTuftGlyph(c, x, baseY, r * 1.4, hash);
+    case 6: // steppe: short grass tufts
+      drawTuftGlyph(c, x, baseY, r * 1.3, hash, scale);
       break;
     case 7: // desert: dune curves, rare palm near the coast
-      if (nearCoast && (hash % 7) === 0) drawPalmGlyph(c, x, baseY, r * 2.0, r * 2.6);
-      else drawDuneGlyph(c, x, baseY, r * 2.4, r * 1.6, hash);
+      if (nearCoast && (hash % 7) === 0) drawPalmGlyph(c, x, baseY, r * 1.9, r * 2.4, scale);
+      else drawDuneGlyph(c, x, baseY, r * 2.2, r * 1.4, hash, scale);
       break;
     case 8: // alpine: small conifers between the mountains
-      drawConiferGlyph(c, x, baseY, r * 1.2, r * 2.2);
+      drawConiferGlyph(c, x, baseY, hash, fine, scale);
       break;
-    case 10: // marsh: reeds and small water dots
-      drawReedsGlyph(c, x, baseY, r * 2.2, hash);
+    case 10: // marsh: compact sedge reeds
+      drawReedsGlyph(c, x, baseY, r * 1.6, hash, scale);
       break;
-    case 11: // tundra: sparse stones and moss
-      drawStoneGlyph(c, x, baseY, r * 1.6, r * 1.2, hash);
+    case 11: // tundra: grey stones
+      drawStoneGlyph(c, x, baseY, hash, fine, scale);
       break;
-    case 12: // farmland: soft field patches, rarely a farmhouse
+    case 12: // farmland: soft field patches, rarely a tiny farmhouse
       drawFieldGlyph(c, x, baseY, cw, hash);
-      if ((hash % 29) === 0) drawFarmGlyph(c, x + cw * 0.15, baseY, cw * 0.5);
+      if ((hash % 31) === 0) drawFarmGlyph(c, x + cw * 0.14, baseY, cw * 0.45, scale);
       break;
   }
 }
@@ -11512,7 +12032,6 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
   const cellX = projectLonLat(TERRAIN.west + TERRAIN.step, TERRAIN.north)[0] - projectLonLat(TERRAIN.west, TERRAIN.north)[0];
   const glyphScale = CONFIG.TERRAIN_GLYPH_SCALE * (S / 360);
 
-  // Only the grid cells that overlap the drawn world (or the current tile).
   const bx0 = bounds ? bounds.x0 : 0;
   const by0 = bounds ? bounds.y0 : 0;
   const bx1 = bounds ? bounds.x1 : WORLD.WIDTH;
@@ -11531,7 +12050,6 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
     c.rect(clipRect.x0, clipRect.y0, clipRect.x1 - clipRect.x0, clipRect.y1 - clipRect.y0);
     c.clip();
   }
-  // Only clip against polygons whose precomputed box can reach these cells.
   const landPolys = [];
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const poly = COAST_POLYGONS[i];
@@ -11544,7 +12062,7 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
   }
   c.beginPath();
   for (let i = 0; i < landPolys.length; i++) {
-    const pts = landPolys[i].points;
+    const pts = landPolys[i].drawPoints || landPolys[i].points;
     for (let j = 0; j < pts.length; j++) {
       if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
       else c.lineTo(pts[j][0], pts[j][1]);
@@ -11554,8 +12072,6 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
   c.clip();
 
   const exclusionRects = buildPortExclusionRects();
-  // Near a tile only a handful of port labels can matter; testing all 390 for
-  // every glyph cell was a large part of the tile build cost.
   let localRects = exclusionRects;
   if (bounds) {
     const pad = LAND_TILE_MARGIN + 64;
@@ -11568,106 +12084,177 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
     }
   }
 
-  // North rows first, so southern glyphs overlap them nicely.
+  const tw = TERRAIN.w;
+  const th = TERRAIN.h;
+  const cells = TERRAIN.cells;
+  const effBiome = TERRAIN.effBiome;
+
+  // Helper: land elevation >= 8 neighbour check + dominant local ridge axis for chained ridges
+  const cellHeightAt = (rr, cc) => {
+    if (rr < 0 || rr >= th || cc < 0 || cc >= tw) return 0;
+    return cells[rr * tw + cc] & 15;
+  };
+
+  // North rows first so southern ridges and foothills overlap northern ones cleanly (painter's order).
   for (let row = r0; row <= r1; row++) {
     const lat = TERRAIN.north - row * TERRAIN.step;
-    // Row height follows the projection, so glyphs sit right on Mercator too.
     const cellY = terrainRowWorldY(row + 1) - terrainRowWorldY(row);
     for (let col = c0; col <= c1; col++) {
-      const byte = TERRAIN.cells[row * TERRAIN.w + col];
-      const rawHeight = TERRAIN.height(byte);
-      let biome = TERRAIN.biome(byte);
+      const idx = row * tw + col;
+      const byte = cells[idx];
+      const rawHeight = byte & 15;
+      let biome = effBiome ? effBiome[idx] : (byte >> 4);
+      if (biome === 0) biome = 1;
       const hash = terrainHash(row, col);
 
       const at = projectLonLat(TERRAIN.west + col * TERRAIN.step, lat);
-      const x = at[0] + ((((hash >>> 3) & 15) / 15) - 0.5) * cellX * 0.78;
-      const y = at[1] + ((((hash >>> 7) & 15) / 15) - 0.5) * cellY * 0.65;
+      const x = at[0] + ((((hash >>> 3) & 15) / 15) - 0.5) * cellX * 0.52;
+      const y = at[1] + ((((hash >>> 7) & 15) / 15) - 0.5) * cellY * 0.45;
       if (!isPointOnLandMask(x, y)) continue;
 
-      // Small islands and narrow headlands whose 5 km cell rounded to water
-      // still belong to coastal Mediterranean scrub/hills when inside a land polygon.
       let height = rawHeight;
-      if (height < 6) {
-        height = (hash % 5) === 0 ? 7 : 6;
-        if (biome === 0) biome = 1;
-      }
+      if (height < 6) height = (hash & 3) === 0 ? 7 : 6;
 
-      // Hills from terrain (height 7..9), rocky high ground & peaks (10..13),
-      // snow on high mountains (height >= 12 or snow biome 9).
-      let glyph = false;
-      if (height >= 11) glyph = true;
-      else if (height === 10) glyph = (hash % 3) !== 0;
-      else if (height === 9) glyph = (hash & 1) === 0;
-      else if (height === 8) glyph = (hash % 3) === 0;
-      else if (height === 7) glyph = (hash & 3) === 0;
+      // Count upland neighbours (height >= 7) so hills/peaks form continuous ridges along mountains & islands
+      const hW = cellHeightAt(row, col - 1);
+      const hE = cellHeightAt(row, col + 1);
+      const hN = cellHeightAt(row - 1, col);
+      const hS = cellHeightAt(row + 1, col);
+      const hNW = cellHeightAt(row - 1, col - 1);
+      const hSE = cellHeightAt(row + 1, col + 1);
+      const hNE = cellHeightAt(row - 1, col + 1);
+      const hSW = cellHeightAt(row + 1, col - 1);
+      let ridgeNeighbours = 0;
+      if (hW >= 7) ridgeNeighbours++;
+      if (hE >= 7) ridgeNeighbours++;
+      if (hN >= 7) ridgeNeighbours++;
+      if (hS >= 7) ridgeNeighbours++;
+      if (hNW >= 7) ridgeNeighbours++;
+      if (hSE >= 7) ridgeNeighbours++;
+      if (hNE >= 7) ridgeNeighbours++;
+      if (hSW >= 7) ridgeNeighbours++;
 
-      const isMountain = glyph && CONFIG.TERRAIN_GLYPHS;
+      let wantRelief = false;
+      if (height >= 10) wantRelief = true;
+      else if (height === 9) wantRelief = ridgeNeighbours >= 1 || (hash & 3) === 0;
+      else if (height === 8) wantRelief = ridgeNeighbours >= 2 && ((hash % 3) !== 0);
+      else if (height === 7) wantRelief = ridgeNeighbours >= 2 && ((hash % 3) === 0);
 
-      let w = 0;
-      let gh = 0;
-      if (isMountain) {
-        if (height >= 13) {
-          w = (18 + (hash % 5)) * glyphScale;
-          gh = w * 0.95;
-        } else if (height >= 11) {
-          w = (16 + (hash % 5)) * glyphScale;
-          gh = w * 0.85;
-        } else if (height === 10) {
-          w = (13 + (hash % 4)) * glyphScale;
-          gh = w * 0.78;
-        } else {
-          w = (10 + (hash % 4)) * glyphScale;
-          gh = w * 0.55;
-        }
-      }
-      const halfW = isMountain ? w * 0.5 : cellX * 0.45;
-      if (isPointNearRiver(x, y, CONFIG.RIVER_WIDTH_PX + 2)) continue;
-      if (nearPortOrLabel(x, y, 4 + halfW, localRects)) continue;
+      const isRelief = wantRelief && CONFIG.TERRAIN_GLYPHS;
+      if (isPointNearRiver(x, y, 6)) continue;
+      if (nearPortOrLabel(x, y, 3, localRects)) continue;
 
       const dry = biome === 0 || biome === 1 || biome === 6 || biome === 7;
-      if (!isMountain) {
-        // Rocky high ground outcrops on upland cells
-        if (CONFIG.TERRAIN_GLYPHS && (height >= 9 || biome === 8 || biome === 11) && (hash & 3) === 1) {
+      if (!isRelief) {
+        // Grey rock talus on rocky uplands / alpine / tundra cells
+        if (CONFIG.TERRAIN_GLYPHS && (height >= 8 || biome === 8 || biome === 11) && (hash % (fine ? 3 : 5)) === 1) {
           const rockSpr = getSprite("g1_rock", { v: hash & 3, fine }, tileScale);
-          blitTileSprite(c, rockSpr, x, y + cellY * 0.35, tileScale, 0.85);
+          blitTileSprite(c, rockSpr, x, y + cellY * 0.30, tileScale, 0.85);
           continue;
         }
-        if (CONFIG.VEGETATION && height <= 9) {
-          // Pixel scrub dots across dry/coastal/lowland cells; Fine adds extra scrub detail
-          const scrubMod = fine ? (dry ? 2 : 3) : (dry ? 4 : 6);
+        if (CONFIG.VEGETATION && height <= 8) {
+          const scrubMod = fine ? (dry ? 2 : 4) : (dry ? 4 : 7);
           if ((hash % scrubMod) === 0) {
             const scrubSpr = getSprite("g1_scrub", { v: hash & 3, dry, fine }, tileScale);
-            blitTileSprite(c, scrubSpr, x, y + cellY * 0.25, tileScale, 0.85);
+            blitTileSprite(c, scrubSpr, x, y + cellY * 0.22, tileScale, 0.85);
             if (fine && dry && ((hash >>> 4) & 1)) {
-              const sx2 = x + (((hash >>> 5) & 7) - 3.5) * 2.2;
-              const sy2 = y + (((hash >>> 8) & 7) - 3.5) * 2.0;
-              if (isPointOnLandMask(sx2, sy2) && !isPointNearRiver(sx2, sy2, CONFIG.RIVER_WIDTH_PX + 2)) {
+              const sx2 = x + (((hash >>> 5) & 7) - 3.5) * 2.1;
+              const sy2 = y + (((hash >>> 8) & 7) - 3.5) * 1.9;
+              if (isPointOnLandMask(sx2, sy2) && !isPointNearRiver(sx2, sy2, 6)) {
                 const spr2 = getSprite("g1_scrub", { v: (hash >>> 2) & 3, dry: true, fine: false }, tileScale);
                 blitTileSprite(c, spr2, sx2, sy2, tileScale, 0.85);
               }
             }
           } else if ((hash % (vegetationDensity(biome) + 2)) === 0) {
             const nearCoast = biome === 7 && isNearCoastCell(row, col);
-            drawVegetationGlyph(c, x, y + cellY * 0.35, hash, biome, glyphScale * 0.85, cellX, nearCoast);
+            drawVegetationGlyph(c, x, y + cellY * 0.30, hash, biome, glyphScale * 0.8, cellX, nearCoast, fine, tileScale);
           }
         }
         continue;
       }
 
-      const baseY = y + cellY * 0.48;
+      // Compute dominant local ridge direction from neighbour elevations so grouped sub-peaks/hills
+      // chain along the real mountain spine (E-W in Crete, NW-SE in Dinarides/Apennines, etc.).
+      const scoreEW = hW + hE;
+      const scoreNS = hN + hS;
+      const scoreNWSE = hNW + hSE;
+      const scoreNESW = hNE + hSW;
+      let rdx = 1.0, rdy = 0.08;
+      let bestScore = scoreEW;
+      if (scoreNWSE > bestScore) { bestScore = scoreNWSE; rdx = 0.76; rdy = 0.65; }
+      if (scoreNESW > bestScore) { bestScore = scoreNESW; rdx = 0.76; rdy = -0.65; }
+      if (scoreNS > bestScore + 1) { rdx = 0.22; rdy = 0.96; }
+
+      // Build a 2-3 member ridge cluster sorted north-to-south so front members overlap back members
       const rocky = height >= 9 || biome === 8 || biome === 11;
-      const snow = height >= 12 || biome === 9;
-      if (height <= 9) {
-        drawHillsGlyph(c, x, baseY, w, gh, hash, fine, tileScale, rocky, dry);
-      } else {
-        drawPeakGlyph(c, x, baseY, w, gh, hash, snow, fine, tileScale, height >= 12);
-        if (fine && (hash & 1) === 0) {
-          const rockSpr = getSprite("g1_rock", { v: (hash >>> 2) & 3, fine: true }, tileScale);
-          const rx = x + ((hash & 2) ? 1 : -1) * w * 0.42;
-          const ry = baseY + 1.4;
-          if (isPointOnLandMask(rx, ry) && !isPointNearRiver(rx, ry, CONFIG.RIVER_WIDTH_PX + 1)) {
-            blitTileSprite(c, rockSpr, rx, ry, tileScale, 0.85);
-          }
+      const isPeakCell = height >= 10;
+      const snowMain = height >= 12 || (height === 11 && (biome === 8 || biome === 9 || lat > 44 || (hash & 3) === 0)) || biome === 9;
+      const mainSz = height >= 12 ? 2 : (height === 11 ? (1 + (hash & 1)) : (height === 10 ? (hash % 3 === 0 ? 1 : 0) : (height === 9 ? (1 + (hash & 1)) : (hash & 1))));
+      const stepDist = (isPeakCell ? 5.0 : 4.2) * glyphScale;
+
+      const members = [];
+      // Upstream/left ridge shoulder (always paired so hills/peaks never sit as lonely single cones)
+      {
+        const j1 = (((hash >>> 9) & 7) - 3.5) * 0.50;
+        const mx1 = x - rdx * stepDist + (-rdy) * j1;
+        const my1 = y - rdy * stepDist * 0.72 + rdx * j1;
+        if (isPointOnLandMask(mx1, my1) && !isPointNearRiver(mx1, my1, 6)) {
+          members.push({
+            x: mx1,
+            y: my1 + cellY * 0.36,
+            peak: height >= 11 || (height === 10 && (hash & 1)),
+            sz: Math.max(0, mainSz - 1),
+            snow: height >= 13 || (snowMain && height >= 12 && (hash & 1)),
+            seed: (hash >>> 2) + 1,
+            rocky: rocky || height >= 10
+          });
+        }
+      }
+      // Main summit / crest
+      members.push({
+        x,
+        y: y + cellY * 0.38,
+        peak: isPeakCell,
+        sz: mainSz,
+        snow: snowMain,
+        seed: hash,
+        rocky
+      });
+      // Downstream/right ridge shoulder (Fine adds 3rd foothill/shoulder more often for lush ridges)
+      if (ridgeNeighbours >= 2 || (fine && height >= 10)) {
+        const j2 = (((hash >>> 12) & 7) - 3.5) * 0.55;
+        const mx2 = x + rdx * stepDist * 0.92 + (-rdy) * j2;
+        const my2 = y + rdy * stepDist * 0.72 + rdx * j2;
+        if (isPointOnLandMask(mx2, my2) && !isPointNearRiver(mx2, my2, 6)) {
+          members.push({
+            x: mx2,
+            y: my2 + cellY * 0.38,
+            peak: height >= 11 && ((hash >>> 3) & 1) === 1,
+            sz: Math.max(0, mainSz - 1 - ((hash >>> 4) & 1)),
+            snow: height >= 13 && ((hash >>> 5) & 1) === 1,
+            seed: (hash >>> 4) + 2,
+            rocky: rocky || height >= 9
+          });
+        }
+      }
+
+      members.sort((a, b) => a.y - b.y);
+      for (let m = 0; m < members.length; m++) {
+        const mb = members[m];
+        if (mb.peak) {
+          drawPeakGlyph(c, mb.x, mb.y, mb.sz, mb.seed, mb.snow, fine, tileScale);
+        } else {
+          drawHillsGlyph(c, mb.x, mb.y, mb.sz, mb.seed, fine, tileScale, mb.rocky, dry);
+        }
+      }
+
+      // Grey rock talus at mountain feet in Fine mode
+      if (fine && height >= 10 && (hash & 1) === 0) {
+        const rockSpr = getSprite("g1_rock", { v: (hash >>> 3) & 3, fine: true }, tileScale);
+        const rx = x + ((hash & 2) ? 1 : -1) * 4.8;
+        const ry = y + cellY * 0.46;
+        if (isPointOnLandMask(rx, ry) && !isPointNearRiver(rx, ry, 6)) {
+          blitTileSprite(c, rockSpr, rx, ry, tileScale, 0.85);
         }
       }
     }
@@ -11751,10 +12338,13 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
 
   // Pass 1: Thin coast foam line on the sea side (replaces the old cyan glow).
   // Half of a centered stroke lies outside the land fill, so width = 2 * desired sea pixels.
+  const activePolys = [];
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const poly = COAST_POLYGONS[i];
     if (!nearTile(poly)) continue;
-    tracePolygonPath(c, poly.points);
+    activePolys.push(poly);
+    const pts = poly.drawPoints || poly.points;
+    tracePolygonPath(c, pts);
     if (fine) {
       // Subtle 1-2 px shallow-foam fringe outside the white surf line
       c.strokeStyle = PALETTE[26];
@@ -11767,66 +12357,73 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
     c.stroke();
   }
 
-  // Pass 2: Warm Mediterranean/European land fill, terrain biome tint, and sand rim
-  for (let i = 0; i < COAST_POLYGONS.length; i++) {
-    const poly = COAST_POLYGONS[i];
-    if (!nearTile(poly)) continue;
-    const pts = poly.points;
-
-    tracePolygonPath(c, pts);
+  if (activePolys.length) {
+    // Pass 2: Combined land fill + single clipped hillshaded biome tint + warm beach rim
+    c.beginPath();
+    for (let i = 0; i < activePolys.length; i++) {
+      const pts = activePolys[i].drawPoints || activePolys[i].points;
+      for (let j = 0; j < pts.length; j++) {
+        if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
+        else c.lineTo(pts[j][0], pts[j][1]);
+      }
+      c.closePath();
+    }
     c.fillStyle = PALETTE[28];
     c.fill();
 
     c.save();
     c.clip();
 
-    // Biome & elevation tint from TERRAIN_DATA
-    drawLandTintInto(c, poly, bounds);
+    // Hillshaded biome & elevation tint drawn once across the combined land clip
+    drawLandTintInto(c, bounds);
 
     // Warm sand rim along the inside of the shore
-    tracePolygonPath(c, pts);
-    c.strokeStyle = PALETTE[55];
-    c.lineWidth = pxW * (fine ? 6.2 : 5.0);
-    c.stroke();
-
-    c.strokeStyle = PALETTE[57];
-    c.lineWidth = pxW * (fine ? 3.8 : 3.0);
-    c.stroke();
-
-    if (fine) {
-      c.strokeStyle = PALETTE[60];
-      c.lineWidth = pxW * 1.8;
+    for (let i = 0; i < activePolys.length; i++) {
+      const pts = activePolys[i].drawPoints || activePolys[i].points;
+      tracePolygonPath(c, pts);
+      c.strokeStyle = PALETTE[55];
+      c.lineWidth = pxW * (fine ? 5.6 : 4.6);
       c.stroke();
+
+      c.strokeStyle = PALETTE[57];
+      c.lineWidth = pxW * (fine ? 3.4 : 2.8);
+      c.stroke();
+
+      if (fine) {
+        c.strokeStyle = PALETTE[60];
+        c.lineWidth = pxW * 1.6;
+        c.stroke();
+      }
     }
 
     c.restore();
-  }
 
-  // Pass 3: Terrain hills (NW light), scrub dots, rocky high ground & snow peaks
-  drawTerrainGlyphs(c, bounds, { x0, y0, x1, y1 }, fine, scale);
+    // Pass 3: Terrain hills & mountains in ridges (NW light), grey rock & vegetation
+    drawTerrainGlyphs(c, bounds, { x0, y0, x1, y1 }, fine, scale);
 
-  // Pass 4: Thin earthy shoreline contour + dark cliff edge on SE-shaded coasts
-  // (replaces the heavy uniform black cartoon outline).
-  for (let i = 0; i < COAST_POLYGONS.length; i++) {
-    const poly = COAST_POLYGONS[i];
-    if (!nearTile(poly)) continue;
-    tracePolygonPath(c, poly.points);
-    c.strokeStyle = PALETTE[37];
-    c.lineWidth = pxW * 1.15;
-    c.stroke();
+    // Pass 4: Thin earthy shoreline contour + dark cliff edge on SE-shaded coasts
+    for (let i = 0; i < activePolys.length; i++) {
+      const pts = activePolys[i].drawPoints || activePolys[i].points;
+      tracePolygonPath(c, pts);
+      c.strokeStyle = PALETTE[37];
+      c.lineWidth = pxW * 1.1;
+      c.stroke();
 
-    // Dark shaded cliff edge on SE-facing coasts (light from NW)
-    strokeShadedCliffEdges(c, poly.points, bounds, PALETTE[251], pxW * (fine ? 2.5 : 2.1));
-    if (fine) {
-      strokeShadedCliffEdges(c, poly.points, bounds, PALETTE[216], pxW * 1.2);
+      // Dark shaded cliff edge on SE-facing coasts (light from NW)
+      strokeShadedCliffEdges(c, pts, bounds, PALETTE[251], pxW * (fine ? 2.4 : 2.0));
+      if (fine) {
+        strokeShadedCliffEdges(c, pts, bounds, PALETTE[216], pxW * 1.15);
+      }
     }
   }
 
-  // Pass 5: Rivers and channels as pixel ribbons last, so no shore stroke dams a mouth
-  drawRiversInto(c, bounds, fine, scale);
+  // Pass 5: Rivers as narrow ribbons with dark banks and delta mouths last
+  if (activePolys.length) {
+    drawRiversInto(c, bounds, fine, scale, activePolys);
+  }
 
-  // Snap the whole tile strictly to PALETTE with hard pixel alpha and 4x4 Bayer land-tint dither
-  pixelizeSprite(c, LAND_TILE_PX, LAND_TILE_PX, true);
+  // Snap the whole tile strictly to PALETTE with continuous world-aligned Bayer dither phase
+  pixelizeSprite(c, LAND_TILE_PX, LAND_TILE_PX, true, tx * LAND_TILE_PX, ty * LAND_TILE_PX);
 
   return { canvas: off, tx, ty, used: 0 };
 }
@@ -12090,15 +12687,83 @@ function drawPorts() {
   }
 }
 
+// Resolve overlapping port label rectangles on screen: higher-priority labels
+// (currently near port > regular ports over hideouts > larger port size) stay put,
+// while any overlapping lower-priority label moves UP or RIGHT until clear
+// (and also avoids overlapping the minimap box on the top-right).
+function resolvePortLabelOverlaps(items) {
+  if (!items.length) return items;
+  items.sort((a, b) => b.prio - a.prio || a.idx - b.idx);
+  const pad = 1.8;
+  const overlaps = (ax, ay, aw, ah, bx, by, bw, bh) =>
+    ax < bx + bw + pad && ax + aw + pad > bx &&
+    ay < by + bh + pad && ay + ah + pad > by;
+
+  // Treat the minimap (if visible) as a fixed obstacle so labels never hide inside it
+  const mm = state.showMinimap ? getMinimapRect() : null;
+  const mmX = mm ? mm.mx : 9999;
+  const mmY = mm ? mm.my : 9999;
+  const mmW = mm ? mm.mw : 0;
+  const mmH = mm ? mm.mh : 0;
+
+  for (let i = 0; i < items.length; i++) {
+    const cur = items[i];
+    if (mm && overlaps(cur.lx, cur.ly, cur.w, cur.h, mmX, mmY, mmW, mmH)) {
+      if (mmY + mmH + 2 + cur.h <= VIEW.Y + VIEW.H - 14) {
+        cur.ly = Math.round(mmY + mmH + 2);
+      } else {
+        cur.lx = Math.max(3, Math.round(mmX - cur.w - 3));
+      }
+    }
+    for (let pass = 0; pass < 8; pass++) {
+      let hit = null;
+      for (let j = 0; j < i; j++) {
+        const placed = items[j];
+        if (overlaps(cur.lx, cur.ly, cur.w, cur.h, placed.lx, placed.ly, placed.w, placed.h)) {
+          hit = placed;
+          break;
+        }
+      }
+      if (!hit) break;
+
+      const candUpY = hit.ly - cur.h - 2;
+      const candRightX = hit.lx + hit.w + 3;
+      const upHitsMm = mm && overlaps(cur.lx, candUpY, cur.w, cur.h, mmX, mmY, mmW, mmH);
+      const rightHitsMm = mm && overlaps(candRightX, cur.ly, cur.w, cur.h, mmX, mmY, mmW, mmH);
+      const canUp = candUpY >= 34 && !upHitsMm;
+      const canRight = candRightX <= 317 - cur.w && !rightHitsMm;
+      const moveUpCost = canUp ? (cur.ly - candUpY) : 9999;
+      const moveRightCost = canRight ? (candRightX - cur.lx) : 9999;
+
+      if (canUp && moveUpCost <= moveRightCost * 1.35) {
+        cur.ly = Math.round(candUpY);
+      } else if (canRight) {
+        cur.lx = Math.round(candRightX);
+      } else if (candUpY >= 34) {
+        cur.ly = Math.round(candUpY);
+      } else {
+        cur.lx = Math.min(317 - cur.w, Math.round(cur.lx + 12));
+        cur.ly = Math.max(34, Math.round(cur.ly - cur.h - 2));
+      }
+    }
+  }
+  // Draw lower-priority labels first so highest-priority / near-port label always renders on top
+  items.sort((a, b) => a.prio - b.prio || a.idx - b.idx);
+  return items;
+}
+
 // Port labels are a separate pass so ships never paint over them
 function drawPortLabels() {
   const z = getMapZoom();
   const viewLeft = state.camera.x - VIEW.W / (2 * z);
   const worldViewTop = state.camera.y - VIEW.H / (2 * z);
+  const items = [];
+
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
     if (!isPortActive(p)) continue;
-    if (isHideoutPort(p) && !isPortKnown(p)) continue;
+    const hideout = isHideoutPort(p);
+    if (hideout && !isPortKnown(p)) continue;
     const anchorS = worldToScreen(p.x, p.y);
     const townS = worldToScreen(p.townX !== undefined ? p.townX : p.x, p.townY !== undefined ? p.townY : p.y);
     if (
@@ -12119,26 +12784,46 @@ function drawPortLabels() {
       const lx = Math.max(3, Math.min(317 - r.w, Math.round((r.x - viewLeft) * z)));
       const rawLy = Math.round((r.y - worldViewTop) * z + VIEW.Y);
       const ly = Math.max(34, Math.min(VIEW.Y + VIEW.H - r.h - 14, rawLy));
-
-      ctx.save();
-      ctx.globalAlpha = isNear ? 0.92 : 0.78;
-      traceRoundedRect(lx, ly, r.w, r.h, 3);
-      ctx.fillStyle = isNear ? CPC.PARCHMENT : CPC.AGED_PAPER;
-      ctx.fill();
-      ctx.lineWidth = 0.7;
-      ctx.strokeStyle = isNear ? CPC.FADED_RED : CPC.SEPIA;
-      ctx.stroke();
-      ctx.restore();
-
-      // Small faction dot
-      ctx.fillStyle = faction.color;
-      ctx.beginPath();
-      ctx.arc(lx + 4, ly + r.h * 0.5, 1.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      const textColor = isNear ? CPC.FADED_RED : CPC.INK_BROWN;
-      drawText(ctx, label, lx + r.padX + 4, ly + 1.5, textColor, CPC.PARCHMENT, r.fontSize, true);
+      const prio = (isNear ? 1000 : 0) + (hideout ? 0 : 100) + (p.size || 1) * 10;
+      items.push({
+        idx: i,
+        p,
+        faction,
+        label,
+        isNear,
+        lx,
+        ly,
+        w: r.w,
+        h: r.h,
+        padX: r.padX,
+        fontSize: r.fontSize,
+        prio
+      });
     }
+  }
+
+  resolvePortLabelOverlaps(items);
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    ctx.save();
+    ctx.globalAlpha = it.isNear ? 0.92 : 0.78;
+    traceRoundedRect(it.lx, it.ly, it.w, it.h, 3);
+    ctx.fillStyle = it.isNear ? CPC.PARCHMENT : CPC.AGED_PAPER;
+    ctx.fill();
+    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = it.isNear ? CPC.FADED_RED : CPC.SEPIA;
+    ctx.stroke();
+    ctx.restore();
+
+    // Small faction dot
+    ctx.fillStyle = it.faction.color;
+    ctx.beginPath();
+    ctx.arc(it.lx + 4, it.ly + it.h * 0.5, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    const textColor = it.isNear ? CPC.FADED_RED : CPC.INK_BROWN;
+    drawText(ctx, it.label, it.lx + it.padX + 4, it.ly + 1.5, textColor, CPC.PARCHMENT, it.fontSize, true);
   }
 }
 

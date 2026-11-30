@@ -96,7 +96,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    TABLE OF CONTENTS (Main Script Sections & Functions)
    - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, registerSprite, getSprite, pixelizeSprite, clearSpriteCache, nearestPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
-   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, OARED_SHIP_LOOKS, getShipLook, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
+   - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, G2A_REF_PX, OARED_SHIP_LOOKS, getShipLook, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
@@ -2304,108 +2304,151 @@ const SHIPS = {
 };
 const SHIP_TYPES = SHIPS;
 
-// Visual G2a oared-ship silhouettes (galley ~40 px long on screen at 1.5x map zoom).
+// Visual G2a oared-ship silhouettes sized in 1.5x Fine pixels (1 unit = 5.4 px at 1.5x Fine).
 // Sailed looks (G2b) fall back to the legacy hull renderer until G2b lands.
+const G2A_REF_PX = 1 / 5.4;
 const OARED_SHIP_LOOKS = {
   galley: {
     id: "galley",
-    hullLen: 5.15,      // ~41 px total span (ram to pennant) on 1280x720 at 1.5x map zoom
-    halfBeam: 1.02,
-    ramLen: 0.98,
-    oarBanks: 9,
-    oarLen: 1.48,
-    wood: [122, 120, 118, 115], // 4-step wood ramp: NW rim, lit, mid, SE shadow
-    outline: 113,               // 1 px darker wood outline (never black)
-    deck: 124,
-    bench: 117,
-    awning: [164, 162, 160],    // crimson stern tilt awning
+    sprSize: 13,
+    wakeSize: 18,
+    hullLen: 38.6 * G2A_REF_PX,   // 38.6 px hull + 5.7 px spur -> 44 px rendered length at 1.5x Fine
+    ramLen: 5.7 * G2A_REF_PX,
+    halfBeam: 3.15 * G2A_REF_PX,  // 6.3 px beam -> 7:1 length:beam
+    oarBanks: 20,                 // 20 oars per side in Fine (20-25 range)
+    retroOars: 10,                // fewer oars in Retro
+    oarLen: 7.5 * G2A_REF_PX,
+    oarStartFrac: 0.16,
+    oarEndFrac: 0.95,
+    oarFan: 2.2 * G2A_REF_PX,
+    wood: [124, 121, 118, 115],   // 4-step wood ramp: NW rim, lit, mid, SE shadow
+    outline: 112,                 // 1 px dark timber outline (never pure black)
+    deck: 115,                    // recessed dark deck well so benches stand out
+    bench: 122,
+    corsia: 124,
+    awning: [165, 163, 160],      // crimson stern tilt awning (lit #E31432, shade #A8001D, outline #4F000B)
+    awningLen: 6.0 * G2A_REF_PX,
     hasAwning: true,
     hasCastles: false,
+    openBoat: false,
     hasReedWale: false,
     masts: [
-      { x: 0.62, yard: 2.90, span: 1.38 },
-      { x: -1.18, yard: 2.10, span: 1.05 }
+      { x: 5.2 * G2A_REF_PX, yard: 11.2 * G2A_REF_PX, wedge: 2.9 * G2A_REF_PX },
+      { x: -4.2 * G2A_REF_PX, yard: 7.4 * G2A_REF_PX, wedge: 2.2 * G2A_REF_PX }
     ]
   },
   galleass: {
     id: "galleass",
-    hullLen: 6.05,
-    halfBeam: 1.46,
-    ramLen: 0.78,
-    oarBanks: 7,
-    oarLen: 1.48,
-    wood: [121, 119, 117, 115],
-    outline: 113,
-    deck: 123,
-    bench: 116,
-    awning: [165, 163, 160],
+    sprSize: 15,
+    wakeSize: 21,
+    hullLen: 50.5 * G2A_REF_PX,   // 50.5 px hull + 3.8 px beak -> 54 px rendered length at 1.5x Fine
+    ramLen: 3.8 * G2A_REF_PX,
+    halfBeam: 5.4 * G2A_REF_PX,   // 10.8 px beam -> 5:1 length:beam
+    oarBanks: 18,                 // 18 heavy oars per side in the waist between castles
+    retroOars: 9,
+    oarLen: 8.0 * G2A_REF_PX,
+    oarStartFrac: 0.25,
+    oarEndFrac: 0.78,
+    oarFan: 2.0 * G2A_REF_PX,
+    wood: [124, 121, 118, 115],
+    outline: 112,
+    deck: 115,
+    bench: 122,
+    corsia: 124,
+    awning: [165, 163, 160],      // Venetian crimson stern canopy
+    awningLen: 6.8 * G2A_REF_PX,
     hasAwning: true,
-    hasCastles: true,           // round forecastle gun deck + high stern castle
+    hasCastles: true,             // raised round forecastle + high stepped sterncastle
+    openBoat: false,
     hasReedWale: false,
     masts: [
-      { x: 1.72, yard: 2.25, span: 1.12 },
-      { x: -0.08, yard: 3.00, span: 1.45 },
-      { x: -1.82, yard: 2.05, span: 1.02 }
+      { x: 5.8 * G2A_REF_PX, yard: 12.2 * G2A_REF_PX, wedge: 3.1 * G2A_REF_PX },
+      { x: -4.6 * G2A_REF_PX, yard: 9.2 * G2A_REF_PX, wedge: 2.5 * G2A_REF_PX }
     ]
   },
   galliot: {
     id: "galliot",
-    hullLen: 3.95,
-    halfBeam: 0.90,
-    ramLen: 0.75,
-    oarBanks: 6,
-    oarLen: 1.28,
-    wood: [123, 121, 119, 116],
-    outline: 114,
-    deck: 125,
-    bench: 118,
-    awning: [195, 193, 191],    // corsair burnt-orange canopy
+    sprSize: 11,
+    wakeSize: 15,
+    hullLen: 30.0 * G2A_REF_PX,   // 30 px hull + 4.3 px spur -> 34 px rendered length at 1.5x Fine
+    ramLen: 4.3 * G2A_REF_PX,
+    halfBeam: 2.83 * G2A_REF_PX,  // 5.66 px beam -> 6:1 length:beam
+    oarBanks: 14,                 // 14 oars per side in Fine
+    retroOars: 7,
+    oarLen: 6.4 * G2A_REF_PX,
+    oarStartFrac: 0.17,
+    oarEndFrac: 0.93,
+    oarFan: 1.3 * G2A_REF_PX,
+    wood: [124, 121, 118, 115],
+    outline: 112,
+    deck: 115,
+    bench: 122,
+    corsia: 124,
+    awning: [138, 135, 130],      // corsair scarlet-terracotta stern awning
+    awningLen: 5.0 * G2A_REF_PX,
     hasAwning: true,
     hasCastles: false,
+    openBoat: false,
     hasReedWale: false,
     masts: [
-      { x: 0.36, yard: 2.45, span: 1.20 }
+      { x: 2.8 * G2A_REF_PX, yard: 10.2 * G2A_REF_PX, wedge: 2.7 * G2A_REF_PX }
     ]
   },
   bracera: {
     id: "bracera",
-    hullLen: 3.30,
-    halfBeam: 0.98,
-    ramLen: 0.28,               // short coastal stempost rather than a war spur
-    oarBanks: 4,
-    oarLen: 1.15,
-    wood: [122, 120, 117, 115],
-    outline: 113,
-    deck: 124,
-    bench: 117,
-    awning: [164, 161, 159],
+    sprSize: 9,
+    wakeSize: 13,
+    hullLen: 24.2 * G2A_REF_PX,   // 24 px open boat at 1.5x Fine
+    ramLen: 0,
+    halfBeam: 2.4 * G2A_REF_PX,   // 4.8 px beam -> 5:1 open boat
+    oarBanks: 8,                  // 8 oars per side in Fine
+    retroOars: 5,
+    oarLen: 5.2 * G2A_REF_PX,
+    oarStartFrac: 0.16,
+    oarEndFrac: 0.86,
+    oarFan: 0.5 * G2A_REF_PX,
+    wood: [123, 120, 117, 114],
+    outline: 112,
+    deck: 114,
+    bench: 121,
+    corsia: 122,
+    awning: null,
+    awningLen: 0,
     hasAwning: false,
     hasCastles: false,
+    openBoat: true,
     hasReedWale: false,
-    lugSail: true,              // Adriatic lugger/lateen cut
     masts: [
-      { x: 0.24, yard: 2.18, span: 1.15 }
+      { x: 1.8 * G2A_REF_PX, yard: 7.8 * G2A_REF_PX, wedge: 2.3 * G2A_REF_PX }
     ]
   },
   chaika: {
     id: "chaika",
-    hullLen: 3.55,
-    halfBeam: 0.86,
-    ramLen: 0.0,                // double-ended Cossack boat, no beakhead ram
+    sprSize: 10,
+    wakeSize: 14,
+    hullLen: 28.8 * G2A_REF_PX,   // 28 px double-ended low open boat at 1.5x Fine
+    ramLen: 0,
     doubleEnded: true,
-    oarBanks: 6,
-    oarLen: 1.22,
-    wood: [120, 118, 116, 114],
+    halfBeam: 2.33 * G2A_REF_PX,  // 4.66 px beam -> 6:1 low open boat
+    oarBanks: 10,                 // 10 oars per side in Fine
+    retroOars: 6,
+    oarLen: 5.8 * G2A_REF_PX,
+    oarStartFrac: 0.16,
+    oarEndFrac: 0.84,
+    oarFan: 0.8 * G2A_REF_PX,
+    wood: [122, 119, 116, 113],
     outline: 112,
-    deck: 122,
-    bench: 116,
+    deck: 114,
+    bench: 120,
+    corsia: 121,
     awning: null,
+    awningLen: 0,
     hasAwning: false,
     hasCastles: false,
-    hasReedWale: true,          // golden reed-bundle gunwales lashed along both sides
-    squareAux: true,
+    openBoat: true,
+    hasReedWale: true,            // golden straw reed bundles strapped along both sides
     masts: [
-      { x: 0.12, yard: 1.78, span: 1.04 }
+      { x: 2.0 * G2A_REF_PX, yard: 8.2 * G2A_REF_PX, wedge: 2.4 * G2A_REF_PX }
     ]
   }
 };
@@ -12987,8 +13030,10 @@ function getOaredPennantIndex(factionId, nationId, famousId) {
 }
 
 registerSprite("g2a_oared", {
-  w: 16,
-  h: 16,
+  size(p) {
+    const def = OARED_SHIP_LOOKS[p && p.look] || OARED_SHIP_LOOKS.galley;
+    return { w: def.sprSize, h: def.sprSize };
+  },
   draw(g, p, scale = 5.4) {
     const def = OARED_SHIP_LOOKS[p.look] || OARED_SHIP_LOOKS.galley;
     const fine = !!p.fine;
@@ -13001,12 +13046,17 @@ registerSprite("g2a_oared", {
     const lee = p.lee >= 0 ? 1 : -1;
     const penIdx = Number.isFinite(p.pen) ? p.pen : 165;
     const px = 1 / Math.max(1, scale);
+    const halfCanvas = def.sprSize * 0.5;
+    const canvasPxW = Math.max(1, Math.round(def.sprSize * scale));
+    const canvasPxH = Math.max(1, Math.round(def.sprSize * scale));
+    const cxP = canvasPxW * 0.5;
+    const cyP = canvasPxH * 0.5;
 
     // Sun from NW: world light vector pointing FROM sun toward SE is (+0.7071, +0.7071),
     // so a surface normal facing (-0.7071, -0.7071) gets maximum sunlight.
     // Ship local axes: +X = bow (cosA, sinA), +Y = starboard (-sinA, cosA).
     const sunBow = -0.7071 * (cosA + sinA);
-    const sunPort = -0.7071 * (sinA - cosA); // >0 means port (-Y) faces NW sun; <0 means starboard (+Y) faces NW sun
+    const sunPort = -0.7071 * (sinA - cosA);
     const portLit = sunPort >= 0;
 
     const rimCol = PALETTE[def.wood[0]];
@@ -13016,468 +13066,444 @@ registerSprite("g2a_oared", {
     const outCol = PALETTE[def.outline];
     const deckCol = PALETTE[def.deck];
     const benchCol = PALETTE[def.bench];
+    const corsiaCol = PALETTE[def.corsia];
 
-    const halfL = def.hullLen * 0.5;
+    const totalLen = def.hullLen + def.ramLen;
+    const sternX = -totalLen * 0.5;
+    const bowX = sternX + def.hullLen;
+    const ramTipX = bowX + def.ramLen;
+    const midHullX = (sternX + bowX) * 0.5;
+    const halfHull = def.hullLen * 0.5;
     const beam = def.halfBeam;
-    const sternX = -halfL;
-    const bowX = halfL;
 
-    function traceHull(c, ox = 0, oy = 0, grow = 0) {
-      const b = beam + grow;
-      const sx = sternX - grow * 0.6 + ox;
-      const bx = bowX + grow * 0.8 + ox;
+    function traceHull(c, inset = 0) {
+      const b = Math.max(px * 0.6, beam - inset);
+      const sx = sternX + inset;
+      const bx = bowX - inset;
+      const hl = Math.max(px, (bx - sx) * 0.5);
+      const mx = (sx + bx) * 0.5;
       c.beginPath();
       if (def.doubleEnded) {
-        c.moveTo(bx + 0.35, oy);
-        c.quadraticCurveTo(ox + halfL * 0.38, oy + b * 1.05, ox - halfL * 0.38, oy + b * 1.02);
-        c.quadraticCurveTo(sx - 0.35, oy, ox - halfL * 0.38, oy - b * 1.02);
-        c.quadraticCurveTo(ox + halfL * 0.38, oy - b * 1.05, bx + 0.35, oy);
+        c.moveTo(bx, 0);
+        c.quadraticCurveTo(mx + hl * 0.55, b * 1.04, mx, b);
+        c.quadraticCurveTo(mx - hl * 0.55, b * 1.04, sx, 0);
+        c.quadraticCurveTo(mx - hl * 0.55, -b * 1.04, mx, -b);
+        c.quadraticCurveTo(mx + hl * 0.55, -b * 1.04, bx, 0);
       } else if (def.id === "bracera") {
-        c.moveTo(bx + 0.25, oy);
-        c.quadraticCurveTo(ox + halfL * 0.45, oy + b * 1.12, sx + 0.55, oy + b * 0.86);
-        c.lineTo(sx, oy + b * 0.55);
-        c.lineTo(sx, oy - b * 0.55);
-        c.lineTo(sx + 0.55, oy - b * 0.86);
-        c.quadraticCurveTo(ox + halfL * 0.45, oy - b * 1.12, bx + 0.25, oy);
+        c.moveTo(bx, 0);
+        c.quadraticCurveTo(mx + hl * 0.58, b * 1.06, sx + hl * 0.28, b * 0.92);
+        c.lineTo(sx, b * 0.54);
+        c.lineTo(sx, -b * 0.54);
+        c.lineTo(sx + hl * 0.28, -b * 0.92);
+        c.quadraticCurveTo(mx + hl * 0.58, -b * 1.06, bx, 0);
       } else {
-        c.moveTo(bx + 0.3, oy);
-        c.quadraticCurveTo(ox + halfL * 0.52, oy + b * 1.02, ox - halfL * 0.35, oy + b * 0.96);
-        c.lineTo(sx, oy + b * 0.66);
-        c.quadraticCurveTo(sx - 0.28, oy, sx, oy - b * 0.66);
-        c.lineTo(ox - halfL * 0.35, oy - b * 0.96);
-        c.quadraticCurveTo(ox + halfL * 0.52, oy - b * 1.02, bx + 0.3, oy);
+        c.moveTo(bx, 0);
+        c.quadraticCurveTo(mx + hl * 0.72, b * 1.02, mx + hl * 0.34, b);
+        c.lineTo(mx - hl * 0.56, b * 0.96);
+        c.lineTo(sx, b * 0.56);
+        c.lineTo(sx, -b * 0.56);
+        c.lineTo(mx - hl * 0.56, -b * 0.96);
+        c.lineTo(mx + hl * 0.34, -b);
+        c.quadraticCurveTo(mx + hl * 0.72, -b * 1.02, bx, 0);
       }
       c.closePath();
     }
 
-    g.save();
-    g.translate(8, 8);
-    g.lineJoin = "round";
-    g.lineCap = "round";
+    function plotPixelLine(lx0, ly0, lx1, ly1, color) {
+      let x0 = Math.round(cxP + (lx0 * cosA - ly0 * sinA) * scale);
+      let y0 = Math.round(cyP + (lx0 * sinA + ly0 * cosA) * scale);
+      const x1 = Math.round(cxP + (lx1 * cosA - ly1 * sinA) * scale);
+      const y1 = Math.round(cyP + (lx1 * sinA + ly1 * cosA) * scale);
+      const dx = Math.abs(x1 - x0);
+      const dy = -Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      g.fillStyle = color;
+      while (true) {
+        if (x0 >= 0 && x0 < canvasPxW && y0 >= 0 && y0 < canvasPxH) {
+          g.fillRect(x0, y0, 1, 1);
+        }
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = err * 2;
+        if (e2 >= dy) {
+          err += dy;
+          x0 += sx;
+        }
+        if (e2 <= dx) {
+          err += dx;
+          y0 += sy;
+        }
+      }
+    }
 
-    // 1. SE water drop shadow (offset in screen/world SE before rotating into hull space)
+    // 1. 1-2 px SE water drop shadow in dark sea colour (PALETTE[18])
+    const shOff = fine ? px * 1.5 : px * 1.0;
     g.save();
-    g.translate(0.52, 0.62);
+    g.translate(halfCanvas + shOff, halfCanvas + shOff);
     g.rotate(angle);
     g.fillStyle = PALETTE[18];
-    traceHull(g, 0, 0, 0.12);
+    traceHull(g, 0);
     g.fill();
-    if (def.ramLen > 0.4) {
-      g.strokeStyle = PALETTE[18];
-      g.lineWidth = Math.max(px * 1.4, 0.34);
+    if (def.ramLen > 0.02) {
       g.beginPath();
-      g.moveTo(bowX, 0);
-      g.lineTo(bowX + def.ramLen, 0);
-      g.stroke();
+      g.moveTo(bowX - px, -beam * 0.32);
+      g.lineTo(ramTipX, 0);
+      g.lineTo(bowX - px, beam * 0.32);
+      g.closePath();
+      g.fill();
     }
     g.restore();
 
-    // Rotate into ship-local coordinates (+X bow, +Y starboard, -Y port)
-    g.rotate(angle);
-
-    // 2. Animated oar banks & blade splash dots (drawn under the gunwale/apostis)
-    // 4-frame rowing cycle: 0 catch (forward + splash), 1 drive mid, 2 finish (swept back + splash), 3 recovery
-    const oarSweeps = [0.46, 0.04, -0.48, -0.08];
-    const oarReach = [1.02, 1.0, 0.96, 0.84];
-    const inWater = oarFrame === 0 || oarFrame === 1 || oarFrame === 2;
-    const showSplash = oarFrame === 0 || oarFrame === 2;
+    // 2. Crisp 1-px comb of thin dark oars on both sides (4-frame sweep animation)
+    // Frame 0: catch (forward), 1: mid-drive, 2: finish (aft), 3: recovery (feathered)
+    const oarSweeps = [0.38, 0.04, -0.40, -0.08];
+    const oarReach = [1.0, 1.03, 0.98, 0.86];
     const sweep = oarSweeps[oarFrame & 3];
     const reach = def.oarLen * oarReach[oarFrame & 3];
-    const bankCount = fine ? def.oarBanks : Math.max(3, Math.ceil(def.oarBanks * 0.55));
-    const oarStartX = sternX + def.hullLen * (def.hasCastles ? 0.28 : 0.24);
-    const oarEndX = bowX - def.hullLen * (def.hasCastles ? 0.26 : 0.18);
-    const apostisY = beam * (def.id === "galley" || def.id === "galleass" ? 1.08 : 0.96);
+    const recovery = (oarFrame & 3) === 3;
+    const bankCount = fine ? def.oarBanks : def.retroOars;
+    const oarStartX = sternX + def.hullLen * def.oarStartFrac;
+    const oarEndX = sternX + def.hullLen * def.oarEndFrac;
+    const rootY = beam * 0.68;
+    const tipY = beam + reach;
 
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
     for (let i = 0; i < bankCount; i++) {
       const t = bankCount === 1 ? 0.5 : i / (bankCount - 1);
       const ox = oarStartX + (oarEndX - oarStartX) * t;
-      const tipX = ox + sweep * reach * 0.58;
-
-      // Splash pixel dots at blade tips during catch/finish
-      if (showSplash && (fine || (i & 1) === 0)) {
-        g.fillStyle = oarFrame === 0 ? PALETTE[47] : PALETTE[44];
-        const dotR = fine ? px * 1.05 : px * 1.15;
-        g.fillRect(tipX - dotR, -apostisY - reach - dotR * 0.6, dotR * 2.0, dotR * 1.8);
-        g.fillRect(tipX - dotR, apostisY + reach - dotR * 1.2, dotR * 2.0, dotR * 1.8);
-      }
-
-      // Darker wood under-shadow / outline stroke for crisp 1 px oar readability
-      g.strokeStyle = inWater ? outCol : shdCol;
-      g.lineWidth = fine ? px * 1.35 : px * 1.55;
-      g.beginPath();
-      g.moveTo(ox, -apostisY * 0.88);
-      g.lineTo(tipX, -apostisY - reach);
-      g.moveTo(ox, apostisY * 0.88);
-      g.lineTo(tipX, apostisY + reach);
-      g.stroke();
-
-      if (fine) {
-        g.strokeStyle = portLit ? rimCol : litCol;
-        g.lineWidth = px * 0.85;
-        g.beginPath();
-        g.moveTo(ox, -apostisY * 0.88);
-        g.lineTo(tipX, -apostisY - reach * 0.92);
-        g.stroke();
-
-        g.strokeStyle = !portLit ? rimCol : midCol;
-        g.beginPath();
-        g.moveTo(ox, apostisY * 0.88);
-        g.lineTo(tipX, apostisY + reach * 0.92);
-        g.stroke();
-      }
-    }
-
-    // Outrigger apostis frame on true galleys & galleasses (Fine mode)
-    if (fine && (def.id === "galley" || def.id === "galleass")) {
-      g.strokeStyle = outCol;
-      g.lineWidth = px * 1.15;
-      g.beginPath();
-      g.moveTo(oarStartX - 0.22, -apostisY);
-      g.lineTo(oarEndX + 0.22, -apostisY);
-      g.moveTo(oarStartX - 0.22, apostisY);
-      g.lineTo(oarEndX + 0.22, apostisY);
-      g.stroke();
-
-      g.strokeStyle = portLit ? litCol : shdCol;
-      g.lineWidth = px * 0.8;
-      g.beginPath();
-      g.moveTo(oarStartX - 0.18, -apostisY);
-      g.lineTo(oarEndX + 0.18, -apostisY);
-      g.stroke();
-      g.strokeStyle = !portLit ? litCol : shdCol;
-      g.beginPath();
-      g.moveTo(oarStartX - 0.18, apostisY);
-      g.lineTo(oarEndX + 0.18, apostisY);
-      g.stroke();
-    }
-
-    // 3. Beakhead spur / ram (Fine draws full spur + iron tip; Retro draws compact stub)
-    if (def.ramLen > 0.05) {
-      const rLen = fine ? def.ramLen : def.ramLen * 0.72;
-      g.fillStyle = outCol;
-      g.beginPath();
-      g.moveTo(bowX - 0.1, -0.28);
-      g.lineTo(bowX + rLen + px, 0);
-      g.lineTo(bowX - 0.1, 0.28);
-      g.closePath();
-      g.fill();
-
-      g.fillStyle = sunBow >= -0.1 ? rimCol : midCol;
-      g.beginPath();
-      g.moveTo(bowX, -0.16);
-      g.lineTo(bowX + rLen * 0.88, 0);
-      g.lineTo(bowX, 0.12);
-      g.closePath();
-      g.fill();
-
-      if (fine && def.ramLen >= 0.8) {
-        // Bronze/iron spur tip
-        g.fillStyle = PALETTE[150];
-        g.fillRect(bowX + rLen * 0.72, -px * 0.7, rLen * 0.28, px * 1.4);
-      }
-    }
-
-    // 4. Hull 3-4 step wood ramp with 1 px darker-wood outline
-    traceHull(g, 0, 0, px * 0.95);
-    g.fillStyle = outCol;
-    g.fill();
-
-    // Base mid-shadow hull fill
-    traceHull(g, 0, 0, 0);
-    g.fillStyle = shdCol;
-    g.fill();
-
-    // Mid-tone plank body
-    g.save();
-    traceHull(g, 0, 0, 0);
-    g.clip();
-
-    g.fillStyle = midCol;
-    if (portLit) {
-      g.fillRect(sternX - 1, -beam - 1, def.hullLen + 2, beam * 1.55 + 1);
-      g.fillStyle = litCol;
-      g.fillRect(sternX - 1, -beam - 1, def.hullLen + 2, beam * 0.92 + 1);
-      g.fillStyle = rimCol;
-      g.fillRect(sternX - 0.4, -beam - 0.2, def.hullLen + 0.9, px * 1.55);
-    } else {
-      g.fillRect(sternX - 1, -beam * 0.55, def.hullLen + 2, beam * 1.55 + 1);
-      g.fillStyle = litCol;
-      g.fillRect(sternX - 1, 0.08, def.hullLen + 2, beam + 1);
-      g.fillStyle = rimCol;
-      g.fillRect(sternX - 0.4, beam - px * 1.35, def.hullLen + 0.9, px * 1.55);
-    }
-
-    // Inner recessed deck plank well
-    const deckInsetX = def.hullLen * 0.12;
-    const deckHalfW = beam * 0.62;
-    g.fillStyle = deckCol;
-    g.beginPath();
-    g.ellipse(0.05, 0, Math.max(0.8, halfL - deckInsetX), deckHalfW, 0, 0, Math.PI * 2);
-    g.fill();
-
-    // Fine mode: individual rower benches & central gangway (corsia)
-    if (fine) {
-      g.strokeStyle = benchCol;
-      g.lineWidth = px * 0.95;
-      for (let i = 0; i < def.oarBanks; i++) {
-        const t = def.oarBanks === 1 ? 0.5 : i / (def.oarBanks - 1);
-        const bx = oarStartX + (oarEndX - oarStartX) * t;
-        g.beginPath();
-        g.moveTo(bx, -deckHalfW * 0.95);
-        g.lineTo(bx, -px * 0.8);
-        g.moveTo(bx, px * 0.8);
-        g.lineTo(bx, deckHalfW * 0.95);
-        g.stroke();
-      }
-      // Central raised corsia walkway
-      g.fillStyle = litCol;
-      g.fillRect(oarStartX - 0.15, -px * 0.85, (oarEndX - oarStartX) + 0.3, px * 1.7);
+      const fanOffset = (t - 0.5) * 2 * def.oarFan;
+      const tipX = ox + fanOffset + sweep * reach * 0.62;
+      const oarCol = recovery
+        ? ((i & 1) ? PALETTE[113] : PALETTE[112])
+        : ((i & 1) ? PALETTE[112] : PALETTE[216]);
+      plotPixelLine(ox, -rootY, tipX, -tipY, oarCol);
+      plotPixelLine(ox, rootY, tipX, tipY, oarCol);
     }
     g.restore();
 
-    // Cossack chaika golden reed-bundle buoyancy wales lashed along both gunwales
-    if (def.hasReedWale) {
-      const reedLit = PALETTE[56];
-      const reedMid = PALETTE[54];
-      const reedOut = PALETTE[146];
-      const rw0 = sternX + 0.55;
-      const rw1 = bowX - 0.55;
-      g.strokeStyle = reedOut;
-      g.lineWidth = px * 2.2;
+    g.save();
+    g.translate(halfCanvas, halfCanvas);
+    g.rotate(angle);
+    g.lineJoin = "round";
+    g.lineCap = "round";
+
+    // Outrigger apostis rail on true galleys & galleasses in Fine mode
+    if (fine && (def.id === "galley" || def.id === "galleass")) {
+      const apY = beam + px * 0.85;
+      g.strokeStyle = outCol;
+      g.lineWidth = px * 1.05;
       g.beginPath();
-      g.moveTo(rw0, -beam * 0.96);
-      g.quadraticCurveTo(0, -beam * 1.12, rw1, -beam * 0.96);
-      g.moveTo(rw0, beam * 0.96);
-      g.quadraticCurveTo(0, beam * 1.12, rw1, beam * 0.96);
+      g.moveTo(oarStartX - px * 0.8, -apY);
+      g.lineTo(oarEndX + px * 0.8, -apY);
+      g.moveTo(oarStartX - px * 0.8, apY);
+      g.lineTo(oarEndX + px * 0.8, apY);
+      g.stroke();
+    }
+
+    // 3. Beakhead spur / ram (galley, galleass, galliot)
+    if (def.ramLen > 0.02) {
+      g.fillStyle = outCol;
+      g.beginPath();
+      g.moveTo(bowX - px * 1.2, -beam * 0.42);
+      g.lineTo(ramTipX, 0);
+      g.lineTo(bowX - px * 1.2, beam * 0.42);
+      g.closePath();
+      g.fill();
+
+      g.fillStyle = sunBow >= -0.15 ? rimCol : litCol;
+      g.beginPath();
+      g.moveTo(bowX - px * 0.6, -beam * 0.22);
+      g.lineTo(ramTipX - px * 0.9, 0);
+      g.lineTo(bowX - px * 0.6, beam * 0.18);
+      g.closePath();
+      g.fill();
+
+      if (fine && def.ramLen >= 4.5 * G2A_REF_PX) {
+        g.fillStyle = PALETTE[150];
+        g.fillRect(ramTipX - px * 2.1, -px * 0.55, px * 1.6, px * 1.1);
+      }
+    }
+
+    // 4. Hull 1-px dark wood outline + NW-lit / SE-shaded gunwales
+    traceHull(g, 0);
+    g.fillStyle = outCol;
+    g.fill();
+
+    g.save();
+    traceHull(g, px * 0.95);
+    g.clip();
+
+    g.fillStyle = shdCol;
+    g.fillRect(sternX - px, -beam - px, def.hullLen + px * 2, beam * 2 + px * 2);
+
+    if (portLit) {
+      g.fillStyle = midCol;
+      g.fillRect(sternX - px, -beam - px, def.hullLen + px * 2, beam * 1.45 + px);
+      g.fillStyle = rimCol;
+      g.fillRect(sternX - px, -beam - px, def.hullLen + px * 2, beam * 0.72 + px);
+    } else {
+      g.fillStyle = midCol;
+      g.fillRect(sternX - px, -beam * 0.45, def.hullLen + px * 2, beam * 1.45 + px);
+      g.fillStyle = rimCol;
+      g.fillRect(sternX - px, beam * 0.28, def.hullLen + px * 2, beam + px);
+    }
+
+    // Recessed deck / open-boat bilge well
+    const wellStart = sternX + def.hullLen * (def.openBoat ? 0.11 : 0.14);
+    const wellEnd = sternX + def.hullLen * (def.openBoat ? 0.89 : 0.90);
+    const wellHalfW = beam * (def.openBoat ? 0.66 : 0.58);
+    if (wellHalfW > px * 0.45) {
+      g.fillStyle = deckCol;
+      g.beginPath();
+      g.ellipse((wellStart + wellEnd) * 0.5, 0, (wellEnd - wellStart) * 0.5, wellHalfW, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Fine mode only: rower benches & central corsia (Retro omits benches cleanly)
+    if (fine) {
+      const benchCount = def.openBoat
+        ? def.oarBanks
+        : Math.min(def.oarBanks, Math.max(6, Math.floor(((oarEndX - oarStartX) / px) / 2.2)));
+      g.fillStyle = benchCol;
+      for (let i = 0; i < benchCount; i++) {
+        const t = benchCount === 1 ? 0.5 : i / (benchCount - 1);
+        const bx = oarStartX + (oarEndX - oarStartX) * t;
+        if (def.openBoat) {
+          g.fillRect(bx - px * 0.45, -wellHalfW * 0.92, px * 0.9, wellHalfW * 1.84);
+        } else {
+          g.fillRect(bx - px * 0.45, -wellHalfW * 0.95, px * 0.9, Math.max(px * 0.7, wellHalfW * 0.95 - px * 0.55));
+          g.fillRect(bx - px * 0.45, px * 0.55, px * 0.9, Math.max(px * 0.7, wellHalfW * 0.95 - px * 0.55));
+        }
+      }
+      if (!def.openBoat) {
+        // Central corsia walkway between port & starboard benches
+        g.fillStyle = corsiaCol;
+        g.fillRect(oarStartX - px * 0.6, -px * 0.55, (oarEndX - oarStartX) + px * 1.2, px * 1.1);
+      } else {
+        // Thin keel floorplank line inside open boats
+        g.fillStyle = midCol;
+        g.fillRect(wellStart + px, -px * 0.4, (wellEnd - wellStart) - px * 2, px * 0.8);
+      }
+    }
+    g.restore();
+
+    // Cossack chaika golden reed bundles strapped along both outer sides
+    if (def.hasReedWale) {
+      const reedLit = PALETTE[57];
+      const reedMid = PALETTE[54];
+      const reedOut = PALETTE[112];
+      const rw0 = sternX + def.hullLen * 0.16;
+      const rw1 = sternX + def.hullLen * 0.84;
+      const ry = beam * 0.96;
+
+      g.strokeStyle = reedOut;
+      g.lineWidth = px * 2.1;
+      g.beginPath();
+      g.moveTo(rw0, -ry);
+      g.quadraticCurveTo(midHullX, -ry * 1.10, rw1, -ry);
+      g.moveTo(rw0, ry);
+      g.quadraticCurveTo(midHullX, ry * 1.10, rw1, ry);
       g.stroke();
 
       g.strokeStyle = portLit ? reedLit : reedMid;
-      g.lineWidth = px * 1.25;
+      g.lineWidth = px * 1.2;
       g.beginPath();
-      g.moveTo(rw0, -beam * 0.96);
-      g.quadraticCurveTo(0, -beam * 1.12, rw1, -beam * 0.96);
+      g.moveTo(rw0, -ry);
+      g.quadraticCurveTo(midHullX, -ry * 1.10, rw1, -ry);
       g.stroke();
 
       g.strokeStyle = !portLit ? reedLit : reedMid;
       g.beginPath();
-      g.moveTo(rw0, beam * 0.96);
-      g.quadraticCurveTo(0, beam * 1.12, rw1, beam * 0.96);
+      g.moveTo(rw0, ry);
+      g.quadraticCurveTo(midHullX, ry * 1.10, rw1, ry);
       g.stroke();
+
+      if (fine) {
+        // Dark rope lashings around the reed bundles
+        g.fillStyle = reedOut;
+        for (let k = 1; k <= 4; k++) {
+          const lx = rw0 + (rw1 - rw0) * (k / 5);
+          g.fillRect(lx - px * 0.45, -ry * 1.12 - px * 0.7, px * 0.9, px * 1.5);
+          g.fillRect(lx - px * 0.45, ry * 1.12 - px * 0.8, px * 0.9, px * 1.5);
+        }
+      }
     }
 
-    // 5. Galleass high round forecastle gun-turret & stern castle
+    // 5. Galleass raised round forecastle gun-turret & high stepped stern castle
     if (def.hasCastles) {
-      // Round bow gun turret
-      const fcX = bowX - 0.58;
-      const fcR = beam * 0.74;
+      const fcR = beam * 0.90;
+      const fcX = bowX - fcR * 1.05;
+      // Dark step-shadow cast aft onto the waist deck
       g.fillStyle = outCol;
       g.beginPath();
-      g.arc(fcX, 0, fcR + px * 0.85, 0, Math.PI * 2);
+      g.arc(fcX - px * 1.4, 0, fcR + px * 0.4, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = sunBow >= 0 ? litCol : midCol;
+      // Forecastle outer outline & elevated circular gun bastion
+      g.beginPath();
+      g.arc(fcX, 0, fcR + px * 0.8, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = shdCol;
       g.beginPath();
       g.arc(fcX, 0, fcR, 0, Math.PI * 2);
       g.fill();
+      g.fillStyle = sunBow >= -0.2 ? rimCol : litCol;
+      g.beginPath();
+      g.arc(fcX + px * 0.3, portLit ? -px * 0.5 : px * 0.5, fcR * 0.78, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = midCol;
+      g.beginPath();
+      g.arc(fcX, 0, fcR * 0.46, 0, Math.PI * 2);
+      g.fill();
       if (fine) {
-        g.fillStyle = rimCol;
-        g.beginPath();
-        g.arc(fcX - 0.1 * (portLit ? 0 : 1), portLit ? -fcR * 0.3 : fcR * 0.3, fcR * 0.45, 0, Math.PI * 2);
-        g.fill();
+        g.fillStyle = PALETTE[216];
+        for (let a = -2; a <= 2; a++) {
+          const ga = a * 0.52;
+          const gx = fcX + Math.cos(ga) * (fcR * 0.78);
+          const gy = Math.sin(ga) * (fcR * 0.78);
+          g.fillRect(gx - px * 0.5, gy - px * 0.5, px, px);
+        }
       }
 
-      // Elevated stern castle deck
-      const scW = 1.32;
-      const scH = beam * 1.44;
+      // Elevated stern castle deck with forward step-shadow onto waist
+      const scW = def.hullLen * 0.23;
+      const scH = beam * 1.66;
+      const scX = sternX + px * 0.6;
       g.fillStyle = outCol;
-      g.fillRect(sternX - px * 0.8, -scH * 0.5 - px * 0.8, scW + px * 1.6, scH + px * 1.6);
+      g.fillRect(scX - px * 0.7, -scH * 0.5 - px * 0.8, scW + px * 2.3, scH + px * 1.6);
       g.fillStyle = shdCol;
-      g.fillRect(sternX, -scH * 0.5, scW, scH);
-      g.fillStyle = portLit ? litCol : midCol;
-      g.fillRect(sternX, -scH * 0.5, scW, scH * 0.55);
+      g.fillRect(scX, -scH * 0.5, scW, scH);
+      g.fillStyle = portLit ? rimCol : midCol;
+      g.fillRect(scX, -scH * 0.5, scW, scH * 0.52);
       if (!portLit) {
-        g.fillStyle = litCol;
-        g.fillRect(sternX, 0, scW, scH * 0.5);
+        g.fillStyle = rimCol;
+        g.fillRect(scX, 0, scW, scH * 0.5);
+      }
+      if (fine) {
+        g.fillStyle = PALETTE[216];
+        for (let k = 0; k < 3; k++) {
+          const gx = scX + scW * (0.28 + k * 0.26);
+          g.fillRect(gx, -scH * 0.5 - px * 0.2, px * 0.9, px * 0.9);
+          g.fillRect(gx, scH * 0.5 - px * 0.7, px * 0.9, px * 0.9);
+        }
       }
     }
 
-    // 6. Stern tilt awning (Fine draws striped/shaded canopy + brass stern lantern; Retro keeps hull clean)
-    if (fine && def.hasAwning && def.awning) {
-      const awW = def.id === "galliot" ? 1.02 : 1.26;
-      const awH = beam * 1.34;
-      const awX = sternX + 0.14;
-      g.fillStyle = PALETTE[157];
-      g.fillRect(awX - px * 0.8, -awH * 0.5 - px * 0.8, awW + px * 1.6, awH + px * 1.6);
+    // 6. Stern tilt awning (compact canopy at stern; Fine adds rib & brass poop lantern)
+    if (def.hasAwning && def.awning) {
+      const awW = def.awningLen;
+      const awH = beam * (def.hasCastles ? 1.32 : 1.48);
+      const awX = sternX + px * 0.9;
       g.fillStyle = PALETTE[def.awning[2]];
+      g.fillRect(awX - px * 0.8, -awH * 0.5 - px * 0.8, awW + px * 1.6, awH + px * 1.6);
+      g.fillStyle = PALETTE[def.awning[1]];
       g.fillRect(awX, -awH * 0.5, awW, awH);
       g.fillStyle = PALETTE[def.awning[0]];
       g.fillRect(awX, portLit ? -awH * 0.5 : 0, awW, awH * 0.52);
-      // Cream stripe rib across the canopy
-      g.fillStyle = PALETTE[60];
-      g.fillRect(awX + awW * 0.44, -awH * 0.46, px * 1.0, awH * 0.92);
 
-      // Gilded stern poop lantern on galley & galleass
-      if (def.id === "galley" || def.id === "galleass") {
-        g.fillStyle = PALETTE[146];
-        g.beginPath();
-        g.arc(sternX - 0.18, 0, px * 1.65, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = PALETTE[153];
-        g.beginPath();
-        g.arc(sternX - 0.20, portLit ? -px * 0.25 : px * 0.25, px * 0.95, 0, Math.PI * 2);
-        g.fill();
+      if (fine) {
+        g.fillStyle = PALETTE[60];
+        g.fillRect(awX + awW * 0.46, -awH * 0.44, px * 0.9, awH * 0.88);
+        if (def.id === "galley" || def.id === "galleass") {
+          g.fillStyle = PALETTE[146];
+          g.fillRect(sternX - px * 0.4, -px * 1.0, px * 1.8, px * 2.0);
+          g.fillStyle = PALETTE[153];
+          g.fillRect(sternX, -px * 0.5, px * 1.0, px * 1.0);
+        }
       }
     }
 
-    // 7. Plain coloured pennant at stern/mast (G3 replaces with full heraldic flags)
+    // 7. Compact stern poop pennant (stepped on poop so total ship length stays exact)
     const penColor = PALETTE[penIdx] || PALETTE[165];
-    const penBaseX = sternX + 0.22;
-    const penTipX = sternX - (def.id === "galley" || def.id === "galleass" ? 1.08 : 0.88);
-    const penTipY = lee * 0.46;
-    g.strokeStyle = PALETTE[217];
-    g.lineWidth = px * 1.9;
+    const penBaseX = sternX + 2.8 * G2A_REF_PX;
+    const penTipX = sternX + 0.1 * G2A_REF_PX;
+    const penTipY = lee * 2.0 * G2A_REF_PX;
+    g.strokeStyle = outCol;
+    g.lineWidth = px * 1.5;
     g.beginPath();
     g.moveTo(penBaseX, 0);
     g.lineTo(penTipX, penTipY);
     g.stroke();
     g.fillStyle = penColor;
     g.beginPath();
-    g.moveTo(penBaseX, -0.24);
+    g.moveTo(penBaseX, -px * 0.8);
     g.lineTo(penTipX, penTipY);
-    g.lineTo(penBaseX, 0.24);
+    g.lineTo(penBaseX, px * 0.8);
     g.closePath();
     g.fill();
 
-    // 8. Masts, lateen yards & triangular lateen sails bellied to leeward
-    const canvasRim = PALETTE[62];
-    const canvasLit = PALETTE[60];
-    const canvasMid = PALETTE[58];
+    // 8. Masts & lateen sails: thin slanted wedge along the yard covering <= 1/3 of hull
+    const canvasRim = PALETTE[63];
+    const canvasLit = PALETTE[61];
     const canvasOut = PALETTE[67];
-    const sparOut = outCol;
-    const sparLit = PALETTE[123];
+    const sparLit = PALETTE[124];
 
     for (let m = 0; m < def.masts.length; m++) {
       const mast = def.masts[m];
       const yHalf = mast.yard * 0.5;
-      // Lateen yard cants slightly across the hull from windward-forward to leeward-aft
-      const cantY = -lee * mast.span * 0.28;
-      const fwdX = mast.x + yHalf * 0.86;
-      const fwdY = cantY;
-      const aftX = mast.x - yHalf * 0.92;
-      const aftY = -cantY * 1.15;
+      // Slanted lateen yard from windward-forward to leeward-aft (~32 deg across hull)
+      const fwdX = mast.x + yHalf * 0.84;
+      const fwdY = -lee * yHalf * 0.54;
+      const aftX = mast.x - yHalf * 0.84;
+      const aftY = lee * yHalf * 0.54;
+      const dx = fwdX - aftX;
+      const dy = fwdY - aftY;
+      const yLen = Math.hypot(dx, dy) || 1;
+      // Orthogonal unit normal pointing bow-ward & leeward
+      const nx = Math.abs(dy) / yLen;
+      const ny = lee * (dx / yLen);
 
       if (sailStage > 0) {
         const fillScale = sailStage === 2 ? 1.0 : 0.62;
-        if (def.squareAux) {
-          // Cossack chaika small square-rigged auxiliary sail bellied forward/leeward
-          const sqSpan = mast.span * (0.72 + 0.28 * fillScale);
-          const bellyX = mast.x + (0.65 + 0.55 * fillScale);
-          const bellyY = lee * 0.32 * fillScale;
-          g.fillStyle = canvasOut;
-          g.beginPath();
-          g.moveTo(mast.x - px * 0.6, -sqSpan - px * 0.7);
-          g.quadraticCurveTo(bellyX + px * 0.9, bellyY, mast.x - px * 0.6, sqSpan + px * 0.7);
-          g.quadraticCurveTo(mast.x + 0.22, bellyY * 0.4, mast.x - px * 0.6, -sqSpan - px * 0.7);
-          g.closePath();
-          g.fill();
+        const wThick = mast.wedge * fillScale;
+        const p1X = fwdX * 0.72 + aftX * 0.28 + nx * wThick * 1.15;
+        const p1Y = fwdY * 0.72 + aftY * 0.28 + ny * wThick * 1.15;
+        const p2X = fwdX * 0.34 + aftX * 0.66 + nx * wThick * 0.82;
+        const p2Y = fwdY * 0.34 + aftY * 0.66 + ny * wThick * 0.82;
 
-          g.fillStyle = canvasMid;
-          g.beginPath();
-          g.moveTo(mast.x, -sqSpan);
-          g.quadraticCurveTo(bellyX, bellyY, mast.x, sqSpan);
-          g.quadraticCurveTo(mast.x + 0.24, bellyY * 0.35, mast.x, -sqSpan);
-          g.closePath();
-          g.fill();
-
-          g.fillStyle = portLit ? canvasRim : canvasLit;
-          g.beginPath();
-          g.moveTo(mast.x, portLit ? -sqSpan : 0);
-          g.quadraticCurveTo(bellyX * 0.96, bellyY * 0.6, mast.x, portLit ? 0.15 : sqSpan);
-          g.closePath();
-          g.fill();
-
-          // Yardarm across mast
-          g.strokeStyle = sparOut;
-          g.lineWidth = px * 1.8;
-          g.beginPath();
-          g.moveTo(mast.x, -sqSpan * 1.04);
-          g.lineTo(mast.x, sqSpan * 1.04);
-          g.stroke();
-          g.strokeStyle = sparLit;
-          g.lineWidth = px * 0.95;
-          g.stroke();
-        } else {
-          // Triangular Mediterranean lateen sail bellied out to leeward (+lee on Y, +bow on X)
-          const clewX = mast.x - yHalf * 0.22 + 0.32 * fillScale;
-          const clewY = lee * mast.span * (0.68 + 0.44 * fillScale);
-          const bellyCtrlX = mast.x + yHalf * 0.38 + 0.55 * fillScale;
-          const bellyCtrlY = lee * mast.span * (0.92 + 0.52 * fillScale);
-
-          // 1 px darker-canvas outline around the lateen triangle
-          g.fillStyle = canvasOut;
-          g.beginPath();
-          g.moveTo(fwdX + px * 0.7, fwdY - lee * px * 0.5);
-          g.quadraticCurveTo(bellyCtrlX + px * 0.8, bellyCtrlY + lee * px * 0.9, clewX - px * 0.5, clewY + lee * px * 0.8);
-          g.quadraticCurveTo(mast.x - yHalf * 0.45, (aftY + clewY) * 0.46, aftX - px * 0.7, aftY - lee * px * 0.5);
-          g.closePath();
-          g.fill();
-
-          // Shaded lower/aft canvas body
-          g.fillStyle = canvasMid;
-          g.beginPath();
-          g.moveTo(fwdX, fwdY);
-          g.quadraticCurveTo(bellyCtrlX, bellyCtrlY, clewX, clewY);
-          g.quadraticCurveTo(mast.x - yHalf * 0.42, (aftY + clewY) * 0.45, aftX, aftY);
-          g.closePath();
-          g.fill();
-
-          // Sunlit NW belly of the lateen canvas
-          const sunward = (lee < 0 && portLit) || (lee > 0 && !portLit) || sunBow > 0.15;
-          g.fillStyle = sunward ? canvasRim : canvasLit;
-          g.beginPath();
-          g.moveTo(fwdX, fwdY);
-          g.quadraticCurveTo(bellyCtrlX * 0.94, bellyCtrlY * 0.88, (clewX + fwdX) * 0.46, (clewY + fwdY) * 0.52);
-          g.lineTo(mast.x, (fwdY + aftY) * 0.5);
-          g.closePath();
-          g.fill();
-
-          if (fine && sunward) {
-            g.strokeStyle = PALETTE[63];
-            g.lineWidth = px * 0.9;
-            g.beginPath();
-            g.moveTo(fwdX * 0.88 + mast.x * 0.12, fwdY * 0.88);
-            g.quadraticCurveTo(bellyCtrlX * 0.82, bellyCtrlY * 0.74, (clewX + mast.x) * 0.5, clewY * 0.68);
-            g.stroke();
-          }
-        }
-      }
-
-      // Slanted lateen yard spar (drawn on top of the sail so the luff lashes cleanly to the spar)
-      if (!def.squareAux) {
-        g.strokeStyle = sparOut;
-        g.lineWidth = px * 1.85;
+        // Subtle warm cloth outline on the leech edge
+        g.fillStyle = canvasOut;
         g.beginPath();
         g.moveTo(fwdX, fwdY);
-        g.lineTo(aftX, aftY);
-        g.stroke();
+        g.bezierCurveTo(
+          p1X + nx * px * 0.85, p1Y + ny * px * 0.85,
+          p2X + nx * px * 0.85, p2Y + ny * px * 0.85,
+          aftX, aftY
+        );
+        g.closePath();
+        g.fill();
 
-        g.strokeStyle = sparLit;
-        g.lineWidth = px * 0.95;
+        // Crisp sunlit cream lateen wedge hugging the slanted yard
+        const sunward = (lee < 0 && portLit) || (lee > 0 && !portLit) || sunBow > 0.15;
+        g.fillStyle = sunward ? canvasRim : canvasLit;
         g.beginPath();
         g.moveTo(fwdX, fwdY);
-        g.lineTo(aftX, aftY);
-        g.stroke();
+        g.bezierCurveTo(p1X, p1Y, p2X, p2Y, aftX, aftY);
+        g.closePath();
+        g.fill();
       }
 
-      // Mast truck cap (drawn compactly in Fine; skipped in Retro so low-res sails stay crisp)
+      // Crisp slanted wooden lateen yard along the luff
+      g.strokeStyle = outCol;
+      g.lineWidth = px * 1.5;
+      g.beginPath();
+      g.moveTo(fwdX, fwdY);
+      g.lineTo(aftX, aftY);
+      g.stroke();
+
+      g.strokeStyle = sparLit;
+      g.lineWidth = px * 0.85;
+      g.beginPath();
+      g.moveTo(fwdX, fwdY);
+      g.lineTo(aftX, aftY);
+      g.stroke();
+
       if (fine) {
         g.fillStyle = outCol;
-        g.beginPath();
-        g.arc(mast.x, 0, px * 1.35, 0, Math.PI * 2);
-        g.fill();
+        g.fillRect(mast.x - px * 0.85, -px * 0.85, px * 1.7, px * 1.7);
         g.fillStyle = PALETTE[150];
-        g.beginPath();
-        g.arc(mast.x, 0, px * 0.75, 0, Math.PI * 2);
-        g.fill();
+        g.fillRect(mast.x - px * 0.45, -px * 0.45, px * 0.9, px * 0.9);
       }
     }
 
@@ -13485,81 +13511,104 @@ registerSprite("g2a_oared", {
   }
 });
 
-// Subtle water wake & V-bow foam for any moving oared ship in screen space (cached via getSprite for strict PALETTE snapping)
+// Pale white-grey foam dots in a V behind the stern, fading over 10-20 px (no cyan, no straight lines)
 registerSprite("g2a_wake", {
-  w: 18,
-  h: 18,
+  size(p) {
+    const def = OARED_SHIP_LOOKS[p && p.look] || OARED_SHIP_LOOKS.galley;
+    return { w: def.wakeSize, h: def.wakeSize };
+  },
   draw(g, p, scale = 5.4) {
     const def = OARED_SHIP_LOOKS[p.look] || OARED_SHIP_LOOKS.galley;
     const fine = !!p.fine;
     const hIdx = (p.h || 0) & 31;
     const angle = hIdx * (Math.PI / 16);
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
     const fast = !!p.fast;
-    const px = 1 / Math.max(1, scale);
-    const halfL = def.hullLen * 0.5;
+    const phase = (p.wf || 0) & 1;
+
+    const canvasPxW = Math.max(1, Math.round(def.wakeSize * scale));
+    const canvasPxH = Math.max(1, Math.round(def.wakeSize * scale));
+    const cxP = canvasPxW * 0.5;
+    const cyP = canvasPxH * 0.5;
+
+    const totalLen = def.hullLen + def.ramLen;
+    const sternX = -totalLen * 0.5 - 0.6 * G2A_REF_PX;
     const beam = def.halfBeam;
-    const sternX = -(halfL + 0.32);
-    const bowX = halfL + def.ramLen * 0.25;
-    const wakeLen = fast ? 3.8 : 2.3;
+    // Fade over 12-17.5 px (in 1.5x Fine pixels) behind the stern
+    const maxDistPx = fast ? 17.0 : 12.0;
+    const steps = fine ? (fast ? 8 : 6) : (fast ? 5 : 4);
+    // Strict white-grey to muted slate-grey ramp (zero cyan)
+    const foamRamp = [PALETTE[235], PALETTE[234], PALETTE[233], PALETTE[231], PALETTE[229], PALETTE[228]];
 
-    g.save();
-    g.translate(9, 9);
-    g.rotate(angle);
-    g.lineCap = "round";
-    g.lineJoin = "round";
-
-    // Twin trailing stern wake ribbons in pale sea-foam turquoise
-    g.strokeStyle = PALETTE[38];
-    g.lineWidth = px * 1.15;
-    g.beginPath();
-    g.moveTo(sternX, -beam * 0.42);
-    g.lineTo(sternX - wakeLen, -beam * 1.38);
-    g.moveTo(sternX, beam * 0.42);
-    g.lineTo(sternX - wakeLen, beam * 1.38);
-    g.stroke();
-
-    if (fine && fast) {
-      g.strokeStyle = PALETTE[44];
-      g.lineWidth = px * 0.95;
-      g.beginPath();
-      g.moveTo(sternX + 0.1, 0);
-      g.lineTo(sternX - wakeLen * 0.52, 0);
-      g.stroke();
+    function putDot(lx, ly, col, big = false) {
+      const ix = Math.round(cxP + (lx * cosA - ly * sinA) * scale);
+      const iy = Math.round(cyP + (lx * sinA + ly * cosA) * scale);
+      if (ix < 0 || iy < 0 || ix >= canvasPxW || iy >= canvasPxH) return;
+      g.fillStyle = col;
+      g.fillRect(ix, iy, 1, 1);
+      if (big && fine && ix + 1 < canvasPxW) {
+        g.fillRect(ix + 1, iy, 1, 1);
+      }
     }
 
-    // Crisp V-bow wave curl
-    const vBack = fast ? 1.85 : 1.25;
-    const vSide = beam * (fast ? 1.48 : 1.22);
-    g.strokeStyle = fast ? PALETTE[47] : PALETTE[44];
-    g.lineWidth = px * 1.15;
-    g.beginPath();
-    g.moveTo(bowX - vBack, -vSide);
-    g.quadraticCurveTo(bowX - vBack * 0.24, -vSide * 0.45, bowX, 0);
-    g.quadraticCurveTo(bowX - vBack * 0.24, vSide * 0.45, bowX - vBack, vSide);
-    g.stroke();
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+
+    // Apex of the V right behind the rudder post
+    putDot(sternX - (0.7 + phase * 0.4) * G2A_REF_PX, 0, foamRamp[0], true);
+    if (fine) {
+      putDot(sternX - (2.1 + phase * 0.5) * G2A_REF_PX, (phase ? 0.35 : -0.35) * G2A_REF_PX, foamRamp[1], false);
+    }
+
+    // Twin V-arms opening cleanly from the stern apex and fading over 10-20 px
+    for (let i = 0; i < steps; i++) {
+      const u = (i + 0.32 + phase * 0.26) / steps;
+      const distRefPx = 1.4 + u * maxDistPx;
+      const lx = sternX - distRefPx * G2A_REF_PX;
+      const baseSpread = beam * 0.18 + u * (beam * 0.72 + (fast ? 4.3 : 3.2) * G2A_REF_PX);
+      const jitA = (((i * 5 + phase * 3) % 3) - 1) * 0.38 * G2A_REF_PX;
+      const jitB = (((i * 7 + phase * 2 + 1) % 3) - 1) * 0.38 * G2A_REF_PX;
+      const cIdx = Math.min(foamRamp.length - 1, Math.floor(u * foamRamp.length));
+      const col = foamRamp[cIdx];
+
+      putDot(lx, -(baseSpread + jitA), col, i === 0);
+      putDot(lx - 0.5 * G2A_REF_PX, baseSpread + jitB, col, i === 0);
+
+      if (fine && i < 3) {
+        const innerCol = foamRamp[Math.min(foamRamp.length - 1, cIdx + 1)];
+        const innerY = baseSpread * 0.45;
+        putDot(lx - 0.85 * G2A_REF_PX, ((i + phase) & 1) ? -innerY : innerY, innerCol, false);
+      }
+    }
 
     g.restore();
   }
 });
 
-function drawOaredShipWaterFx(sx, sy, angle, lookId, speedNorm, zoomScale) {
+function drawOaredShipWaterFx(sx, sy, angle, lookId, speedNorm, zoomScale, wakePhase) {
   if (speedNorm <= 0.05) return;
   const s = gfxScale();
   const fine = s >= 1;
   const hIdx = quantizeHeading32(angle);
   const sprScale = Math.round(VIEW_SCALE * s * zoomScale * 100) / 100;
+  const wf = wakePhase !== undefined ? (wakePhase & 1) : (Math.floor((state.animTime || 0) * 4.5) & 1);
   const spr = getSprite("g2a_wake", {
     look: lookId,
     h: hIdx,
     fast: speedNorm > 0.42 ? 1 : 0,
+    wf,
     fine
   }, sprScale);
   if (!spr) return;
-  const lw = spr.width / (VIEW_SCALE * s);
-  const lh = spr.height / (VIEW_SCALE * s);
+  const vs = VIEW_SCALE * s;
+  const lw = spr.width / vs;
+  const lh = spr.height / vs;
+  const dx = Math.round(sx * vs - spr.width * 0.5) / vs;
+  const dy = Math.round(sy * vs - spr.height * 0.5) / vs;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(spr, sx - lw * 0.5, sy - lh * 0.5, lw, lh);
+  ctx.drawImage(spr, dx, dy, lw, lh);
   ctx.restore();
 }
 
@@ -13578,11 +13627,14 @@ function drawOaredShipSprite(sx, sy, angle, lookId, oarFrame, sailStage, leeSide
     fine
   }, sprScale);
   if (!spr) return false;
-  const lw = spr.width / (VIEW_SCALE * s);
-  const lh = spr.height / (VIEW_SCALE * s);
+  const vs = VIEW_SCALE * s;
+  const lw = spr.width / vs;
+  const lh = spr.height / vs;
+  const dx = Math.round(sx * vs - spr.width * 0.5) / vs;
+  const dy = Math.round(sy * vs - spr.height * 0.5) / vs;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(spr, sx - lw * 0.5, sy - lh * 0.5, lw, lh);
+  ctx.drawImage(spr, dx, dy, lw, lh);
   ctx.restore();
   return true;
 }
@@ -13703,12 +13755,27 @@ function drawPlayerShip() {
   const lookId = getShipLook(state.ship.type, getPlayerFactionId(), null);
   const oaredDef = OARED_SHIP_LOOKS[lookId];
 
-  // 1. Update & render foam wake trail behind the ship
+  if (oaredDef) {
+    if (shipWakeTrail.length) shipWakeTrail.length = 0;
+    const bobOffset = Math.sin(now * 3.6) * 0.25 * z;
+    const speedNorm = Math.min(1, state.ship.speed / Math.max(20, pSpec.maxSpeed * 0.75));
+    const moving = state.ship.speed > 1.2 || state.ship.sailLevel > 0;
+    const oarFrame = moving ? (Math.floor(now * (4.2 + speedNorm * 3.2)) & 3) : 1;
+    const sailStage = state.ship.sailFill > 0.55 ? 2 : (state.ship.sailFill > 0.08 ? 1 : 0);
+    const leeSide = getShipLeeSide(a, state.wind.angle);
+    const penIdx = getOaredPennantIndex(getPlayerFactionId(), state.nation, null);
+
+    drawOaredShipWaterFx(s.x, s.y + bobOffset, a, lookId, speedNorm, z);
+    drawOaredShipSprite(s.x, s.y + bobOffset, a, lookId, oarFrame, sailStage, leeSide, penIdx, z);
+    return;
+  }
+
+  // 1. Update & render foam wake trail behind legacy sailed ships (until G2b)
   if (state.ship.speed > 2 && !state.paused && state.screen === "MAP") {
     wakeSpawnAccum += state.ship.speed * 0.015;
     if (wakeSpawnAccum >= 1.0) {
       wakeSpawnAccum = 0;
-      const sternDist = oaredDef ? (oaredDef.hullLen * 0.52) : (4.5 * sc);
+      const sternDist = 4.5 * sc;
       shipWakeTrail.push({
         wx: state.ship.x - cos * sternDist,
         wy: state.ship.y - sin * sternDist,
@@ -13725,40 +13792,18 @@ function drawPlayerShip() {
     if (age > 1.8) continue;
     const t = age / 1.8;
     const ws = worldToScreen(w.wx, w.wy);
-    const wScale = oaredDef ? z * 0.34 : sc;
-    const spread = (1.6 + t * 4.4) * wScale;
+    const spread = (1.6 + t * 4.4) * sc;
     const wSin = Math.sin(w.angle);
     const wCos = Math.cos(w.angle);
 
-    ctx.fillStyle = t < 0.28 ? PALETTE[44] : (t < 0.62 ? PALETTE[38] : PALETTE[26]);
-    if (oaredDef) {
-      const dot = Math.max(0.35, (1 - t * 0.5) * 0.58 * z);
-      ctx.fillRect(ws.x - wSin * spread - dot * 0.5, ws.y + wCos * spread - dot * 0.5, dot, dot);
-      ctx.fillRect(ws.x + wSin * spread - dot * 0.5, ws.y - wCos * spread - dot * 0.5, dot, dot);
-    } else {
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = Math.max(0.5, (1 - t) * 1.8 * sc);
-      ctx.beginPath();
-      ctx.arc(ws.x - wSin * spread, ws.y + wCos * spread, (0.9 + t * 1.2) * sc, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(ws.x + wSin * spread, ws.y - wCos * spread, (0.9 + t * 1.2) * sc, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-
-  if (oaredDef) {
-    const bobOffset = Math.sin(now * 3.6) * 0.32 * z;
-    const speedNorm = Math.min(1, state.ship.speed / Math.max(20, pSpec.maxSpeed * 0.75));
-    const moving = state.ship.speed > 1.2 || state.ship.sailLevel > 0;
-    const oarFrame = moving ? (Math.floor(now * (4.2 + speedNorm * 3.2)) & 3) : 1;
-    const sailStage = state.ship.sailFill > 0.55 ? 2 : (state.ship.sailFill > 0.08 ? 1 : 0);
-    const leeSide = getShipLeeSide(a, state.wind.angle);
-    const penIdx = getOaredPennantIndex(getPlayerFactionId(), state.nation, null);
-
-    drawOaredShipWaterFx(s.x, s.y + bobOffset, a, lookId, speedNorm, z);
-    drawOaredShipSprite(s.x, s.y + bobOffset, a, lookId, oarFrame, sailStage, leeSide, penIdx, z);
-    return;
+    ctx.strokeStyle = t < 0.28 ? PALETTE[44] : (t < 0.62 ? PALETTE[38] : PALETTE[26]);
+    ctx.lineWidth = Math.max(0.5, (1 - t) * 1.8 * sc);
+    ctx.beginPath();
+    ctx.arc(ws.x - wSin * spread, ws.y + wCos * spread, (0.9 + t * 1.2) * sc, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ws.x + wSin * spread, ws.y - wCos * spread, (0.9 + t * 1.2) * sc, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // Active V-foam bow wave when moving (legacy sailed fallback until G2b)

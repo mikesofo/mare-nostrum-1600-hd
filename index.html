@@ -105,7 +105,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-    - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
+    - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, getLandTileCache, prebuildLandTileCache, drawLandTileFallback, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, getAdriaticSpeedMultiplier, getPlayerSpeedPerkFactor, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, drawAiShips, drawPlayerShip)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, buildModalBackground, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render)
    - MAIN LOOP  (loop, startMainLoop)
@@ -10318,7 +10318,6 @@ function applyGfxMode() {
   ctx = gfxSceneCtx;
   GFX_SCENE_CTX = gfxSceneCtx;
   clearSpriteCache();
-  clearLandTiles();
   duelFlashCanvas = null;
   modalBgKey = "";
 }
@@ -10392,34 +10391,57 @@ function screenToWorld(sx, sy) {
   };
 }
 
-// Land is cached in 1024 px tiles so a much larger world never needs one huge canvas.
-const LAND_TILE_SIZE = 1024;
+// Land tiles are cached per map zoom and graphics mode, drawn at the exact
+// scene scale so one cached art pixel becomes one scene pixel. The world size
+// of a tile follows from that scale, so the 30-tile cap bounds memory.
+const LAND_TILE_PX = 1024;
 const LAND_TILE_MARGIN = 64;
 const LAND_TILE_MAX = 30;
-const LAND_TILES = new Map();
+const LAND_TILE_CACHES = new Map();
 let landTileClock = 0;
+let landWarmSpin = 0;
 
-function clearLandTiles() {
-  LAND_TILES.clear();
+function landCacheKey(z = getMapZoom(), s = gfxScale()) {
+  return z + "|" + s;
 }
 
-function getLandTile(tx, ty) {
+// scale = scene pixels per world unit for this zoom and render mode.
+function getLandTileCache(z = getMapZoom(), s = gfxScale()) {
+  const key = landCacheKey(z, s);
+  let cache = LAND_TILE_CACHES.get(key);
+  if (!cache) {
+    const scale = z * VIEW_SCALE * s;
+    cache = {
+      scale,
+      worldSize: LAND_TILE_PX / scale,
+      tiles: new Map()
+    };
+    LAND_TILE_CACHES.set(key, cache);
+  }
+  return cache;
+}
+
+function clearLandTiles() {
+  LAND_TILE_CACHES.clear();
+}
+
+function getLandTile(tx, ty, cache = getLandTileCache()) {
   const key = tx + "," + ty;
-  let tile = LAND_TILES.get(key);
+  let tile = cache.tiles.get(key);
   if (tile) {
     tile.used = ++landTileClock;
     return tile;
   }
-  tile = buildLandTile(tx, ty);
+  tile = buildLandTile(tx, ty, cache);
   tile.used = ++landTileClock;
-  LAND_TILES.set(key, tile);
-  if (LAND_TILES.size > LAND_TILE_MAX) {
+  cache.tiles.set(key, tile);
+  if (cache.tiles.size > LAND_TILE_MAX) {
     // Keep the cache small: drop the tile farthest from the camera first.
-    const camX = Math.floor(state.camera.x / LAND_TILE_SIZE);
-    const camY = Math.floor(state.camera.y / LAND_TILE_SIZE);
+    const camX = Math.floor(state.camera.x / cache.worldSize);
+    const camY = Math.floor(state.camera.y / cache.worldSize);
     let worstKey = null;
     let worstDist = -1;
-    for (const [k, t] of LAND_TILES) {
+    for (const [k, t] of cache.tiles) {
       const dx = t.tx - camX;
       const dy = t.ty - camY;
       const dist = dx * dx + dy * dy;
@@ -10428,44 +10450,116 @@ function getLandTile(tx, ty) {
         worstKey = k;
       }
     }
-    if (worstKey !== null) LAND_TILES.delete(worstKey);
+    if (worstKey !== null) cache.tiles.delete(worstKey);
   }
   return tile;
 }
 
 const LAND_TILE_PREBUILD_MS = 8;
 
-// Build a few tiles in the ship's direction during spare frame time, so the
-// camera never has to build them while they are already on screen.
-function prebuildLandTiles(budgetMs = LAND_TILE_PREBUILD_MS) {
-  if (state.screen !== "MAP" || state.paused || state.chartMode) return;
-  const lead = LAND_TILE_SIZE * 0.85;
-  const focusX = state.ship.x + Math.cos(state.ship.angle) * lead;
-  const focusY = state.ship.y + Math.sin(state.ship.angle) * lead;
+// Build the missing tiles around a focus point, nearest first, until the time
+// budget runs out. Returns the milliseconds used.
+function prebuildLandTileCache(cache, focusX, focusY, budgetMs) {
+  if (budgetMs <= 0) return 0;
+  const ts = cache.worldSize;
   const halfW = VIEW.W * 0.5 + LAND_TILE_MARGIN;
   const halfH = VIEW.H * 0.5 + LAND_TILE_MARGIN;
-  const maxTileX = Math.ceil(WORLD.WIDTH / LAND_TILE_SIZE) - 1;
-  const maxTileY = Math.ceil(WORLD.HEIGHT / LAND_TILE_SIZE) - 1;
-  const tx0 = Math.max(0, Math.floor((focusX - halfW) / LAND_TILE_SIZE));
-  const tx1 = Math.min(maxTileX, Math.floor((focusX + halfW) / LAND_TILE_SIZE));
-  const ty0 = Math.max(0, Math.floor((focusY - halfH) / LAND_TILE_SIZE));
-  const ty1 = Math.min(maxTileY, Math.floor((focusY + halfH) / LAND_TILE_SIZE));
+  // Cover the camera view as well as the forward lead, otherwise a trailing
+  // on-screen tile could be missed by the ship's look-ahead window.
+  const z = getMapZoom();
+  const viewHalfW = VIEW.W / (2 * z);
+  const viewHalfH = VIEW.H / (2 * z);
+  const wx0 = Math.min(focusX - halfW, state.camera.x - viewHalfW);
+  const wx1 = Math.max(focusX + halfW, state.camera.x + viewHalfW);
+  const wy0 = Math.min(focusY - halfH, state.camera.y - viewHalfH);
+  const wy1 = Math.max(focusY + halfH, state.camera.y + viewHalfH);
+  const maxTileX = Math.ceil(WORLD.WIDTH / ts) - 1;
+  const maxTileY = Math.ceil(WORLD.HEIGHT / ts) - 1;
+  const tx0 = Math.max(0, Math.floor(wx0 / ts));
+  const tx1 = Math.min(maxTileX, Math.floor(wx1 / ts));
+  const ty0 = Math.max(0, Math.floor(wy0 / ts));
+  const ty1 = Math.min(maxTileY, Math.floor(wy1 / ts));
   const todo = [];
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      if (LAND_TILES.has(tx + "," + ty)) continue;
-      const dx = (tx + 0.5) * LAND_TILE_SIZE - focusX;
-      const dy = (ty + 0.5) * LAND_TILE_SIZE - focusY;
+      if (cache.tiles.has(tx + "," + ty)) continue;
+      const dx = (tx + 0.5) * ts - focusX;
+      const dy = (ty + 0.5) * ts - focusY;
       todo.push({ tx, ty, dist: dx * dx + dy * dy });
     }
   }
-  if (!todo.length) return;
+  if (!todo.length) return 0;
   todo.sort((a, b) => a.dist - b.dist);
   const start = performance.now();
   for (let i = 0; i < todo.length; i++) {
     if (performance.now() - start >= budgetMs) break;
-    getLandTile(todo[i].tx, todo[i].ty);
+    getLandTile(todo[i].tx, todo[i].ty, cache);
   }
+  return performance.now() - start;
+}
+
+// Build a few tiles in the ship's direction during spare frame time, so the
+// camera never has to build them while they are already on screen. The other
+// zoom levels of the current mode are warmed too, which makes Z switches instant.
+function prebuildLandTiles(budgetMs = LAND_TILE_PREBUILD_MS) {
+  if (state.screen !== "MAP" || state.paused || state.chartMode) return;
+  const current = getLandTileCache();
+  const lead = current.worldSize * 0.85;
+  const focusX = state.ship.x + Math.cos(state.ship.angle) * lead;
+  const focusY = state.ship.y + Math.sin(state.ship.angle) * lead;
+  const used = prebuildLandTileCache(current, focusX, focusY, budgetMs * 0.7);
+  const zooms = [1, 1.5, 2];
+  const warmZoom = zooms[landWarmSpin++ % zooms.length];
+  if (warmZoom !== getMapZoom()) {
+    const warm = getLandTileCache(warmZoom, gfxScale());
+    prebuildLandTileCache(warm, focusX, focusY, budgetMs - used);
+  }
+}
+
+// While a newly selected zoom level is still building, borrow tiles from the
+// nearest cache of the same graphics mode and scale them into the gap, so the
+// switch never blocks the frame waiting for native tiles.
+function drawLandTileFallback(tx, ty, cache, baseX, baseY) {
+  const suffix = "|" + gfxScale();
+  const wx0 = tx * cache.worldSize;
+  const wy0 = ty * cache.worldSize;
+  const wx1 = wx0 + cache.worldSize;
+  const wy1 = wy0 + cache.worldSize;
+  const candidates = [];
+  for (const [key, c] of LAND_TILE_CACHES) {
+    if (c === cache || !c.tiles.size || !key.endsWith(suffix)) continue;
+    candidates.push(c);
+  }
+  candidates.sort((a, b) => Math.abs(a.scale - cache.scale) - Math.abs(b.scale - cache.scale));
+  for (let ci = 0; ci < candidates.length; ci++) {
+    const src = candidates[ci];
+    const cw = src.worldSize;
+    const ctx0 = Math.floor(wx0 / cw);
+    const ctx1 = Math.floor((wx1 - 1e-6) / cw);
+    const cty0 = Math.floor(wy0 / cw);
+    const cty1 = Math.floor((wy1 - 1e-6) / cw);
+    let drew = false;
+    for (let cy = cty0; cy <= cty1; cy++) {
+      for (let cx = ctx0; cx <= ctx1; cx++) {
+        const tile = src.tiles.get(cx + "," + cy);
+        if (!tile) continue;
+        const ix0 = Math.max(wx0, cx * cw);
+        const iy0 = Math.max(wy0, cy * cw);
+        const ix1 = Math.min(wx1, (cx + 1) * cw);
+        const iy1 = Math.min(wy1, (cy + 1) * cw);
+        ctx.drawImage(
+          tile.canvas,
+          (ix0 - cx * cw) * src.scale, (iy0 - cy * cw) * src.scale,
+          (ix1 - ix0) * src.scale, (iy1 - iy0) * src.scale,
+          baseX + (ix0 - wx0) * cache.scale, baseY + (iy0 - wy0) * cache.scale,
+          (ix1 - ix0) * cache.scale, (iy1 - iy0) * cache.scale
+        );
+        drew = true;
+      }
+    }
+    if (drew) return true;
+  }
+  return false;
 }
 
 function tracePolygonPath(c, pts) {
@@ -11088,13 +11182,15 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null) {
   c.restore();
 }
 
-function buildLandTile(tx, ty) {
-  const originX = tx * LAND_TILE_SIZE;
-  const originY = ty * LAND_TILE_SIZE;
+function buildLandTile(tx, ty, cache = getLandTileCache()) {
+  const ts = cache.worldSize;
+  const scale = cache.scale;
+  const originX = tx * ts;
+  const originY = ty * ts;
   const x0 = originX;
   const y0 = originY;
-  const x1 = originX + LAND_TILE_SIZE;
-  const y1 = originY + LAND_TILE_SIZE;
+  const x1 = originX + ts;
+  const y1 = originY + ts;
   // Glyphs and strokes near the border must be drawn by both neighbours, so the
   // inclusion bounds reach into the surrounding tiles; the clip keeps us in bounds.
   const mx0 = x0 - LAND_TILE_MARGIN;
@@ -11103,16 +11199,17 @@ function buildLandTile(tx, ty) {
   const my1 = y1 + LAND_TILE_MARGIN;
 
   const off = document.createElement("canvas");
-  off.width = LAND_TILE_SIZE;
-  off.height = LAND_TILE_SIZE;
+  off.width = LAND_TILE_PX;
+  off.height = LAND_TILE_PX;
   const c = off.getContext("2d");
   c.lineJoin = "round";
   c.lineCap = "round";
 
-  // Draw in world coordinates, but only inside this tile's square.
-  c.setTransform(1, 0, 0, 1, -originX, -originY);
+  // Draw in world coordinates, but only inside this tile's square. The canvas
+  // is already at scene resolution, so the blit later is a straight 1:1 copy.
+  c.setTransform(scale, 0, 0, scale, -originX * scale, -originY * scale);
   c.beginPath();
-  c.rect(x0, y0, LAND_TILE_SIZE, LAND_TILE_SIZE);
+  c.rect(x0, y0, ts, ts);
   c.clip();
 
   const nearTile = (poly) => polyOverlapsBounds(poly, mx0, my0, mx1, my1);
@@ -11420,23 +11517,52 @@ function drawCoastlines() {
     }
   }
 
-  // 2. Blit the cached land tiles covering the view (built lazily, far ones dropped)
-  const maxTileX = Math.ceil(WORLD.WIDTH / LAND_TILE_SIZE) - 1;
-  const maxTileY = Math.ceil(WORLD.HEIGHT / LAND_TILE_SIZE) - 1;
-  const tileX0 = Math.max(0, Math.floor(viewLeft / LAND_TILE_SIZE));
-  const tileY0 = Math.max(0, Math.floor(viewTop / LAND_TILE_SIZE));
-  const tileX1 = Math.min(maxTileX, Math.floor((viewLeft + VIEW.W / z) / LAND_TILE_SIZE));
-  const tileY1 = Math.min(maxTileY, Math.floor((viewTop + VIEW.H / z) / LAND_TILE_SIZE));
+  // 2. Blit the cached land tiles covering the view (built lazily, far ones dropped).
+  // Each cache is already at scene resolution, so this is a 1:1 copy in device
+  // pixels: one art pixel per screen pixel in Fine, two in Retro.
+  const cache = getLandTileCache();
+  const ts = cache.worldSize;
+  const s = gfxScale();
+  const maxTileX = Math.ceil(WORLD.WIDTH / ts) - 1;
+  const maxTileY = Math.ceil(WORLD.HEIGHT / ts) - 1;
+  const tileX0 = Math.max(0, Math.floor(viewLeft / ts));
+  const tileY0 = Math.max(0, Math.floor(viewTop / ts));
+  const tileX1 = Math.min(maxTileX, Math.floor((viewLeft + VIEW.W / z) / ts));
+  const tileY1 = Math.min(maxTileY, Math.floor((viewTop + VIEW.H / z) / ts));
+  const baseX = Math.round(s * (VIEW.W / 2 * VIEW_SCALE + VIEW_OFFSET_X - state.camera.x * z * VIEW_SCALE));
+  const baseY = Math.round(s * ((VIEW.Y + VIEW.H / 2) * VIEW_SCALE - state.camera.y * z * VIEW_SCALE));
+  const modeSuffix = "|" + s;
+  let anyModeTiles = false;
+  for (const [key, c] of LAND_TILE_CACHES) {
+    if (c.tiles.size && key.endsWith(modeSuffix)) { anyModeTiles = true; break; }
+  }
+  let gapBuilds = 0;
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   for (let ty = tileY0; ty <= tileY1; ty++) {
     for (let tx = tileX0; tx <= tileX1; tx++) {
-      const tile = getLandTile(tx, ty);
-      const dx = Math.round((tx * LAND_TILE_SIZE - viewLeft) * z);
-      const dy = Math.round((ty * LAND_TILE_SIZE - viewTop) * z + VIEW.Y);
-      const dx1 = Math.round(((tx + 1) * LAND_TILE_SIZE - viewLeft) * z);
-      const dy1 = Math.round(((ty + 1) * LAND_TILE_SIZE - viewTop) * z + VIEW.Y);
-      ctx.drawImage(tile.canvas, dx, dy, dx1 - dx, dy1 - dy);
+      const key = tx + "," + ty;
+      let tile = cache.tiles.get(key);
+      const dx = baseX + tx * LAND_TILE_PX;
+      const dy = baseY + ty * LAND_TILE_PX;
+      if (tile) {
+        tile.used = ++landTileClock;
+      } else {
+        // Always make progress on the real tile, even when a fallback can be
+        // shown, so a borrowed corner can never keep a tile unbuilt forever.
+        if (!anyModeTiles || gapBuilds < 1) {
+          gapBuilds++;
+          tile = getLandTile(tx, ty, cache);
+        } else {
+          // Fresh zoom: show a scaled neighbour for a frame or two, then the
+          // budgeted prebuild replaces it with a native tile. Never build the
+          // whole switch synchronously (that is the freeze we are removing).
+          drawLandTileFallback(tx, ty, cache, dx, dy);
+          continue;
+        }
+      }
+      ctx.drawImage(tile.canvas, dx, dy, LAND_TILE_PX, LAND_TILE_PX);
     }
   }
   ctx.restore();

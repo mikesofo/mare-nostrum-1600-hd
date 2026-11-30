@@ -94,7 +94,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, loadPref, savePref, SAVE_KEY, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, registerSprite, getSprite, pixelizeSprite, clearSpriteCache, nearestPaletteIndex, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, getPortFaction, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -107,7 +107,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
     - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, buildLandTile, getLandTile, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, getAdriaticSpeedMultiplier, getPlayerSpeedPerkFactor, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, drawMapAndHud, buildModalBackground, render)
+   - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, buildModalBackground, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -235,6 +235,7 @@ const CPC = {
 
 // Game tuning & sprite scaling settings (all balance numbers live here)
 const CONFIG = {
+  GFX_MODES: { fine: 1, retro: 0.5 }, // render scale for the two graphics modes
   MAP_SCALE: 360,             // world pixels per degree of latitude
   LON_SCALE: 0.788,           // longitude compression (cos of Aegean latitude)
   RIVER_WIDTH_PX: 14,         // drawn river/channel width and collision corridor
@@ -690,6 +691,8 @@ const STRINGS = {
     MENU_NEW_VENICE: "ΝΕΟ ΤΑΞΙΔΙ (ΚΑΝΤΙΑ / ΗΡΑΚΛΕΙΟ)",
     MENU_LANG: "ΓΛΩΣΣΑ: ΕΛΛΗΝΙΚΑ [L]",
     MENU_SOUND: "ΗΧΟΣ [M]",
+    MENU_GFX_FINE: "ΓΡΑΦΙΚΑ: ΛΕΠΤΟΜΕΡΗ",
+    MENU_GFX_RETRO: "ΓΡΑΦΙΚΑ: ΡΕΤΡΟ",
     BTN_NEW_GAME: "ΝΕΟ ΤΑΞΙΔΙ",
     BTN_LOAD_GAME: "ΣΥΝΕΧΕΙΑ (ΦΟΡΤΩΣΗ)",
     BTN_SAVE_GAME: "ΑΠΟΘΗΚΕΥΣΗ",
@@ -1152,6 +1155,8 @@ const STRINGS = {
     MENU_NEW_VENICE: "NEW VOYAGE (CANDIA / HERAKLION)",
     MENU_LANG: "LANGUAGE: ENGLISH [L]",
     MENU_SOUND: "SOUND [M]",
+    MENU_GFX_FINE: "GRAPHICS: FINE",
+    MENU_GFX_RETRO: "GRAPHICS: RETRO",
     BTN_NEW_GAME: "NEW VOYAGE",
     BTN_LOAD_GAME: "CONTINUE (LOAD)",
     BTN_SAVE_GAME: "SAVE GAME",
@@ -2844,8 +2849,23 @@ function measureTextWidth(ctx, text, sizePx = 7.5, italic = false) {
   return String(text).length * (sizePx * 0.52);
 }
 
+// Text never goes through the pixel canvas: it is queued here and replayed at
+// 1280x720 on the screen after the scaled scene has been copied over.
+const GFX_TEXT_COMMANDS = [];
+let GFX_SCENE_CTX = null;
+let GFX_TEXT_SUPPRESSED = false;
+
 function drawText(ctx, text, x, y, color = CPC.INK_BROWN, outlineColor = null, sizePx = 7.2, italic = false) {
   const str = String(text);
+  if (ctx === GFX_SCENE_CTX && !GFX_TEXT_SUPPRESSED) {
+    const m = typeof ctx.getTransform === "function" ? ctx.getTransform() : { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    GFX_TEXT_COMMANDS.push({
+      str, x, y, color, outlineColor, sizePx, italic,
+      alpha: ctx.globalAlpha,
+      m: [m.a, m.b, m.c, m.d, m.e, m.f]
+    });
+    return;
+  }
   setFont(ctx, sizePx, italic);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -2873,6 +2893,100 @@ function fitTextEllipsis(ctx, text, maxWidth, sizePx = 7.5, italic = false) {
     else hi = mid - 1;
   }
   return str.slice(0, Math.max(0, lo)).replace(/[\s,.;:·-]+$/, "") + ell;
+}
+
+/* ==========================================================================
+   2b. SPRITE CACHE (draw once into a small canvas, then snap to PALETTE)
+   ========================================================================== */
+
+const GFX_PALETTE_RGB = PALETTE.map((hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+});
+const GFX_COLOUR_SNAP = new Map();
+const GFX_SPRITE_DEFS = Object.create(null);
+const GFX_SPRITE_CACHE = new Map();
+
+// def: { w, h } fixed logical size, or size(params, s) -> {w, h}, plus
+// draw(c, params, s) where c already has the logical -> pixel transform applied.
+function registerSprite(kind, def) {
+  GFX_SPRITE_DEFS[kind] = def;
+}
+
+function clearSpriteCache() {
+  GFX_SPRITE_CACHE.clear();
+}
+
+function nearestPaletteIndex(r, g, b) {
+  const key = (r << 16) | (g << 8) | b;
+  const cached = GFX_COLOUR_SNAP.get(key);
+  if (cached !== undefined) return cached;
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < GFX_PALETTE_RGB.length; i++) {
+    const p = GFX_PALETTE_RGB[i];
+    const dr = r - p[0];
+    const dg = g - p[1];
+    const db = b - p[2];
+    const dist = dr * dr + dg * dg + db * db;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+  }
+  GFX_COLOUR_SNAP.set(key, best);
+  return best;
+}
+
+// Hard alpha cut and colour snap: no soft edges, no half-transparent pixels.
+function pixelizeSprite(c, w, h) {
+  const img = c.getImageData(0, 0, w, h);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 0;
+      continue;
+    }
+    const p = GFX_PALETTE_RGB[nearestPaletteIndex(data[i], data[i + 1], data[i + 2])];
+    data[i] = p[0];
+    data[i + 1] = p[1];
+    data[i + 2] = p[2];
+    data[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+}
+
+function getSprite(kind, params, s) {
+  const def = GFX_SPRITE_DEFS[kind];
+  if (!def) return null;
+  const scale = Number.isFinite(s) && s > 0 ? s : gfxScale();
+  let key = kind + "|" + scale + "|";
+  try {
+    key += JSON.stringify(params === undefined ? null : params);
+  } catch (e) {
+    key += String(params);
+  }
+  const cached = GFX_SPRITE_CACHE.get(key);
+  if (cached) return cached;
+
+  const logical = typeof def.size === "function" ? def.size(params, scale) : { w: def.w, h: def.h };
+  const w = Math.max(1, Math.round((logical.w || 1) * scale));
+  const h = Math.max(1, Math.round((logical.h || 1) * scale));
+  const off = document.createElement("canvas");
+  off.width = w;
+  off.height = h;
+  const c = off.getContext("2d");
+  c.imageSmoothingEnabled = false;
+  c.save();
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  def.draw(c, params, scale);
+  c.restore();
+  pixelizeSprite(c, w, h);
+  GFX_SPRITE_CACHE.set(key, off);
+  return off;
 }
 
 /* ==========================================================================
@@ -3100,6 +3214,21 @@ function savePref(key, val) {
 }
 
 const SAVE_KEY = "mn1600_save";
+
+// Presentation preferences live outside the saved game (they survive new games).
+const settings = {
+  gfxMode: loadPref("mn1600_gfx", "fine") === "retro" ? "retro" : "fine",
+  mapZoom: [1, 1.5, 2].includes(Number(loadPref("mn1600_map_zoom", "1.5")))
+    ? Number(loadPref("mn1600_map_zoom", "1.5")) : 1.5
+};
+
+function gfxScale() {
+  return CONFIG.GFX_MODES[settings.gfxMode] || 1;
+}
+
+function getMapZoom() {
+  return settings.mapZoom || 1;
+}
 
 function hasSave() {
   try {
@@ -8216,6 +8345,29 @@ function toggleScreenShake() {
   playBeep(state.screenShake ? 587 : 440, 0.05);
 }
 
+// Graphics mode and map camera zoom are presentation settings, not game state.
+function setGfxMode(mode) {
+  const next = mode === "retro" ? "retro" : "fine";
+  if (next === settings.gfxMode) return;
+  settings.gfxMode = next;
+  savePref("mn1600_gfx", next);
+  applyGfxMode();
+  playBeep(next === "retro" ? 520 : 660, 0.06);
+}
+
+function toggleGfxMode() {
+  setGfxMode(settings.gfxMode === "retro" ? "fine" : "retro");
+}
+
+function cycleMapZoom() {
+  const order = [1, 1.5, 2];
+  let i = order.indexOf(getMapZoom());
+  if (i < 0) i = 1;
+  settings.mapZoom = order[(i + 1) % order.length];
+  savePref("mn1600_map_zoom", String(settings.mapZoom));
+  playBeep(settings.mapZoom === 2 ? 740 : (settings.mapZoom === 1.5 ? 620 : 520), 0.05);
+}
+
 function addGoldFloat(delta, x = null, y = null) {
   if (!delta) return;
   const now = performance.now();
@@ -8447,10 +8599,11 @@ function terrainRowWorldY(u) {
 
 function drawSeaDepth() {
   if (!CONFIG.SEA_DEPTH_COLOURS || !TERRAIN.seaCanvas) return false;
-  const viewLeft = state.camera.x - VIEW.W / 2;
-  const viewTop = state.camera.y - VIEW.H / 2;
+  const z = getMapZoom();
+  const viewLeft = state.camera.x - VIEW.W / (2 * z);
+  const viewTop = state.camera.y - VIEW.H / (2 * z);
   const nw = worldToLonLat(viewLeft, viewTop);
-  const se = worldToLonLat(viewLeft + VIEW.W, viewTop + VIEW.H);
+  const se = worldToLonLat(viewLeft + VIEW.W / z, viewTop + VIEW.H / z);
   // Continuous grid coordinates for the x axis (longitude is linear).
   const x0 = (nw[0] - TERRAIN.west) / TERRAIN.step + 0.5;
   const x1 = (se[0] - TERRAIN.west) / TERRAIN.step + 0.5;
@@ -8474,7 +8627,7 @@ function drawSeaDepth() {
     for (let r = rStart; r <= rEnd; r++) {
       const yTop = terrainRowWorldY(r);
       const yBot = terrainRowWorldY(r + 1);
-      ctx.drawImage(TERRAIN.seaCanvas, sx0, r, sw, 1, dx, VIEW.Y + (yTop - viewTop), dw, yBot - yTop);
+      ctx.drawImage(TERRAIN.seaCanvas, sx0, r, sw, 1, dx, VIEW.Y + (yTop - viewTop) * z, dw, (yBot - yTop) * z);
     }
     ctx.restore();
     return true;
@@ -8990,6 +9143,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  // Debug graphics mode toggle (Shift+R), only with #debug.
+  if (window.location.hash === "#debug" && code === "KeyR" && e.shiftKey) {
+    if (!e.repeat) toggleGfxMode();
+    return;
+  }
+
   // Duel screen (full-screen): nine fencing keys, escape forfeits/exits
   if (state.screen === "DUEL") {
     if (!e.repeat) handleDuelKey(code, e.shiftKey);
@@ -9148,8 +9307,14 @@ window.addEventListener("keydown", (e) => {
   if (state.paused) return;
 
   // Landing party (R): dig at a mapped shore while sailing the map
-  if (state.screen === "MAP" && !e.repeat && (code === "KeyR" || k === "r" || k === "ρ")) {
+  if (state.screen === "MAP" && !e.repeat && !e.shiftKey && (code === "KeyR" || k === "r" || k === "ρ")) {
     attemptShoreDig();
+    return;
+  }
+
+  // Map camera zoom (Z): 1x / 1.5x / 2x, presentation only.
+  if (state.screen === "MAP" && !e.repeat && code === "KeyZ") {
+    cycleMapZoom();
     return;
   }
 
@@ -9347,10 +9512,10 @@ window.addEventListener("keydown", (e) => {
 
   if (state.screen === "MENU") {
     if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
-      state.menuIndex = (state.menuIndex + 4) % 5;
+      state.menuIndex = (state.menuIndex + 5) % 6;
       playBeep(480, 0.04);
     } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
-      state.menuIndex = (state.menuIndex + 1) % 5;
+      state.menuIndex = (state.menuIndex + 1) % 6;
       playBeep(380, 0.04);
     } else if (isEnter || code === "Space") {
       activateMenuButton(state.menuIndex);
@@ -10113,7 +10278,8 @@ function updateSimulation(dt) {
    ========================================================================== */
 
 const canvas = document.getElementById("screen");
-let ctx = canvas.getContext("2d");
+const screenCtx = canvas.getContext("2d");
+let ctx = screenCtx;
 ctx.imageSmoothingEnabled = true;
 
 function resizeCanvas() {
@@ -10137,20 +10303,92 @@ const SCREEN_H = 720;
 const VIEW_SCALE = SCREEN_H / VIEW.H;
 const VIEW_OFFSET_X = (SCREEN_W - VIEW.W * VIEW_SCALE) / 2;
 
+// The world is drawn into an offscreen canvas at render scale s, then copied
+// nearest-neighbour to the 1280x720 screen. Text is replayed afterwards.
+let gfxScene = null;
+let gfxSceneCtx = null;
+
+function applyGfxMode() {
+  const s = gfxScale();
+  if (!gfxScene) gfxScene = document.createElement("canvas");
+  gfxScene.width = Math.max(1, Math.round(SCREEN_W * s));
+  gfxScene.height = Math.max(1, Math.round(SCREEN_H * s));
+  gfxSceneCtx = gfxScene.getContext("2d");
+  gfxSceneCtx.imageSmoothingEnabled = true;
+  ctx = gfxSceneCtx;
+  GFX_SCENE_CTX = gfxSceneCtx;
+  clearSpriteCache();
+  clearLandTiles();
+  duelFlashCanvas = null;
+  modalBgKey = "";
+}
+
+function applyGfxViewTransform() {
+  const s = gfxScale();
+  ctx.translate(VIEW_OFFSET_X * s, 0);
+  ctx.scale(VIEW_SCALE * s, VIEW_SCALE * s);
+}
+
+function replayGfxTextTo(target, s) {
+  for (let i = 0; i < GFX_TEXT_COMMANDS.length; i++) {
+    const cmd = GFX_TEXT_COMMANDS[i];
+    const m = cmd.m;
+    target.setTransform(m[0] / s, m[1] / s, m[2] / s, m[3] / s, m[4] / s, m[5] / s);
+    target.globalAlpha = cmd.alpha;
+    setFont(target, cmd.sizePx, cmd.italic);
+    target.lineJoin = "round";
+    target.lineCap = "round";
+    if (cmd.outlineColor) {
+      target.strokeStyle = cmd.outlineColor;
+      target.lineWidth = Math.max(1.2, cmd.sizePx * 0.24);
+      target.strokeText(cmd.str, cmd.x, cmd.y);
+    }
+    target.fillStyle = cmd.color;
+    target.fillText(cmd.str, cmd.x, cmd.y);
+  }
+  GFX_TEXT_COMMANDS.length = 0;
+  target.globalAlpha = 1;
+  target.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function replayGfxText() {
+  replayGfxTextTo(screenCtx, gfxScale());
+}
+
+function presentFrame() {
+  screenCtx.setTransform(1, 0, 0, 1, 0, 0);
+  screenCtx.globalAlpha = 1;
+  screenCtx.imageSmoothingEnabled = false;
+  screenCtx.clearRect(0, 0, SCREEN_W, SCREEN_H);
+  screenCtx.drawImage(gfxScene, 0, 0, SCREEN_W, SCREEN_H);
+  replayGfxText();
+}
+
+// Composite a transparent scene layer over the frame (modal panels over map).
+function presentOverlay() {
+  screenCtx.setTransform(1, 0, 0, 1, 0, 0);
+  screenCtx.globalAlpha = 1;
+  screenCtx.imageSmoothingEnabled = false;
+  screenCtx.drawImage(gfxScene, 0, 0, SCREEN_W, SCREEN_H);
+  replayGfxText();
+}
+
 // The chart must be usable from the very first V press.
 resetChartView();
 
 function worldToScreen(wx, wy) {
+  const z = getMapZoom();
   return {
-    x: Math.round(wx - state.camera.x + VIEW.W / 2),
-    y: Math.round(wy - state.camera.y + VIEW.Y + VIEW.H / 2)
+    x: Math.round((wx - state.camera.x) * z + VIEW.W / 2),
+    y: Math.round((wy - state.camera.y) * z + VIEW.Y + VIEW.H / 2)
   };
 }
 
 function screenToWorld(sx, sy) {
+  const z = getMapZoom();
   return {
-    x: sx - VIEW.W / 2 + state.camera.x,
-    y: sy - VIEW.Y - VIEW.H / 2 + state.camera.y
+    x: (sx - VIEW.W / 2) / z + state.camera.x,
+    y: (sy - VIEW.Y - VIEW.H / 2) / z + state.camera.y
   };
 }
 
@@ -11156,8 +11394,9 @@ function tracePolygonScreen(pts) {
 
 function drawCoastlines() {
   const now = state.animTime;
-  const viewLeft = state.camera.x - VIEW.W / 2;
-  const viewTop = state.camera.y - VIEW.H / 2;
+  const z = getMapZoom();
+  const viewLeft = state.camera.x - VIEW.W / (2 * z);
+  const viewTop = state.camera.y - VIEW.H / (2 * z);
 
   // 1. Subtle animated shore foam shimmer only for visible polygons
   ctx.lineJoin = "round";
@@ -11166,9 +11405,9 @@ function drawCoastlines() {
     const poly = COAST_POLYGONS[i];
     if (
       poly.maxX < viewLeft - 12 ||
-      poly.minX > viewLeft + VIEW.W + 12 ||
+      poly.minX > viewLeft + VIEW.W / z + 12 ||
       poly.maxY < viewTop - 12 ||
-      poly.minY > viewTop + VIEW.H + 12
+      poly.minY > viewTop + VIEW.H / z + 12
     ) {
       continue;
     }
@@ -11186,16 +11425,21 @@ function drawCoastlines() {
   const maxTileY = Math.ceil(WORLD.HEIGHT / LAND_TILE_SIZE) - 1;
   const tileX0 = Math.max(0, Math.floor(viewLeft / LAND_TILE_SIZE));
   const tileY0 = Math.max(0, Math.floor(viewTop / LAND_TILE_SIZE));
-  const tileX1 = Math.min(maxTileX, Math.floor((viewLeft + VIEW.W) / LAND_TILE_SIZE));
-  const tileY1 = Math.min(maxTileY, Math.floor((viewTop + VIEW.H) / LAND_TILE_SIZE));
+  const tileX1 = Math.min(maxTileX, Math.floor((viewLeft + VIEW.W / z) / LAND_TILE_SIZE));
+  const tileY1 = Math.min(maxTileY, Math.floor((viewTop + VIEW.H / z) / LAND_TILE_SIZE));
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
   for (let ty = tileY0; ty <= tileY1; ty++) {
     for (let tx = tileX0; tx <= tileX1; tx++) {
       const tile = getLandTile(tx, ty);
-      const dx = Math.round(tx * LAND_TILE_SIZE - viewLeft);
-      const dy = Math.round(ty * LAND_TILE_SIZE - viewTop + VIEW.Y);
-      ctx.drawImage(tile.canvas, dx, dy);
+      const dx = Math.round((tx * LAND_TILE_SIZE - viewLeft) * z);
+      const dy = Math.round((ty * LAND_TILE_SIZE - viewTop) * z + VIEW.Y);
+      const dx1 = Math.round(((tx + 1) * LAND_TILE_SIZE - viewLeft) * z);
+      const dy1 = Math.round(((ty + 1) * LAND_TILE_SIZE - viewTop) * z + VIEW.Y);
+      ctx.drawImage(tile.canvas, dx, dy, dx1 - dx, dy1 - dy);
     }
   }
+  ctx.restore();
 }
 
 // Helper to draw a chunky rounded rectangle path
@@ -11327,8 +11571,9 @@ function drawPorts() {
 
 // Port labels are a separate pass so ships never paint over them
 function drawPortLabels() {
-  const viewLeft = state.camera.x - VIEW.W / 2;
-  const worldViewTop = state.camera.y - VIEW.H / 2;
+  const z = getMapZoom();
+  const viewLeft = state.camera.x - VIEW.W / (2 * z);
+  const worldViewTop = state.camera.y - VIEW.H / (2 * z);
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
     if (!isPortActive(p)) continue;
@@ -11350,8 +11595,8 @@ function drawPortLabels() {
       const faction = FACTIONS[getPortFaction(p)] || FACTIONS.ottoman;
       const label = getPortDisplayName(p, false);
       const r = getPortLabelRect(p, worldViewTop);
-      const lx = Math.max(3, Math.min(317 - r.w, Math.round(r.x - viewLeft)));
-      const rawLy = Math.round(r.y - worldViewTop + VIEW.Y);
+      const lx = Math.max(3, Math.min(317 - r.w, Math.round((r.x - viewLeft) * z)));
+      const rawLy = Math.round((r.y - worldViewTop) * z + VIEW.Y);
       const ly = Math.max(34, Math.min(VIEW.Y + VIEW.H - r.h - 14, rawLy));
 
       ctx.save();
@@ -11833,6 +12078,8 @@ function activateMenuButton(idx) {
     toggleMute();
   } else if (idx === 4) {
     toggleScreenShake();
+  } else if (idx === 5) {
+    toggleGfxMode();
   }
 }
 
@@ -12092,9 +12339,10 @@ function drawMinimap() {
   }
 
   // Camera viewport box on the local minimap
-  const camTL = minimapWorldToScreen(state.camera.x - VIEW.W * 0.5, state.camera.y - VIEW.H * 0.5, mx, my, mw, mh);
-  const camW = (VIEW.W / size.w) * mw;
-  const camH = (VIEW.H / size.h) * mh;
+  const mapZoom = getMapZoom();
+  const camTL = minimapWorldToScreen(state.camera.x - VIEW.W / (2 * mapZoom), state.camera.y - VIEW.H / (2 * mapZoom), mx, my, mw, mh);
+  const camW = (VIEW.W / mapZoom / size.w) * mw;
+  const camH = (VIEW.H / mapZoom / size.h) * mh;
   ctx.strokeStyle = CPC.INDIGO_INK;
   ctx.lineWidth = Math.max(0.35, 0.55 * hs);
   ctx.strokeRect(camTL.x, camTL.y, camW, camH);
@@ -12590,11 +12838,12 @@ function drawPauseOverlay() {
 }
 
 const MENU_BTN_RECTS = [
-  { x: 56, y: 74,  w: 208, h: 16 },
-  { x: 56, y: 92,  w: 208, h: 16 },
-  { x: 56, y: 110, w: 208, h: 16 },
-  { x: 56, y: 128, w: 208, h: 16 },
-  { x: 56, y: 146, w: 208, h: 16 }
+  { x: 56, y: 70,  w: 208, h: 15 },
+  { x: 56, y: 87,  w: 208, h: 15 },
+  { x: 56, y: 104, w: 208, h: 15 },
+  { x: 56, y: 121, w: 208, h: 15 },
+  { x: 56, y: 138, w: 208, h: 15 },
+  { x: 56, y: 155, w: 208, h: 15 }
 ];
 
 function getTitleItems() {
@@ -13003,7 +13252,7 @@ function drawMenuModal() {
   const bx = 42;
   const by = 28;
   const bw = 236;
-  const bh = 142;
+  const bh = 148;
 
   drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
@@ -13021,12 +13270,13 @@ function drawMenuModal() {
     state.nation === "venice" ? t("MENU_NEW_VENICE") : t("MENU_NEW"),
     t("MENU_LANG"),
     state.muted ? t("SOUND_OFF") : t("SOUND_ON"),
-    state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF")
+    state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF"),
+    settings.gfxMode === "retro" ? t("MENU_GFX_RETRO") : t("MENU_GFX_FINE")
   ];
 
   for (let i = 0; i < items.length; i++) {
     const b = MENU_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.4);
+    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.2);
   }
 }
 
@@ -17221,10 +17471,10 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
 
   // Crisp 60 ms white flash silhouette aligned in exact world/roll/shake coordinates on the struck fighter
   if (fencer && fencer.flash > 0) {
-    if (!duelFlashCanvas) {
-      duelFlashCanvas = document.createElement("canvas");
-      duelFlashCanvas.width = SCREEN_W;
-      duelFlashCanvas.height = SCREEN_H;
+    if (!duelFlashCanvas || duelFlashCanvas.width !== gfxScene.width || duelFlashCanvas.height !== gfxScene.height) {
+      if (!duelFlashCanvas) duelFlashCanvas = document.createElement("canvas");
+      duelFlashCanvas.width = gfxScene.width;
+      duelFlashCanvas.height = gfxScene.height;
     }
     const fctx = duelFlashCanvas.getContext("2d");
     fctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -18397,16 +18647,19 @@ function drawFeedbackEffects() {
   }
 }
 
-let modalBgCanvas = null;
-let modalBgCtx = null;
-let modalBgKey = "";
-
 function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "MENU" ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION";
 }
+
+// Modal background: map art at scene scale, upscaled into a 1280x720 sheet,
+// with its text replayed at full resolution. Cached until the HUD changes.
+let modalBgCanvas = null;
+let modalBgKey = "";
+let modalArtCanvas = null;
+let modalArtCtx = null;
 
 function getModalBgKey() {
   const showHint = (state.playTime < 60 || state.showControlsHint) ? 1 : 0;
@@ -18428,8 +18681,53 @@ function getModalBgKey() {
     state.showPortLabels ? 1 : 0,
     CONFIG.TERRAIN_GLYPHS ? 1 : 0,
     state.chartMode ? 1 : 0,
+    settings.gfxMode,
     showHint
   ].join("|");
+}
+
+function buildModalBackground() {
+  const s = gfxScale();
+  if (!modalArtCanvas) modalArtCanvas = document.createElement("canvas");
+  if (modalArtCanvas.width !== gfxScene.width || modalArtCanvas.height !== gfxScene.height) {
+    modalArtCanvas.width = gfxScene.width;
+    modalArtCanvas.height = gfxScene.height;
+    modalArtCtx = modalArtCanvas.getContext("2d");
+  }
+  if (!modalArtCtx) modalArtCtx = modalArtCanvas.getContext("2d");
+  if (!modalBgCanvas) modalBgCanvas = document.createElement("canvas");
+  if (modalBgCanvas.width !== SCREEN_W || modalBgCanvas.height !== SCREEN_H) {
+    modalBgCanvas.width = SCREEN_W;
+    modalBgCanvas.height = SCREEN_H;
+  }
+
+  const mainCtx = ctx;
+  const mainSceneCtx = GFX_SCENE_CTX;
+  ctx = modalArtCtx;
+  GFX_SCENE_CTX = modalArtCtx;
+  GFX_TEXT_COMMANDS.length = 0;
+  try {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, modalArtCanvas.width, modalArtCanvas.height);
+    ctx.save();
+    ctx.fillStyle = PALETTE[18];
+    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    applyGfxViewTransform();
+    drawMapAndHud();
+    ctx.restore();
+  } finally {
+    ctx = mainCtx;
+    GFX_SCENE_CTX = mainSceneCtx;
+  }
+
+  const bg = modalBgCanvas.getContext("2d");
+  bg.setTransform(1, 0, 0, 1, 0, 0);
+  bg.globalAlpha = 1;
+  bg.imageSmoothingEnabled = false;
+  bg.clearRect(0, 0, SCREEN_W, SCREEN_H);
+  bg.drawImage(modalArtCanvas, 0, 0, SCREEN_W, SCREEN_H);
+  replayGfxTextTo(bg, s);
+  modalBgKey = getModalBgKey();
 }
 
 // Hidden debug overlay (F2): FPS, day, wind and prices at the nearest port.
@@ -18480,45 +18778,65 @@ function drawMapAndHud() {
   drawHUD();
 }
 
-function buildModalBackground() {
-  if (!modalBgCanvas) {
-    modalBgCanvas = document.createElement("canvas");
-    modalBgCanvas.width = SCREEN_W;
-    modalBgCanvas.height = SCREEN_H;
-    modalBgCtx = modalBgCanvas.getContext("2d");
-    modalBgCtx.imageSmoothingEnabled = true;
-  }
-
-  const mainCtx = ctx;
-  ctx = modalBgCtx;
-  try {
-    ctx.save();
-    ctx.fillStyle = PALETTE[18];
-    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    ctx.translate(VIEW_OFFSET_X, 0);
-    ctx.scale(VIEW_SCALE, VIEW_SCALE);
-  if (state.screen === "CHART") {
-    drawChartScreen();
-    drawDebugOverlay();
-    ctx.restore();
+function render() {
+  GFX_TEXT_COMMANDS.length = 0;
+  if (isModalScreen()) {
+    renderModalLayers();
     return;
   }
-
-  drawMapAndHud();
-    ctx.restore();
-  } finally {
-    ctx = mainCtx;
-  }
-  modalBgKey = getModalBgKey();
+  renderScene();
+  presentFrame();
 }
 
-function render() {
+function drawModalContent() {
+  drawHudNotice();
+  if (state.screen === "PORT") {
+    drawPortScreen();
+  } else if (state.screen === "MARKET") {
+    drawMarketScreen();
+  } else if (state.screen === "TAVERN") {
+    drawTavernScreen();
+  } else if (state.screen === "ENCOUNTER") {
+    drawEncounterModal();
+  } else if (state.screen === "BATTLE_RESULT") {
+    drawBattleResultModal();
+  } else if (state.screen === "LOG") {
+    drawLogScreen();
+  } else if (state.screen === "PROMOTION") {
+    drawPromotionScreen();
+  } else if (state.screen === "MENU") {
+    drawMenuModal();
+  }
+  drawFeedbackEffects();
+  drawDebugOverlay();
+  if (state.paused) drawPauseOverlay();
+}
+
+// Modal screens keep the map and HUD behind the panel. The background is a
+// full-resolution sheet; the panel is drawn as a transparent second layer.
+function renderModalLayers() {
+  if (!modalBgCanvas || modalBgKey !== getModalBgKey()) {
+    buildModalBackground();
+  }
+  screenCtx.setTransform(1, 0, 0, 1, 0, 0);
+  screenCtx.globalAlpha = 1;
+  screenCtx.clearRect(0, 0, SCREEN_W, SCREEN_H);
+  screenCtx.drawImage(modalBgCanvas, 0, 0);
+
+  ctx.clearRect(0, 0, gfxScene.width, gfxScene.height);
+  ctx.save();
+  applyGfxViewTransform();
+  drawModalContent();
+  ctx.restore();
+  presentOverlay();
+}
+
+function renderScene() {
   if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION") {
     ctx.save();
     ctx.fillStyle = PALETTE[18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-    ctx.translate(VIEW_OFFSET_X, 0);
-    ctx.scale(VIEW_SCALE, VIEW_SCALE);
+    applyGfxViewTransform();
     if (state.screen === "SPECIALTY") {
       drawSpecialtyScreen();
     } else if (state.screen === "NATION") {
@@ -18530,53 +18848,10 @@ function render() {
     return;
   }
 
-  if (isModalScreen()) {
-    if (!modalBgCanvas || modalBgKey !== getModalBgKey()) {
-      buildModalBackground();
-    }
-    ctx.save();
-    ctx.drawImage(modalBgCanvas, 0, 0);
-    ctx.translate(VIEW_OFFSET_X, 0);
-    ctx.scale(VIEW_SCALE, VIEW_SCALE);
-
-    drawHudNotice();
-
-    if (state.screen === "PORT") {
-      drawPortScreen();
-    } else if (state.screen === "MARKET") {
-      drawMarketScreen();
-    } else if (state.screen === "TAVERN") {
-      drawTavernScreen();
-    } else if (state.screen === "ENCOUNTER") {
-      drawEncounterModal();
-    } else if (state.screen === "BATTLE_RESULT") {
-      drawBattleResultModal();
-    } else if (state.screen === "LOG") {
-      drawLogScreen();
-    } else if (state.screen === "PROMOTION") {
-      drawPromotionScreen();
-    } else if (state.screen === "MENU") {
-      drawMenuModal();
-    }
-
-    drawFeedbackEffects();
-    drawDebugOverlay();
-
-    if (state.paused) {
-      drawPauseOverlay();
-    }
-
-    ctx.restore();
-    return;
-  }
-
-  modalBgKey = "";
-
   ctx.save();
   ctx.fillStyle = PALETTE[18];
   ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-  ctx.translate(VIEW_OFFSET_X, 0);
-  ctx.scale(VIEW_SCALE, VIEW_SCALE);
+  applyGfxViewTransform();
 
   if (state.screen === "BATTLE") {
     drawBattleScreen();
@@ -18629,6 +18904,7 @@ function loop(now) {
 }
 
 function startMainLoop() {
+  applyGfxMode();
   lastTime = performance.now();
   requestAnimationFrame(loop);
 }

@@ -4718,7 +4718,6 @@ function getTreasureMapEntries() {
 function isShadyPort(port) {
   if (!port) return false;
   if (isPirateHaven(port)) return true;
-  if (port.note === "pirate_haven") return true;
   return CONFIG.FAKE_MAP_HAVENS.indexOf(port.id) !== -1;
 }
 
@@ -4777,6 +4776,7 @@ function makeTreasureHint(lon, lat) {
   let bestD = Infinity;
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
+    if (!isPortActive(p)) continue;
     const dx = p.x - pt[0];
     const dy = p.y - pt[1];
     const d = dx * dx + dy * dy;

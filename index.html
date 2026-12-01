@@ -106,7 +106,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
    - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, SEA_BAYER_INDICES, BAYER_4X4, SEA_BAYER_LUT, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, smoothCoastlinePoints, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, strokeShadedCliffEdges, blitTileSprite, buildLandTile, getLandTile, getLandTileCache, prebuildLandTileCache, drawLandTileFallback, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, drawWindWaves, drawSeaPattern, drawSeaDepth, tracePolygonScreen, drawCoastlines, drawPorts, resolvePortLabelOverlaps, drawPortLabels)
-   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, getAdriaticSpeedMultiplier, getPlayerSpeedPerkFactor, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, quantizeHeading32, getOaredPennantIndex, getShipLeeSide, isWindFromAhead, getSailStageFromLevel, getWakeStageFromSpeed, getOarSpriteState, drawOaredShipWaterFx, drawOaredShipSprite, drawSailShipSprite, assertSailShipSpritesAllHeadings, drawAiShips, drawPlayerShip)
+   - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, getAdriaticSpeedMultiplier, getPlayerSpeedPerkFactor, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, quantizeHeading32, getOaredPennantIndex, getShipLeeSide, isWindFromAhead, getSailStageFromLevel, getWakeStageFromSpeed, getOarSpriteState, drawOaredShipWaterFx, drawOaredShipSprite, drawSailShipSprite, assertSailShipSpritesAllHeadings, resolveFlagId, getShipMainmastOffset, getShipSternOffset, drawPeriodFlag, drawAiShips, drawPlayerShip)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, buildModalBackground, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
@@ -555,52 +555,52 @@ const CONFIG = {
   // flag = [field, band, emblem] PALETTE indices; homes[0] is the default harbour.
   NATIONS: {
     venice: { id: "venice", faction: "Venice", nameEl: "ΒΕΝΕΤΙΑ", nameEn: "VENICE",
-      flag: [12, 151, 151], homes: ["candia", "venezia", "zante", "corfu"], ship: "brigantine",
+      flag: [165, 152, 152], homes: ["candia", "venezia", "zante", "corfu"], ship: "brigantine",
       perk: "venice_goods", rankKey: "venice", type: "crown" },
     spain: { id: "spain", faction: "Spain", nameEl: "ΙΣΠΑΝΙΑ", nameEn: "SPAIN",
-      flag: [14, 12, 12], homes: ["siviglia", "barcellona", "napoli_city", "palermo"], ship: "galleon_small",
+      flag: [14, 165, 165], homes: ["siviglia", "barcellona", "napoli_city", "palermo"], ship: "galleon_small",
       perk: "hull_15", rankKey: "spain", type: "crown" },
     france: { id: "france", faction: "France", nameEl: "ΓΑΛΛΙΑ", nameEn: "FRANCE",
-      flag: [14, 151, 151], homes: ["marsiglia", "tolone", "la_rochelle", "saint_malo"], ship: "pinnace",
+      flag: [20, 14, 14], homes: ["marsiglia", "tolone", "la_rochelle", "saint_malo"], ship: "pinnace",
       perk: "gunnery_1", rankKey: "france", type: "crown" },
     england: { id: "england", faction: "England", nameEl: "ΑΓΓΛΙΑ", nameEn: "ENGLAND",
-      flag: [14, 12, 12], homes: ["londra", "plymouth", "bristol"], ship: "pinnace",
+      flag: [14, 165, 165], homes: ["londra", "plymouth", "bristol"], ship: "pinnace",
       perk: "closehaul_10", rankKey: "england", type: "crown" },
     dutch: { id: "dutch", faction: "Dutch Republic", nameEl: "ΟΛΛΑΝΔΙΚΗ ΔΗΜΟΚΡΑΤΙΑ", nameEn: "DUTCH REPUBLIC",
-      flag: [10, 14, 1], homes: ["amsterdam", "rotterdam", "flessinga"], ship: "fluyt",
+      flag: [194, 14, 23], homes: ["amsterdam", "rotterdam", "flessinga"], ship: "fluyt",
       perk: "buy_10", rankKey: "dutch", type: "crown" },
     ottoman: { id: "ottoman", faction: "Ottoman", nameEl: "ΟΘΩΜΑΝΙΚΗ ΑΥΤΟΚΡΑΤΟΡΙΑ", nameEn: "OTTOMAN EMPIRE",
-      flag: [12, 14, 14], homes: ["constantinople", "smyrna", "alessandria"], ship: "galley_start",
+      flag: [165, 14, 14], homes: ["constantinople", "smyrna", "alessandria"], ship: "galley_start",
       perk: "crew_20", rankKey: "ottoman", type: "crown" },
     genoa: { id: "genoa", faction: "Genoa", nameEl: "ΓΕΝΟΒΑ", nameEn: "GENOA",
-      flag: [14, 12, 12], homes: ["genova", "bastia"], ship: "galley_start",
+      flag: [14, 165, 165], homes: ["genova", "bastia"], ship: "galley_start",
       perk: "start_gold_50", rankKey: "genoa", type: "crown" },
     malta: { id: "malta", faction: "Knights of Malta", nameEl: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ", nameEn: "KNIGHTS OF MALTA",
-      flag: [12, 14, 14], homes: ["malta"], ship: "galley_start",
+      flag: [165, 14, 14], homes: ["malta"], ship: "galley_start",
       perk: "fencing_1", rankKey: "malta", type: "order" },
     tuscany: { id: "tuscany", faction: "Tuscany", nameEl: "ΤΟΣΚΑΝΗ", nameEn: "TUSCANY",
-      flag: [14, 12, 12], homes: ["livorno", "portoferraio"], ship: "galley_start",
+      flag: [14, 165, 165], homes: ["livorno", "portoferraio"], ship: "galley_start",
       perk: "livorno_tax_free", rankKey: "tuscany", type: "order" },
     barbary: { id: "barbary", faction: "Barbary", nameEl: "ΒΑΡΒΑΡΕΣΚΕΣ ΠΟΛΙΤΕΙΕΣ", nameEn: "BARBARY REGENCIES",
-      flag: [5, 14, 14], homes: ["algeri", "tunis", "tripoli"], ship: "galiot",
+      flag: [85, 14, 152], homes: ["algeri", "tunis", "tripoli"], ship: "galiot",
       perk: "ransom_25", rankKey: "barbary", type: "pirate" },
     denmark: { id: "denmark", faction: "Denmark-Norway", nameEl: "ΔΑΝΙΑ-ΝΟΡΒΗΓΙΑ", nameEn: "DENMARK-NORWAY",
-      flag: [12, 14, 14], homes: ["copenaghen", "bergen", "christiania", "malmo"], ship: "pinnace",
+      flag: [165, 14, 14], homes: ["copenaghen", "bergen", "christiania", "malmo"], ship: "pinnace",
       perk: "sound_toll_free", rankKey: "denmark", type: "crown" },
     sweden: { id: "sweden", faction: "Sweden", nameEl: "ΣΟΥΗΔΙΑ", nameEn: "SWEDEN",
-      flag: [1, 9, 9], homes: ["stoccolma", "kalmar", "reval", "lodose"], ship: "pinnace",
+      flag: [23, 152, 152], homes: ["stoccolma", "kalmar", "reval", "lodose"], ship: "pinnace",
       perk: "leadership_1", rankKey: "sweden", type: "crown" },
     hansa: { id: "hansa", faction: "Hanseatic League", nameEl: "ΧΑΝΣΕΑΤΙΚΗ ΕΝΩΣΗ", nameEn: "HANSEATIC LEAGUE",
-      flag: [12, 14, 14], homes: ["lubecca", "amburgo", "rostock", "stralsund"], ship: "hulk",
+      flag: [165, 14, 14], homes: ["lubecca", "amburgo", "rostock", "stralsund"], ship: "hulk",
       perk: "hansa_sell_15", rankKey: "hansa", type: "city_league" },
     poland: { id: "poland", faction: "Poland-Lithuania", nameEl: "ΠΟΛΩΝΙΑ-ΛΙΘΟΥΑΝΙΑ", nameEn: "POLAND-LITHUANIA",
-      flag: [14, 12, 12], homes: ["danzica", "riga"], ship: "fluyt",
+      flag: [165, 14, 14], homes: ["danzica", "riga"], ship: "fluyt",
       perk: "grain_20", rankKey: "poland", type: "crown" },
     maniots: { id: "maniots", faction: "Maniots", nameEl: "ΜΑΝΙΑΤΕΣ", nameEn: "MANIOTS",
-      flag: [14, 1, 1], homes: ["vitylo", "porto_kagio", "kardamyli"], ship: "galiot",
+      flag: [162, 218, 218], homes: ["vitylo", "porto_kagio", "kardamyli"], ship: "galiot",
       perk: "fencing_1_morale", rankKey: "maniots", type: "pirate" },
     uskoks: { id: "uskoks", faction: "Corsairs", nameEl: "ΟΥΣΚΟΚΟΙ", nameEn: "USKOKS",
-      flag: [12, 14, 14], homes: ["segna"], ship: "galliot_light",
+      flag: [218, 165, 165], homes: ["segna"], ship: "galliot_light",
       perk: "adriatic_20", rankKey: "uskoks", type: "pirate" }
   },
   NATION_ORDER: ["venice", "spain", "france", "england", "dutch", "ottoman", "genoa", "malta",
@@ -13299,28 +13299,26 @@ function drawPorts() {
       ctx.stroke();
     }
 
-    // 4. Flagpole & fluttering owner faction flag
+    // 4. Flagpole & fluttering owner faction flag (G3 12x8 Fine / 6x4 Retro)
     const poleX = townS.x + 0.5;
     const poleTopY = townS.y - 9.5;
-    ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = PALETTE[113];
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(poleX, townS.y - 3.5);
+    ctx.moveTo(poleX, townS.y - 3.2);
     ctx.lineTo(poleX, poleTopY);
     ctx.stroke();
 
-    const wave = Math.sin(now * 6 + i * 0.8) * 1.1;
-    ctx.fillStyle = faction.color;
-    ctx.strokeStyle = PALETTE[216];
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(poleX, poleTopY);
-    ctx.quadraticCurveTo(poleX + 3.5, poleTopY + 1.0 + wave, poleX + 7.0, poleTopY + 1.6 + wave * 0.7);
-    ctx.lineTo(poleX + 5.8, poleTopY + 3.2 + wave * 0.5);
-    ctx.quadraticCurveTo(poleX + 3.0, poleTopY + 4.2 + wave, poleX, poleTopY + 4.0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    const pWave = (Math.floor(now * 4.5 + i * 0.7) & 1) + 1;
+    const flipLeft = Math.cos(state.wind.angle) < 0;
+    drawPeriodFlag(flipLeft ? poleX - 12 / VIEW_SCALE : poleX, poleTopY - 0.3, {
+      port: p,
+      w: 12,
+      h: 8,
+      wave: pWave,
+      flipX: flipLeft,
+      outline: true
+    });
 
   }
 }
@@ -13955,26 +13953,7 @@ registerSprite("g2a_oared", {
       }
     }
 
-    // 7. Compact stern poop pennant (stepped on poop so total ship length stays exact)
-    const penColor = PALETTE[penIdx] || PALETTE[165];
-    const penBaseX = sternX + 2.8 * G2A_REF_PX;
-    const penTipX = sternX + 0.1 * G2A_REF_PX;
-    const penTipY = lee * 2.0 * G2A_REF_PX;
-    g.strokeStyle = outCol;
-    g.lineWidth = px * 1.5;
-    g.beginPath();
-    g.moveTo(penBaseX, 0);
-    g.lineTo(penTipX, penTipY);
-    g.stroke();
-    g.fillStyle = penColor;
-    g.beginPath();
-    g.moveTo(penBaseX, -px * 0.8);
-    g.lineTo(penTipX, penTipY);
-    g.lineTo(penBaseX, px * 0.8);
-    g.closePath();
-    g.fill();
-
-    // 8. Masts & narrow lateen sails on their yards, offset to leeward, covering <= 1/3 of hull
+    // 7. Masts & narrow lateen sails on their yards, offset to leeward, covering <= 1/3 of hull
     const canvasRim = PALETTE[63];
     const canvasLit = PALETTE[61];
     const canvasOut = PALETTE[67];
@@ -14519,29 +14498,7 @@ registerSprite("g2b_sail", {
       g.restore();
     }
 
-    // 6. Small stern pennant & bright stern lantern dot
-    let safePenIdx = penIdx;
-    if (penIdx >= 5 && penIdx <= 96) safePenIdx = 12; // Ottoman/green -> crisp red/white ensign
-    const penColor = PALETTE[safePenIdx] || PALETTE[165];
-    const sternEdgeX = sternX - aftOver;
-    const sternBaseX = sternEdgeX + 2.1 * G2A_REF_PX;
-    const sternTipX = sternEdgeX - 0.4 * G2A_REF_PX;
-    const sternTipY = lee * 2.0 * G2A_REF_PX;
-    g.strokeStyle = outCol;
-    g.lineWidth = px * 1.35;
-    g.beginPath();
-    g.moveTo(sternBaseX, 0);
-    g.lineTo(sternTipX, sternTipY);
-    g.stroke();
-    g.fillStyle = penColor;
-    g.beginPath();
-    g.moveTo(sternBaseX, -px * 0.8);
-    g.lineTo(sternTipX, sternTipY);
-    g.lineTo(sternBaseX, px * 0.8);
-    g.closePath();
-    g.fill();
-
-    // 7. Sails seen from above (a sailing ship from above is mostly SAIL):
+    // 6. Sails seen from above (a sailing ship from above is mostly SAIL):
     //    - Square sails: symmetric band ACROSS the hull centred on the keel, yard ends equal
     //      on both sides (1.7-2x beam), braced at most 25 deg from square, shallow belly arc
     //      (1-3 px), mainsail biggest, fore 85%, top sails not drawn, no one-sided fins/crescents.
@@ -14871,6 +14828,7 @@ registerSprite("g2b_sail", {
       putLocalDot(mx, my, PALETTE[112]);
     }
     if (def.sternLantern !== false) {
+      const sternEdgeX = sternX - aftOver;
       const lanX = sternEdgeX + px * 0.55;
       putLocalDot(lanX, 0, PALETTE[154]);
       if (fine) {
@@ -15084,7 +15042,7 @@ function drawOaredShipSprite(sx, sy, angle, lookId, oarFrame, sailStage, leeSide
     s: sailStage,
     fl,
     lee: leeSide >= 0 ? 1 : -1,
-    pen: penIdx,
+    pen: 0,
     fine
   }, sprScale);
   if (!spr) return false;
@@ -15123,7 +15081,7 @@ function drawSailShipSprite(sx, sy, angle, lookId, sailStage, leeSide, penIdx, d
     fl,
     lee: leeSide >= 0 ? 1 : -1,
     br,
-    pen: penIdx,
+    pen: 0,
     fine
   }, sprScale);
   if (!spr) return false;
@@ -15132,6 +15090,862 @@ function drawSailShipSprite(sx, sy, angle, lookId, sailStage, leeSide, penIdx, d
   const lh = spr.height / vs;
   const dx = Math.round(sx * vs - spr.width * 0.5) / vs;
   const dy = Math.round(sy * vs - spr.height * 0.5) / vs;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spr, dx, dy, lw, lh);
+  ctx.restore();
+  return true;
+}
+
+// === G3 Period Flags (docs/GRAPHICS.md Section 4: one sprite generator used everywhere) ===
+const G3_VENICE_LION_36x16 = [
+  "......GGGGGG........................",
+  ".....G.GGGG.G.....GGGGGGGGGG........",
+  "....GGGGGGGGGG..GGGGGGGGGGGGGGGG....",
+  "...GGGGGGDDGGGGGGGGGGDDDDDDGGGGG....",
+  "....GGGGDDDDGGGGGGGDDDDDDDGGGG......",
+  ".....GGGGDDDGGGGGGDDDDDDGGGG....GG..",
+  "......GGGGGGGGGGGGGGGGGGG......GGG..",
+  ".....GGGGGGGGGGGGGGGGGGGGGG.....GG..",
+  "....GGGGGGGGGGGGGGGGGGGGGGGGG...GG..",
+  ".GGGGGGGGGG.GGGGGGGGGGGGGGGGG..GGG..",
+  ".GDDGGGGGG..GGGGGGGGGGGGGGGGGGGGG...",
+  ".GGGGG......GGGGGGGDDDDGGGGGGGGG....",
+  ".GDDGG.......GGG...DDDD..GGG.GGG....",
+  ".GGGGG.......GGG.........GGG..GGG...",
+  ".............GG..........GG....GG...",
+  "............GGG.........GGG...GGG..."
+];
+
+const G3_POLAND_EAGLE_26x20 = [
+  "...........G..G...........",
+  "..........GGGGGG..........",
+  "...WW....WWWWWWW.....WW...",
+  "..WWWW...GGWWWWWW...WWWW..",
+  ".WWWWWW....WWWW....WWWWWW.",
+  "WWWWWWWW..WWWWWW..WWWWWWWW",
+  ".WWWWWWWWWWWWWWWWWWWWWWWW.",
+  "..WWWSWWWWWWWWWWWWWWWSWW..",
+  ".WWWWWSWWWWWWWWWWWWWSWWWW.",
+  "...WWWWSWWWWWWWWWWWSWWWW..",
+  "..WWWW..WWWWWWWWWW..WWWW..",
+  "....WW..WWWWWWWWWW..WW....",
+  ".........WWWWWWWW.........",
+  "........WWWWWWWWWW........",
+  ".......WWW.WWWW.WWW.......",
+  "......GGG..WWWW..GGG......",
+  ".....G.G..WWWWWW..G.G.....",
+  ".........WWWWWWWW.........",
+  "........WW.WWWW.WW........",
+  "...........WWWW..........."
+];
+
+function getG3FlagOutlineIdx(colIdx) {
+  if (colIdx === 14 || colIdx === 238 || colIdx === 75) return 112;  // crisp dark sepia-umber on white
+  if (colIdx === 152 || colIdx === 150 || colIdx === 194 || colIdx === 193) return 113; // deep umber-bronze on gold/orange
+  if (colIdx === 20 || colIdx === 23 || colIdx === 25 || colIdx === 19) return 17;      // midnight navy on blue
+  if (colIdx === 85 || colIdx === 84 || colIdx === 86) return 80;    // deep forest on green
+  if (colIdx === 218 || colIdx === 221 || colIdx === 216) return 216; // dark slate on black
+  return 160; // deep crimson-burgundy on reds
+}
+
+function getG3FlagShadeIdx(colIdx, dir) {
+  if (dir === 0) return colIdx;
+  if (colIdx === 165) return dir > 0 ? 166 : 164;
+  if (colIdx === 162) return dir > 0 ? 163 : 161;
+  if (colIdx === 14) return dir > 0 ? 14 : 238;
+  if (colIdx === 20) return dir > 0 ? 23 : 19;
+  if (colIdx === 23) return dir > 0 ? 25 : 20;
+  if (colIdx === 194) return dir > 0 ? 195 : 193;
+  if (colIdx === 85) return dir > 0 ? 86 : 84;
+  if (colIdx === 218) return dir > 0 ? 221 : 216;
+  if (colIdx === 152) return dir > 0 ? 153 : 150;
+  return colIdx;
+}
+
+function buildG3BaseFlagGrid(id, pw, ph, fine) {
+  const grid = new Int16Array(pw * ph);
+  grid.fill(-1);
+  const fillAll = (c) => { grid.fill(c); };
+  const setPx = (x, y, c) => {
+    if (x >= 0 && x < pw && y >= 0 && y < ph) grid[y * pw + x] = c;
+  };
+  const fillRect = (x0, y0, rw, rh, c) => {
+    const xa = Math.max(0, x0), xb = Math.min(pw, x0 + rw);
+    const ya = Math.max(0, y0), yb = Math.min(ph, y0 + rh);
+    for (let y = ya; y < yb; y++) {
+      for (let x = xa; x < xb; x++) grid[y * pw + x] = c;
+    }
+  };
+  const drawCross = (c, nordic) => {
+    let t = ph <= 5 ? 1 : Math.max(2, Math.round(ph * 0.20));
+    if (ph >= 8 && (ph & 1) === 0 && (t & 1) === 1) t--;
+    const y0 = Math.floor((ph - t) * 0.5);
+    const x0 = nordic
+      ? Math.max(1, Math.round(pw * 0.30) - Math.floor(t * 0.5))
+      : Math.floor((pw - t) * 0.5);
+    fillRect(0, y0, pw, t, c);
+    fillRect(x0, 0, t, ph, c);
+  };
+  const drawSmallCrescent = (cx, cy, rOut, c, fieldCol) => {
+    const rIn = rOut * 0.78;
+    const shift = rOut * 0.46;
+    const xMin = Math.max(0, Math.floor(cx - rOut - 1));
+    const xMax = Math.min(pw - 1, Math.ceil(cx + rOut + 1));
+    const yMin = Math.max(0, Math.floor(cy - rOut - 1));
+    const yMax = Math.min(ph - 1, Math.ceil(cy + rOut + 1));
+    for (let y = yMin; y <= yMax; y++) {
+      for (let x = xMin; x <= xMax; x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy <= rOut * rOut) {
+          const dx2 = x - (cx + shift);
+          if (dx2 * dx2 + dy * dy > rIn * rIn) {
+            setPx(x, y, c);
+          } else if (fieldCol !== undefined) {
+            setPx(x, y, fieldCol);
+          }
+        }
+      }
+    }
+  };
+
+  switch (id) {
+    case "ottoman": {
+      // Red swallow-tailed flag, white crescent near the hoist, NO star
+      fillAll(165);
+      if (pw <= 8) {
+        // 6x4 Retro: 1px swallow-tail notch at fly + crisp white crescent near hoist
+        setPx(pw - 1, Math.floor(ph * 0.5) - 1, -1);
+        setPx(pw - 1, Math.floor(ph * 0.5), -1);
+        setPx(1, 1, 14);
+        if (ph >= 4) setPx(1, 2, 14);
+        if (pw >= 6 && ph >= 4) setPx(2, 1, 14);
+      } else if (pw <= 14) {
+        // 12x8 Fine: sharp V-notch swallow-tail + smooth 10px white crescent near hoist, NO star
+        const nx = Math.round(pw * 0.72);
+        const cy = (ph - 1) * 0.5;
+        for (let x = nx; x < pw; x++) {
+          const hh = ((x - nx + 0.6) / Math.max(1, pw - nx)) * (ph * 0.44);
+          for (let y = 0; y < ph; y++) {
+            if (Math.abs(y - cy) < hh) setPx(x, y, -1);
+          }
+        }
+        const pts = [[3,1],[4,1],[2,2],[3,2],[2,3],[2,4],[2,5],[3,5],[3,6],[4,6]];
+        for (let i = 0; i < pts.length; i++) setPx(pts[i][0], pts[i][1], 14);
+      } else {
+        const nx = Math.round(pw * 0.71);
+        const cy = (ph - 1) * 0.5;
+        for (let x = nx; x < pw; x++) {
+          const hh = ((x - nx + 0.4) / Math.max(1, pw - nx)) * (ph * 0.45);
+          for (let y = 0; y < ph; y++) {
+            if (Math.abs(y - cy) < hh) setPx(x, y, -1);
+          }
+        }
+        drawSmallCrescent(pw * 0.34, cy, ph * 0.28, 14);
+      }
+      break;
+    }
+
+    case "barbary": {
+      // Green field strewn with small crescents and stars
+      fillAll(85);
+      if (!fine && pw <= 8) {
+        setPx(1, 1, 14);
+        setPx(pw - 2, ph - 2, 152);
+      } else if (pw <= 14) {
+        // 12x8 Fine: 2 small crescents + 2 stars
+        const c1 = [[2,1],[3,1],[1,2],[1,3],[2,4],[3,4]];
+        const c2 = [[6,3],[7,3],[5,4],[5,5],[6,6],[7,6]];
+        for (let i = 0; i < c1.length; i++) setPx(c1[i][0], c1[i][1], 14);
+        for (let i = 0; i < c2.length; i++) setPx(c2[i][0], c2[i][1], 152);
+        setPx(8, 1, 152);
+        setPx(9, 2, 14);
+        setPx(2, 6, 152);
+      } else if (ph < 22) {
+        // 24x16 Retro UI / battle ensign
+        drawSmallCrescent(pw * 0.27, ph * 0.34, ph * 0.18, 14);
+        drawSmallCrescent(pw * 0.64, ph * 0.66, ph * 0.18, 152);
+        setPx(Math.round(pw * 0.66), Math.round(ph * 0.26), 152);
+        setPx(Math.round(pw * 0.30), Math.round(ph * 0.72), 14);
+      } else {
+        // 48x32 Fine UI: 3 small crescents and 4 stars strewn on emerald green
+        drawSmallCrescent(pw * 0.25, ph * 0.31, ph * 0.13, 14);
+        drawSmallCrescent(pw * 0.52, ph * 0.66, ph * 0.13, 152);
+        drawSmallCrescent(pw * 0.76, ph * 0.32, ph * 0.13, 14);
+        const stars = [
+          [Math.round(pw * 0.51), Math.round(ph * 0.26), 152],
+          [Math.round(pw * 0.25), Math.round(ph * 0.69), 152],
+          [Math.round(pw * 0.77), Math.round(ph * 0.70), 14],
+          [Math.round(pw * 0.87), Math.round(ph * 0.50), 152]
+        ];
+        for (let i = 0; i < stars.length; i++) {
+          const [sx, sy, sc] = stars[i];
+          setPx(sx, sy, sc);
+          setPx(sx - 1, sy, sc);
+          setPx(sx + 1, sy, sc);
+          setPx(sx, sy - 1, sc);
+          setPx(sx, sy + 1, sc);
+        }
+      }
+      break;
+    }
+
+    case "venice": {
+      // Red with gold winged lion of St Mark silhouette (Retro: gold square)
+      fillAll(165);
+      if (!fine) {
+        const sq = Math.max(2, Math.round(ph * 0.5));
+        const sx = Math.floor((pw - sq) * 0.5);
+        const sy = Math.floor((ph - sq) * 0.5);
+        fillRect(sx, sy, sq, sq, 152);
+      } else if (pw <= 14) {
+        // 12x8 Fine miniature Winged Lion silhouette
+        const gPts = [
+          [4,1],[5,1],[6,1],[7,1],[8,1],
+          [2,2],[3,2],[4,2],[6,2],[8,2],[10,2],
+          [2,3],[3,3],[9,3],
+          [3,4],[4,4],[5,4],[6,4],[7,4],[8,4],
+          [1,5],[3,5],[6,5],[8,5],
+          [3,6],[6,6],[8,6]
+        ];
+        for (let i = 0; i < gPts.length; i++) setPx(gPts[i][0], gPts[i][1], 152);
+        setPx(5, 2, 150);
+        setPx(7, 2, 150);
+      } else {
+        if (pw >= 40) {
+          fillRect(1, 1, pw - 2, 1, 150);
+          fillRect(1, ph - 2, pw - 2, 1, 150);
+        }
+        const tplH = G3_VENICE_LION_36x16.length;
+        const tplW = G3_VENICE_LION_36x16[0].length;
+        const dstW = Math.max(12, Math.round(pw * 0.76));
+        const dstH = Math.max(8, Math.round(ph * 0.54));
+        const ox = Math.floor((pw - dstW) * 0.5);
+        const oy = Math.floor((ph - dstH) * 0.5);
+        for (let dy = 0; dy < dstH; dy++) {
+          const sy = Math.min(tplH - 1, Math.floor((dy + 0.5) * tplH / dstH));
+          const row = G3_VENICE_LION_36x16[sy];
+          for (let dx = 0; dx < dstW; dx++) {
+            const sx = Math.min(tplW - 1, Math.floor((dx + 0.5) * tplW / dstW));
+            const ch = row.charCodeAt(sx);
+            if (ch === 71) setPx(ox + dx, oy + dy, 152);      // 'G'
+            else if (ch === 68) setPx(ox + dx, oy + dy, 150); // 'D'
+          }
+        }
+      }
+      break;
+    }
+
+    case "spain": {
+      // White with red ragged saltire (Cross of Burgundy)
+      fillAll(14);
+      if (pw <= 8) {
+        // 6x4 Retro: clean diagonal X (.R..R. / ..RR.. / ..RR.. / .R..R.)
+        const xm = Math.floor(pw * 0.5);
+        setPx(xm - 2, 0, 165); setPx(xm + 1, 0, 165);
+        setPx(xm - 1, 1, 165); setPx(xm, 1, 165);
+        if (ph >= 4) {
+          setPx(xm - 1, ph - 2, 165); setPx(xm, ph - 2, 165);
+        }
+        setPx(xm - 2, ph - 1, 165); setPx(xm + 1, ph - 1, 165);
+      } else if (pw <= 14) {
+        // 12x8 Fine: crisp diagonal X + 4 ragged lopped-branch knots
+        for (let x = 0; x < pw; x++) {
+          const yf = (x + 0.5) * (ph - 1) / pw;
+          const y1 = Math.round(yf);
+          setPx(x, y1, 165);
+          setPx(x, ph - 1 - y1, 165);
+          if (x >= 2 && x <= pw - 3) {
+            setPx(x, Math.min(ph - 1, y1 + ((x & 1) ? 1 : 0)), 165);
+          }
+        }
+        // Ragged Burgundy branch teeth on the 4 arms
+        setPx(2, 3, 165); setPx(4, 1, 165);
+        setPx(7, 1, 165); setPx(9, 3, 165);
+        setPx(2, 4, 165); setPx(4, 6, 165);
+        setPx(7, 6, 165); setPx(9, 4, 165);
+      } else {
+        const dxL = pw - 1;
+        const dyL = ph - 1;
+        const len = Math.hypot(dxL, dyL) || 1;
+        const halfW = Math.max(0.85, ph * 0.072);
+        const stubLen = fine ? ph * 0.095 : ph * 0.055;
+        const knots = fine ? [0.16, 0.30, 0.70, 0.84] : [0.24, 0.76];
+        const knotR = Math.max(0.032, 1.55 / len);
+        for (let y = 0; y < ph; y++) {
+          for (let x = 0; x < pw; x++) {
+            // Diagonal 1: (0,0) -> (pw-1, ph-1)
+            const s1 = (x * dyL - y * dxL) / len;
+            const t1 = (x * dxL + y * dyL) / (len * len);
+            let hit = Math.abs(s1) <= halfW;
+            if (!hit) {
+              for (let k = 0; k < knots.length; k++) {
+                const side = (k & 1) ? 1 : -1;
+                if (Math.abs(t1 - knots[k]) <= knotR && s1 * side > 0 && Math.abs(s1) <= halfW + stubLen) {
+                  hit = true;
+                  break;
+                }
+              }
+            }
+            if (!hit) {
+              // Diagonal 2: (0, ph-1) -> (pw-1, 0)
+              const yr = ph - 1 - y;
+              const s2 = (x * dyL - yr * dxL) / len;
+              const t2 = (x * dxL + yr * dyL) / (len * len);
+              if (Math.abs(s2) <= halfW) {
+                hit = true;
+              } else {
+                for (let k = 0; k < knots.length; k++) {
+                  const side = (k & 1) ? -1 : 1;
+                  if (Math.abs(t2 - knots[k]) <= knotR && s2 * side > 0 && Math.abs(s2) <= halfW + stubLen) {
+                    hit = true;
+                    break;
+                  }
+                }
+              }
+            }
+            if (hit) setPx(x, y, 165);
+          }
+        }
+      }
+      break;
+    }
+
+    case "france":
+      // Blue with white cross (16th c. merchant/naval flag)
+      fillAll(20);
+      drawCross(14, false);
+      break;
+
+    case "france_galley":
+      // French galleys: red
+      fillAll(165);
+      break;
+
+    case "tuscany": {
+      // White with red EIGHT-pointed cross of St Stephen
+      fillAll(14);
+      if (pw <= 8) {
+        // 6x4 Retro: compact red cross emblem inside white field
+        setPx(2, 1, 165); setPx(3, 1, 165);
+        setPx(2, 2, 165); setPx(3, 2, 165);
+      } else if (pw <= 14) {
+        // 12x8 Fine: crisp 8-pointed cross (2 bifurcated points on each of the 4 arms = 8 points)
+        const pts = [
+          [5,3],[6,3],[5,4],[6,4], // narrow centre
+          [5,2],[6,2],[4,1],[7,1], // top arm -> 2 sharp points at (4,1) & (7,1)
+          [5,5],[6,5],[4,6],[7,6], // bottom arm -> 2 sharp points at (4,6) & (7,6)
+          [4,3],[4,4],[3,2],[3,5], // left arm -> 2 sharp points at (3,2) & (3,5)
+          [7,3],[7,4],[8,2],[8,5]  // right arm -> 2 sharp points at (8,2) & (8,5)
+        ];
+        for (let i = 0; i < pts.length; i++) setPx(pts[i][0], pts[i][1], 165);
+      } else {
+        const cx = (pw - 1) * 0.5;
+        const cy = (ph - 1) * 0.5;
+        const R = ph * 0.40;
+        const notchD = R * 0.32;
+        for (let y = 0; y < ph; y++) {
+          for (let x = 0; x < pw; x++) {
+            const dx = Math.abs(x - cx);
+            const dy = Math.abs(y - cy);
+            if (dx <= 1.15 && dy <= 1.15) {
+              setPx(x, y, 165);
+              continue;
+            }
+            // Check horizontal & vertical flaring Maltese arms with V-notched outer ends
+            const inArm = (u, v) =>
+              u >= 0.8 && u <= R &&
+              v <= 0.45 + u * 0.54 &&
+              !(u > R - notchD && v < (u - (R - notchD)) * 1.22);
+            if (inArm(dx, dy) || inArm(dy, dx)) setPx(x, y, 165);
+          }
+        }
+      }
+      break;
+    }
+
+    case "malta":
+    case "savoy":
+    case "swiss":
+      // Red with white cross (Swiss couped in Fine if swiss)
+      fillAll(165);
+      if (id === "swiss" && pw >= 12) {
+        const t = Math.max(2, Math.round(ph * 0.22));
+        const arm = Math.max(4, Math.round(ph * 0.62));
+        fillRect(Math.floor((pw - arm) * 0.5), Math.floor((ph - t) * 0.5), arm, t, 14);
+        fillRect(Math.floor((pw - t) * 0.5), Math.floor((ph - arm) * 0.5), t, arm, 14);
+      } else {
+        drawCross(14, false);
+      }
+      break;
+
+    case "denmark":
+      // Red with white Nordic cross
+      fillAll(165);
+      drawCross(14, true);
+      break;
+
+    case "sweden":
+      // Blue with yellow Nordic cross
+      fillAll(23);
+      drawCross(152, true);
+      break;
+
+    case "dutch": {
+      // Orange-white-blue horizontal tricolour (Prince's flag)
+      const h1 = Math.max(1, Math.round(ph / 3));
+      const h3 = Math.max(1, Math.round(ph / 3));
+      fillRect(0, 0, pw, h1, 194);
+      fillRect(0, h1, pw, Math.max(1, ph - h1 - h3), 14);
+      fillRect(0, ph - h3, pw, h3, 23);
+      break;
+    }
+
+    case "england":
+    case "genoa":
+    case "georgia":
+      // White with red cross of St George
+      fillAll(14);
+      drawCross(165, false);
+      if (id === "georgia" && fine && ph >= 16) {
+        const qx = Math.round(pw * 0.22), qy = Math.round(ph * 0.22);
+        const pts = [[qx, qy], [pw - 1 - qx, qy], [qx, ph - 1 - qy], [pw - 1 - qx, ph - 1 - qy]];
+        for (let i = 0; i < pts.length; i++) {
+          const [px, py] = pts[i];
+          fillRect(px - 2, py, 5, 1, 165);
+          fillRect(px, py - 2, 1, 5, 165);
+        }
+      }
+      break;
+
+    case "hansa": {
+      // Red over white
+      const ym = Math.floor(ph * 0.5);
+      fillRect(0, 0, pw, ym, 165);
+      fillRect(0, ym, pw, ph - ym, 14);
+      break;
+    }
+
+    case "poland": {
+      // Red with white eagle (Retro: red over white)
+      if (!fine) {
+        const ym = Math.floor(ph * 0.5);
+        fillRect(0, 0, pw, ym, 165);
+        fillRect(0, ym, pw, ph - ym, 14);
+      } else if (pw <= 14) {
+        fillAll(165);
+        const wPts = [
+          [2,1],[3,1],[5,1],[6,1],[8,1],[9,1],
+          [2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[8,2],[9,2],
+          [3,3],[4,3],[5,3],[6,3],[7,3],[8,3],
+          [2,4],[4,4],[5,4],[6,4],[7,4],[9,4],
+          [4,5],[5,5],[6,5],[7,5],
+          [3,6],[5,6],[6,6],[8,6]
+        ];
+        for (let i = 0; i < wPts.length; i++) setPx(wPts[i][0], wPts[i][1], 14);
+        setPx(5, 1, 152); setPx(6, 1, 152); // tiny gold crown glint
+      } else {
+        fillAll(165);
+        const tplH = G3_POLAND_EAGLE_26x20.length;
+        const tplW = G3_POLAND_EAGLE_26x20[0].length;
+        const dstW = Math.max(12, Math.round(pw * 0.56));
+        const dstH = Math.max(10, Math.round(ph * 0.68));
+        const ox = Math.floor((pw - dstW) * 0.5);
+        const oy = Math.floor((ph - dstH) * 0.5);
+        for (let dy = 0; dy < dstH; dy++) {
+          const sy = Math.min(tplH - 1, Math.floor((dy + 0.5) * tplH / dstH));
+          const row = G3_POLAND_EAGLE_26x20[sy];
+          for (let dx = 0; dx < dstW; dx++) {
+            const sx = Math.min(tplW - 1, Math.floor((dx + 0.5) * tplW / dstW));
+            const ch = row.charCodeAt(sx);
+            if (ch === 87) setPx(ox + dx, oy + dy, 14);       // 'W'
+            else if (ch === 83) setPx(ox + dx, oy + dy, 238); // 'S'
+            else if (ch === 71) setPx(ox + dx, oy + dy, 152); // 'G'
+          }
+        }
+      }
+      break;
+    }
+
+    case "maniots": {
+      // Dark red clan banner with a black Byzantine cross (flared serifs)
+      fillAll(162);
+      if (pw <= 8) {
+        drawCross(218, false);
+      } else if (pw <= 14) {
+        // 12x8 Fine: centered black Byzantine cross with flared serif tips
+        fillRect(5, 1, 2, 6, 218);
+        fillRect(2, 3, 8, 2, 218);
+        const serifs = [[4,1],[7,1],[4,6],[7,6],[2,2],[2,5],[9,2],[9,5]];
+        for (let i = 0; i < serifs.length; i++) setPx(serifs[i][0], serifs[i][1], 218);
+      } else {
+        const t = Math.max(2, Math.round(ph * 0.14));
+        const padV = Math.max(2, Math.round(ph * 0.10));
+        const padH = Math.max(3, Math.round(pw * 0.22));
+        const vx = Math.floor((pw - t) * 0.5);
+        const hy = Math.floor((ph - t) * 0.5);
+        fillRect(vx, padV, t, ph - padV * 2, 218);
+        fillRect(padH, hy, pw - padH * 2, t, 218);
+        // Flared Byzantine crossbars / serifs at all 4 ends
+        const flare = Math.max(2, Math.round(t * 0.85));
+        const capT = Math.max(1, Math.round(t * 0.55));
+        fillRect(vx - flare, padV, t + flare * 2, capT, 218);
+        fillRect(vx - flare, ph - padV - capT, t + flare * 2, capT, 218);
+        fillRect(padH, hy - flare, capT, t + flare * 2, 218);
+        fillRect(pw - padH - capT, hy - flare, capT, t + flare * 2, 218);
+      }
+      break;
+    }
+
+    case "uskoks": {
+      // Black over red
+      const ym = Math.floor(ph * 0.5);
+      fillRect(0, 0, pw, ym, 218);
+      fillRect(0, ym, pw, ph - ym, 165);
+      break;
+    }
+
+    case "corsairs": {
+      // Black tapering pennant
+      const cy = (ph - 1) * 0.5;
+      for (let x = 0; x < pw; x++) {
+        const frac = x / Math.max(1, pw - 1);
+        const hh = Math.max(0.55, (ph * 0.47) * (1 - frac * 0.86));
+        const yTop = Math.max(0, Math.ceil(cy - hh));
+        const yBot = Math.min(ph - 1, Math.floor(cy + hh));
+        for (let y = yTop; y <= yBot; y++) {
+          let col = 218;
+          if (ph >= 6 && y === yTop && y < yBot) col = 221; // NW sunlit top rim
+          else if (ph >= 6 && y === yBot && y > yTop) col = 216;
+          setPx(x, y, col);
+        }
+      }
+      break;
+    }
+
+    case "scotland": {
+      fillAll(23);
+      for (let y = 0; y < ph; y++) {
+        for (let x = 0; x < pw; x++) {
+          const d1 = Math.abs(x * (ph - 1) - y * (pw - 1)) / Math.hypot(pw - 1, ph - 1);
+          const d2 = Math.abs(x * (ph - 1) - (ph - 1 - y) * (pw - 1)) / Math.hypot(pw - 1, ph - 1);
+          if (Math.min(d1, d2) <= Math.max(0.7, ph * 0.08)) setPx(x, y, 14);
+        }
+      }
+      break;
+    }
+
+    case "papal": {
+      const xm = Math.floor(pw * 0.5);
+      fillRect(0, 0, xm, ph, 152);
+      fillRect(xm, 0, pw - xm, ph, 14);
+      break;
+    }
+
+    case "hre": {
+      if (!fine) {
+        const ym = Math.floor(ph * 0.5);
+        fillRect(0, 0, pw, ym, 218);
+        fillRect(0, ym, pw, ph - ym, 152);
+      } else {
+        fillAll(152);
+        const sq = Math.max(2, Math.round(ph * 0.45));
+        fillRect(Math.floor((pw - sq) * 0.5), Math.floor((ph - sq) * 0.5), sq, sq, 218);
+      }
+      break;
+    }
+
+    case "prussia": {
+      fillAll(14);
+      const b = Math.max(1, Math.round(ph * 0.18));
+      fillRect(0, 0, pw, b, 218);
+      fillRect(0, ph - b, pw, b, 218);
+      break;
+    }
+
+    case "ragusa": {
+      fillAll(14);
+      for (let s = 1; s < 7; s += 2) {
+        const y0 = Math.round((s * ph) / 8);
+        const y1 = Math.max(y0 + 1, Math.round(((s + 1) * ph) / 8));
+        fillRect(0, y0, pw, y1 - y0, 165);
+      }
+      break;
+    }
+
+    case "cossacks":
+      fillAll(164);
+      drawCross(14, false);
+      break;
+
+    default: {
+      // Fallback for minor overlord/regional states (crimea, wallachia, morocco, italian_duchies)
+      if (id === "crimea" || id === "wallachia" || id === "morocco") {
+        fillAll(id === "crimea" ? 25 : 165);
+        drawSmallCrescent(pw * 0.42, (ph - 1) * 0.5, ph * 0.25, 152);
+      } else {
+        fillAll(14);
+        drawCross(165, false);
+      }
+      break;
+    }
+  }
+  return grid;
+}
+
+function getG3WaveShiftAndShade(u, pw, wave) {
+  if (!wave) return { dy: 0, shade: 0 };
+  if (pw < 10) {
+    // 6x4 Retro: crisp 1px 2-frame flutter pinned at hoist
+    if (u <= 1) return { dy: 0, shade: 0 };
+    if (u <= 3) return { dy: wave === 2 ? 0 : -1, shade: wave === 2 ? -1 : 1 };
+    return { dy: wave === 2 ? 1 : 0, shade: wave === 2 ? 1 : -1 };
+  }
+  if (pw <= 14) {
+    // 12x8 Fine: crisp 2-frame S-ripple pinned at hoist
+    if (u <= 2) return { dy: 0, shade: 0 };
+    if (u <= 7) return { dy: wave === 2 ? 1 : -1, shade: wave === 2 ? -1 : 1 };
+    return { dy: wave === 2 ? -1 : 1, shade: wave === 2 ? 1 : -1 };
+  }
+  const phase = (u / pw) * Math.PI * 2.0 + (wave === 2 ? Math.PI : 0);
+  const amp = pw >= 36 ? 1.85 : 1.05;
+  const dy = u < 2 ? 0 : Math.round(Math.sin(phase) * amp);
+  const slope = Math.cos(phase);
+  const shade = u < 3 ? 0 : (slope > 0.45 ? -1 : (slope < -0.45 ? 1 : 0));
+  return { dy, shade };
+}
+
+function applyG3ExteriorOutline(grid, cw, ch) {
+  const copy = new Int16Array(grid);
+  const dirs = [-1, 0, 1, 0, 0, -1, 0, 1];
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const idx = y * cw + x;
+      if (copy[idx] >= 0) continue;
+      let near = -1;
+      for (let d = 0; d < 8; d += 2) {
+        const nx = x + dirs[d];
+        const ny = y + dirs[d + 1];
+        if (nx >= 0 && nx < cw && ny >= 0 && ny < ch && copy[ny * cw + nx] >= 0) {
+          near = copy[ny * cw + nx];
+          break;
+        }
+      }
+      if (near >= 0) grid[idx] = getG3FlagOutlineIdx(near);
+    }
+  }
+}
+
+function applyG3InnerBorder(grid, cw, ch) {
+  const copy = new Int16Array(grid);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const idx = y * cw + x;
+      const c = copy[idx];
+      if (c < 0) continue;
+      const onEdge =
+        x === 0 || x === cw - 1 || y === 0 || y === ch - 1 ||
+        copy[y * cw + (x - 1)] < 0 || copy[y * cw + (x + 1)] < 0 ||
+        copy[(y - 1) * cw + x] < 0 || copy[(y + 1) * cw + x] < 0;
+      if (onEdge) grid[idx] = getG3FlagOutlineIdx(c);
+    }
+  }
+}
+
+function getG3FlagLayout(p, scale) {
+  const w = (p && p.w) || 48;
+  const h = (p && p.h) || 32;
+  const hasAng = p && p.ang !== undefined && p.ang !== null;
+  if (hasAng) {
+    const box = Math.ceil((w + 4) * 2.25);
+    return { w: box, h: box, padX: 0, padY: 0, hasAng: true };
+  }
+  const wave = (p && p.wave) || 0;
+  const outline = !!(p && p.outline);
+  const padX = outline ? Math.ceil(1 / Math.max(0.5, scale)) : 0;
+  const wavePad = wave ? (w >= 36 ? 3 : 2) : 0;
+  const padY = wavePad + padX;
+  return { w: w + padX * 2, h: h + padY * 2, padX, padY, hasAng: false };
+}
+
+registerSprite("g3_flag", {
+  size(p, scale = 1) {
+    const lay = getG3FlagLayout(p, scale);
+    return { w: lay.w, h: lay.h };
+  },
+  draw(g, p, scale = 1) {
+    const id = (p && p.id) || "venice";
+    const baseW = (p && p.w) || 48;
+    const baseH = (p && p.h) || 32;
+    const wave = (p && p.wave) || 0;
+    const outline = !!(p && p.outline);
+    const border = !!(p && p.border);
+    const flipX = !!(p && p.flipX);
+    const hasAng = p && p.ang !== undefined && p.ang !== null;
+    const fine = scale >= 1;
+
+    const lay = getG3FlagLayout(p, scale);
+    const cw = Math.max(1, Math.round(lay.w * scale));
+    const ch = Math.max(1, Math.round(lay.h * scale));
+    const pw = Math.max(1, Math.round(baseW * scale));
+    const ph = Math.max(1, Math.round(baseH * scale));
+
+    const baseGrid = buildG3BaseFlagGrid(id, pw, ph, fine);
+    const outGrid = new Int16Array(cw * ch);
+    outGrid.fill(-1);
+
+    if (hasAng) {
+      const ang = (p.ang || 0) & 31;
+      const theta = ang * (Math.PI / 16);
+      const wx = Math.cos(theta);
+      const wy = Math.sin(theta);
+      // Keep top of flag (v = 0) on the upper (-Y) side of screen so flags never hang upside down
+      const hx = wx >= -0.001 ? -wy : wy;
+      const hy = wx >= -0.001 ? wx : -wx;
+      const cx = cw * 0.5;
+      const cy = ch * 0.5;
+
+      for (let y = 0; y < ch; y++) {
+        const dy = y + 0.5 - cy;
+        for (let x = 0; x < cw; x++) {
+          const dx = x + 0.5 - cx;
+          const uf = dx * wx + dy * wy;
+          const ui = Math.floor(uf);
+          if (ui < 0 || ui >= pw) continue;
+          const vf = dx * hx + dy * hy;
+          const wv = getG3WaveShiftAndShade(ui, pw, wave);
+          const vi = Math.floor(vf - wv.dy + ph * 0.5);
+          if (vi < 0 || vi >= ph) continue;
+          let col = baseGrid[vi * pw + ui];
+          if (col >= 0 && wv.shade !== 0 && pw >= 10) {
+            col = getG3FlagShadeIdx(col, wv.shade);
+          }
+          outGrid[y * cw + x] = col;
+        }
+      }
+      if (outline) applyG3ExteriorOutline(outGrid, cw, ch);
+      // Tiny wooden/gold masthead truck cap at the hoist pivot
+      const mx = Math.floor(cx), my = Math.floor(cy);
+      if (mx >= 0 && mx < cw && my >= 0 && my < ch) {
+        outGrid[my * cw + mx] = fine ? 150 : 113;
+      }
+    } else {
+      const ox = Math.round(lay.padX * scale);
+      const oy = Math.round(lay.padY * scale);
+      for (let u = 0; u < pw; u++) {
+        const wv = getG3WaveShiftAndShade(u, pw, wave);
+        const dstX = ox + (flipX ? (pw - 1 - u) : u);
+        if (dstX < 0 || dstX >= cw) continue;
+        for (let v = 0; v < ph; v++) {
+          let col = baseGrid[v * pw + u];
+          if (col < 0) continue;
+          if (wv.shade !== 0) col = getG3FlagShadeIdx(col, wv.shade);
+          const dstY = oy + v + wv.dy;
+          if (dstY >= 0 && dstY < ch) outGrid[dstY * cw + dstX] = col;
+        }
+      }
+      if (border && pw >= 18) applyG3InnerBorder(outGrid, cw, ch);
+      if (outline) applyG3ExteriorOutline(outGrid, cw, ch);
+    }
+
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const img = g.createImageData(cw, ch);
+    const u32 = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < outGrid.length; i++) {
+      const idx = outGrid[i];
+      u32[i] = idx >= 0 ? GFX_PALETTE_U32[idx] : 0;
+    }
+    g.putImageData(img, 0, 0);
+    g.restore();
+  }
+});
+
+function resolveFlagId(opts) {
+  if (!opts) return "venice";
+  if (typeof opts === "string") opts = { id: opts };
+  if (opts.port && isHideoutPort(opts.port)) return "corsairs";
+  if (opts.port && opts.port.id === "segna") return "uskoks";
+  if (opts.famousId === "uskok_senj") return "uskoks";
+  const raw = opts.id || opts.nationId || opts.factionId || (opts.port && getPortFaction(opts.port)) || "venice";
+  if (raw === "france_galley") return "france_galley";
+  if (raw === "uskoks") return "uskoks";
+  if (raw === "corsairs") {
+    if (opts.nationId === "uskoks" || opts.shipType === "galliot_light") return "uskoks";
+    return "corsairs";
+  }
+  const fId = CONFIG.NATIONS[raw] ? getPlayerFactionId(raw) : raw;
+  const key = getNationIdForFaction(fId) || fId;
+  if (key === "france" && opts.shipType) {
+    const look = getShipLook(opts.shipType, "france", opts.famousId);
+    if (OARED_SHIP_LOOKS[look] || (SHIPS[opts.shipType] && SHIPS[opts.shipType].hasOars)) {
+      return "france_galley";
+    }
+  }
+  return key;
+}
+
+function getShipMainmastOffset(lookId) {
+  const oared = OARED_SHIP_LOOKS[lookId];
+  if (oared && oared.masts && oared.masts.length) return oared.masts[0].x || 0;
+  const sail = SAIL_SHIP_LOOKS[lookId];
+  if (sail) {
+    const spritLen = sail.bowspritLen || 0;
+    const aftOver = (sail.sterncastle && sail.sterncastle.aftOverhang) || 0;
+    const totalLen = sail.hullLen + spritLen + aftOver;
+    const sternX = -totalLen * 0.5 + aftOver;
+    const bowX = sternX + sail.hullLen;
+    return bowX - sail.hullLen * SAIL_MAST_POS.main;
+  }
+  return 0;
+}
+
+function getShipSternOffset(lookId) {
+  const oared = OARED_SHIP_LOOKS[lookId];
+  if (oared) return -(oared.hullLen + oared.ramLen) * 0.5 + 1.4 * G2A_REF_PX;
+  const sail = SAIL_SHIP_LOOKS[lookId];
+  if (sail) {
+    const spritLen = sail.bowspritLen || 0;
+    const aftOver = (sail.sterncastle && sail.sterncastle.aftOverhang) || 0;
+    return -(sail.hullLen + spritLen + aftOver) * 0.5 + 1.0 * G2A_REF_PX;
+  }
+  return -6.5 * CONFIG.BATTLE_SHIP_SCALE;
+}
+
+// Single drawing entry point for every flag in the game (ships, HUD, new-game, ports, battle, duel)
+function drawPeriodFlag(vx, vy, opts) {
+  const s = gfxScale();
+  const id = resolveFlagId(opts);
+  const w = (opts && opts.w) || 48;
+  const h = (opts && opts.h) || 32;
+  const wave = (opts && opts.wave) || 0;
+  const hasAng = opts && opts.ang !== undefined && opts.ang !== null;
+  const params = {
+    id,
+    w,
+    h,
+    wave,
+    ang: hasAng ? (opts.ang & 31) : null,
+    flipX: !!(opts && opts.flipX),
+    outline: !!(opts && opts.outline),
+    border: !!(opts && opts.border)
+  };
+  const spr = getSprite("g3_flag", params, s);
+  if (!spr) return false;
+  const vs = VIEW_SCALE * s;
+  const lw = spr.width / vs;
+  const lh = spr.height / vs;
+  let dx, dy;
+  if (hasAng) {
+    dx = Math.round(vx * vs - spr.width * 0.5) / vs;
+    dy = Math.round(vy * vs - spr.height * 0.5) / vs;
+  } else {
+    const lay = getG3FlagLayout(params, s);
+    const padPxX = Math.round(lay.padX * s);
+    const padPxY = Math.round(lay.padY * s);
+    dx = (Math.round(vx * vs) - padPxX) / vs;
+    dy = (Math.round(vy * vs) - padPxY) / vs;
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(spr, dx, dy, lw, lh);
@@ -15165,6 +15979,26 @@ function drawAiShips() {
 
       drawOaredShipWaterFx(s.x, s.y + bob, ai.angle, lookId, wakeStage, z, undefined, true);
       drawOaredShipSprite(s.x, s.y + bob, ai.angle, lookId, oarState, sailStage, leeSide, penIdx, z, state.wind.angle, flapPhase);
+      const mOff = getShipMainmastOffset(lookId) * z;
+      const mx = s.x + Math.cos(ai.angle) * mOff;
+      const my = s.y + bob + Math.sin(ai.angle) * mOff;
+      const topY = my - 1.5 * z;
+      ctx.strokeStyle = PALETTE[112];
+      ctx.lineWidth = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx, topY);
+      ctx.stroke();
+      drawPeriodFlag(mx, topY, {
+        factionId: ai.faction,
+        shipType: ai.type,
+        famousId: ai.famousId,
+        w: 12,
+        h: 8,
+        wave: (Math.floor(now * 5.2 + ai.id * 0.9) & 1) + 1,
+        ang: quantizeHeading32(state.wind.angle),
+        outline: true
+      });
     } else if (SAIL_SHIP_LOOKS[lookId]) {
       const bob = Math.sin(now * 3.0 + ai.id) * 0.26 * z;
       const aiSailLvl = Number.isFinite(ai.sailLevel) ? ai.sailLevel : (ai.speed > 2 ? 3 : 0);
@@ -15176,6 +16010,26 @@ function drawAiShips() {
 
       drawOaredShipWaterFx(s.x, s.y + bob, ai.angle, lookId, wakeStage, z, undefined, true);
       drawSailShipSprite(s.x, s.y + bob, ai.angle, lookId, sailStage, leeSide, penIdx, z, state.wind.angle, flapPhase);
+      const mOff = getShipMainmastOffset(lookId) * z;
+      const mx = s.x + Math.cos(ai.angle) * mOff;
+      const my = s.y + bob + Math.sin(ai.angle) * mOff;
+      const topY = my - 1.6 * z;
+      ctx.strokeStyle = PALETTE[112];
+      ctx.lineWidth = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx, topY);
+      ctx.stroke();
+      drawPeriodFlag(mx, topY, {
+        factionId: ai.faction,
+        shipType: ai.type,
+        famousId: ai.famousId,
+        w: 12,
+        h: 8,
+        wave: (Math.floor(now * 5.2 + ai.id * 0.9) & 1) + 1,
+        ang: quantizeHeading32(state.wind.angle),
+        outline: true
+      });
     } else {
       const bob = Math.sin(now * 3.5 + ai.id) * 0.6 * sc;
 
@@ -15282,6 +16136,26 @@ function drawPlayerShip() {
 
     drawOaredShipWaterFx(s.x, s.y + bobOffset, a, lookId, wakeStage, z, undefined, true);
     drawOaredShipSprite(s.x, s.y + bobOffset, a, lookId, oarState, sailStage, leeSide, penIdx, z, state.wind.angle);
+    const mOff = getShipMainmastOffset(lookId) * z;
+    const mx = s.x + cos * mOff;
+    const my = s.y + bobOffset + sin * mOff;
+    const topY = my - 1.5 * z;
+    ctx.strokeStyle = PALETTE[112];
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx, topY);
+    ctx.stroke();
+    drawPeriodFlag(mx, topY, {
+      nationId: state.nation,
+      factionId: getPlayerFactionId(),
+      shipType: state.ship.type,
+      w: 12,
+      h: 8,
+      wave: (Math.floor(now * 5.4) & 1) + 1,
+      ang: quantizeHeading32(state.wind.angle),
+      outline: true
+    });
     return;
   }
 
@@ -15295,6 +16169,26 @@ function drawPlayerShip() {
 
     drawOaredShipWaterFx(s.x, s.y + bobOffset, a, lookId, wakeStage, z, undefined, true);
     drawSailShipSprite(s.x, s.y + bobOffset, a, lookId, sailStage, leeSide, penIdx, z, state.wind.angle);
+    const mOff = getShipMainmastOffset(lookId) * z;
+    const mx = s.x + cos * mOff;
+    const my = s.y + bobOffset + sin * mOff;
+    const topY = my - 1.6 * z;
+    ctx.strokeStyle = PALETTE[112];
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx, topY);
+    ctx.stroke();
+    drawPeriodFlag(mx, topY, {
+      nationId: state.nation,
+      factionId: getPlayerFactionId(),
+      shipType: state.ship.type,
+      w: 12,
+      h: 8,
+      wave: (Math.floor(now * 5.4) & 1) + 1,
+      ang: quantizeHeading32(state.wind.angle),
+      outline: true
+    });
     return;
   }
 
@@ -16286,13 +17180,21 @@ function drawHUD() {
   drawRoundedPanel(3, speedY, speedW, speedH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
   drawText(ctx, speedText, 3 + padX, speedY + padY - 0.3, CPC.INK_BROWN, null, fSub);
 
-  // 3. Small Venetian rank badge (Step 5B)
+  // 3. Nation flag (48x32) & rank badge (Step 5B + G3)
   const rankText = `${t("LOG_RANK")}: ${getRankTitle(state.nation, state.rank + 1)}`;
-  const rankH = Math.ceil(fSub + padY * 2);
-  const rankW = Math.ceil(measureTextWidth(ctx, rankText, fSub) + padX * 2);
+  const hudFlagW = 48 / VIEW_SCALE;
+  const hudFlagH = 32 / VIEW_SCALE;
+  const rankH = Math.max(Math.ceil(fSub + padY * 2), Math.ceil(hudFlagH + 2.2));
+  const rankW = Math.ceil(padX * 2 + hudFlagW + 2.6 + measureTextWidth(ctx, rankText, fSub));
   const rankY = speedY + speedH + Math.max(1.5, 2.5 * hs);
   drawRoundedPanel(3, rankY, rankW, rankH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs);
-  drawText(ctx, rankText, 3 + padX, rankY + padY - 0.3, CPC.SEPIA, null, fSub);
+  drawPeriodFlag(3 + padX, rankY + (rankH - hudFlagH) * 0.5, {
+    nationId: state.nation,
+    w: 48,
+    h: 32,
+    border: true
+  });
+  drawText(ctx, rankText, 3 + padX + hudFlagW + 2.6, rankY + (rankH - fSub) * 0.5 - 0.3, CPC.SEPIA, null, fSub);
 
   // 4. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
   const warnY = rankY + rankH + Math.max(1.5, 2.5 * hs);
@@ -16333,25 +17235,29 @@ function drawHUD() {
 
     let portPanelY = 0;
     if (compact) {
-      // Single compact line at bottom-left edge; drop shield ornament and extra line
+      // Single compact line at bottom-left edge with 12x8 port flag
+      const pFlagW = 12 / VIEW_SCALE;
+      const pFlagH = 8 / VIEW_SCALE;
       const subCompact = ` (${factionName} • ${prodNames})  `;
       const w1 = measureTextWidth(ctx, portTitle, fMain, true);
       const w2 = measureTextWidth(ctx, subCompact, fSub);
       const w3 = measureTextWidth(ctx, enterHint, fSub);
       const ph = Math.ceil(fMain + padY * 2);
-      const pw = Math.min(314, Math.ceil(padX * 2 + w1 + w2 + w3));
+      const pw = Math.min(314, Math.ceil(padX * 2 + pFlagW + 1.8 + w1 + w2 + w3));
       const py = 200 - 2 - ph;
       portPanelY = py;
       drawRoundedPanel(3, py, pw, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
-      drawText(ctx, portTitle, 3 + padX, py + padY - 0.3, CPC.SEPIA, null, fMain, true);
+      drawPeriodFlag(3 + padX, py + (ph - pFlagH) * 0.5, { port: p, w: 12, h: 8, outline: true });
+      const titleX = 3 + padX + pFlagW + 1.8;
+      drawText(ctx, portTitle, titleX, py + padY - 0.3, CPC.SEPIA, null, fMain, true);
       const hintX = 3 + pw - padX - w3;
-      const availSubW = Math.max(0, hintX - (3 + padX + w1) - 2);
+      const availSubW = Math.max(0, hintX - (titleX + w1) - 2);
       if (w2 <= availSubW) {
-        drawText(ctx, subCompact, 3 + padX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
+        drawText(ctx, subCompact, titleX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
       } else {
         const shortSub = ` (${factionName}) `;
         if (measureTextWidth(ctx, shortSub, fSub) <= availSubW) {
-          drawText(ctx, shortSub, 3 + padX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
+          drawText(ctx, shortSub, titleX + w1, py + padY - 0.2, CPC.INK_BROWN, null, fSub);
         }
       }
       drawText(ctx, enterHint, hintX, py + padY - 0.2, CPC.FADED_RED, null, fSub);
@@ -16360,15 +17266,11 @@ function drawHUD() {
       const py = 200 - 2 - ph;
       portPanelY = py;
       drawRoundedPanel(3, py, 314, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
+      const pFlagW = 48 / VIEW_SCALE;
+      const pFlagH = 32 / VIEW_SCALE;
+      drawPeriodFlag(8, py + (ph - pFlagH) * 0.5, { port: p, w: 48, h: 32, border: true });
 
-      traceRoundedRect(8, py + 3 * hs, 10 * hs, 14 * hs, 2.5 * hs);
-      ctx.fillStyle = CPC.AGED_PAPER;
-      ctx.fill();
-      ctx.lineWidth = Math.max(0.4, 0.8 * hs);
-      ctx.strokeStyle = CPC.SEPIA;
-      ctx.stroke();
-
-      const tx = 8 + 13 * hs;
+      const tx = 8 + pFlagW + 3.5;
       drawText(ctx, portTitle, tx, py + padY - 0.3, CPC.SEPIA, null, fMain, true);
       const hintW = measureTextWidth(ctx, enterHint, fSub);
       drawText(ctx, enterHint, 317 - padX - hintW, py + padY - 0.1, CPC.FADED_RED, null, fSub);
@@ -16574,114 +17476,9 @@ function drawSpecialtyScreen() {
 }
 
 function drawNationFlag(x, y, w, h, flag, nationId) {
-  const cols = flag || [12, 14, 11];
-  const field = PALETTE[cols[0]] || CPC.GREY;
-  const band = PALETTE[cols[1]] || CPC.WHITE;
-  const emblem = PALETTE[cols[2]] || CPC.WHITE;
-
-  const stripe = (sy, sh, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y + sy, w, sh);
-  };
-  const cross = (color, nordic) => {
-    ctx.fillStyle = color;
-    const vw = Math.max(0.7, w * 0.2);
-    const vh = Math.max(0.6, h * 0.2);
-    const vx = nordic ? x + w * 0.34 : x + (w - vw) * 0.5;
-    ctx.fillRect(vx, y, vw, h);
-    ctx.fillRect(x, y + (h - vh) * 0.5, w, vh);
-  };
-  const saltire = (color) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(0.6, Math.min(w, h) * 0.22);
-    ctx.lineCap = "butt";
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y + h);
-    ctx.moveTo(x + w, y);
-    ctx.lineTo(x, y + h);
-    ctx.stroke();
-  };
-  const crescent = (color) => {
-    const r = Math.max(0.9, Math.min(w, h) * 0.3);
-    const cx = x + w * 0.45;
-    const cy = y + h * 0.5;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = field;
-    ctx.beginPath();
-    ctx.arc(cx + r * 0.55, cy, r * 0.82, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  const centredSquare = (color) => {
-    const s = Math.min(w, h) * 0.52;
-    ctx.fillStyle = color;
-    ctx.fillRect(x + (w - s) * 0.5, y + (h - s) * 0.5, s, s);
-  };
-  const centredDot = (color) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x + w * 0.5, y + h * 0.5, Math.max(0.7, Math.min(w, h) * 0.2), 0, Math.PI * 2);
-    ctx.fill();
-  };
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  stripe(0, h, field);
-
-  switch (nationId) {
-    case "ottoman":
-    case "barbary":
-      crescent(band);
-      break;
-    case "malta":
-    case "genoa":
-    case "england":
-    case "tuscany":
-      cross(band, false);
-      break;
-    case "maniots":
-      cross(band, false);
-      break;
-    case "uskoks":
-      cross(band, false);
-      break;
-    case "denmark":
-    case "sweden":
-      cross(band, true);
-      break;
-    case "dutch":
-      stripe(h / 3, h / 3, band);
-      stripe((h * 2) / 3, h / 3, emblem);
-      break;
-    case "poland":
-    case "hansa":
-      stripe(h / 2, h / 2, band);
-      break;
-    case "spain":
-      saltire(band);
-      break;
-    case "venice":
-      centredSquare(band);
-      break;
-    case "france":
-      centredDot(band);
-      break;
-    default:
-      stripe(h * 0.34, h * 0.32, band);
-      ctx.fillStyle = emblem;
-      ctx.fillRect(x + w * 0.38, y + h * 0.1, w * 0.24, h * 0.8);
-      break;
-  }
-  ctx.restore();
-
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.lineWidth = 0.35;
-  ctx.strokeRect(x, y, w, h);
+  const pw = Math.max(12, Math.round((w || (48 / VIEW_SCALE)) * VIEW_SCALE));
+  const ph = Math.max(8, Math.round((h || (32 / VIEW_SCALE)) * VIEW_SCALE));
+  drawPeriodFlag(x, y, { nationId: nationId || "venice", w: pw, h: ph, border: pw >= 18 });
 }
 
 function drawNationHomeMap(rect, homes, selectedPort) {
@@ -16785,6 +17582,8 @@ function drawNationScreen() {
   if (!selectedPort && homes.length) selectedPort = homes[0];
   const nation = getNation(nationId);
 
+  const rowFlagW = 48 / VIEW_SCALE;
+  const rowFlagH = 32 / VIEW_SCALE;
   for (let i = 0; i < CONFIG.NATION_ORDER.length; i++) {
     const id = CONFIG.NATION_ORDER[i];
     const item = getNation(id);
@@ -16794,9 +17593,9 @@ function drawNationScreen() {
     if (selected) {
       drawRoundedPanel(b.x - 1, b.y, b.w + 2, b.h, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK, 0.8);
     }
-    drawNationFlag(b.x + 1.5, b.y + 2.2, 9, 5.6, item.flag, item.id);
+    drawPeriodFlag(b.x + 1.2, b.y + (b.h - rowFlagH) * 0.5, { nationId: item.id, w: 48, h: 32, border: true });
     const label = state.lang === "el" ? item.nameEl : item.nameEn;
-    drawText(ctx, label, b.x + 13, b.y + 1.1, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 5.0, selected);
+    drawText(ctx, label, b.x + 1.2 + rowFlagW + 2.2, b.y + 1.6, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 4.9, selected);
   }
 
   drawText(ctx, t("NATION_HOMES"), NATION_HOME_RECT.x, 116.5, CPC.SEPIA, null, 5.0, true);
@@ -17523,14 +18322,18 @@ function drawPortScreen() {
     ctx.restore();
   }
 
-  // 1. Header: Port Name (italic sepia), Owner Faction & Port Size + double rule ornament
-  drawText(ctx, getPortDisplayName(p, true), 28, 25, CPC.SEPIA, null, 8.8, true);
+  // 1. Header: 48x32 Period Flag, Port Name (italic sepia), Owner Faction & Port Size + double rule ornament
+  const portFlagW = 48 / VIEW_SCALE;
+  const portFlagH = 32 / VIEW_SCALE;
+  drawPeriodFlag(28, 28.5, { port: p, w: 48, h: 32, border: !hideout });
+  const hdrTextX = 28 + portFlagW + 3.5;
+  drawText(ctx, getPortDisplayName(p, true), hdrTextX, 25, CPC.SEPIA, null, 8.8, true);
 
   const sizeLabel = hideout
     ? t("HIDEOUT_SIZE_LABEL")
     : (t("PORT_SIZES")[p.size] || t("PORT_SIZES")[1]);
   const ownerLabel = `${t("OWNER")}: ${t("FACTIONS")[getPortFaction(p)]}  |  ${sizeLabel}`;
-  drawText(ctx, ownerLabel, 28, 37, CPC.INK_BROWN, null, 6.2);
+  drawText(ctx, ownerLabel, hdrTextX, 37, CPC.INK_BROWN, null, 6.2);
   drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.2);
   drawHeadingRule(28, 46.5, 264, CPC.SEPIA);
 
@@ -17598,7 +18401,7 @@ function drawPortScreen() {
     ctx.stroke();
   }
 
-  // Large animated owner faction flag on the fortress bastion
+  // Large animated owner faction flag (48x32) on the fortress bastion
   const fx = vx + 225;
   const fy = vy + 28;
   ctx.fillStyle = PALETTE[70];
@@ -17609,19 +18412,16 @@ function drawPortScreen() {
 
   ctx.beginPath();
   ctx.moveTo(fx, fy - 12);
-  ctx.lineTo(fx, fy - 25);
+  ctx.lineTo(fx, fy - 25.5);
   ctx.stroke();
 
-  const wave = Math.sin(now * 5.5) * 1.6;
-  ctx.fillStyle = getFactionFlagColour(getPortFaction(p));
-  ctx.beginPath();
-  ctx.moveTo(fx, fy - 25);
-  ctx.quadraticCurveTo(fx + 10, fy - 23 + wave, fx + 20, fy - 21 + wave * 0.7);
-  ctx.lineTo(fx + 17, fy - 16 + wave * 0.5);
-  ctx.quadraticCurveTo(fx + 9, fy - 14 + wave, fx, fy - 16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  drawPeriodFlag(fx + 0.3, fy - 25.2, {
+    port: p,
+    w: 48,
+    h: 32,
+    wave: (Math.floor(now * 4.5) & 1) + 1,
+    outline: true
+  });
   }
 
   ctx.restore();
@@ -17869,6 +18669,7 @@ function drawTavernScreen() {
 
   const titleStr = `${t("TAVERN_TITLE")} — ${getPortDisplayName(p, false)}`;
   drawText(ctx, titleStr, 28, 20, CPC.SEPIA, null, fTitle, true);
+  drawPeriodFlag(292 - 48 / VIEW_SCALE, 19.2, { port: p, w: 48, h: 32, border: !isHideoutPort(p) });
   drawHeadingRule(28, 31, 264, CPC.SEPIA);
 
   const statusStr = `${t("GOLD")} ${state.gold}   ${t("CREW")} ${state.crew}/${getPlayerMaxCrew()}   ${t("DAY")} ${state.day}`;
@@ -17931,6 +18732,7 @@ function drawMarketScreen() {
   // Header: Port Market title (italic sepia), Gold (coin icon + muted gold), Cargo used/max & Free cargo space
   const titleStr = `${state.marketFence ? t("HIDEOUT_FENCE_TITLE") : t("MARKET_TITLE")} — ${getPortDisplayName(p, false)}`;
   drawText(ctx, titleStr, 20, 20.5, CPC.SEPIA, null, 7.6, true);
+  drawPeriodFlag(300 - 48 / VIEW_SCALE, 19.0, { port: p, w: 48, h: 32, border: !isHideoutPort(p) });
   drawHeadingRule(20, 29.2, 280, CPC.SEPIA);
 
   const used = getCargoUsed();
@@ -18075,7 +18877,7 @@ function drawPromotionScreen() {
 
   const nation = getNation((promo && promo.nationId) || state.nation) || getNation("venice");
   const ceremony = getPromotionCeremony(nation.id, promo.rank);
-  drawNationFlag(px + 8, py + 7, 10, 6, nation.flag, nation.id);
+  drawPeriodFlag(px + 8, py + 6.5, { nationId: nation.id, w: 48, h: 32, border: true });
 
   const titleStr = ceremony.title;
   const titleW = measureTextWidth(ctx, titleStr, 9.6, true);
@@ -18125,7 +18927,7 @@ function drawEncounterModal() {
   drawText(ctx, encTitle, 58, 42, CPC.SEPIA, null, 8.2, true);
   drawHeadingRule(58, 53.5, 204, CPC.SEPIA);
 
-  // Animated Faction Flag Banner
+  // Animated Faction Flag Banner (48x32)
   const fx = 66, fy = 78;
   ctx.strokeStyle = CPC.INK_BROWN;
   ctx.lineWidth = 1.2;
@@ -18134,16 +18936,15 @@ function drawEncounterModal() {
   ctx.lineTo(fx, fy - 16);
   ctx.stroke();
 
-  const wave = Math.sin(now * 6) * 1.5;
-  ctx.fillStyle = faction.color;
-  ctx.beginPath();
-  ctx.moveTo(fx, fy - 16);
-  ctx.quadraticCurveTo(fx + 12, fy - 14 + wave, fx + 24, fy - 11 + wave * 0.7);
-  ctx.lineTo(fx + 20, fy - 3 + wave * 0.5);
-  ctx.quadraticCurveTo(fx + 10, fy - 1 + wave, fx, fy - 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  drawPeriodFlag(fx + 0.4, fy - 15.6, {
+    factionId: ai.faction,
+    shipType: ai.type,
+    famousId: ai.famousId,
+    w: 48,
+    h: 32,
+    wave: (Math.floor(now * 4.5) & 1) + 1,
+    outline: true
+  });
 
   // Ship Type / Captain Name, Faction Name, Hull & Crew
   const shipTypeName = getShipTypeName(ai.type);
@@ -18234,6 +19035,18 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
 
     drawOaredShipWaterFx(x, y + bob, angle, lookId, wakeStage, battleZoom * 0.85, undefined, true);
     drawOaredShipSprite(x, y + bob, angle, lookId, oarState, sailStage, leeSide, penIdx, battleZoom, state.wind.angle);
+    const sOff = getShipSternOffset(lookId) * battleZoom;
+    drawPeriodFlag(x + Math.cos(angle) * sOff, y + bob + Math.sin(angle) * sOff, {
+      nationId: isPlayer ? state.nation : null,
+      factionId,
+      shipType: typeId,
+      famousId: enemyFamousId,
+      w: 24,
+      h: 16,
+      wave: (Math.floor(now * 5.6 + (isPlayer ? 0 : 1.3)) & 1) + 1,
+      ang: quantizeHeading32(state.wind.angle),
+      outline: true
+    });
     return;
   }
 
@@ -18263,6 +19076,18 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
 
     drawOaredShipWaterFx(x, y + bob, angle, lookId, wakeStage, battleZoom * 0.85, undefined, true);
     drawSailShipSprite(x, y + bob, angle, lookId, sailStage, leeSide, penIdx, battleZoom, state.wind.angle);
+    const sOff = getShipSternOffset(lookId) * battleZoom;
+    drawPeriodFlag(x + Math.cos(angle) * sOff, y + bob + Math.sin(angle) * sOff, {
+      nationId: isPlayer ? state.nation : null,
+      factionId,
+      shipType: typeId,
+      famousId: enemyFamousId,
+      w: 24,
+      h: 16,
+      wave: (Math.floor(now * 5.6 + (isPlayer ? 0 : 1.3)) & 1) + 1,
+      ang: quantizeHeading32(state.wind.angle),
+      outline: true
+    });
     return;
   }
 
@@ -18503,16 +19328,34 @@ function drawBattleScreen() {
   const r = Math.max(1.8, 3.5 * hs);
   const statH = Math.ceil(fStat + padY * 2);
 
+  const bFlagW = 12 / VIEW_SCALE;
+  const bFlagH = 8 / VIEW_SCALE;
   const pText = `${getShipTypeName(state.ship.type)}  ${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}  ${t("CREW")}:${state.crew}/${getPlayerMaxCrew()}`;
-  const pW = Math.ceil(measureTextWidth(ctx, pText, fStat) + padX * 2);
+  const pW = Math.ceil(bFlagW + 1.8 + measureTextWidth(ctx, pText, fStat) + padX * 2);
   drawRoundedPanel(3, 2, pW, statH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
-  drawText(ctx, pText, 3 + padX, 2 + padY - 0.3, CPC.INK_BROWN, null, fStat);
+  drawPeriodFlag(3 + padX, 2 + (statH - bFlagH) * 0.5, {
+    nationId: state.nation,
+    factionId: getPlayerFactionId(),
+    shipType: state.ship.type,
+    w: 12,
+    h: 8,
+    outline: true
+  });
+  drawText(ctx, pText, 3 + padX + bFlagW + 1.8, 2 + padY - 0.3, CPC.INK_BROWN, null, fStat);
 
   const eText = `${t("ENEMY_SHIP")}: ${getShipTypeName(b.enemy.type)}  ${t("HULL")}:${b.enemy.hull}/${b.enemy.maxHull}  ${t("CREW")}:${b.enemy.crew}`;
-  const eW = Math.ceil(measureTextWidth(ctx, eText, fStat) + padX * 2);
+  const eW = Math.ceil(bFlagW + 1.8 + measureTextWidth(ctx, eText, fStat) + padX * 2);
   const eX = 3 + pW + Math.max(2, 4 * hs);
   drawRoundedPanel(eX, 2, eW, statH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
-  drawText(ctx, eText, eX + padX, 2 + padY - 0.3, CPC.FADED_RED, null, fStat);
+  drawPeriodFlag(eX + padX, 2 + (statH - bFlagH) * 0.5, {
+    factionId: b.enemy.faction,
+    shipType: b.enemy.type,
+    famousId: b.enemy.famousId,
+    w: 12,
+    h: 8,
+    outline: true
+  });
+  drawText(ctx, eText, eX + padX + bFlagW + 1.8, 2 + padY - 0.3, CPC.FADED_RED, null, fStat);
 
   // 4b. Broadside Cannon Reload Bar (top-left of battle arena, below player status)
   const relY = 2 + statH + Math.max(1.5, 2.5 * hs);
@@ -18567,7 +19410,7 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
 
   drawRoundedPanel(rect.x, rect.y, rect.w, rect.h, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.6);
 
-  // Small faction flag pennant next to the captain's label
+  // Small faction flag next to the captain's label
   const fx = rect.x + 4;
   const fy = rect.y + 2.1;
   ctx.strokeStyle = CPC.INK_BROWN;
@@ -18576,20 +19419,18 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
   ctx.moveTo(fx, fy - 0.3);
   ctx.lineTo(fx, fy + 5.6);
   ctx.stroke();
-  ctx.fillStyle = faction.color;
-  ctx.strokeStyle = PALETTE[216];
-  ctx.lineWidth = 0.5;
-  ctx.beginPath();
-  ctx.moveTo(fx + 0.3, fy);
-  ctx.lineTo(fx + 6.8, fy + 0.4);
-  ctx.lineTo(fx + 5.6, fy + 2.1);
-  ctx.lineTo(fx + 6.8, fy + 3.8);
-  ctx.lineTo(fx + 0.3, fy + 4.2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  const isPlayerDuelSide = rect.x < 100;
+  drawPeriodFlag(fx + 0.4, fy + 0.4, {
+    nationId: isPlayerDuelSide ? state.nation : null,
+    factionId,
+    shipType: isPlayerDuelSide ? state.ship.type : (state.duel && state.duel.enemy ? state.duel.enemy.shipType : null),
+    famousId: !isPlayerDuelSide && state.duel && state.duel.enemy ? state.duel.enemy.famousId : null,
+    w: 12,
+    h: 8,
+    outline: true
+  });
 
-  drawText(ctx, label, rect.x + 12.5, rect.y + 1.8, CPC.INK_BROWN, null, 5.1);
+  drawText(ctx, label, rect.x + 9.5, rect.y + 1.8, CPC.INK_BROWN, null, 5.1);
 
   const pct = `${Math.round(frac * 100)}%`;
   const rightStr = `${t("DUEL_STAMINA")} ${pct}`;
@@ -21329,20 +22170,15 @@ function duelDrawEnemyShipBg(duel) {
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
-  // Pennant at enemy masthead
-  const wave = Math.sin(now * 6.2) * 1.1;
-  ctx.fillStyle = enemyFaction.color;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  ctx.moveTo(emX + 0.8, 36.5);
-  ctx.quadraticCurveTo(emX + 7, 36 + wave, emX + 13.5, 37.8 + wave * 0.6);
-  ctx.lineTo(emX + 10.5, 39.4 + wave * 0.4);
-  ctx.lineTo(emX + 13.5, 41.0 + wave * 0.6);
-  ctx.quadraticCurveTo(emX + 7, 40.5 + wave, emX + 0.8, 40.2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  // Period ensign at enemy masthead
+  drawPeriodFlag(emX + 0.8, 36.2, {
+    factionId: duel.enemy.faction,
+    famousId: duel.enemy.famousId,
+    w: 24,
+    h: 16,
+    wave: (Math.floor(now * 4.8) & 1) + 1,
+    outline: true
+  });
 
   // Enemy yardarm and furled sail
   ctx.strokeStyle = outline;

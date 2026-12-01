@@ -1985,25 +1985,24 @@ const RIVER_SEAPORT_IDS = {
 };
 
 // G4a: City populations c.1600 (thousands) for shore-hugging population districts.
-// Raw historical table resolves aliases against real PORTS ids and logs any id not found.
+// Raw historical table resolves against real PORTS ids (with mdId fallback for napoli -> napoli_city)
+// and logs any id not found in the port data.
 const POP1600_RAW = {
-  constantinople: 700,
-  napoli: 275,
-  paris: 245,
-  london: 187,
-  venezia: 151,
-  siviglia: 126,
-  palermo: 105,
-  roma: 102,
-  lisboa: 100,
-  amsterdam: 48
+  constantinople: 700, napoli: 240, parigi: 245, londra: 187, venezia: 151,
+  siviglia: 126, palermo: 105, roma: 102, lisbona: 100, algeri: 75,
+  rouen: 65, danzica: 65, valencia: 65, genova: 63, orleans: 55,
+  messina: 50, salonichi: 50, tunis: 50, amsterdam: 48, tours: 48,
+  anversa: 47, bordeaux: 40, amburgo: 40, copenaghen: 40, colonia: 40,
+  tolosa: 40, marsiglia: 38, lione: 35, magdeburgo: 33, barcellona: 32,
+  nantes: 25, lubecca: 23, strasburgo: 23, la_rochelle: 22, alessandria: 20,
+  rotterdam: 20, francoforte: 20, porto_pt: 20, saint_malo: 19, arles: 16,
+  blois: 16, siracusa: 15, elbing: 15, dresda: 15, ratisbona: 15,
+  dunkerque: 10, emden: 10, saumur: 10, stoccolma: 9, tolone: 8,
+  cagliari: 8, smyrna: 5
 };
 
 const POP1600_ALIASES = {
-  napoli: "napoli_city", // PORTS id "napoli" is Napoli di Romania (Nafplio); Naples is "napoli_city" (mdId: "napoli")
-  paris: "parigi",
-  london: "londra",
-  lisboa: "lisbona"
+  napoli: "napoli_city" // PORTS id "napoli" is Napoli di Romania (Nafplio); Naples is "napoli_city" (mdId: "napoli")
 };
 
 const POP1600 = {};
@@ -2012,17 +2011,20 @@ const POP1600_PORT_MAP = {};
 
 function initPop1600Table() {
   const byId = {};
-  for (let i = 0; i < PORTS.length; i++) byId[PORTS[i].id] = PORTS[i];
+  const byMdId = {};
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    byId[p.id] = p;
+    if (p.mdId) byMdId[p.mdId] = p;
+  }
   for (const rawKey in POP1600_RAW) {
     const resolved = POP1600_ALIASES[rawKey] || rawKey;
-    if (byId[resolved]) {
-      POP1600[resolved] = POP1600_RAW[rawKey];
-      POP1600_PORT_MAP[resolved] = byId[resolved];
-    } else if (byId[rawKey]) {
-      POP1600[rawKey] = POP1600_RAW[rawKey];
-      POP1600_PORT_MAP[rawKey] = byId[rawKey];
+    const p = byId[resolved] || byMdId[rawKey] || byId[rawKey];
+    if (p) {
+      POP1600[p.id] = POP1600_RAW[rawKey];
+      POP1600_PORT_MAP[p.id] = p;
     } else {
-      console.warn("[POP1600] port id not found in PORTS:", rawKey, "->", resolved);
+      console.warn("[POP1600] port id not found in PORTS:", rawKey);
     }
   }
 }
@@ -10317,6 +10319,13 @@ function buildLandCollisionGrid() {
       continue;
     }
 
+    if (p.id === "siracusa") {
+      // Siracusa special case: place town core directly on the Ortygia islet promontory (not on the Sicilian mainland)
+      p.townX = 7746.4;
+      p.townY = 14185.2;
+      continue;
+    }
+
     const ax = p.x;
     const ay = p.y;
     let prefX = p.rawTownX - p.rawAnchorX;
@@ -14476,22 +14485,107 @@ registerSprite("g4_flagpole", {
 const G4_DISTRICT_LAYOUT_CACHE = {};
 
 function getG4DistrictLayout(portId) {
-  if (G4_DISTRICT_LAYOUT_CACHE[portId]) return G4_DISTRICT_LAYOUT_CACHE[portId];
+  if (portId in G4_DISTRICT_LAYOUT_CACHE) return G4_DISTRICT_LAYOUT_CACHE[portId];
   const port = POP1600_PORT_MAP[portId] || PORTS.find((x) => x.id === portId);
   const pop = port ? getPortPop1600(port) : 0;
-  if (!port || pop <= 0) return null;
+  if (!port || pop <= 0) {
+    G4_DISTRICT_LAYOUT_CACHE[portId] = null;
+    return null;
+  }
 
+  // Ports below 15k keep the normal tier look when the district diameter is smaller than the tier icon width
+  const fineRadiusPx = 6 + 1.6 * Math.sqrt(pop);
+  if (pop < 15) {
+    const mTier = getG4TownMetrics(getPortImportance(port), isInlandRiverPort(port));
+    const coreFineWidth = mTier.w * 1.5;
+    if (fineRadiusPx * 2 < coreFineWidth) {
+      G4_DISTRICT_LAYOUT_CACHE[portId] = null;
+      return null;
+    }
+  }
+
+  const tx = port.townX !== undefined ? port.townX : port.x;
+  const ty = port.townY !== undefined ? port.townY : port.y;
   const isConst = port.id === "constantinople";
+  const isSira = port.id === "siracusa";
+
+  // River ports: allow houses on both banks ONLY if both banks have dry land across the river; otherwise restrict to town bank
+  let riverOneBankOnly = false;
+  let riverSeg = null;
+  let townBankSign = 1;
+  let oppositeBankX = tx;
+  let oppositeBankY = ty;
+  let riverBothBanks = false;
+  if (port.river) {
+    let bestD2 = Infinity;
+    for (let i = 0; i < RIVER_LINES.length; i++) {
+      const rv = RIVER_LINES[i];
+      if (rv.id !== port.river && rv.kind !== "river") continue;
+      const segs = rv.segments;
+      for (let j = 0; j < segs.length; j += 4) {
+        const d2 = distanceSqToSegment(port.x, port.y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          riverSeg = [segs[j], segs[j + 1], segs[j + 2], segs[j + 3]];
+        }
+      }
+    }
+    if (riverSeg) {
+      const sx = riverSeg[2] - riverSeg[0];
+      const sy = riverSeg[3] - riverSeg[1];
+      const sl = Math.hypot(sx, sy) || 1;
+      const nx = -sy / sl;
+      const ny = sx / sl;
+      const tCross = (tx - riverSeg[0]) * nx + (ty - riverSeg[1]) * ny;
+      townBankSign = tCross >= 0 ? 1 : -1;
+      let hasTownBank = false;
+      let hasOppBank = false;
+      for (let d = 3.2; d <= 7.8; d += 0.9) {
+        if (isTownDryLand(port.x + nx * townBankSign * d, port.y + ny * townBankSign * d)) hasTownBank = true;
+        const ox = port.x - nx * townBankSign * d;
+        const oy = port.y - ny * townBankSign * d;
+        if (isTownDryLand(ox, oy)) {
+          if (!hasOppBank) {
+            oppositeBankX = ox;
+            oppositeBankY = oy;
+          }
+          hasOppBank = true;
+        }
+      }
+      riverBothBanks = hasTownBank && hasOppBank;
+      riverOneBankOnly = !riverBothBanks;
+    }
+  }
+
   const checkLand = (wx, wy) => {
     if (isConst) {
       if (!isConstantinopleEuropeanLand(wx, wy)) return false;
-      // Check footprint corners so houses never overhang the Golden Horn or Marmara water
       return (
         isConstantinopleEuropeanLand(wx - 0.8, wy) &&
         isConstantinopleEuropeanLand(wx + 0.8, wy) &&
         isConstantinopleEuropeanLand(wx, wy - 0.8) &&
         isConstantinopleEuropeanLand(wx, wy + 0.4)
       );
+    }
+    if (isSira) {
+      // Siracusa Ortygia islet only: strictly on the Ortygia promontory (x >= 7745.1, 14183.4 <= y <= 14187.2), never on mainland
+      if (wx < 7745.1 || wx > 7749.2 || wy < 14183.4 || wy > 14187.2) return false;
+      return (
+        isTownDryLand(wx, wy) &&
+        isTownDryLand(wx - 0.35, wy) &&
+        isTownDryLand(wx + 0.35, wy) &&
+        isTownDryLand(wx, wy - 0.35) &&
+        isTownDryLand(wx, wy + 0.25)
+      );
+    }
+    if (riverOneBankOnly && riverSeg) {
+      const sx = riverSeg[2] - riverSeg[0];
+      const sy = riverSeg[3] - riverSeg[1];
+      const sl = Math.hypot(sx, sy) || 1;
+      const nx = -sy / sl;
+      const ny = sx / sl;
+      const side = (wx - riverSeg[0]) * nx + (wy - riverSeg[1]) * ny;
+      if (side * townBankSign < 0.8) return false;
     }
     return (
       isTownDryLand(wx, wy) &&
@@ -14508,20 +14602,17 @@ function getG4DistrictLayout(portId) {
     return seed / 4294967296;
   };
 
-  const tx = port.townX !== undefined ? port.townX : port.x;
-  const ty = port.townY !== undefined ? port.townY : port.y;
   const totalHouses = Math.round(4 * Math.sqrt(pop));
-  // Radius in Fine pixels at 1.5x zoom: 6 + 1.6*sqrt(pop) px -> converted to world px (* 1 / (VIEW_SCALE * 1.5) = / 6, with organic 1.35x shore-stretch)
-  const fineRadiusPx = 6 + 1.6 * Math.sqrt(pop);
-  const maxWorldR = Math.max(5.5, fineRadiusPx / 4.2);
+  const maxWorldR = isSira ? 4.2 : Math.max(4.8, fineRadiusPx / 4.2);
 
   const houses = [];
   const churches = [];
   const placed = [];
 
   const canPlace = (dx, dy, minSep, skipCore) => {
-    // Keep immediate centre of core castle/mosque uncluttered so extra houses ring and hug the shore around it
-    if (skipCore && Math.abs(dx) < 2.8 && dy > -2.6 && dy < 0.8) return false;
+    const coreW = isSira ? 1.4 : 2.8;
+    const coreH = isSira ? 1.4 : 2.6;
+    if (skipCore && Math.abs(dx) < coreW && dy > -coreH && dy < 0.8) return false;
     for (let i = 0; i < placed.length; i++) {
       const q = placed[i];
       if (Math.hypot(dx - q.dx, dy - q.dy) < minSep) return false;
@@ -14529,25 +14620,25 @@ function getG4DistrictLayout(portId) {
     return true;
   };
 
-  const samplePoint = (forGalata, minR, maxR) => {
-    const cx = forGalata && port.galataX !== undefined ? port.galataX : tx;
-    const cy = forGalata && port.galataY !== undefined ? port.galataY : ty;
-    for (let att = 0; att < 48; att++) {
+  const samplePoint = (mode, minR, maxR) => {
+    // mode: 0 = main core/bank, 1 = Galata, 2 = opposite river bank (when both banks are land)
+    const cx = mode === 1 && port.galataX !== undefined ? port.galataX : (mode === 2 ? oppositeBankX : tx);
+    const cy = mode === 1 && port.galataY !== undefined ? port.galataY : (mode === 2 ? oppositeBankY : ty);
+    for (let att = 0; att < 54; att++) {
       const u = rng();
       const r = minR + Math.pow(u, 0.58) * (maxR - minR);
       const ang = rng() * Math.PI * 2;
       const wx = cx + Math.cos(ang) * r;
-      const wy = cy + Math.sin(ang) * r * 0.84;
+      const wy = cy + Math.sin(ang) * r * (isSira ? 0.95 : 0.84);
       if (!checkLand(wx, wy)) continue;
-      // Shore-hugging bias: prefer candidates near water so the blob hugs the coast/Golden Horn
-      const nearShore = (
-        !isTownDryLand(wx + 3.8, wy) || !isTownDryLand(wx - 3.8, wy) ||
-        !isTownDryLand(wx, wy + 3.8) || !isTownDryLand(wx, wy - 3.8)
-      );
-      if (!nearShore && rng() < 0.62) continue;
-      const dx = wx - tx;
-      const dy = wy - ty;
-      return { dx, dy };
+      if (!isSira) {
+        const nearShore = (
+          !isTownDryLand(wx + 3.8, wy) || !isTownDryLand(wx - 3.8, wy) ||
+          !isTownDryLand(wx, wy + 3.8) || !isTownDryLand(wx, wy - 3.8)
+        );
+        if (!nearShore && rng() < 0.62) continue;
+      }
+      return { dx: wx - tx, dy: wy - ty };
     }
     return null;
   };
@@ -14555,26 +14646,31 @@ function getG4DistrictLayout(portId) {
   // Extra churches / mosques (1-3 for pop >= 100)
   const extraLandmarks = pop >= 500 ? 3 : (pop >= 170 ? 2 : (pop >= 100 ? 1 : 0));
   for (let cIdx = 0; cIdx < extraLandmarks; cIdx++) {
-    const inGalata = isConst && cIdx === extraLandmarks - 1;
+    const mode = (isConst && cIdx === extraLandmarks - 1) ? 1 : ((riverBothBanks && cIdx === 1) ? 2 : 0);
     for (let tr = 0; tr < 32; tr++) {
-      const pt = samplePoint(inGalata, inGalata ? 1.2 : 3.6, inGalata ? 4.8 : maxWorldR * 0.78);
+      const pt = samplePoint(mode, mode === 0 ? 3.4 : 1.0, mode === 1 ? 4.8 : maxWorldR * 0.78);
       if (!pt) continue;
-      if (!canPlace(pt.dx, pt.dy, 2.8, !inGalata)) continue;
-      churches.push({ dx: pt.dx, dy: pt.dy, v: (cIdx + (seed & 3)) & 3, galata: inGalata });
+      if (!canPlace(pt.dx, pt.dy, 2.6, mode === 0)) continue;
+      churches.push({ dx: pt.dx, dy: pt.dy, v: (cIdx + (seed & 3)) & 3, galata: mode === 1 });
       placed.push({ dx: pt.dx, dy: pt.dy });
       break;
     }
   }
 
-  // Scatter houses: for Constantinople ~78% on historic peninsula south of Golden Horn, ~22% in Galata north of Golden Horn
-  const galataTarget = isConst ? Math.round(totalHouses * 0.22) : 0;
+  // Scatter houses:
+  // - Constantinople: ~78% peninsula south of Golden Horn, ~22% Galata north of Golden Horn
+  // - River ports with dry land on both banks: ~68% main bank, ~32% opposite bank across the river
+  const secTarget = isConst ? Math.round(totalHouses * 0.22) : (riverBothBanks ? Math.round(totalHouses * 0.32) : 0);
+  const secMode = isConst ? 1 : 2;
+  const minHouseSep = isSira ? 0.52 : 0.72;
   for (let hIdx = 0; hIdx < totalHouses; hIdx++) {
-    const inGalata = isConst && hIdx >= (totalHouses - galataTarget);
+    const useSec = secTarget > 0 && hIdx >= (totalHouses - secTarget);
+    const mode = useSec ? secMode : 0;
     let chosen = null;
-    for (let tr = 0; tr < 28; tr++) {
-      const pt = samplePoint(inGalata, inGalata ? 0.6 : 1.8, inGalata ? 5.6 : maxWorldR);
+    for (let tr = 0; tr < 30; tr++) {
+      const pt = samplePoint(mode, mode === 0 ? (isSira ? 0.6 : 1.8) : 0.6, mode === 1 ? 5.6 : (mode === 2 ? maxWorldR * 0.72 : maxWorldR));
       if (!pt) continue;
-      if (canPlace(pt.dx, pt.dy, 0.72, !inGalata)) {
+      if (canPlace(pt.dx, pt.dy, minHouseSep, mode === 0)) {
         chosen = pt;
         break;
       }

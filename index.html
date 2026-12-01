@@ -15187,6 +15187,24 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
     fillRect(0, y0, pw, t, c);
     fillRect(x0, 0, t, ph, c);
   };
+  const drawGreekCross = (c) => {
+    // Centred equal-armed (couped) cross: same length on both axes, clear of the edges.
+    if (ph <= 5) {
+      fillRect(Math.floor((pw - 2) * 0.5), Math.floor((ph - 2) * 0.5), 2, 2, c);
+      return;
+    }
+    let t = Math.max(2, Math.round(ph * 0.20));
+    if (ph >= 8 && (t & 1) === 1) t++;
+    let arm = Math.max(3, Math.round(ph * 0.60));
+    if ((arm & 1) === 1) arm++;
+    arm = Math.min(arm, ph - 2);
+    const x0 = Math.floor((pw - arm) * 0.5);
+    const y0 = Math.floor((ph - arm) * 0.5);
+    const tx = Math.floor((pw - t) * 0.5);
+    const ty = Math.floor((ph - t) * 0.5);
+    fillRect(x0, ty, arm, t, c);
+    fillRect(tx, y0, t, arm, c);
+  };
   const drawSmallCrescent = (cx, cy, rOut, c, fieldCol) => {
     const rIn = rOut * 0.78;
     const shift = rOut * 0.46;
@@ -15423,40 +15441,51 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
       break;
 
     case "tuscany": {
-      // White with red EIGHT-pointed cross of St Stephen
+      // White with a red Maltese cross: four arrowhead arms, two points each (8 total).
       fillAll(14);
       if (pw <= 8) {
-        // 6x4 Retro: compact red cross emblem inside white field
-        setPx(2, 1, 165); setPx(3, 1, 165);
-        setPx(2, 2, 165); setPx(3, 2, 165);
-      } else if (pw <= 14) {
-        // 12x8 Fine: crisp 8-pointed cross (2 bifurcated points on each of the 4 arms = 8 points)
+        // 6x4 Retro: compact Maltese emblem inside the white field
+        const tiny = [
+          [2,0],[3,0],
+          [1,1],[2,1],[3,1],[4,1],
+          [1,2],[2,2],[3,2],[4,2],
+          [2,3],[3,3]
+        ];
+        for (let i = 0; i < tiny.length; i++) setPx(tiny[i][0], tiny[i][1], 165);
+      } else if (ph <= 8) {
+        // 12x8 Fine: hand-set cross so it stays legible at tiny scale
         const pts = [
-          [5,3],[6,3],[5,4],[6,4], // narrow centre
-          [5,2],[6,2],[4,1],[7,1], // top arm -> 2 sharp points at (4,1) & (7,1)
-          [5,5],[6,5],[4,6],[7,6], // bottom arm -> 2 sharp points at (4,6) & (7,6)
-          [4,3],[4,4],[3,2],[3,5], // left arm -> 2 sharp points at (3,2) & (3,5)
-          [7,3],[7,4],[8,2],[8,5]  // right arm -> 2 sharp points at (8,2) & (8,5)
+          [3,1],[4,1],[7,1],[8,1],
+          [3,2],[4,2],[5,2],[6,2],[7,2],[8,2],
+          [1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],
+          [1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[7,4],[8,4],[9,4],[10,4],
+          [3,5],[4,5],[5,5],[6,5],[7,5],[8,5],
+          [3,6],[4,6],[7,6],[8,6]
         ];
         for (let i = 0; i < pts.length; i++) setPx(pts[i][0], pts[i][1], 165);
       } else {
         const cx = (pw - 1) * 0.5;
         const cy = (ph - 1) * 0.5;
-        const R = ph * 0.40;
-        const notchD = R * 0.32;
+        const inset = ph < 24 ? 0.9 : 1.2;
+        const reach = ph < 24 ? 0.90 : 0.80;
+        const R = Math.max(1.5, (Math.min(cx, cy) - inset) * reach);
+        const c0 = Math.max(0.6, R * 0.12);
+        const W = Math.max(1.0, R * 0.60);
+        const innerHalf = Math.max(0.6, W * 0.35);
+        const notchD = Math.max(0.8, R * 0.35);
+        const notchHalf = Math.max(0.6, R * 0.16);
+        const inArm = (u, v) => {
+          if (u < 0 || u > R) return false;
+          if (u <= c0) return v <= c0;
+          const halfW = innerHalf + (W - innerHalf) * ((u - c0) / (R - c0));
+          if (v > halfW) return false;
+          if (u > R - notchD && v < notchHalf * ((u - (R - notchD)) / notchD)) return false;
+          return true;
+        };
         for (let y = 0; y < ph; y++) {
           for (let x = 0; x < pw; x++) {
             const dx = Math.abs(x - cx);
             const dy = Math.abs(y - cy);
-            if (dx <= 1.15 && dy <= 1.15) {
-              setPx(x, y, 165);
-              continue;
-            }
-            // Check horizontal & vertical flaring Maltese arms with V-notched outer ends
-            const inArm = (u, v) =>
-              u >= 0.8 && u <= R &&
-              v <= 0.45 + u * 0.54 &&
-              !(u > R - notchD && v < (u - (R - notchD)) * 1.22);
             if (inArm(dx, dy) || inArm(dy, dx)) setPx(x, y, 165);
           }
         }
@@ -15465,6 +15494,11 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
     }
 
     case "malta":
+      // Red with a centred equal-armed white cross (couped, unlike Denmark's Nordic cross).
+      fillAll(165);
+      drawGreekCross(14);
+      break;
+
     case "savoy":
     case "swiss":
       // Red with white cross (Swiss couped in Fine if swiss)

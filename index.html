@@ -101,7 +101,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
    - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, drawTreasureFragment, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
-   - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, drawBattleSeaBackdrop, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleResultModal)
+   - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, drawBattleSeaBackdrop, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
@@ -4170,6 +4170,8 @@ function getSprite(kind, params, s, phaseOverride) {
   let baseKey;
   if (typeof params === "string" || typeof params === "number") {
     baseKey = kind + "|" + scale + "|" + params;
+  } else if (typeof def.key === "function") {
+    baseKey = kind + "|" + scale + "|" + def.key(params);
   } else {
     baseKey = kind + "|" + scale + "|";
     try {
@@ -8535,6 +8537,46 @@ function isTargetOnBroadside(shooter, target, side, maxRange = 145) {
   return dot >= 0.25;
 }
 
+const G5_SMOKE_CLUSTER_CAP = 6;
+const G5_BATTLE_EFFECT_POOL = [];
+const G5_BATTLE_BALL_POOL = [];
+
+function pushBattleSmokeEffect(b, isPlayer, x, y, vx, vy, seed, duration, musket) {
+  if (!b) return;
+  // Cap simultaneous cannon smoke clusters per ship (oldest removed first)
+  if (!musket) {
+    let count = 0;
+    let oldestIdx = -1;
+    let oldestAge = -1;
+    for (let i = 0; i < b.effects.length; i++) {
+      const ef = b.effects[i];
+      if (ef.type === "smoke" && !ef.musket && !!ef.fromPlayer === !!isPlayer) {
+        count++;
+        if (ef.age > oldestAge) {
+          oldestAge = ef.age;
+          oldestIdx = i;
+        }
+      }
+    }
+    if (count >= G5_SMOKE_CLUSTER_CAP && oldestIdx >= 0) {
+      const rec = b.effects.splice(oldestIdx, 1)[0];
+      if (G5_BATTLE_EFFECT_POOL.length < 48) G5_BATTLE_EFFECT_POOL.push(rec);
+    }
+  }
+  const obj = G5_BATTLE_EFFECT_POOL.length > 0 ? G5_BATTLE_EFFECT_POOL.pop() : {};
+  obj.type = "smoke";
+  obj.fromPlayer = !!isPlayer;
+  obj.musket = !!musket;
+  obj.x = x;
+  obj.y = y;
+  obj.vx = vx;
+  obj.vy = vy;
+  obj.seed = seed & 15;
+  obj.age = 0;
+  obj.duration = duration;
+  b.effects.push(obj);
+}
+
 function fireBroadside(isPlayer, side) {
   const b = state.battle;
   if (!b) return false;
@@ -8569,6 +8611,10 @@ function fireBroadside(isPlayer, side) {
   const sZoom = getBattleShipZoom(sLook);
   const muzzleHalfBeam = sLookDef ? (sLookDef.halfBeam * sZoom + 0.95) : (4.5 * bScale);
   const muzzleHullSpan = sLookDef ? Math.max(4.5, sLookDef.hullLen * sZoom * 0.50) : ((volleyCount - 1) * 3.2 * bScale);
+  // Smoke life ~1.6 s in normal breeze, shorter in strong wind
+  const windStr = Math.max(0, Math.min(1.5, state.wind ? state.wind.strength : 0.55));
+  const baseSmokeLife = Math.max(1.05, 1.72 - windStr * 0.42);
+  const inBoarding = !!(b.grappling || b.boardingStarted);
 
   for (let i = 0; i < volleyCount; i++) {
     const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * (3.2 * bScale);
@@ -8580,36 +8626,38 @@ function fireBroadside(isPlayer, side) {
     const muzzleX = shooter.x + Math.cos(shooter.angle) * fxAlong + Math.cos(sideAngle) * muzzleHalfBeam;
     const muzzleY = shooter.y + Math.sin(shooter.angle) * fxAlong + Math.sin(sideAngle) * muzzleHalfBeam;
 
-    b.cannonballs.push({
-      fromPlayer: isPlayer,
-      x: sx,
-      y: sy,
-      vx: Math.cos(fireAngle + spread) * ballSpeed,
-      vy: Math.sin(fireAngle + spread) * ballSpeed,
-      traveled: 0,
-      maxRange: 108,
-      hullDmg: Math.max(1, Math.round(Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)) * gunneryFactor)),
-      crewDmg: 1
-    });
+    const cbObj = G5_BATTLE_BALL_POOL.length > 0 ? G5_BATTLE_BALL_POOL.pop() : {};
+    cbObj.fromPlayer = isPlayer;
+    cbObj.x = sx;
+    cbObj.y = sy;
+    cbObj.vx = Math.cos(fireAngle + spread) * ballSpeed;
+    cbObj.vy = Math.sin(fireAngle + spread) * ballSpeed;
+    cbObj.traveled = 0;
+    cbObj.maxRange = 108;
+    cbObj.hullDmg = Math.max(1, Math.round(Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)) * gunneryFactor));
+    cbObj.crewDmg = 1;
+    b.cannonballs.push(cbObj);
 
-    b.effects.push({
-      type: "muzzle",
-      x: muzzleX,
-      y: muzzleY,
-      ang: fireAngle + spread,
-      age: 0,
-      duration: 0.075
-    });
-    b.effects.push({
-      type: "smoke",
-      x: muzzleX + Math.cos(fireAngle + spread) * 2.15,
-      y: muzzleY + Math.sin(fireAngle + spread) * 2.15,
-      vx: Math.cos(fireAngle + spread) * 14.0,
-      vy: Math.sin(fireAngle + spread) * 14.0,
-      seed: (i * 5 + (isPlayer ? 1 : 4)) & 15,
-      age: 0,
-      duration: 1.05 + (i & 1) * 0.16
-    });
+    const mz = G5_BATTLE_EFFECT_POOL.length > 0 ? G5_BATTLE_EFFECT_POOL.pop() : {};
+    mz.type = "muzzle";
+    mz.x = muzzleX;
+    mz.y = muzzleY;
+    mz.ang = fireAngle + spread;
+    mz.age = 0;
+    mz.duration = 0.075;
+    b.effects.push(mz);
+
+    pushBattleSmokeEffect(
+      b,
+      isPlayer,
+      muzzleX + Math.cos(fireAngle + spread) * (inBoarding ? 0.9 : 1.75),
+      muzzleY + Math.sin(fireAngle + spread) * (inBoarding ? 0.9 : 1.75),
+      Math.cos(fireAngle + spread) * (inBoarding ? 4.0 : 12.0),
+      Math.sin(fireAngle + spread) * (inBoarding ? 4.0 : 12.0),
+      (i * 5 + (isPlayer ? 1 : 6)) & 15,
+      inBoarding ? 0.58 : (baseSmokeLife + (i & 1) * 0.12),
+      inBoarding
+    );
   }
 
   playArcadeSound("cannonShot");
@@ -11885,14 +11933,16 @@ function updateBattleVisualEffects(b, dt) {
     const ef = b.effects[i];
     ef.age += dt;
     if (ef.age >= ef.duration) {
-      b.effects.splice(i, 1);
+      const rec = b.effects.splice(i, 1)[0];
+      if (G5_BATTLE_EFFECT_POOL.length < 48) G5_BATTLE_EFFECT_POOL.push(rec);
       continue;
     }
     if (ef.type === "smoke") {
-      // Initial gun blast push decays quickly while wind carries the puff downwind
+      // Initial gun blast push decays quickly while wind carries the cluster downwind
       const pushDecay = Math.max(0, 1 - ef.age * 3.4);
-      ef.x += ((ef.vx || 0) * pushDecay + windCos * downwindSpeed) * dt;
-      ef.y += ((ef.vy || 0) * pushDecay + windSin * downwindSpeed) * dt;
+      const driftMul = ef.musket ? 0.55 : 1.0;
+      ef.x += ((ef.vx || 0) * pushDecay + windCos * downwindSpeed * driftMul) * dt;
+      ef.y += ((ef.vy || 0) * pushDecay + windSin * downwindSpeed * driftMul) * dt;
     }
   }
 }
@@ -11941,19 +11991,25 @@ function updateBattleSimulation(dt) {
     b.enemy.y = midY + ny * curSep * 0.5;
     b.player.speed *= 0.85;
     b.enemy.speed *= 0.85;
-    if (b.grappling.age - (b.grappling.lastSmokeAt || 0) >= 0.24) {
+    if (b.grappling.age - (b.grappling.lastSmokeAt || 0) >= 0.22) {
       b.grappling.lastSmokeAt = b.grappling.age;
-      b.effects.push({
-        type: "smoke",
-        x: midX + ((b.grappling.smokeCount & 1) ? -1.4 : 1.4),
-        y: midY + ((b.grappling.smokeCount & 2) ? -1.1 : 1.1),
-        vx: 0,
-        vy: -2.0,
-        seed: (b.grappling.smokeCount * 7 + 3) & 15,
-        age: 0,
-        duration: 0.72
-      });
-      b.grappling.smokeCount = (b.grappling.smokeCount || 0) + 1;
+      const sc = b.grappling.smokeCount || 0;
+      const pCos = Math.cos(b.player.angle);
+      const pSin = Math.sin(b.player.angle);
+      const along = ((sc % 3) - 1) * 2.4;
+      const across = (sc & 1 ? -1.8 : 1.8);
+      pushBattleSmokeEffect(
+        b,
+        (sc & 1) === 0,
+        midX + pCos * along - pSin * across,
+        midY + pSin * along + pCos * across,
+        0,
+        -1.6,
+        (sc * 7 + 3) & 15,
+        0.58,
+        true
+      );
+      b.grappling.smokeCount = sc + 1;
     }
     if (b.grappling.age >= b.grappling.duration) {
       b.grappling = null;
@@ -12074,31 +12130,33 @@ function updateBattleSimulation(dt) {
           state.crew = Math.max(5, state.crew - cb.crewDmg);
         }
       }
-      b.effects.push({
-        type: "hit",
-        x: cb.x,
-        y: cb.y,
-        ang: Math.atan2(cb.vy, cb.vx),
-        seed: ((cb.x * 7 + cb.y * 13) | 0) & 15,
-        age: 0,
-        duration: 0.44
-      });
+      const ht = G5_BATTLE_EFFECT_POOL.length > 0 ? G5_BATTLE_EFFECT_POOL.pop() : {};
+      ht.type = "hit";
+      ht.x = cb.x;
+      ht.y = cb.y;
+      ht.ang = Math.atan2(cb.vy, cb.vx);
+      ht.seed = ((cb.x * 7 + cb.y * 13) | 0) & 15;
+      ht.age = 0;
+      ht.duration = 0.44;
+      b.effects.push(ht);
       playArcadeSound("cannonHit");
-      b.cannonballs.splice(i, 1);
+      const recCb = b.cannonballs.splice(i, 1)[0];
+      if (G5_BATTLE_BALL_POOL.length < 32) G5_BATTLE_BALL_POOL.push(recCb);
       continue;
     }
 
     if (cb.traveled >= cb.maxRange) {
-      b.effects.push({
-        type: "splash",
-        x: cb.x,
-        y: cb.y,
-        seed: ((cb.x * 5 + cb.y * 11) | 0) & 15,
-        age: 0,
-        duration: 0.36
-      });
+      const sp = G5_BATTLE_EFFECT_POOL.length > 0 ? G5_BATTLE_EFFECT_POOL.pop() : {};
+      sp.type = "splash";
+      sp.x = cb.x;
+      sp.y = cb.y;
+      sp.seed = ((cb.x * 5 + cb.y * 11) | 0) & 15;
+      sp.age = 0;
+      sp.duration = 0.36;
+      b.effects.push(sp);
       playArcadeSound("cannonSplash");
-      b.cannonballs.splice(i, 1);
+      const recCb = b.cannonballs.splice(i, 1)[0];
+      if (G5_BATTLE_BALL_POOL.length < 32) G5_BATTLE_BALL_POOL.push(recCb);
     }
   }
 
@@ -12141,6 +12199,15 @@ function updateBattleSimulation(dt) {
     if (!b.boardingStarted) {
       b.boardingStarted = true;
       b.cannonballs.length = 0;
+      const gMidX = (b.player.x + b.enemy.x) * 0.5;
+      const gMidY = (b.player.y + b.enemy.y) * 0.5;
+      for (let ei = b.effects.length - 1; ei >= 0; ei--) {
+        const ef = b.effects[ei];
+        if (ef.type === "smoke" && !ef.musket && Math.hypot(ef.x - gMidX, ef.y - gMidY) < 18) {
+          const rec = b.effects.splice(ei, 1)[0];
+          if (G5_BATTLE_EFFECT_POOL.length < 48) G5_BATTLE_EFFECT_POOL.push(rec);
+        }
+      }
       b.grappling = { age: 0, duration: 0.85, lastSmokeAt: 0, smokeCount: 0 };
       playArcadeSound("cannonHit");
     }
@@ -14858,10 +14925,26 @@ function prewarmBattleGraphics() {
   const weather = getWeatherState();
   const curBucket = getWindWaveBucketIndex(state.wind.waveAngle);
 
-  // Warm battle sea backdrop + current wave bucket + its two immediate neighbours up front
+  // Warm battle sea backdrop + smoke/splash FX sprites + current wave bucket + two neighbours up front
+  const vsFxWarm = VIEW_SCALE * gfxScale();
   const prevPhase = GFX_ACTIVE_PHASE;
   GFX_ACTIVE_PHASE = ph;
   drawBattleSeaBackdrop();
+  for (let fr = 0; fr < 5; fr++) {
+    G5_SPLASH_PARAM_SCRATCH.fr = fr;
+    getSprite("g5b_splash", G5_SPLASH_PARAM_SCRATCH, vsFxWarm, ph);
+  }
+  for (let st = 0; st < 8; st++) {
+    G5_SMOKE_PARAM_SCRATCH.st = st;
+    for (let sd = 0; sd < 8; sd++) {
+      G5_SMOKE_PARAM_SCRATCH.sd = sd;
+      G5_SMOKE_PARAM_SCRATCH.mk = 0;
+      getSprite("g5b_smoke", G5_SMOKE_PARAM_SCRATCH, vsFxWarm, ph);
+    }
+    G5_SMOKE_PARAM_SCRATCH.sd = st;
+    G5_SMOKE_PARAM_SCRATCH.mk = 1;
+    getSprite("g5b_smoke", G5_SMOKE_PARAM_SCRATCH, vsFxWarm, ph);
+  }
   GFX_ACTIVE_PHASE = prevPhase;
 
   getWindWaveTile(curBucket, weather, fine, ph);
@@ -19418,6 +19501,9 @@ function getBattleDamageTier(hull, maxHull) {
 }
 
 registerSprite("g5a_battle_ship", {
+  key(p) {
+    return `${p.look}|${p.h}|${p.s}|${p.sk || 0}|${p.fl}|${p.lee}|${p.br}|${p.o}|${p.dmg}|${p.gp}|${p.cr}|${p.ac}|${p.fls}|${p.fine ? 1 : 0}`;
+  },
   size(p) {
     const def = getShipLookDef(p && p.look) || SAIL_SHIP_LOOKS.galleon;
     const pad = def.sprSize + 3;
@@ -19434,6 +19520,9 @@ registerSprite("g5a_battle_ship", {
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
     const sailStage = p.s === undefined ? 2 : Math.max(0, Math.min(2, p.s));
+    const sinkSail = Math.max(0, Math.min(3, p.sk | 0)); // 0=normal, 1..3=wet slack/shrinking toward mast while sinking
+    const slackMul = sinkSail === 0 ? 1.0 : (sinkSail === 1 ? 0.72 : (sinkSail === 2 ? 0.44 : 0.22));
+    const yardSlack = sinkSail === 0 ? 1.0 : (1.0 - sinkSail * 0.11);
     const flap = p.fl ? (p.fl === 2 ? 2 : 1) : 0;
     const lee = p.lee >= 0 ? 1 : -1;
     const brace = Number.isFinite(p.br) ? p.br : 0;
@@ -19494,16 +19583,17 @@ registerSprite("g5a_battle_ship", {
       }
     }
 
-    const canvasRim = PALETTE[62];
-    const canvasLit = PALETTE[60];
-    const canvasMid = PALETTE[58];
-    const canvasBelly = PALETTE[76];
-    const canvasOut = PALETTE[65];
-    const sparLit = PALETTE[124];
+    // Wet sails darken one palette shade down the warm canvas ramp as they sink
+    const canvasRim = PALETTE[sinkSail > 0 ? 60 : 62];
+    const canvasLit = PALETTE[sinkSail > 0 ? 58 : 60];
+    const canvasMid = PALETTE[sinkSail > 0 ? 76 : 58];
+    const canvasBelly = PALETTE[sinkSail > 0 ? 68 : 76];
+    const canvasOut = PALETTE[sinkSail > 0 ? 64 : 65];
+    const sparLit = PALETTE[sinkSail > 0 ? 121 : 124];
 
     function drawLateenRig(mastX, yardLen, wedgeDepth, yardShiftFactor) {
-      const yHalf = yardLen * 0.5;
-      const yardShiftY = lee * (def.halfBeam * yardShiftFactor + px * 0.6);
+      const yHalf = yardLen * 0.5 * yardSlack;
+      const yardShiftY = lee * (def.halfBeam * yardShiftFactor * slackMul + px * 0.6);
       const fwdX = mastX + yHalf * 0.866;
       const fwdY = yardShiftY - lee * yHalf * 0.50;
       const aftX = mastX - yHalf * 0.866;
@@ -19534,9 +19624,11 @@ registerSprite("g5a_battle_ship", {
         g.lineTo(rFwdX * 0.03 + rAftX * 0.97, rFwdY * 0.03 + rAftY * 0.97);
         g.stroke();
       } else {
-        const stageScale = sailStage === 2 ? 1.0 : 0.54;
+        const stageScale = (sailStage === 2 ? 1.0 : 0.54) * slackMul;
         const baseWedge = wedgeDepth * stageScale;
-        const minLeeY = def.halfBeam + Math.max((sailStage === 2 ? 4.8 : 2.1) * G2A_REF_PX, px * (sailStage === 2 ? 3.6 : 1.9));
+        const minLeeY = sinkSail > 0
+          ? (def.halfBeam * slackMul + px * 1.4)
+          : (def.halfBeam + Math.max((sailStage === 2 ? 4.8 : 2.1) * G2A_REF_PX, px * (sailStage === 2 ? 3.6 : 1.9)));
         const midYardX = fwdX * 0.44 + aftX * 0.56;
         const midYardY = fwdY * 0.44 + aftY * 0.56;
         const flapShift = flap === 1 ? px * 1.5 : (flap === 2 ? -px * 1.4 : 0);
@@ -19547,7 +19639,7 @@ registerSprite("g5a_battle_ship", {
           clewX += nx * extra;
           clewY += ny * extra;
         }
-        const bellyBow = baseWedge * 0.30 + px * 0.9;
+        const bellyBow = (baseWedge * 0.30 + px * 0.9) * slackMul;
 
         function traceTri(pad) {
           const pFwdX = fwdX + ux * pad - nx * pad * 0.35;
@@ -20568,7 +20660,7 @@ registerSprite("g5a_battle_ship", {
         g.save();
         g.translate(mastX, 0);
         g.rotate(braceRad);
-        const yHalf = mast.yard * 0.5;
+        const yHalf = mast.yard * 0.5 * yardSlack;
 
         if (sailStage === 0) {
           const yardX = 0;
@@ -20601,10 +20693,10 @@ registerSprite("g5a_battle_ship", {
           g.stroke();
           g.restore();
         } else {
-          const stageScale = sailStage === 2 ? 1.0 : 0.48;
-          const bandDepth = Math.max(px * (sailStage === 2 ? 3.8 : 2.1), (mast.band || (5.2 * G2A_REF_PX)) * stageScale);
-          const rawBelly = (mast.belly || (2.2 * G2A_REF_PX)) * (sailStage === 2 ? 1.0 : 0.45);
-          const bellyArc = Math.max(px * (sailStage === 2 ? 1.2 : 0.65), Math.min(3.2 * G2A_REF_PX, rawBelly));
+          const stageScale = (sailStage === 2 ? 1.0 : 0.48) * slackMul;
+          const bandDepth = Math.max(px * (sinkSail > 0 ? 1.5 : (sailStage === 2 ? 3.8 : 2.1)), (mast.band || (5.2 * G2A_REF_PX)) * stageScale);
+          const rawBelly = (mast.belly || (2.2 * G2A_REF_PX)) * (sailStage === 2 ? 1.0 : 0.45) * slackMul;
+          const bellyArc = Math.max(px * (sinkSail > 0 ? 0.35 : (sailStage === 2 ? 1.2 : 0.65)), Math.min(3.2 * G2A_REF_PX, rawBelly));
           const flapSign = flap === 1 ? 1 : (flap === 2 ? -1 : 0);
           const flapAmp = flap ? (px * 1.55) : 0;
           const backX = -bandDepth * 0.34;
@@ -24958,66 +25050,120 @@ function drawBattleArenaCornerOrnaments(enterHighlight = false) {
   ctx.restore();
 }
 
-// G5b cached pixel-art smoke puff sprite (solid 2-3 grey-white shades; Bayer dither only on outer 1-2 px & while fading)
+// G5b cached pixel-art smoke cluster sprite: 3-6 merged warm-grey blobs (max ~16 px in Fine, half in Retro),
+// 3 warm grey shades (light NW, mid, dark SE; zero blue tint), Bayer-dither fade over last 40% of life.
 registerSprite("g5b_smoke", {
+  key(p) {
+    return `${(p && p.st) | 0}|${((p && p.sd) || 0) & 7}|${p && p.mk ? 1 : 0}`;
+  },
   size(p) {
-    const r = 3 + ((p && p.st) || 0) * 1.45;
-    return { w: r * 2 + 2, h: r * 2 + 2 };
+    const mk = p && p.mk ? 1 : 0;
+    return mk ? { w: 4, h: 4 } : { w: 6, h: 6 };
   },
   draw(g, p, scale = 1) {
-    const st = Math.max(0, Math.min(5, (p && p.st) | 0));
-    const seed = ((p && p.sd) || 0) & 3;
-    const rLogical = 2.2 + st * 1.30;
-    const box = (3 + st * 1.45) * 2 + 2;
-    const cw = Math.max(4, Math.round(box * scale));
-    const ch = Math.max(4, Math.round(box * scale));
-    const cx = cw * 0.5;
-    const cy = ch * 0.5;
-    const rPx = Math.max(2, rLogical * scale);
-    // Fresh/mid puffs (st 0..3) are 100% solid in the core; only fading puffs (st 4..5) thin via 4x4 Bayer dither
-    const coreDens = [16, 16, 16, 16, 11, 5][st];
-    const litIdx = st === 0 ? 75 : (st <= 2 ? 235 : 233);
-    const midIdx = st === 0 ? 234 : (st <= 2 ? 233 : 231);
-    const shdIdx = st <= 1 ? 231 : (st <= 3 ? 229 : 227);
+    const mk = p && p.mk ? 1 : 0;
+    const st = Math.max(0, Math.min(7, (p && p.st) | 0));
+    const seed = ((p && p.sd) || 0) & 7;
+    const fine = scale >= 3; // scale is 3.6 in Fine, 1.8 in Retro
 
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
-    const img = g.createImageData(cw, ch);
-    const u32 = new Uint32Array(img.data.buffer);
+
+    // 3 warm limestone/gunpowder grey shades from PALETTE 64..75 (warm R > G > B, zero blue tint)
+    const litIdx = st <= 1 ? 74 : (st <= 4 ? 72 : 70);
+    const midIdx = st <= 1 ? 71 : (st <= 4 ? 69 : 68);
+    const shdIdx = st <= 1 ? 68 : (st <= 4 ? 66 : 65);
     const litU32 = GFX_PALETTE_U32[litIdx];
     const midU32 = GFX_PALETTE_U32[midIdx];
     const shdU32 = GFX_PALETTE_U32[shdIdx];
 
-    // Overlapping billow lobes for a chunky organic smoke cloud silhouette
-    const l1x = cx - rPx * (seed & 1 ? 0.22 : -0.18);
-    const l1y = cy - rPx * 0.16;
-    const l2x = cx + rPx * (seed & 2 ? 0.24 : -0.20);
-    const l2y = cy + rPx * 0.18;
-    const r1 = rPx * 0.88;
-    const r2 = rPx * 0.80;
-    const rimPx = scale >= 3 ? 1.65 : 1.05; // outer 1-2 px rim for Bayer edge dither
+    if (mk) {
+      // Small musket puff during boarding: radius 2-3 px in Fine (1-2 px in Retro)
+      const cw = Math.max(4, Math.round(4 * scale));
+      const ch = Math.max(4, Math.round(4 * scale));
+      const img = g.createImageData(cw, ch);
+      const u32 = new Uint32Array(img.data.buffer);
+      const cx = cw * 0.5;
+      const cy = ch * 0.5;
+      const rPx = (fine ? (2.1 + Math.min(0.8, st * 0.16)) : (1.2 + Math.min(0.4, st * 0.1)));
+      const coreDens = st <= 4 ? 16 : [12, 8, 4][st - 5];
+      for (let y = 0; y < ch; y++) {
+        const bRow = ((y + seed) & 3) << 2;
+        for (let x = 0; x < cw; x++) {
+          const dx = x + 0.5 - cx;
+          const dy = y + 0.5 - cy;
+          const d = Math.hypot(dx, dy);
+          if (d > rPx) continue;
+          let dens = coreDens;
+          if (d > rPx - 0.85) dens = coreDens * 0.65;
+          if (dens < 16 && dens <= BAYER_4X4[bRow | ((x + seed) & 3)]) continue;
+          const nw = (-dx - dy) / (rPx * 1.4);
+          u32[y * cw + x] = nw > 0.20 ? litU32 : (nw < -0.22 ? shdU32 : midU32);
+        }
+      }
+      g.putImageData(img, 0, 0);
+      g.restore();
+      return;
+    }
+
+    // Cannon smoke cluster: max canvas ~18 px with cluster span <= 16 px in Fine (<= 8 px in Retro)
+    const cw = Math.max(6, Math.round(6 * scale));
+    const ch = Math.max(6, Math.round(6 * scale));
+    const img = g.createImageData(cw, ch);
+    const u32 = new Uint32Array(img.data.buffer);
+    const cx = cw * 0.5;
+    const cy = ch * 0.5;
+    const pixScale = fine ? 1.0 : 0.5;
+
+    // First 60% of life (st 0..4): solid core, grows slightly; last 40% (st 5..7): breaks apart & Bayer-dither fades
+    const coreDens = [16, 16, 16, 16, 15, 11, 7, 3][st];
+    const grow = 0.84 + Math.min(0.24, st * 0.055);
+    const breakDrift = st >= 5 ? (st - 4) * 0.55 * pixScale : st * 0.10 * pixScale;
+    const blobCount = 3 + (seed % 4); // 3..6 merged blobs per cluster
+
+    // Precompute blob centres & radii (each blob radius 3..5.2 px in Fine, within 3-9 px range; merged span ~11-16 px)
+    const bxArr = [0, 0, 0, 0, 0, 0];
+    const byArr = [0, 0, 0, 0, 0, 0];
+    const brArr = [0, 0, 0, 0, 0, 0];
+    for (let k = 0; k < blobCount; k++) {
+      const ang = k * ((Math.PI * 2) / blobCount) + seed * 0.78 + ((k & 1) ? 0.28 : -0.22);
+      const dist = (k === 0 ? 0.8 : (2.1 + ((k + seed) % 3) * 0.65)) * pixScale * grow + breakDrift;
+      const rad = (k === 0 ? 4.3 : (3.0 + ((k * 3 + seed) % 3) * 0.65)) * pixScale * (st >= 6 ? 0.90 : 1.0);
+      bxArr[k] = cx + Math.cos(ang) * dist;
+      byArr[k] = cy + Math.sin(ang) * dist * 0.88;
+      brArr[k] = rad;
+    }
+    const rimPx = fine ? 1.25 : 0.85;
+    const invSpan = 1 / Math.max(3.5, 7.2 * pixScale);
 
     for (let y = 0; y < ch; y++) {
       const bRow = ((y + seed) & 3) << 2;
+      const py = y + 0.5;
       for (let x = 0; x < cw; x++) {
-        const dist1 = Math.hypot(x + 0.5 - l1x, y + 0.5 - l1y);
-        const dist2 = Math.hypot(x + 0.5 - l2x, y + 0.5 - l2y);
-        const rem1 = r1 - dist1;
-        const rem2 = r2 - dist2;
-        const remPx = rem1 > rem2 ? rem1 : rem2; // distance inward from puff edge in pixels
-        if (remPx <= -0.35) continue;
+        const px = x + 0.5;
+        let bestRem = -99;
+        let bestK = 0;
+        for (let k = 0; k < blobCount; k++) {
+          const rem = brArr[k] - Math.hypot(px - bxArr[k], py - byArr[k]);
+          if (rem > bestRem) {
+            bestRem = rem;
+            bestK = k;
+          }
+        }
+        if (bestRem <= -0.20) continue;
         let dens = coreDens;
-        if (remPx < rimPx) {
-          const rimFrac = Math.max(0, (remPx + 0.35) / (rimPx + 0.35));
-          dens = coreDens * rimFrac;
+        if (bestRem < rimPx) {
+          dens = coreDens * Math.max(0, (bestRem + 0.20) / (rimPx + 0.20));
         }
         if (dens < 16) {
           const bVal = BAYER_4X4[bRow | ((x + (seed >> 1)) & 3)];
           if (dens <= bVal) continue;
         }
-        // Solid 3-shade NW-lit / SE-shaded grey-white ramp (no checkerboard inside fresh puffs)
-        const nw = ((cx - x) + (cy - y)) / (rPx * 1.45);
-        u32[y * cw + x] = nw > 0.24 ? litU32 : (nw < -0.24 ? shdU32 : midU32);
+        // Blend cluster-wide NW light with individual blob NW light for chunky arcade volume
+        const cNw = ((cx - px) + (cy - py)) * invSpan;
+        const bNw = ((bxArr[bestK] - px) + (byArr[bestK] - py)) / (brArr[bestK] * 1.55);
+        const nw = cNw * 0.58 + bNw * 0.42;
+        u32[y * cw + x] = nw > 0.22 ? litU32 : (nw < -0.22 ? shdU32 : midU32);
       }
     }
     g.putImageData(img, 0, 0);
@@ -25027,6 +25173,9 @@ registerSprite("g5b_smoke", {
 
 // G5b cached 5-frame water splash ring & spray sprite (crisp opaque pixel art)
 registerSprite("g5b_splash", {
+  key(p) {
+    return String((p && p.fr) | 0);
+  },
   size() {
     return { w: 12, h: 10 };
   },
@@ -25087,56 +25236,65 @@ registerSprite("g5b_splash", {
   }
 });
 
-// G5b sinking ship submerge pass: intact hull silhouette lists to one side with slight bow/stern pitch & clean rising waterline mask
+// G5b sinking ship submerge pass: hull, sails & masts share the exact same list/tilt transform and single rising waterline mask
 const G5_SINK_SPRITE_CACHE = new Map();
 function getSinkingShipCanvas(baseSpr, sinkFrac, listDir, angle) {
   const w = baseSpr.width;
   const h = baseSpr.height;
-  // Build fast per-frame into a small reusable canvas (~120x120 px = <0.12 ms, zero loose scattered pixels!)
+  // Reusable scratch output canvas + cached source pixel buffer per baseSpr (zero per-frame allocations or getImageData!)
   let entry = G5_SINK_SPRITE_CACHE.get("scratch");
   if (!entry || entry.can.width !== w || entry.can.height !== h) {
     const can = document.createElement("canvas");
     can.width = w;
     can.height = h;
     const c2d = can.getContext("2d");
-    entry = { can, c2d, outImg: c2d.createImageData(w, h) };
+    const outImg = c2d.createImageData(w, h);
+    entry = { can, c2d, outImg, outU32: new Uint32Array(outImg.data.buffer) };
     G5_SINK_SPRITE_CACHE.set("scratch", entry);
   }
-  const { can, c2d, outImg } = entry;
+  const { can, c2d, outImg, outU32 } = entry;
   const sub = Math.max(0, Math.min(1, sinkFrac));
-  c2d.clearRect(0, 0, w, h);
-  if (sub >= 0.88) {
+  if (sub >= 0.80) {
+    c2d.clearRect(0, 0, w, h);
     return can;
   }
 
-  // Smooth list/heel toward one side + slight bow/stern rise before the final plunge (intact silhouette)
-  const listProgress = Math.min(1, sub / 0.72);
-  const tilt = listDir * listProgress * 0.24; // up to ~14 deg heel
-  const sinkShiftY = Math.round(sub * h * 0.14);
-  const pitchLift = -Math.sin(Math.min(1, sub / 0.65) * Math.PI) * (h * 0.035);
-  c2d.save();
-  c2d.translate(w * 0.5, h * 0.5 + sinkShiftY + pitchLift);
-  c2d.rotate(tilt);
-  c2d.imageSmoothingEnabled = false;
-  c2d.drawImage(baseSpr, -w * 0.5, -h * 0.5);
-  c2d.restore();
-
-  const srcImg = c2d.getImageData(0, 0, w, h);
-  const srcU32 = new Uint32Array(srcImg.data.buffer);
-  const outU32 = new Uint32Array(outImg.data.buffer);
+  let srcU32 = G5_SINK_SPRITE_CACHE.get(baseSpr);
+  if (!srcU32) {
+    const bCtx = baseSpr.getContext("2d");
+    srcU32 = new Uint32Array(bCtx.getImageData(0, 0, w, h).data.buffer);
+    G5_SINK_SPRITE_CACHE.set(baseSpr, srcU32);
+  }
   outU32.fill(0);
 
-  // Measure actual opaque sprite bounds so the waterline rises smoothly from keel -> hull -> masts/sails last
+  const u32Tbl = GFX_PHASE_REMAP_U32[GFX_ACTIVE_PHASE || "day"] || GFX_PHASE_REMAP_U32.day;
+  const seaShadowU32 = u32Tbl[18];
+
+  // Smooth list/heel + slight pitch applied uniformly to hull, masts, yards & slackened wet sails together
+  const listProgress = Math.min(1, sub / 0.68);
+  const tilt = listDir * listProgress * 0.25; // up to ~14.5 deg heel
+  const cosT = Math.cos(tilt);
+  const sinT = Math.sin(tilt);
+  const cx = w * 0.5;
+  const cy = h * 0.5 + Math.round(sub * h * 0.14) - Math.sin(Math.min(1, sub / 0.62) * Math.PI) * (h * 0.032);
+
+  // Sample rotated ship pixels directly into outU32 and measure exact bounds in one pass
   let minY = h, maxY = -1, minX = w, maxX = -1;
   for (let y = 0; y < h; y++) {
+    const dy = y + 0.5 - cy;
     const ro = y * w;
     for (let x = 0; x < w; x++) {
-      if (srcU32[ro + x] !== 0) {
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-      }
+      const dx = x + 0.5 - cx;
+      const sx = Math.floor(cx + dx * cosT + dy * sinT);
+      const sy = Math.floor(cy - dx * sinT + dy * cosT);
+      if (sx < 0 || sx >= w || sy < 0 || sy >= h) continue;
+      const pxCol = srcU32[sy * w + sx];
+      if (pxCol === 0 || pxCol === seaShadowU32) continue;
+      outU32[ro + x] = pxCol;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
     }
   }
   if (maxY < minY) {
@@ -25144,47 +25302,72 @@ function getSinkingShipCanvas(baseSpr, sinkFrac, listDir, angle) {
     return can;
   }
 
-  const u32Tbl = GFX_PHASE_REMAP_U32[GFX_ACTIVE_PHASE || "day"] || GFX_PHASE_REMAP_U32.day;
-  const foamU32 = u32Tbl[235];
+  const foamU32 = u32Tbl[46];
+  const foamMidU32 = u32Tbl[44];
   const foamBrightU32 = u32Tbl[14];
-  // Sail/mast cloth palette u32 set (62, 60, 58, 76, 65, 124) so upper sails & masts stay above the hull waterline and go under last
-  const sailSet = new Set([
-    u32Tbl[62], u32Tbl[60], u32Tbl[58], u32Tbl[76], u32Tbl[65], u32Tbl[124]
-  ]);
-
   const spanH = Math.max(8, maxY - minY + 1);
   const midX = (minX + maxX) * 0.5;
   const cosH = Math.cos(angle || 0);
-  // Slight bow/stern trim slope + side heel along X so one end rises slightly while the hull lists
-  const slopeX = (listDir * 0.12 + (cosH >= 0 ? 0.07 : -0.07)) * Math.min(1, sub * 1.4);
-  const progress = Math.pow(sub / 0.88, 1.25); // gentle hull flood first, masts & sails go under last
-  const baseWaterY = (maxY + 2) - progress * (spanH + 10);
-  const mastBonusPx = spanH * 0.24 * (1 - Math.max(0, (progress - 0.65) / 0.35));
+  // Bow/stern trim slope + side heel along X so one end rises slightly while hull & rigging submerge under the SAME waterline
+  const slopeX = (listDir * 0.13 + (cosH >= 0 ? 0.08 : -0.08)) * Math.min(1, sub * 1.4);
+  const progress = Math.pow(sub / 0.80, 1.12);
+  const baseWaterY = (maxY + 2) - progress * (spanH + 8);
 
+  let cutMinX = w, cutMaxX = -1, cutSumY = 0, cutCnt = 0;
   for (let y = minY; y <= maxY; y++) {
     const ro = y * w;
     for (let x = minX; x <= maxX; x++) {
-      const pxCol = srcU32[ro + x];
+      const pxCol = outU32[ro + x];
       if (pxCol === 0) continue;
-      // Gentle wave undulation along the waterline, zero pixel scattering!
-      const waveRip = (((x >> 3) + (y >> 3)) & 1) * 0.65;
-      const isUpperRig = sailSet.has(pxCol);
-      const localWaterY = baseWaterY + (x - midX) * slopeX + waveRip + (isUpperRig ? mastBonusPx : 0);
+      const waveRip = (((x >> 2) + (y >> 3)) & 1) * 0.65;
+      const localWaterY = baseWaterY + (x - midX) * slopeX + waveRip;
       const diff = y - localWaterY;
       if (diff > 0.5) {
-        // Below waterline -> pure sea (transparent so actual animated battle sea & waves show cleanly)
         outU32[ro + x] = 0;
-      } else if (diff > -0.5) {
-        // Crisp 1 px white foam line right on the waterline mask
-        outU32[ro + x] = ((x + y) & 2) ? foamBrightU32 : foamU32;
-      } else {
-        outU32[ro + x] = pxCol;
+      } else if (diff > -0.75) {
+        if (x < cutMinX) cutMinX = x;
+        if (x > cutMaxX) cutMaxX = x;
+        cutSumY += y;
+        cutCnt++;
+        // Broken dithered 1 px light foam edge right on the shared waterline cut
+        const bVal = BAYER_4X4[((y & 3) << 2) | (x & 3)];
+        outU32[ro + x] = bVal < 11 ? (((x + y) & 1) ? foamBrightU32 : foamU32) : pxCol;
       }
+    }
+  }
+
+  // Draw broken 1 px dithered elliptical foam ring hugging the exact rising waterline cut
+  if (cutMaxX >= cutMinX && cutCnt > 0) {
+    const ringCx = (cutMinX + cutMaxX) * 0.5;
+    const ringRx = Math.max(4, (cutMaxX - cutMinX) * 0.5 + 3.2);
+    const ringRy = Math.max(2.2, Math.min(7.5, ringRx * 0.24 + 1.8));
+    const ringCy = cutSumY / cutCnt;
+    const steps = Math.max(20, Math.min(56, Math.round(ringRx * 2.6)));
+    const ringDens = sub < 0.62 ? 11 : Math.max(4, Math.round((1 - (sub - 0.62) / 0.18) * 11));
+    const tick = Math.floor(sub * 18);
+    for (let i = 0; i < steps; i++) {
+      if (((i + tick) % 5) === 0) continue; // broken 1 px ellipse
+      const th = (i / steps) * Math.PI * 2;
+      const ex = Math.cos(th) * ringRx;
+      const ey = Math.sin(th) * ringRy;
+      const px = Math.round(ringCx + ex);
+      const py = Math.round(ringCy + ex * slopeX + ey);
+      if (px < 0 || px >= w || py < 0 || py >= h) continue;
+      // Back half stays behind unclipped upper ship; front half wraps cleanly along the waterline
+      if (ey < 0 && outU32[py * w + px] !== 0) continue;
+      const bVal = BAYER_4X4[((py & 3) << 2) | (px & 3)];
+      if (ringDens <= bVal) continue;
+      outU32[py * w + px] = (i & 1) ? foamU32 : ((i & 2) ? foamBrightU32 : foamMidU32);
     }
   }
   c2d.putImageData(outImg, 0, 0);
   return can;
 }
+
+const G5_SHIP_PARAM_SCRATCH = { look: "galleon", h: 0, s: 2, sk: 0, fl: 0, lee: 1, br: 0, o: 0, dmg: 0, gp: 0, cr: 0, ac: 165, fls: 0, fine: true };
+const G5_SHIP_OPTS_SCRATCH = { zoom: 3.3, sailStage: 2, leeSide: 1, oarState: 0, damage: 0, gpState: 0, crewDots: 0, accentIdx: 165, flashMode: 0, sinkFrac: 0, listDir: 1, windAngle: 0 };
+const G5_SMOKE_PARAM_SCRATCH = { st: 0, sd: 0, mk: 0 };
+const G5_SPLASH_PARAM_SCRATCH = { fr: 0 };
 
 function drawBattleShipSprite(sx, sy, angle, lookId, opts) {
   const s = gfxScale();
@@ -25193,6 +25376,8 @@ function drawBattleShipSprite(sx, sy, angle, lookId, opts) {
   const bZoom = (opts && opts.zoom) || getBattleShipZoom(lookId);
   const sprScale = Math.round(VIEW_SCALE * s * bZoom * 100) / 100;
   const windAngle = opts && opts.windAngle !== undefined ? opts.windAngle : state.wind.angle;
+  const sinkFrac = (opts && opts.sinkFrac) || 0;
+  const sinkSail = sinkFrac <= 0.04 ? 0 : (sinkFrac < 0.34 ? 1 : (sinkFrac < 0.58 ? 2 : 3));
   const sailStage = opts && opts.sailStage !== undefined ? opts.sailStage : 2;
   let br = 0;
   if (Number.isFinite(windAngle)) {
@@ -25201,27 +25386,27 @@ function drawBattleShipSprite(sx, sy, angle, lookId, opts) {
     else if (sRel < -0.36) br = -1;
   }
   let fl = 0;
-  if (sailStage > 0 && isWindFromAhead(angle, windAngle)) {
+  if (sinkSail === 0 && sailStage > 0 && isWindFromAhead(angle, windAngle)) {
     const fp = opts && opts.flapPhase !== undefined ? (opts.flapPhase & 1) : (Math.floor((state.animTime || 0) * 6.5) & 1);
     fl = fp ? 2 : 1;
   }
-  const spr = getSprite("g5a_battle_ship", {
-    look: lookId,
-    h: hIdx,
-    s: sailStage,
-    fl,
-    lee: (opts && opts.leeSide !== undefined ? opts.leeSide : getShipLeeSide(angle, windAngle)) >= 0 ? 1 : -1,
-    br,
-    o: (opts && opts.oarState) || 0,
-    dmg: (opts && opts.damage) || 0,
-    gp: (opts && opts.gpState) || 0,
-    cr: fine ? ((opts && opts.crewDots) || 0) : 0,
-    ac: (opts && opts.accentIdx) || 165,
-    fls: (opts && opts.flashMode) || 0,
-    fine
-  }, sprScale);
+  const sp = G5_SHIP_PARAM_SCRATCH;
+  sp.look = lookId;
+  sp.h = hIdx;
+  sp.s = sailStage;
+  sp.sk = sinkSail;
+  sp.fl = fl;
+  sp.lee = (opts && opts.leeSide !== undefined ? opts.leeSide : getShipLeeSide(angle, windAngle)) >= 0 ? 1 : -1;
+  sp.br = br;
+  sp.o = (opts && opts.oarState) || 0;
+  sp.dmg = (opts && opts.damage) || 0;
+  sp.gp = (opts && opts.gpState) || 0;
+  sp.cr = fine ? ((opts && opts.crewDots) || 0) : 0;
+  sp.ac = (opts && opts.accentIdx) || 165;
+  sp.fls = (opts && opts.flashMode) || 0;
+  sp.fine = fine;
+  const spr = getSprite("g5a_battle_ship", sp, sprScale);
   if (!spr) return false;
-  const sinkFrac = (opts && opts.sinkFrac) || 0;
   const drawCan = sinkFrac > 0 ? getSinkingShipCanvas(spr, sinkFrac, (opts && opts.listDir) || 1, angle) : spr;
   const vs = VIEW_SCALE * s;
   const lw = drawCan.width / vs;
@@ -25235,7 +25420,7 @@ function drawBattleShipSprite(sx, sy, angle, lookId, opts) {
   return true;
 }
 
-// Draw bubbles, 3-5 floating planks & a few crew dots after/as the ship goes under (~2.15s, dither fade at end)
+// Draw 2-3 small whirl ripples right after masts vanish, followed by planks/crew/bubbles (~2.15s)
 function drawBattleSinkingDebris(x, y, angle, lookId, accentIdx, age, duration, belowHull) {
   const s = gfxScale();
   const fine = s >= 1;
@@ -25243,7 +25428,7 @@ function drawBattleSinkingDebris(x, y, angle, lookId, accentIdx, age, duration, 
   const pxV = 1 / vs;
   const snap = (v) => Math.round(v * vs) / vs;
   const p = Math.max(0, Math.min(1, age / Math.max(0.1, duration)));
-  const fadeDens = p < 0.74 ? 16 : Math.max(1, Math.round((1 - (p - 0.74) / 0.26) * 16));
+  const fadeDens = p < 0.86 ? 16 : Math.max(1, Math.round((1 - (p - 0.86) / 0.14) * 16));
   const ph = GFX_ACTIVE_PHASE || "day";
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
@@ -25251,45 +25436,57 @@ function drawBattleSinkingDebris(x, y, angle, lookId, accentIdx, age, duration, 
   const def = getShipLookDef(lookId) || SAIL_SHIP_LOOKS.galleon;
   const halfHull = def.hullLen * 0.5 * bZoom;
   const halfBeam = def.halfBeam * bZoom;
+  const sinkShiftY = y + Math.min(1, p) * ((def.sprSize + 3) * bZoom * 0.08);
+  const foamLit = remapPaletteHexForPhase(46, ph);
+  const foamMid = remapPaletteHexForPhase(44, ph);
+  const bubBright = remapPaletteHexForPhase(14, ph);
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
   if (belowHull) {
-    // Subtle foam & bubble ring only once the hull is well into submerging (no scattered pixel halo around fresh ship)
-    const foamCol = remapPaletteHexForPhase(235, ph);
-    const bubCol = remapPaletteHexForPhase(14, ph);
-    if (p > 0.38) {
-      const ringP = (p - 0.38) / 0.62;
-      const ringCount = fine ? 10 : 6;
-      for (let i = 0; i < ringCount; i++) {
-        const bVal = BAYER_4X4[((i & 3) << 2) | ((i * 3) & 3)];
-        if (fadeDens <= bVal) continue;
-        const u = (i / ringCount) * Math.PI * 2 + age * 0.6;
-        const spread = 0.35 + ringP * 0.55;
-        const lx = Math.cos(u) * halfHull * 0.65 * spread;
-        const ly = Math.sin(u) * halfBeam * 1.10 * spread;
-        const bx = snap(x + lx * cosA - ly * sinA);
-        const by = snap(y + lx * sinA + ly * cosA);
-        ctx.fillStyle = ((i + Math.floor(age * 8)) & 1) ? bubCol : foamCol;
-        ctx.fillRect(bx, by, pxV, pxV);
+    // 1. 2-3 small whirl ripples right after the masts vanish (p >= 0.75, before planks/bubbles appear at p > 0.88)
+    if (p >= 0.74 && p < 0.96) {
+      const wProg = (p - 0.74) / 0.22;
+      const whirlCount = fine ? 3 : 2;
+      const wDens = wProg < 0.70 ? 15 : Math.max(4, Math.round((1 - (wProg - 0.70) / 0.30) * 15));
+      for (let wIdx = 0; wIdx < whirlCount; wIdx++) {
+        const offAlong = (wIdx - (whirlCount - 1) * 0.5) * halfHull * 0.38;
+        const offSide = ((wIdx & 1) ? 1 : -1) * halfBeam * 0.18;
+        const wcx = x + offAlong * cosA - offSide * sinA;
+        const wcy = sinkShiftY + offAlong * sinA + offSide * cosA;
+        const wr = (0.95 + wProg * 2.15 + (wIdx % 2) * 0.35);
+        const arcPts = fine ? 14 : 9;
+        const spin = age * 5.8 + wIdx * 2.1;
+        for (let a = 0; a < arcPts; a++) {
+          if (a % 5 === 4) continue; // broken 1 px spiral/whirl ripple
+          const u = a / arcPts;
+          const th = spin + u * Math.PI * 2.15;
+          const rCur = wr * (0.32 + u * 0.68);
+          const rx0 = snap(wcx + Math.cos(th) * rCur);
+          const ry0 = snap(wcy + Math.sin(th) * rCur * 0.65);
+          const bVal = BAYER_4X4[(((a + wIdx) & 3) << 2) | ((a * 3) & 3)];
+          if (wDens <= bVal) continue;
+          ctx.fillStyle = u < 0.42 ? bubBright : (u < 0.78 ? foamLit : foamMid);
+          ctx.fillRect(rx0, ry0, pxV, pxV);
+        }
       }
     }
 
-    // 3-5 floating wooden planks drifting gently from the wreck once decks flood
-    if (p > 0.45) {
-      const plankP = (p - 0.45) / 0.55;
+    // 2. 3-4 floating wooden planks emerging after the whirl ripples
+    if (p > 0.88) {
+      const plankP = (p - 0.88) / 0.12;
       const plankLit = remapPaletteHexForPhase(123, ph);
       const plankDark = remapPaletteHexForPhase(115, ph);
       const plankOut = remapPaletteHexForPhase(112, ph);
-      const plankCount = fine ? 4 : 3; // strictly 3-5 planks
+      const plankCount = fine ? 4 : 3;
       for (let k = 0; k < plankCount; k++) {
         const bVal = BAYER_4X4[(((k + 1) & 3) << 2) | ((k * 5) & 3)];
         if (fadeDens <= bVal) continue;
         const dirA = k * 1.48 + 0.4;
-        const drift = (1.6 + plankP * 5.2) * (0.75 + (k % 2) * 0.25);
+        const drift = (1.1 + plankP * 2.8) * (0.75 + (k % 2) * 0.25);
         const px0 = snap(x + Math.cos(dirA) * drift);
-        const py0 = snap(y + Math.sin(dirA) * drift * 0.78);
+        const py0 = snap(sinkShiftY + Math.sin(dirA) * drift * 0.78);
         const horiz = (k & 1) === 0;
         const lenPx = fine ? (3 + (k & 1)) : 2;
         ctx.fillStyle = plankOut;
@@ -25305,9 +25502,9 @@ function drawBattleSinkingDebris(x, y, angle, lookId, accentIdx, age, duration, 
       }
     }
 
-    // A few crew dots in the water once the ship goes down, fading out at the end
-    if (p > 0.52) {
-      const crewP = (p - 0.52) / 0.48;
+    // 3. A few crew dots bobbing in the water after the whirl ripples
+    if (p > 0.89) {
+      const crewP = (p - 0.89) / 0.11;
       const crewCount = fine ? 4 : 3;
       const shirtA = remapPaletteHexForPhase(accentIdx || 165, ph);
       const shirtB = remapPaletteHexForPhase(115, ph);
@@ -25316,11 +25513,11 @@ function drawBattleSinkingDebris(x, y, angle, lookId, accentIdx, age, duration, 
         const bVal = BAYER_4X4[((c & 3) << 2) | (((c * 7) + 2) & 3)];
         if (fadeDens <= bVal) continue;
         const ca = c * 1.55 + 0.85;
-        const cr = 2.0 + crewP * 4.8 + (c & 1) * 1.1;
+        const cr = 1.6 + crewP * 2.8 + (c & 1) * 0.8;
         const bobC = Math.sin(age * 6.0 + c * 1.7) * pxV;
         const cx0 = snap(x + Math.cos(ca) * cr);
-        const cy0 = snap(y + Math.sin(ca) * cr * 0.8 + bobC);
-        ctx.fillStyle = foamCol;
+        const cy0 = snap(sinkShiftY + Math.sin(ca) * cr * 0.8 + bobC);
+        ctx.fillStyle = foamLit;
         ctx.fillRect(cx0 - pxV, cy0 + pxV, pxV * 2, pxV);
         ctx.fillStyle = (c & 1) ? shirtA : shirtB;
         ctx.fillRect(cx0, cy0, pxV, pxV);
@@ -25330,18 +25527,16 @@ function drawBattleSinkingDebris(x, y, angle, lookId, accentIdx, age, duration, 
         }
       }
     }
-  } else if (p > 0.55) {
-    // Rising air-bubble cluster after the hull & masts submerge
-    const bubBright = remapPaletteHexForPhase(14, ph);
-    const bubMid = remapPaletteHexForPhase(234, ph);
+  } else if (p > 0.88) {
+    // Rising air-bubble cluster after the whirl ripples
     const bubCount = fine ? 8 : 5;
     for (let bIdx = 0; bIdx < bubCount; bIdx++) {
       const cycle = (age * 3.0 + bIdx * 0.23) % 1;
       const bVal = BAYER_4X4[((bIdx & 3) << 2) | ((Math.floor(age * 10) + bIdx) & 3)];
       if (fadeDens <= bVal) continue;
-      const bx = snap(x + Math.sin(bIdx * 2.3 + age * 1.6) * halfHull * 0.28);
-      const by = snap(y + Math.cos(bIdx * 1.7) * halfBeam * 0.45 - cycle * 2.0);
-      ctx.fillStyle = cycle < 0.5 ? bubBright : bubMid;
+      const bx = snap(x + Math.sin(bIdx * 2.3 + age * 1.6) * halfHull * 0.24);
+      const by = snap(sinkShiftY + Math.cos(bIdx * 1.7) * halfBeam * 0.40 - cycle * 1.8);
+      ctx.fillStyle = cycle < 0.5 ? bubBright : foamMid;
       ctx.fillRect(bx, by, pxV * (fine && cycle < 0.3 ? 2 : 1), pxV);
     }
   }
@@ -25497,21 +25692,21 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
     drawOaredShipWaterFx(x, y + bob, angle, lookId, wakeStage, bZoom * 0.92, undefined, true);
   }
 
-  if (!isSinking || sinkFrac < 0.88) {
-    drawBattleShipSprite(x, y + bob, angle, lookId, {
-      zoom: bZoom,
-      sailStage: isSurrendering ? 0 : sailStage,
-      leeSide,
-      oarState: isSinking ? 4 : oarState,
-      damage,
-      gpState: (isSinking || isSurrendering) ? 0 : gpState,
-      crewDots: isSinking ? Math.max(0, crewDots >> 1) : crewDots,
-      accentIdx,
-      flashMode,
-      sinkFrac,
-      listDir,
-      windAngle: state.wind.angle
-    });
+  if (!isSinking || sinkFrac < 0.80) {
+    const so = G5_SHIP_OPTS_SCRATCH;
+    so.zoom = bZoom;
+    so.sailStage = isSurrendering ? 0 : sailStage;
+    so.leeSide = leeSide;
+    so.oarState = isSinking ? 4 : oarState;
+    so.damage = damage;
+    so.gpState = (isSinking || isSurrendering) ? 0 : gpState;
+    so.crewDots = isSinking ? Math.max(0, crewDots >> 1) : crewDots;
+    so.accentIdx = accentIdx;
+    so.flashMode = flashMode;
+    so.sinkFrac = sinkFrac;
+    so.listDir = listDir;
+    so.windAngle = state.wind.angle;
+    drawBattleShipSprite(x, y + bob, angle, lookId, so);
   }
 
   if (isSinking) {
@@ -25631,8 +25826,8 @@ function drawBattleScreen() {
     const ef = b.effects[i];
     if (ef.type !== "splash") continue;
     const p = Math.min(0.999, ef.age / ef.duration);
-    const fr = Math.min(4, Math.floor(p * 5)); // 5-frame crisp pixel splash ring + spray
-    const spr = getSprite("g5b_splash", { fr }, vsFx);
+    G5_SPLASH_PARAM_SCRATCH.fr = Math.min(4, Math.floor(p * 5)); // 5-frame crisp pixel splash ring + spray
+    const spr = getSprite("g5b_splash", G5_SPLASH_PARAM_SCRATCH, vsFx);
     if (spr) {
       const lw = spr.width / vsFx;
       const lh = spr.height / vsFx;
@@ -25658,13 +25853,15 @@ function drawBattleScreen() {
     }
   }
 
-  // Drifting gun-smoke puffs (grow & fade purely by 4x4 Bayer dither density, zero alpha)
+  // Drifting warm-grey gun-smoke clusters (8 stages: Bayer dither fade over last 40% of life; small musket puffs during boarding)
   for (let i = 0; i < b.effects.length; i++) {
     const ef = b.effects[i];
     if (ef.type !== "smoke") continue;
     const p = Math.min(0.999, ef.age / ef.duration);
-    const st = Math.min(5, Math.floor(p * 6));
-    const spr = getSprite("g5b_smoke", { st, sd: (ef.seed || 0) & 3 }, vsFx);
+    G5_SMOKE_PARAM_SCRATCH.st = Math.min(7, Math.floor(p * 8));
+    G5_SMOKE_PARAM_SCRATCH.sd = (ef.seed || 0) & 7;
+    G5_SMOKE_PARAM_SCRATCH.mk = ef.musket ? 1 : 0;
+    const spr = getSprite("g5b_smoke", G5_SMOKE_PARAM_SCRATCH, vsFx);
     if (spr) {
       const lw = spr.width / vsFx;
       const lh = spr.height / vsFx;

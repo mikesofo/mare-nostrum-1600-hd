@@ -127,3 +127,14 @@ Sprite at Fine: 12x8 px on the map, 48x32 in UI. Retro: simplified automatically
 Each part done when: screenshots `/tmp/kilo/gfx-<part>-fine.png` and `-retro.png`, no console
 errors, PALETTE.length 256, frame time within section 1, nothing else changed.
 Final: Debug report-only `docs/GFX-DEBUG.md`, one fix task.
+
+## Final check: leftovers to fix (with GFX-DEBUG)
+- Malta flag: red field with a white eight-pointed Maltese cross (flags 12x8 and larger).
+  Small flags (below 12x8): plain white cross reaching the edges, centred (not Nordic offset).
+  Never the centred floating cross (it reads as Switzerland).
+- Maltese galleys: sails with white and blue stripes bearing a red Maltese cross.
+- Maniots flag: red field with a gold double-headed eagle in the centre (after the banner of
+  Krokodeilos Kladas in Mani, 1464). Small flags: simplified gold two-headed shape on red.
+  Not the 1821 white flag with the blue cross (revolutionary, later).
+- Unused string TREASURE_FOUND_PLAIN: use it or remove it.
+- Check stats of the newer ship ids: bertone, polacca, karamursel, sayka, buss.

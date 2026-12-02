@@ -3776,9 +3776,100 @@ for (let i = 0; i < GFX_PALETTE_RGB.length; i++) {
 }
 const GFX_COLOUR_SNAP = new Map();
 const GFX_COLOUR_LUT5 = new Int16Array(32768).fill(-1);
+const GFX_U32_TO_IDX = new Map();
 for (let i = 0; i < GFX_PALETTE_RGB.length; i++) {
   const p = GFX_PALETTE_RGB[i];
   GFX_COLOUR_SNAP.set((p[0] << 16) | (p[1] << 8) | p[2], i);
+  GFX_U32_TO_IDX.set(GFX_PALETTE_U32[i], i);
+}
+
+// G4b: Precomputed 256-entry PALETTE phase remaps (day, dawn, dusk, night):
+// PALETTE[i] -> nearest PALETTE index of a tinted version (night: darker & bluer;
+// dusk: warmer & darker; dawn: slightly cool & darker). No new colours outside PALETTE[0..255].
+const GFX_PHASE_NAMES = ["day", "dawn", "dusk", "night"];
+const GFX_PHASE_REMAP = Object.create(null);
+const GFX_PHASE_REMAP_U32 = Object.create(null);
+let GFX_ACTIVE_PHASE = "day";
+
+function nearestPaletteIndexWeighted(r, g, b) {
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < GFX_PALETTE_RGB.length; i++) {
+    const p = GFX_PALETTE_RGB[i];
+    const dr = r - p[0];
+    const dg = g - p[1];
+    const db = b - p[2];
+    const dist = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+  }
+  return best;
+}
+
+(function initPalettePhaseRemaps() {
+  const dayMap = new Uint8Array(256);
+  const dawnMap = new Uint8Array(256);
+  const duskMap = new Uint8Array(256);
+  const nightMap = new Uint8Array(256);
+  const dayU32 = new Uint32Array(256);
+  const dawnU32 = new Uint32Array(256);
+  const duskU32 = new Uint32Array(256);
+  const nightU32 = new Uint32Array(256);
+
+  for (let i = 0; i < 256; i++) {
+    const rgb = GFX_PALETTE_RGB[i];
+    const r = rgb[0], g = rgb[1], b = rgb[2];
+    dayMap[i] = i;
+    dayU32[i] = GFX_PALETTE_U32[i];
+
+    // Dawn: slightly cool and darker
+    const daR = Math.max(0, Math.min(255, Math.round(r * 0.68 + 8)));
+    const daG = Math.max(0, Math.min(255, Math.round(g * 0.74 + 12)));
+    const daB = Math.max(0, Math.min(255, Math.round(b * 0.84 + 24)));
+    const daIdx = nearestPaletteIndexWeighted(daR, daG, daB);
+    dawnMap[i] = daIdx;
+    dawnU32[i] = GFX_PALETTE_U32[daIdx];
+
+    // Dusk: warmer and darker (keep water slate-indigo rather than grey)
+    const isWater = b > r + 14 && b >= g - 10;
+    const duR = Math.max(0, Math.min(255, Math.round(isWater ? (r * 0.78 + 18) : (r * 0.80 + 20))));
+    const duG = Math.max(0, Math.min(255, Math.round(isWater ? (g * 0.64 + 6) : (g * 0.61 + 5))));
+    const duB = Math.max(0, Math.min(255, Math.round(isWater ? (b * 0.73 + 12) : (b * 0.48 + 4))));
+    const duIdx = nearestPaletteIndexWeighted(duR, duG, duB);
+    duskMap[i] = duIdx;
+    duskU32[i] = GFX_PALETTE_U32[duIdx];
+
+    // Night: darker and bluer
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const niR = Math.max(0, Math.min(255, Math.round(r * 0.22 + luma * 0.05 + 5)));
+    const niG = Math.max(0, Math.min(255, Math.round(g * 0.28 + luma * 0.08 + 8)));
+    const niB = Math.max(0, Math.min(255, Math.round(b * 0.42 + luma * 0.18 + 24)));
+    const niIdx = nearestPaletteIndexWeighted(niR, niG, niB);
+    nightMap[i] = niIdx;
+    nightU32[i] = GFX_PALETTE_U32[niIdx];
+  }
+
+  GFX_PHASE_REMAP.day = dayMap;
+  GFX_PHASE_REMAP.dawn = dawnMap;
+  GFX_PHASE_REMAP.dusk = duskMap;
+  GFX_PHASE_REMAP.night = nightMap;
+
+  GFX_PHASE_REMAP_U32.day = dayU32;
+  GFX_PHASE_REMAP_U32.dawn = dawnU32;
+  GFX_PHASE_REMAP_U32.dusk = duskU32;
+  GFX_PHASE_REMAP_U32.night = nightU32;
+})();
+
+function remapPaletteIndexForPhase(idx, phase = GFX_ACTIVE_PHASE) {
+  const tbl = GFX_PHASE_REMAP[phase] || GFX_PHASE_REMAP.day;
+  return tbl[idx & 255];
+}
+
+function remapPaletteHexForPhase(idx, phase = GFX_ACTIVE_PHASE) {
+  const tbl = GFX_PHASE_REMAP[phase] || GFX_PHASE_REMAP.day;
+  return PALETTE[tbl[idx & 255]];
 }
 const GFX_SPRITE_DEFS = Object.create(null);
 const GFX_SPRITE_CACHE = new Map();
@@ -3792,6 +3883,7 @@ function registerSprite(kind, def) {
 function clearSpriteCache() {
   GFX_SPRITE_CACHE.clear();
   if (typeof G4_WAVE_TILES !== "undefined") G4_WAVE_TILES.clear();
+  if (typeof G4_RAIN_TILES !== "undefined") G4_RAIN_TILES.clear();
 }
 
 function nearestPaletteIndex(r, g, b) {
@@ -3815,25 +3907,31 @@ function nearestPaletteIndex(r, g, b) {
   return best;
 }
 
-function snapPaletteU32(r, g, b) {
+function snapPaletteIndex(r, g, b) {
   const exact = GFX_COLOUR_SNAP.get((r << 16) | (g << 8) | b);
-  if (exact !== undefined) return GFX_PALETTE_U32[exact];
+  if (exact !== undefined) return exact;
   const k5 = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
   let idx = GFX_COLOUR_LUT5[k5];
   if (idx < 0) {
     idx = nearestPaletteIndex((r & 248) + 4, (g & 248) + 4, (b & 248) + 4);
     GFX_COLOUR_LUT5[k5] = idx;
   }
-  return GFX_PALETTE_U32[idx];
+  return idx;
+}
+
+function snapPaletteU32(r, g, b) {
+  return GFX_PALETTE_U32[snapPaletteIndex(r, g, b)];
 }
 
 // Hard alpha cut and colour snap: no soft edges, no half-transparent pixels.
 // dither=true adds tiny 4x4 Bayer jitter so shaded land tints step cleanly;
 // ox/oy keep the Bayer phase continuous in global tile pixel space across seams.
-function pixelizeSprite(c, w, h, dither = false, ox = 0, oy = 0) {
+// phase ("day"|"dawn"|"dusk"|"night") applies the precomputed 256-entry PALETTE phase remap.
+function pixelizeSprite(c, w, h, dither = false, ox = 0, oy = 0, phase = "day") {
   const img = c.getImageData(0, 0, w, h);
   const data = img.data;
   const u32 = new Uint32Array(data.buffer);
+  const outU32Tbl = GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day;
   if (!dither) {
     let lastIn = -1;
     let lastOut = 0;
@@ -3848,7 +3946,7 @@ function pixelizeSprite(c, w, h, dither = false, ox = 0, oy = 0) {
         continue;
       }
       lastIn = rgb;
-      lastOut = snapPaletteU32(data[i], data[i + 1], data[i + 2]);
+      lastOut = outU32Tbl[snapPaletteIndex(data[i], data[i + 1], data[i + 2])];
       u32[p] = lastOut;
     }
     c.putImageData(img, 0, 0);
@@ -3871,36 +3969,84 @@ function pixelizeSprite(c, w, h, dither = false, ox = 0, oy = 0) {
       const b = data[i + 2];
       const exact = GFX_COLOUR_SNAP.get((r << 16) | (g << 8) | b);
       if (exact !== undefined) {
-        u32[p] = GFX_PALETTE_U32[exact];
+        u32[p] = outU32Tbl[exact];
         continue;
       }
       const j = (BAYER_4X4[byRow | ((px + xPhase) & 3)] - 7) >> 1;
       const rj = Math.max(0, Math.min(255, r + j));
       const gj = Math.max(0, Math.min(255, g + j));
       const bj = Math.max(0, Math.min(255, b + j));
-      u32[p] = snapPaletteU32(rj, gj, bj);
+      u32[p] = outU32Tbl[snapPaletteIndex(rj, gj, bj)];
     }
   }
   c.putImageData(img, 0, 0);
 }
 
-function getSprite(kind, params, s) {
+// Fast clone-and-remap of an already-pixelized "day" canvas into another palette phase.
+function remapPixelizedCanvasToPhase(srcCanvas, phase) {
+  if (!srcCanvas || phase === "day") return srcCanvas;
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const sc = srcCanvas.getContext("2d");
+  const srcImg = sc.getImageData(0, 0, w, h);
+  const srcU32 = new Uint32Array(srcImg.data.buffer);
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const oc = out.getContext("2d");
+  const outImg = oc.createImageData(w, h);
+  const outU32 = new Uint32Array(outImg.data.buffer);
+  const outTbl = GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day;
+  let lastIn = -1;
+  let lastOut = 0;
+  for (let i = 0; i < srcU32.length; i++) {
+    const v = srcU32[i];
+    if (v === 0) {
+      outU32[i] = 0;
+      continue;
+    }
+    if (v === lastIn) {
+      outU32[i] = lastOut;
+      continue;
+    }
+    lastIn = v;
+    const idx = GFX_U32_TO_IDX.get(v);
+    lastOut = idx !== undefined ? outTbl[idx] : v;
+    outU32[i] = lastOut;
+  }
+  oc.putImageData(outImg, 0, 0);
+  return out;
+}
+
+function getSprite(kind, params, s, phaseOverride) {
   const def = GFX_SPRITE_DEFS[kind];
   if (!def) return null;
   const scale = Number.isFinite(s) && s > 0 ? s : gfxScale();
-  let key;
+  const phase = phaseOverride || GFX_ACTIVE_PHASE || "day";
+  let baseKey;
   if (typeof params === "string" || typeof params === "number") {
-    key = kind + "|" + scale + "|" + params;
+    baseKey = kind + "|" + scale + "|" + params;
   } else {
-    key = kind + "|" + scale + "|";
+    baseKey = kind + "|" + scale + "|";
     try {
-      key += JSON.stringify(params === undefined ? null : params);
+      baseKey += JSON.stringify(params === undefined ? null : params);
     } catch (e) {
-      key += String(params);
+      baseKey += String(params);
     }
   }
+  const key = baseKey + "|" + phase;
   const cached = GFX_SPRITE_CACHE.get(key);
   if (cached) return cached;
+
+  // If the day version is already cached, remap its snapped pixels in < 0.05 ms instead of re-rasterizing paths!
+  if (phase !== "day") {
+    const dayCached = GFX_SPRITE_CACHE.get(baseKey + "|day");
+    if (dayCached) {
+      const remapped = remapPixelizedCanvasToPhase(dayCached, phase);
+      GFX_SPRITE_CACHE.set(key, remapped);
+      return remapped;
+    }
+  }
 
   const logical = typeof def.size === "function" ? def.size(params, scale) : { w: def.w, h: def.h };
   const w = Math.max(1, Math.round((logical.w || 1) * scale));
@@ -3914,7 +4060,7 @@ function getSprite(kind, params, s) {
   c.setTransform(scale, 0, 0, scale, 0, 0);
   def.draw(c, params, scale);
   c.restore();
-  pixelizeSprite(c, w, h);
+  pixelizeSprite(c, w, h, false, 0, 0, phase);
   GFX_SPRITE_CACHE.set(key, off);
   return off;
 }
@@ -9509,24 +9655,28 @@ const BAYER_4X4 = [
    3, 11,  1,  9,
   15,  7, 13,  5
 ];
-const SEA_BAYER_LUT = new Uint32Array(8 * 16 * 16);
-const SEA_STORM_BAYER_LUT = new Uint32Array(8 * 16 * 16);
-for (let band = 0; band < 8; band++) {
-  for (let frac = 0; frac < 16; frac++) {
-    for (let bi = 0; bi < 16; bi++) {
-      const idx = band >= 7 ? 7 : (frac > BAYER_4X4[bi] ? band + 1 : band);
-      const off = ((band << 4) | frac) << 4 | bi;
-      SEA_BAYER_LUT[off] = GFX_PALETTE_U32[SEA_BAYER_INDICES[idx]];
-      SEA_STORM_BAYER_LUT[off] = GFX_PALETTE_U32[SEA_STORM_BAYER_INDICES[idx]];
+const SEA_BAYER_LUT_BY_PHASE = Object.create(null);
+const SEA_STORM_BAYER_LUT_BY_PHASE = Object.create(null);
+for (let pi = 0; pi < GFX_PHASE_NAMES.length; pi++) {
+  const ph = GFX_PHASE_NAMES[pi];
+  const lut = new Uint32Array(8 * 16 * 16);
+  const sLut = new Uint32Array(8 * 16 * 16);
+  const u32Tbl = GFX_PHASE_REMAP_U32[ph] || GFX_PHASE_REMAP_U32.day;
+  for (let band = 0; band < 8; band++) {
+    for (let frac = 0; frac < 16; frac++) {
+      for (let bi = 0; bi < 16; bi++) {
+        const idx = band >= 7 ? 7 : (frac > BAYER_4X4[bi] ? band + 1 : band);
+        const off = ((band << 4) | frac) << 4 | bi;
+        lut[off] = u32Tbl[SEA_BAYER_INDICES[idx]];
+        sLut[off] = u32Tbl[SEA_STORM_BAYER_INDICES[idx]];
+      }
     }
   }
+  SEA_BAYER_LUT_BY_PHASE[ph] = lut;
+  SEA_STORM_BAYER_LUT_BY_PHASE[ph] = sLut;
 }
 
-let seaViewportCanvas = null;
-let seaViewportCtx = null;
-let seaViewportImg = null;
-let seaViewportU32 = null;
-let seaViewportKey = "";
+const SEA_VIEWPORT_CACHE = Object.create(null);
 
 // Biome tint by high nibble; index 0 (grid water) falls back to Med scrub lowland.
 const BIOME_TINTS = [
@@ -9949,6 +10099,7 @@ function drawSeaDepth() {
   if (!CONFIG.SEA_DEPTH_COLOURS || !TERRAIN.seaSmoothed) return false;
   const s = gfxScale();
   const z = getMapZoom();
+  const phase = GFX_ACTIVE_PHASE || "day";
   const vw = Math.max(4, Math.round(VIEW.W * VIEW_SCALE * s) & ~3);
   const vh = Math.max(4, Math.round(VIEW.H * VIEW_SCALE * s) & ~3);
   const pad = 64; // 64-px overscan border around viewport so sea depth buffer only rebuilds every 64 scrolled pixels!
@@ -9960,31 +10111,40 @@ function drawSeaDepth() {
   const camBlockX = Math.floor(camPxX / pad) * pad;
   const camBlockY = Math.floor(camPxY / pad) * pad;
   const stormSea = getWeatherState() === "storm";
-  const key = cw + "|" + ch + "|" + z + "|" + camBlockX + "|" + camBlockY + "|" + (stormSea ? 1 : 0);
+  const key = cw + "|" + ch + "|" + z + "|" + camBlockX + "|" + camBlockY + "|" + (stormSea ? 1 : 0) + "|" + phase;
 
-  if (!seaViewportCanvas || seaViewportCanvas.width !== cw || seaViewportCanvas.height !== ch) {
-    seaViewportCanvas = document.createElement("canvas");
-    seaViewportCanvas.width = cw;
-    seaViewportCanvas.height = ch;
-    seaViewportCtx = seaViewportCanvas.getContext("2d");
-    seaViewportImg = seaViewportCtx.createImageData(cw, ch);
-    seaViewportU32 = new Uint32Array(seaViewportImg.data.buffer);
-    seaViewportKey = "";
+  let vp = SEA_VIEWPORT_CACHE[phase];
+  if (!vp || vp.canvas.width !== cw || vp.canvas.height !== ch) {
+    const can = document.createElement("canvas");
+    can.width = cw;
+    can.height = ch;
+    const c2d = can.getContext("2d");
+    const img = c2d.createImageData(cw, ch);
+    vp = {
+      canvas: can,
+      ctx: c2d,
+      img,
+      u32: new Uint32Array(img.data.buffer),
+      key: ""
+    };
+    SEA_VIEWPORT_CACHE[phase] = vp;
   }
 
-  if (seaViewportKey !== key) {
-    seaViewportKey = key;
+  if (vp.key !== key) {
+    vp.key = key;
     const sm = TERRAIN.seaSmoothed;
     const w = TERRAIN.w;
     const h = TERRAIN.h;
-    const u32 = seaViewportU32;
+    const u32 = vp.u32;
     const camWorldSnapX = camBlockX / scale;
     const camWorldSnapY = camBlockY / scale;
     const viewLeft = camWorldSnapX - (VIEW.W / (2 * z)) - pad / scale;
     const viewTop = camWorldSnapY - (VIEW.H / (2 * z)) - pad / scale;
     const viewRight = viewLeft + cw / scale;
     const viewBottom = viewTop + ch / scale;
-    const seaLut = stormSea ? SEA_STORM_BAYER_LUT : SEA_BAYER_LUT;
+    const seaLut = stormSea
+      ? (SEA_STORM_BAYER_LUT_BY_PHASE[phase] || SEA_STORM_BAYER_LUT_BY_PHASE.day)
+      : (SEA_BAYER_LUT_BY_PHASE[phase] || SEA_BAYER_LUT_BY_PHASE.day);
 
     // Fast uniform-deep-ocean check over the coarse TERRAIN grid window (~20x15 cells):
     // when far out in open deep sea (all sm === 0), skip the 1,000,000-pixel ImageData build + upload completely!
@@ -10001,7 +10161,7 @@ function drawSeaDepth() {
         if (sm[ro + gc] !== 0) { allDeepZero = false; break; }
       }
     }
-    seaViewportCanvas.isUniformDeep = allDeepZero;
+    vp.canvas.isUniformDeep = allDeepZero;
     if (!allDeepZero) {
       const invScale = 1 / scale;
       const bw = cw >> 2;
@@ -10085,21 +10245,21 @@ function drawSeaDepth() {
           u32[o + 3] = seaLut[lutBase | bRow3 | bc3];
         }
       }
-      seaViewportCtx.putImageData(seaViewportImg, 0, 0);
+      vp.ctx.putImageData(vp.img, 0, 0);
     }
   }
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  if (seaViewportCanvas.isUniformDeep) {
-    ctx.fillStyle = stormSea ? PALETTE[219] : PALETTE[18];
+  if (vp.canvas.isUniformDeep) {
+    ctx.fillStyle = remapPaletteHexForPhase(stormSea ? 219 : 18, phase);
     ctx.fillRect(Math.round(VIEW_OFFSET_X * s), Math.round(VIEW.Y * VIEW_SCALE * s), vw, vh);
   } else {
     const srcX = pad + (camPxX - camBlockX);
     const srcY = pad + (camPxY - camBlockY);
     ctx.drawImage(
-      seaViewportCanvas,
+      vp.canvas,
       srcX,
       srcY,
       vw,
@@ -12037,20 +12197,23 @@ const LAND_TILE_CACHES = new Map();
 let landTileClock = 0;
 let landWarmSpin = 0;
 
-function landCacheKey(z = getMapZoom(), s = gfxScale()) {
-  return z + "|" + s;
+function landCacheKey(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE) {
+  return z + "|" + s + "|" + (phase || "day");
 }
 
-// scale = scene pixels per world unit for this zoom and render mode.
-function getLandTileCache(z = getMapZoom(), s = gfxScale()) {
-  const key = landCacheKey(z, s);
+// scale = scene pixels per world unit for this zoom, render mode, and palette phase.
+function getLandTileCache(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE) {
+  const ph = phase || "day";
+  const key = landCacheKey(z, s, ph);
   let cache = LAND_TILE_CACHES.get(key);
   if (!cache) {
     const scale = z * VIEW_SCALE * s;
     cache = {
+      zoom: z,
       scale,
       renderScale: s,
       fine: s >= 1,
+      phase: ph,
       worldSize: LAND_TILE_PX / scale,
       tiles: new Map()
     };
@@ -12141,24 +12304,32 @@ function prebuildLandTileCache(cache, focusX, focusY, budgetMs) {
 // zoom levels of the current mode are warmed too, which makes Z switches instant.
 function prebuildLandTiles(budgetMs = LAND_TILE_PREBUILD_MS) {
   if (state.screen !== "MAP" || state.paused || state.chartMode) return;
-  const current = getLandTileCache();
+  const tod = getTimeOfDayInfo();
+  const primaryPhase = tod.phase || "day";
+  const current = getLandTileCache(getMapZoom(), gfxScale(), primaryPhase);
   const lead = current.worldSize * 0.85;
   const focusX = state.ship.x + Math.cos(state.ship.angle) * lead;
   const focusY = state.ship.y + Math.sin(state.ship.angle) * lead;
-  const used = prebuildLandTileCache(current, focusX, focusY, budgetMs * 0.7);
-  const zooms = [1, 1.5, 2];
-  const warmZoom = zooms[landWarmSpin++ % zooms.length];
-  if (warmZoom !== getMapZoom()) {
-    const warm = getLandTileCache(warmZoom, gfxScale());
-    prebuildLandTileCache(warm, focusX, focusY, budgetMs - used);
+  let used = prebuildLandTileCache(current, focusX, focusY, budgetMs * 0.7);
+  if (tod.transition && tod.transition.toPhase && used < budgetMs) {
+    const nextCache = getLandTileCache(getMapZoom(), gfxScale(), tod.transition.toPhase);
+    used += prebuildLandTileCache(nextCache, focusX, focusY, budgetMs - used);
+  }
+  if (used < budgetMs) {
+    const zooms = [1, 1.5, 2];
+    const warmZoom = zooms[landWarmSpin++ % zooms.length];
+    if (warmZoom !== getMapZoom()) {
+      const warm = getLandTileCache(warmZoom, gfxScale(), primaryPhase);
+      prebuildLandTileCache(warm, focusX, focusY, budgetMs - used);
+    }
   }
 }
 
 // While a newly selected zoom level is still building, borrow tiles from the
-// nearest cache of the same graphics mode and scale them into the gap, so the
+// nearest cache of the same graphics mode and phase and scale them into the gap, so the
 // switch never blocks the frame waiting for native tiles.
 function drawLandTileFallback(tx, ty, cache, baseX, baseY) {
-  const suffix = "|" + gfxScale();
+  const suffix = "|" + gfxScale() + "|" + (cache.phase || "day");
   const wx0 = tx * cache.worldSize;
   const wy0 = ty * cache.worldSize;
   const wx1 = wx0 + cache.worldSize;
@@ -13145,76 +13316,113 @@ registerSprite("g1_scrub", {
 });
 
 registerSprite("g1_wave", {
-  w: 16,
-  h: 16,
-  draw(g, p) {
-    let angleIdx = 0, variant = 0, tier = 0, fine = false;
+  w: 20,
+  h: 20,
+  draw(g, p, scale = 3.6) {
+    let angleIdx = 0, sz = 0, curv = 0, storm = false, calm = false, fine = false;
     if (typeof p === "number") {
       angleIdx = p & 15;
-      variant = (p >> 4) & 1;
-      tier = (p >> 5) & 3;
-      fine = ((p >> 7) & 1) === 1;
+      sz = (p >> 4) & 3;
+      curv = (p >> 6) & 3;
+      storm = ((p >> 8) & 1) === 1;
+      calm = ((p >> 9) & 1) === 1;
+      fine = ((p >> 10) & 1) === 1;
     } else if (p) {
       angleIdx = p.a || 0;
-      variant = p.v || 0;
-      tier = p.tier || 0;
+      sz = p.sz !== undefined ? p.sz : (p.tier !== undefined ? Math.min(2, p.tier) : 0);
+      curv = p.curv !== undefined ? p.curv : (p.v || 0);
+      storm = !!p.storm || (p.tier >= 3);
+      calm = !!p.calm || (p.tier === 0 && !p.sz);
       fine = !!p.fine;
     }
-    const angle = angleIdx * (Math.PI / 8);
-    // Compact wave crest dimensions scaled smoothly by wind strength
-    const halfLen = [1.8, 2.35, 3.05, 3.55][tier] + (variant & 1) * 0.4;
-    const bow = [0.48, 0.65, 0.88, 1.05][tier];
+    if (sz > 2) sz = 2;
+
+    const canvasW = Math.max(4, Math.round(20 * scale));
+    const canvasH = Math.max(4, Math.round(20 * scale));
+    const cx = canvasW * 0.5;
+    const cy = canvasH * 0.5;
+    const angle = angleIdx * (Math.PI / 8); // wind blowing direction
+    const wx = Math.cos(angle); // downwind unit vector
+    const wy = Math.sin(angle);
+    const tx = -wy;             // crest axis perpendicular to wind
+    const ty = wx;
+
+    // 3 crest sizes in art pixels; storm has noticeably longer crests and longer downwind foam tails
+    const halfCrestPx = calm
+      ? ([2.2, 3.0, 3.8][sz] * (fine ? 1.0 : 0.65))
+      : ((storm ? [4.2, 5.8, 7.6][sz] : [2.8, 4.1, 5.5][sz]) * (fine ? 1.0 : 0.65));
+    // Smooth single-arc curvature (never double-hump / fork / branch!)
+    const archGain = [0.18, 0.28, 0.38, 0.24][curv & 3];
+    const skew = ((curv & 1) ? 0.14 : -0.14);
+    const archPx = halfCrestPx * archGain;
 
     g.save();
-    g.translate(8, 8);
-    // Rotate so +Y is downwind and X is the wave crest axis perpendicular to wind
-    g.rotate(angle - Math.PI * 0.5);
-    g.lineCap = "round";
-    g.lineJoin = "round";
+    g.setTransform(1, 0, 0, 1, 0, 0);
 
-    // Leeward trough shadow
-    g.strokeStyle = tier >= 3 ? PALETTE[219] : PALETTE[16];
-    g.lineWidth = tier >= 2 ? 0.82 : 0.68;
-    g.beginPath();
-    g.moveTo(-halfLen, 0.68);
-    g.quadraticCurveTo(-halfLen * 0.45, 0.68 - bow, 0, 0.58);
-    g.quadraticCurveTo(halfLen * 0.45, 0.68 - bow, halfLen, 0.68);
-    g.stroke();
+    function putPx(ix, iy, col) {
+      if (ix < 0 || iy < 0 || ix >= canvasW || iy >= canvasH) return;
+      g.fillStyle = col;
+      g.fillRect(ix, iy, 1, 1);
+    }
 
-    // Upwind sea crest
-    g.strokeStyle = tier >= 3 ? PALETTE[229] : (tier === 2 ? PALETTE[46] : ((variant & 1) ? PALETTE[26] : PALETTE[24]));
-    g.lineWidth = tier >= 2 ? 0.80 : 0.66;
-    g.beginPath();
-    g.moveTo(-halfLen, 0);
-    g.quadraticCurveTo(-halfLen * 0.45, -bow, 0, -0.08);
-    g.quadraticCurveTo(halfLen * 0.45, -bow, halfLen, 0);
-    g.stroke();
+    // 1. Subtle dark trough shadow 1 px downwind (+w) of the single curved crest
+    const troughCol = storm ? PALETTE[219] : PALETTE[16];
+    const steps = Math.max(5, Math.ceil(halfCrestPx * 2.8));
+    for (let i = 0; i <= steps; i++) {
+      const u = (i / steps) * 2 - 1; // -1..+1 along crest
+      const us = u + skew * (1 - u * u);
+      const bow = (1 - us * us) * archPx; // bows cleanly downwind at center
+      const along = u * halfCrestPx;
+      const sx = Math.round(cx + tx * along + wx * (bow + 1.15));
+      const sy = Math.round(cy + ty * along + wy * (bow + 1.15));
+      putPx(sx, sy, troughCol);
+    }
 
-    // Breaking whitecap crest + subtle wind-aligned foam streaks in strong/storm wind
-    if (tier >= 2 || (tier === 1 && fine && variant === 1)) {
-      const cap = tier >= 3 ? halfLen * 0.54 : (tier === 2 ? halfLen * 0.38 : halfLen * 0.20);
-      g.strokeStyle = tier >= 3 ? PALETTE[14] : PALETTE[47];
-      g.lineWidth = tier >= 3 ? 0.80 : 0.70;
-      g.beginPath();
-      g.moveTo(-cap, -bow * 0.48);
-      g.quadraticCurveTo(0, -bow * 0.78, cap, -bow * 0.48);
-      g.stroke();
-
-      if (tier >= 2) {
-        // Short foam streaks trailing along the wind (-Y) behind breaking whitecaps
-        g.strokeStyle = tier >= 3 ? PALETTE[231] : PALETTE[43];
-        g.lineWidth = fine ? 0.36 : 0.58;
-        const streakLen = tier >= 3 ? (fine ? 2.1 : 1.7) : (fine ? 1.35 : 1.15);
-        const xs = tier >= 3 ? [-cap * 0.48, cap * 0.44] : [(variant & 1) ? -cap * 0.32 : cap * 0.32];
-        g.beginPath();
-        for (let i = 0; i < xs.length; i++) {
-          const sx = xs[i];
-          g.moveTo(sx, -bow * 0.58);
-          g.lineTo(sx, -bow * 0.58 - streakLen * (i === 0 ? 1.0 : 0.78));
+    // 2. Single-arc 1 pxdithered foam tail trailing behind the crest along the wind (upwind -w -> breaking crest at +bow)
+    if (!calm) {
+      const tailLenPx = Math.round((storm ? [4, 7, 10][sz] : [2, 4, 6][sz]) * (fine ? 1.0 : 0.65));
+      const foamMid = storm ? PALETTE[232] : PALETTE[46];
+      const foamDim = storm ? PALETTE[229] : PALETTE[24];
+      for (let d = 1; d <= tailLenPx; d++) {
+        // 1 px ordered dithered tail along center + slight taper near crest
+        if ((d & 1) === 0 && d > 2) continue;
+        const frac = d / Math.max(1, tailLenPx);
+        const col = frac < 0.45 ? foamMid : foamDim;
+        const offU = ((curv & 2) ? 0.35 : -0.35) * frac;
+        const fx = Math.round(cx + tx * offU + wx * (archPx - 0.8 - d));
+        const fy = Math.round(cy + ty * offU + wy * (archPx - 0.8 - d));
+        putPx(fx, fy, col);
+        // Slightly wider foam wake right behind larger crests (1 px dithered, never branching out)
+        if (fine && sz >= 1 && d <= (storm ? 4 : 2) && (d & 1) === 1) {
+          const side = (d === 1 ? 1.1 : -1.1);
+          putPx(
+            Math.round(cx + tx * side + wx * (archPx - 0.9 - d)),
+            Math.round(cy + ty * side + wy * (archPx - 0.9 - d)),
+            foamDim
+          );
         }
-        g.stroke();
       }
     }
+
+    // 3. Short curved white stroke crest (single clean curve, bright center tapering at tips)
+    const crestBright = calm ? PALETTE[26] : (storm ? PALETTE[14] : (sz >= 1 ? PALETTE[14] : PALETTE[47]));
+    const crestTip = calm ? PALETTE[24] : (storm ? PALETTE[233] : PALETTE[46]);
+    for (let i = 0; i <= steps; i++) {
+      const u = (i / steps) * 2 - 1;
+      const us = u + skew * (1 - u * u);
+      const bow = (1 - us * us) * archPx;
+      const along = u * halfCrestPx;
+      const isTip = Math.abs(u) > 0.72;
+      const col = isTip ? crestTip : crestBright;
+      const px = Math.round(cx + tx * along + wx * bow);
+      const py = Math.round(cy + ty * along + wy * bow);
+      putPx(px, py, col);
+      // 2 px thick crest center on medium/large storm & strong whitecaps in Fine
+      if (fine && !calm && !isTip && (storm || sz === 2) && Math.abs(u) < 0.48) {
+        putPx(Math.round(cx + tx * along + wx * (bow - 0.85)), Math.round(cy + ty * along + wy * (bow - 0.85)), crestBright);
+      }
+    }
+
     g.restore();
   }
 });
@@ -13764,6 +13972,23 @@ function strokeShadedCliffEdges(c, pts, bounds, color, lineW) {
 }
 
 function buildLandTile(tx, ty, cache = getLandTileCache()) {
+  const phase = cache.phase || "day";
+  // Fast palette-phase clone: if this zoom x mode already built the "day" tile, remap its 1024x1024 ImageData in ~7 ms!
+  if (phase !== "day") {
+    const dayCache = getLandTileCache(cache.zoom || getMapZoom(), cache.renderScale || gfxScale(), "day");
+    let dayTile = dayCache.tiles.get(tx + "," + ty);
+    if (!dayTile) {
+      dayTile = getLandTile(tx, ty, dayCache);
+    } else {
+      dayTile.used = ++landTileClock;
+    }
+    if (dayTile.empty) {
+      return { canvas: null, empty: true, tx, ty, used: 0 };
+    }
+    const remapped = remapPixelizedCanvasToPhase(dayTile.canvas, phase);
+    return { canvas: remapped, tx, ty, used: 0 };
+  }
+
   const ts = cache.worldSize;
   const scale = cache.scale;
   const fine = cache.fine !== false;
@@ -13792,108 +14017,114 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
     return { canvas: null, empty: true, tx, ty, used: 0 };
   }
 
-  const off = document.createElement("canvas");
-  off.width = LAND_TILE_PX;
-  off.height = LAND_TILE_PX;
-  const c = off.getContext("2d");
-  c.imageSmoothingEnabled = false;
-  c.lineJoin = "round";
-  c.lineCap = "round";
+  const prevPhase = GFX_ACTIVE_PHASE;
+  GFX_ACTIVE_PHASE = "day";
+  try {
+    const off = document.createElement("canvas");
+    off.width = LAND_TILE_PX;
+    off.height = LAND_TILE_PX;
+    const c = off.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.lineJoin = "round";
+    c.lineCap = "round";
 
-  // Draw in world coordinates, but only inside this tile's square. The canvas
-  // is already at scene resolution, so the blit later is a straight 1:1 copy.
-  c.setTransform(scale, 0, 0, scale, -originX * scale, -originY * scale);
-  c.beginPath();
-  c.rect(x0, y0, ts, ts);
-  c.clip();
-
-  // Pass 1: Thin coast foam line on the sea side (replaces the old cyan glow).
-  // Half of a centered stroke lies outside the land fill, so width = 2 * desired sea pixels.
-  for (let i = 0; i < activePolys.length; i++) {
-    const poly = activePolys[i];
-    const pts = poly.drawPoints || poly.points;
-    tracePolygonPath(c, pts);
-    if (fine) {
-      // Subtle 1-2 px shallow-foam fringe outside the white surf line
-      c.strokeStyle = PALETTE[26];
-      c.lineWidth = pxW * 5.2;
-      c.stroke();
-    }
-    // Thin crisp white coast foam line (~1.2 art px outside land)
-    c.strokeStyle = PALETTE[47];
-    c.lineWidth = pxW * 2.8;
-    c.stroke();
-  }
-
-  if (activePolys.length) {
-    // Pass 2: Combined land fill + single clipped hillshaded biome tint + warm beach rim
+    // Draw in world coordinates, but only inside this tile's square. The canvas
+    // is already at scene resolution, so the blit later is a straight 1:1 copy.
+    c.setTransform(scale, 0, 0, scale, -originX * scale, -originY * scale);
     c.beginPath();
-    for (let i = 0; i < activePolys.length; i++) {
-      const pts = activePolys[i].drawPoints || activePolys[i].points;
-      for (let j = 0; j < pts.length; j++) {
-        if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
-        else c.lineTo(pts[j][0], pts[j][1]);
-      }
-      c.closePath();
-    }
-    c.fillStyle = PALETTE[28];
-    c.fill();
-
-    c.save();
+    c.rect(x0, y0, ts, ts);
     c.clip();
 
-    // Hillshaded biome & elevation tint drawn once across the combined land clip
-    drawLandTintInto(c, bounds, originX, originY, scale, tx, ty);
-
-    // Warm sand rim along the inside of the shore
+    // Pass 1: Thin coast foam line on the sea side (replaces the old cyan glow).
+    // Half of a centered stroke lies outside the land fill, so width = 2 * desired sea pixels.
     for (let i = 0; i < activePolys.length; i++) {
-      const pts = activePolys[i].drawPoints || activePolys[i].points;
+      const poly = activePolys[i];
+      const pts = poly.drawPoints || poly.points;
       tracePolygonPath(c, pts);
-      c.strokeStyle = PALETTE[55];
-      c.lineWidth = pxW * (fine ? 5.6 : 4.6);
-      c.stroke();
-
-      c.strokeStyle = PALETTE[57];
-      c.lineWidth = pxW * (fine ? 3.4 : 2.8);
-      c.stroke();
-
       if (fine) {
-        c.strokeStyle = PALETTE[60];
-        c.lineWidth = pxW * 1.6;
+        // Subtle 1-2 px shallow-foam fringe outside the white surf line
+        c.strokeStyle = PALETTE[26];
+        c.lineWidth = pxW * 5.2;
         c.stroke();
       }
+      // Thin crisp white coast foam line (~1.2 art px outside land)
+      c.strokeStyle = PALETTE[47];
+      c.lineWidth = pxW * 2.8;
+      c.stroke();
     }
 
-    c.restore();
+    if (activePolys.length) {
+      // Pass 2: Combined land fill + single clipped hillshaded biome tint + warm beach rim
+      c.beginPath();
+      for (let i = 0; i < activePolys.length; i++) {
+        const pts = activePolys[i].drawPoints || activePolys[i].points;
+        for (let j = 0; j < pts.length; j++) {
+          if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
+          else c.lineTo(pts[j][0], pts[j][1]);
+        }
+        c.closePath();
+      }
+      c.fillStyle = PALETTE[28];
+      c.fill();
 
-    // Pass 3: Terrain hills & mountains in ridges (NW light), grey rock & vegetation
-    drawTerrainGlyphs(c, bounds, { x0, y0, x1, y1 }, fine, scale);
+      c.save();
+      c.clip();
 
-    // Pass 4: Thin earthy shoreline contour + dark cliff edge on SE-shaded coasts
-    for (let i = 0; i < activePolys.length; i++) {
-      const pts = activePolys[i].drawPoints || activePolys[i].points;
-      tracePolygonPath(c, pts);
-      c.strokeStyle = PALETTE[37];
-      c.lineWidth = pxW * 1.1;
-      c.stroke();
+      // Hillshaded biome & elevation tint drawn once across the combined land clip
+      drawLandTintInto(c, bounds, originX, originY, scale, tx, ty);
 
-      // Dark shaded cliff edge on SE-facing coasts (light from NW)
-      strokeShadedCliffEdges(c, pts, bounds, PALETTE[251], pxW * (fine ? 2.4 : 2.0));
-      if (fine) {
-        strokeShadedCliffEdges(c, pts, bounds, PALETTE[216], pxW * 1.15);
+      // Warm sand rim along the inside of the shore
+      for (let i = 0; i < activePolys.length; i++) {
+        const pts = activePolys[i].drawPoints || activePolys[i].points;
+        tracePolygonPath(c, pts);
+        c.strokeStyle = PALETTE[55];
+        c.lineWidth = pxW * (fine ? 5.6 : 4.6);
+        c.stroke();
+
+        c.strokeStyle = PALETTE[57];
+        c.lineWidth = pxW * (fine ? 3.4 : 2.8);
+        c.stroke();
+
+        if (fine) {
+          c.strokeStyle = PALETTE[60];
+          c.lineWidth = pxW * 1.6;
+          c.stroke();
+        }
+      }
+
+      c.restore();
+
+      // Pass 3: Terrain hills & mountains in ridges (NW light), grey rock & vegetation
+      drawTerrainGlyphs(c, bounds, { x0, y0, x1, y1 }, fine, scale);
+
+      // Pass 4: Thin earthy shoreline contour + dark cliff edge on SE-shaded coasts
+      for (let i = 0; i < activePolys.length; i++) {
+        const pts = activePolys[i].drawPoints || activePolys[i].points;
+        tracePolygonPath(c, pts);
+        c.strokeStyle = PALETTE[37];
+        c.lineWidth = pxW * 1.1;
+        c.stroke();
+
+        // Dark shaded cliff edge on SE-facing coasts (light from NW)
+        strokeShadedCliffEdges(c, pts, bounds, PALETTE[251], pxW * (fine ? 2.4 : 2.0));
+        if (fine) {
+          strokeShadedCliffEdges(c, pts, bounds, PALETTE[216], pxW * 1.15);
+        }
       }
     }
+
+    // Pass 5: Rivers as narrow ribbons with dark banks and delta mouths last
+    if (activePolys.length) {
+      drawRiversInto(c, bounds, fine, scale, activePolys);
+    }
+
+    // Snap the whole tile strictly to PALETTE with continuous world-aligned Bayer dither phase
+    pixelizeSprite(c, LAND_TILE_PX, LAND_TILE_PX, true, tx * LAND_TILE_PX, ty * LAND_TILE_PX, "day");
+
+    return { canvas: off, tx, ty, used: 0 };
+  } finally {
+    GFX_ACTIVE_PHASE = prevPhase;
   }
-
-  // Pass 5: Rivers as narrow ribbons with dark banks and delta mouths last
-  if (activePolys.length) {
-    drawRiversInto(c, bounds, fine, scale, activePolys);
-  }
-
-  // Snap the whole tile strictly to PALETTE with continuous world-aligned Bayer dither phase
-  pixelizeSprite(c, LAND_TILE_PX, LAND_TILE_PX, true, tx * LAND_TILE_PX, ty * LAND_TILE_PX);
-
-  return { canvas: off, tx, ty, used: 0 };
 }
 
 // G4b: Game clock time-of-day (dawn, day, dusk, night) & wind-driven weather helpers
@@ -13902,32 +14133,75 @@ const G4_TIME_ORDER = ["dawn", "day", "dusk", "night"];
 function getTimeOfDayInfo() {
   if (state.debugTimeOverride) {
     const ph = state.debugTimeOverride;
-    if (ph === "dawn") return { phase: "dawn", nightDensity: 4, sunSide: 1, sunStrength: 1.0, isNight: false };
-    if (ph === "dusk") return { phase: "dusk", nightDensity: 5, sunSide: -1, sunStrength: 1.0, isNight: false };
-    if (ph === "night") return { phase: "night", nightDensity: 11, sunSide: 0, sunStrength: 0, isNight: true };
-    return { phase: "day", nightDensity: 0, sunSide: 0, sunStrength: 0, isNight: false };
+    if (ph === "dawn") return { phase: "dawn", transition: null, sunSide: 1, sunStrength: 1.0, isNight: false };
+    if (ph === "dusk") return { phase: "dusk", transition: null, sunSide: -1, sunStrength: 1.0, isNight: false };
+    if (ph === "night") return { phase: "night", transition: null, sunSide: 0, sunStrength: 0, isNight: true };
+    return { phase: "day", transition: null, sunSide: 0, sunStrength: 0, isNight: false };
   }
   const c = (((Number(state.dayClock) || 0) % 1) + 1) % 1;
-  // 0.00..0.14 = dawn (sun in East, right), 0.14..0.58 = day, 0.58..0.72 = dusk (sun in West, left), 0.72..1.00 = night
-  if (c < 0.14) {
-    const u = c / 0.14; // 0 (late night) -> 1 (bright morning)
-    const nightDensity = Math.round(9 * (1 - u));
-    const sunStrength = Math.sin(u * Math.PI);
-    return { phase: "dawn", nightDensity, sunSide: 1, sunStrength, isNight: nightDensity >= 7 };
+  // Clean palette-phase schedule with ~8% of the day per 4x4 Bayer phase transition (no dither outside transitions):
+  // 0.00..0.08: night -> dawn transition (8%)
+  // 0.08..0.12: pure dawn (sun in East, right)
+  // 0.12..0.20: dawn -> day transition (8%)
+  // 0.20..0.56: pure day
+  // 0.56..0.64: day -> dusk transition (8%)
+  // 0.64..0.68: pure dusk (sun in West, left)
+  // 0.68..0.76: dusk -> night transition (8%)
+  // 0.76..1.00: pure night
+  if (c < 0.08) {
+    const u = c / 0.08;
+    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
+    return {
+      phase: u >= 0.5 ? "dawn" : "night",
+      transition: { fromPhase: "night", toPhase: "dawn", density },
+      sunSide: 1,
+      sunStrength: u * 0.85,
+      isNight: u < 0.55
+    };
   }
-  if (c < 0.58) {
-    return { phase: "day", nightDensity: 0, sunSide: 0, sunStrength: 0, isNight: false };
+  if (c < 0.12) {
+    return { phase: "dawn", transition: null, sunSide: 1, sunStrength: 1.0, isNight: false };
   }
-  if (c < 0.72) {
-    const u = (c - 0.58) / 0.14; // 0 (late afternoon) -> 1 (nightfall)
-    const nightDensity = Math.round(9 * u);
-    const sunStrength = Math.sin(u * Math.PI);
-    return { phase: "dusk", nightDensity, sunSide: -1, sunStrength, isNight: nightDensity >= 7 };
+  if (c < 0.20) {
+    const u = (c - 0.12) / 0.08;
+    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
+    return {
+      phase: u >= 0.5 ? "day" : "dawn",
+      transition: { fromPhase: "dawn", toPhase: "day", density },
+      sunSide: 1,
+      sunStrength: (1 - u) * 0.9,
+      isNight: false
+    };
   }
-  const u = (c - 0.72) / 0.28; // 0..1 across night
-  const arch = Math.sin(u * Math.PI);
-  const nightDensity = 9 + Math.round(arch * 2); // 9..11 out of 16 Bayer cells
-  return { phase: "night", nightDensity, sunSide: 0, sunStrength: 0, isNight: true };
+  if (c < 0.56) {
+    return { phase: "day", transition: null, sunSide: 0, sunStrength: 0, isNight: false };
+  }
+  if (c < 0.64) {
+    const u = (c - 0.56) / 0.08;
+    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
+    return {
+      phase: u >= 0.5 ? "dusk" : "day",
+      transition: { fromPhase: "day", toPhase: "dusk", density },
+      sunSide: -1,
+      sunStrength: u * 0.9,
+      isNight: false
+    };
+  }
+  if (c < 0.68) {
+    return { phase: "dusk", transition: null, sunSide: -1, sunStrength: 1.0, isNight: false };
+  }
+  if (c < 0.76) {
+    const u = (c - 0.68) / 0.08;
+    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
+    return {
+      phase: u >= 0.5 ? "night" : "dusk",
+      transition: { fromPhase: "dusk", toPhase: "night", density },
+      sunSide: -1,
+      sunStrength: (1 - u) * 0.85,
+      isNight: u >= 0.45
+    };
+  }
+  return { phase: "night", transition: null, sunSide: 0, sunStrength: 0, isNight: true };
 }
 
 function getWeatherState() {
@@ -14000,10 +14274,11 @@ function getBayerPatternTile(palIdx, density) {
   return entry;
 }
 
-// Prebuilt 512x512 tiling rain sprite sheet (1 px dithered diagonal streaks, blitted via 1 fast repeat-pattern fillRect or 4 drawImages)
+// Prebuilt 512x512 tiling rain sprite sheet per (slantBucket, fine, phase)
 const G4_RAIN_TILES = new Map();
-function getStormRainTile(slantBucket, fine) {
-  const key = slantBucket + "|" + (fine ? 1 : 0);
+function getStormRainTile(slantBucket, fine, phase = GFX_ACTIVE_PHASE) {
+  const ph = phase || "day";
+  const key = slantBucket + "|" + (fine ? 1 : 0) + "|" + ph;
   let entry = G4_RAIN_TILES.get(key);
   if (entry) return entry;
   const W = 512;
@@ -14015,8 +14290,9 @@ function getStormRainTile(slantBucket, fine) {
   const img = rc.createImageData(W, H);
   const u32 = new Uint32Array(img.data.buffer);
   const slant = slantBucket * 0.18;
-  const lightU32 = GFX_PALETTE_U32[232];
-  const midU32 = GFX_PALETTE_U32[228];
+  const u32Tbl = GFX_PHASE_REMAP_U32[ph] || GFX_PHASE_REMAP_U32.day;
+  const lightU32 = u32Tbl[232];
+  const midU32 = u32Tbl[228];
   const streakCount = fine ? 165 : 96;
   const lenSteps = fine ? 12 : 8;
   for (let i = 0; i < streakCount; i++) {
@@ -14038,10 +14314,34 @@ function getStormRainTile(slantBucket, fine) {
   return entry;
 }
 
-// Prebuilt 512x512 tiling wave-field sheets per (angleIdx, weatherIdx, fine) -> 1 pattern fillRect replaces ~90 drawImage calls per frame!
+// Periodic 2D value noise on [0..1) x [0..1) so wave crests vary organically in spacing, size & curve without tiling seams
+function periodicWaveNoise(ux, uy, period, seed) {
+  const gx = ux * period;
+  const gy = uy * period;
+  const ix0 = Math.floor(gx);
+  const iy0 = Math.floor(gy);
+  const fx = gx - ix0;
+  const fy = gy - iy0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const x0 = ((ix0 % period) + period) % period;
+  const x1 = (x0 + 1) % period;
+  const y0 = ((iy0 % period) + period) % period;
+  const y1 = (y0 + 1) % period;
+  const v00 = (terrainHash(x0, y0 + seed * 31) & 1023) / 1023;
+  const v10 = (terrainHash(x1, y0 + seed * 31) & 1023) / 1023;
+  const v01 = (terrainHash(x0, y1 + seed * 31) & 1023) / 1023;
+  const v11 = (terrainHash(x1, y1 + seed * 31) & 1023) / 1023;
+  const a = v00 + (v10 - v00) * sx;
+  const b = v01 + (v11 - v01) * sx;
+  return a + (b - a) * sy;
+}
+
+// Prebuilt 512x512 tiling wave-field sheets per (angleIdx, weather, fine, phase) -> 1 pattern fillRect per frame!
 const G4_WAVE_TILES = new Map();
-function getWindWaveTile(angleIdx, weather, fine) {
-  const key = angleIdx + "|" + weather + "|" + (fine ? 1 : 0);
+function getWindWaveTile(angleIdx, weather, fine, phase = GFX_ACTIVE_PHASE) {
+  const ph = phase || "day";
+  const key = angleIdx + "|" + weather + "|" + (fine ? 1 : 0) + "|" + ph;
   let entry = G4_WAVE_TILES.get(key);
   if (entry) return entry;
   const s = fine ? 1 : 0.5;
@@ -14053,51 +14353,72 @@ function getWindWaveTile(angleIdx, weather, fine) {
   const wc = can.getContext("2d");
   wc.imageSmoothingEnabled = false;
 
-  const fineBit = fine ? 128 : 0;
-  const waveSprs = [
-    getSprite("g1_wave", angleIdx | 0 | (0 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 16 | (0 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 0 | (1 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 16 | (1 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 0 | (2 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 16 | (2 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 0 | (3 << 5) | fineBit, spriteScale),
-    getSprite("g1_wave", angleIdx | 16 | (3 << 5) | fineBit, spriteScale)
-  ];
+  const storm = weather === "storm";
+  const calm = weather === "calm";
+  const stormBit = storm ? 256 : 0;
+  const calmBit = calm ? 512 : 0;
+  const fineBit = fine ? 1024 : 0;
+  // Pre-fetch 3 sizes x 4 curves = 12 single-arc whitecap sprites for this wind direction & phase
+  const waveSprs = new Array(12);
+  for (let sz = 0; sz < 3; sz++) {
+    for (let cv = 0; cv < 4; cv++) {
+      const code = angleIdx | (sz << 4) | (cv << 6) | stormBit | calmBit | fineBit;
+      waveSprs[sz * 4 + cv] = getSprite("g1_wave", code, spriteScale, ph);
+    }
+  }
 
-  // Use exact integer grid division of tilePx so the wave sheet tiles seamlessly with 0 seams; count grows with wind strength!
-  const cols = weather === "storm" ? 6 : (weather === "strong" ? 5 : (weather === "calm" ? 3 : 4));
-  const rows = weather === "storm" ? 7 : (weather === "strong" ? 6 : (weather === "calm" ? 4 : 4));
-  const cellW = tilePx / cols;
-  const cellH = tilePx / rows;
+  // Value-noise-warped irregular Poisson-like candidates so there is zero regular grid/row alignment
+  const candidateCount = storm ? 64 : (weather === "strong" ? 44 : (calm ? 14 : 26));
+  const minSep = fine ? (storm ? 46 : 54) : (storm ? 24 : 28);
+  const minSepSq = minSep * minSep;
+  const placed = [];
 
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const cellHash = terrainHash(r + 17, c + 43) & 0xffff;
-      if (weather === "calm" && (cellHash & 1) !== 0) continue;
-      const jx = (((cellHash & 15) - 7.5) / 15) * (cellW * 0.34);
-      const jy = ((((cellHash >> 4) & 15) - 7.5) / 15) * (cellH * 0.34);
-      const rowOff = (r & 1) ? cellW * 0.5 : 0;
-      const px = ((c + 0.5) * cellW + rowOff + jx + tilePx) % tilePx;
-      const py = ((r + 0.5) * cellH + jy + tilePx) % tilePx;
+  for (let i = 0; i < candidateCount * 2 && placed.length < candidateCount; i++) {
+    // Low-discrepancy Halton-like base warped strongly by periodic 2D value noise
+    const h = terrainHash(i * 29 + 11, 97 + angleIdx * 13);
+    let ux = ((i * 0.61803398875 + ((h & 255) / 256) * 0.18) % 1 + 1) % 1;
+    let uy = ((i * 0.75487766625 + (((h >>> 8) & 255) / 256) * 0.18) % 1 + 1) % 1;
+    const warpX = (periodicWaveNoise(ux, uy, 4, 3) - 0.5) * 0.28;
+    const warpY = (periodicWaveNoise(ux, uy, 4, 7) - 0.5) * 0.28;
+    ux = ((ux + warpX) % 1 + 1) % 1;
+    uy = ((uy + warpY) % 1 + 1) % 1;
 
-      let tier = 1;
-      if (weather === "calm") tier = 0;
-      else if (weather === "storm") tier = (cellHash % 3 === 0) ? 2 : 3;
-      else if (weather === "strong") tier = (cellHash & 1) === 0 ? 2 : 1;
-      const spr = waveSprs[(tier << 1) | (cellHash & 1)];
-      if (!spr) continue;
-      const hw = Math.round(spr.width * 0.5);
-      const hh = Math.round(spr.height * 0.5);
-      const dx0 = Math.round(px) - hw;
-      const dy0 = Math.round(py) - hh;
-      // Wrap across tile edges so crests crossing the 512x512 border never clip!
-      for (let oy = -tilePx; oy <= tilePx; oy += tilePx) {
-        if (dy0 + oy + spr.height <= 0 || dy0 + oy >= tilePx) continue;
-        for (let ox = -tilePx; ox <= tilePx; ox += tilePx) {
-          if (dx0 + ox + spr.width <= 0 || dx0 + ox >= tilePx) continue;
-          wc.drawImage(spr, dx0 + ox, dy0 + oy);
-        }
+    // Modulate local wave group spacing/density with smooth value noise so calm patches & wave trains alternate naturally
+    const groupDensity = periodicWaveNoise(ux, uy, 3, 11);
+    if (!storm && groupDensity < (calm ? 0.48 : 0.28)) continue;
+
+    const px = ux * tilePx;
+    const py = uy * tilePx;
+    let tooClose = false;
+    for (let j = 0; j < placed.length; j++) {
+      let dx = Math.abs(px - placed[j].x);
+      let dy = Math.abs(py - placed[j].y);
+      if (dx > tilePx * 0.5) dx = tilePx - dx;
+      if (dy > tilePx * 0.5) dy = tilePx - dy;
+      if (dx * dx + dy * dy < minSepSq) { tooClose = true; break; }
+    }
+    if (tooClose) continue;
+    placed.push({ x: px, y: py });
+
+    // Vary length (3 sizes) and curve (4 variants) smoothly with value noise + hash
+    const szNoise = periodicWaveNoise(ux, uy, 5, 19) * 0.65 + (((h >>> 16) & 15) / 15) * 0.35;
+    let sz = szNoise > 0.66 ? 2 : (szNoise > 0.33 ? 1 : 0);
+    if (weather === "breeze" && sz === 2 && (h & 1)) sz = 1;
+    const cvNoise = periodicWaveNoise(ux, uy, 6, 23);
+    const cv = (Math.floor(cvNoise * 4) + (h & 1)) & 3;
+
+    const spr = waveSprs[sz * 4 + cv];
+    if (!spr) continue;
+    const hw = Math.round(spr.width * 0.5);
+    const hh = Math.round(spr.height * 0.5);
+    const dx0 = Math.round(px) - hw;
+    const dy0 = Math.round(py) - hh;
+    // Wrap across tile edges so crests crossing the 512x512 border never clip!
+    for (let oy = -tilePx; oy <= tilePx; oy += tilePx) {
+      if (dy0 + oy + spr.height <= 0 || dy0 + oy >= tilePx) continue;
+      for (let ox = -tilePx; ox <= tilePx; ox += tilePx) {
+        if (dx0 + ox + spr.width <= 0 || dx0 + ox >= tilePx) continue;
+        wc.drawImage(spr, dx0 + ox, dy0 + oy);
       }
     }
   }
@@ -14106,24 +14427,25 @@ function getWindWaveTile(angleIdx, weather, fine) {
   return entry;
 }
 
-// Warm dithered sun band on the sea toward the sun side (East at dawn, West at dusk) — drawn AFTER sea waves, BEFORE land tiles!
-function drawDawnDuskSeaBand() {
-  const tod = getTimeOfDayInfo();
-  if (!tod.sunSide || tod.sunStrength <= 0.08 || getWeatherState() === "storm") return;
+// Warm dithered sun band on the sea near the horizon side only (East at dawn, West at dusk) — drawn BEFORE waves & land tiles!
+function drawDawnDuskSeaBand(phase = GFX_ACTIVE_PHASE) {
+  if (phase !== "dawn" && phase !== "dusk") return;
+  if (getWeatherState() === "storm") return;
   const s = gfxScale();
   const vw = Math.round(VIEW.W * VIEW_SCALE * s);
   const vh = Math.round(VIEW.H * VIEW_SCALE * s);
   const ox = Math.round(VIEW_OFFSET_X * s);
   const oy = Math.round(VIEW.Y * VIEW_SCALE * s);
-  const strength = tod.sunStrength;
-  const east = tod.sunSide > 0; // +1 = dawn (right/East), -1 = dusk (left/West)
+  const east = phase === "dawn"; // dawn = East (right), dusk = West (left)
   // Dusk uses warm amber-coral-gold (PALETTE 197, 151), dawn uses rose-gold & warm peach (PALETTE 56, 198)
   const innerPal = east ? 56 : 197;
   const outerPal = east ? 198 : 151;
+  // Clean narrow dithered strips strictly near the horizon side (~28% total width)
   const bands = [
-    { frac: 0.25, pal: innerPal, dens: Math.max(2, Math.round(7 * strength)) },
-    { frac: 0.22, pal: outerPal, dens: Math.max(1, Math.round(4 * strength)) },
-    { frac: 0.16, pal: outerPal, dens: Math.max(1, Math.round(2 * strength)) }
+    { frac: 0.08, pal: innerPal, dens: 6 },
+    { frac: 0.08, pal: innerPal, dens: 4 },
+    { frac: 0.07, pal: outerPal, dens: 2 },
+    { frac: 0.05, pal: outerPal, dens: 1 }
   ];
 
   ctx.save();
@@ -14180,17 +14502,18 @@ function drawWindWaves(originX, originY, viewW = VIEW.W, viewH = VIEW.H) {
 }
 
 function drawSeaPattern() {
+  const phase = GFX_ACTIVE_PHASE || "day";
   // 1. 4x4 Bayer-dithered sea depth ramps from TERRAIN_DATA (covers 100% of viewport; fallback only while loading)
   if (!drawSeaDepth()) {
-    ctx.fillStyle = getWeatherState() === "storm" ? PALETTE[219] : PALETTE[16];
+    ctx.fillStyle = remapPaletteHexForPhase(getWeatherState() === "storm" ? 219 : 16, phase);
     ctx.fillRect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
   }
 
-  // 2. Wind-aligned pixel wave crests & whitecaps
-  drawWindWaves(state.camera.x, state.camera.y, VIEW.W, VIEW.H);
+  // 2. Warm dithered sun band on the sea near the horizon side only (East at dawn, West at dusk)
+  drawDawnDuskSeaBand(phase);
 
-  // 3. Warm dithered sun band on the sea toward East (dawn) or West (dusk)
-  drawDawnDuskSeaBand();
+  // 3. Wind-aligned pixel wave crests & whitecaps
+  drawWindWaves(state.camera.x, state.camera.y, VIEW.W, VIEW.H);
 }
 
 // Trace a polygon in screen coordinates
@@ -14223,7 +14546,7 @@ function drawCoastlines() {
   const tileY1 = Math.min(maxTileY, Math.floor((viewTop + VIEW.H / z) / ts));
   const baseX = Math.round(s * (VIEW.W / 2 * VIEW_SCALE + VIEW_OFFSET_X - state.camera.x * z * VIEW_SCALE));
   const baseY = Math.round(s * ((VIEW.Y + VIEW.H / 2) * VIEW_SCALE - state.camera.y * z * VIEW_SCALE));
-  const modeSuffix = "|" + s;
+  const modeSuffix = "|" + s + "|" + (cache.phase || "day");
   let anyModeTiles = false;
   for (const [key, c] of LAND_TILE_CACHES) {
     if (c.tiles.size && key.endsWith(modeSuffix)) { anyModeTiles = true; break; }
@@ -15010,15 +15333,26 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
   const cacheKey = portId + "|" + zKey + "|" + (fine ? 1 : 0);
   if (cacheKey in G4_DISTRICT_LAYOUT_CACHE) return G4_DISTRICT_LAYOUT_CACHE[cacheKey];
   const port = POP1600_PORT_MAP[portId] || PORTS.find((x) => x.id === portId);
-  const pop = port ? getPortPop1600(port) : 0;
-  if (!port || pop <= 0) {
+  if (!port || isHideoutPort(port)) {
+    G4_DISTRICT_LAYOUT_CACHE[cacheKey] = null;
+    return null;
+  }
+  const culture = getPortCulture(port);
+  const isBarbary = culture === "barbary";
+  let pop = getPortPop1600(port);
+  // Barbary ports (Algiers, Tunis, Tripoli, Sale, Bona, etc.) all get a dense hillside casbah block layout
+  if (pop <= 0 && isBarbary) {
+    const imp = getPortImportance(port);
+    pop = imp >= 3 ? 45 : (imp === 2 ? 22 : 16);
+  }
+  if (pop <= 0) {
     G4_DISTRICT_LAYOUT_CACHE[cacheKey] = null;
     return null;
   }
 
   // Ports below 15k keep the normal tier look when the district diameter is smaller than the tier icon width
   const fineRadiusBase = 6 + 1.65 * Math.sqrt(pop);
-  if (pop < 15) {
+  if (pop < 15 && !isBarbary) {
     const mTier = getG4TownMetrics(getPortImportance(port), isInlandRiverPort(port));
     const coreFineWidth = mTier.w * 1.5;
     if (fineRadiusBase * 2 < coreFineWidth) {
@@ -15194,6 +15528,19 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
   const galDy = isConst && port.galataY !== undefined ? (port.galataY - ty) : 0;
   const oppDx = riverBothBanks ? (oppositeBankX - tx) : 0;
   const oppDy = riverBothBanks ? (oppositeBankY - ty) : 0;
+  // Inward uphill vector from harbour anchor (port.x, port.y) into the town core (tx, ty) for casbah hillside layout
+  let inDirX = tx - port.x;
+  let inDirY = ty - port.y;
+  const inDirLen = Math.hypot(inDirX, inDirY);
+  if (inDirLen > 0.25) {
+    inDirX /= inDirLen;
+    inDirY /= inDirLen;
+  } else {
+    inDirX = 0;
+    inDirY = 1;
+  }
+  const latDirX = -inDirY;
+  const latDirY = inDirX;
 
   for (let r = 0; r < gh; r++) {
     const gy = gyMin + r;
@@ -15237,6 +15584,20 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
           const nearHornOrSea = !isTownDryLand(wx, wy - 3.6) || !isTownDryLand(wx, wy + 4.2) || !isTownDryLand(wx + 4.0, wy);
           fillProb = (0.90 - 0.66 * Math.min(1, Math.pow(uP, 0.95))) * (nearHornOrSea ? 1.05 : 0.90);
         }
+      } else if (isBarbary) {
+        // Barbary casbah (Algiers, Tunis, Tripoli, etc.): wide waterfront base climbing densely inland up the hillside
+        const sIn = dx * inDirX + dy * inDirY;
+        const sLat = Math.abs(dx * latDirX + dy * latDirY);
+        const climbR = maxWorldR * 1.08;
+        if (sIn < -maxWorldR * 0.65 || sIn > climbR) continue;
+        const upFrac = Math.max(0, sIn / climbR); // 0 along waterfront -> 1 at upper casbah citadel
+        const halfWidth = maxWorldR * (0.98 - 0.48 * upFrac); // triangular casbah fan narrowing uphill
+        const uCasbah = Math.hypot(sLat / Math.max(2.2, halfWidth), Math.max(0, sIn) / climbR);
+        const dBase = Math.hypot(dx, dy);
+        const uEff = Math.min(uCasbah, dBase / (maxWorldR * 0.92));
+        if (uEff > 1.04) continue;
+        // High core density (0.93 -> 0.28) without coastal-only decay so inland casbah blocks stay tightly packed!
+        fillProb = 0.93 - 0.64 * Math.min(1, Math.pow(uEff, 1.12));
       } else {
         // Seaport / lagoon island city: dense core (88%) around town icon, falling to 22% at edge, hugging the shore
         const d = Math.hypot(dx, dy * 1.08);
@@ -15568,8 +15929,9 @@ registerSprite("g4_district", {
       : (isBarbary ? PALETTE[75] : (culture === "ottoman" ? PALETTE[136] : (culture === "northern" ? PALETTE[134] : PALETTE[124])));
     const blockEdgeCol = culture === "greek"
       ? PALETTE[229]
-      : (isBarbary ? PALETTE[70] : (culture === "ottoman" ? PALETTE[130] : (st.roofOut || st.roofShd)));
-    const streetGroundCol = (culture === "greek" || isBarbary) ? PALETTE[72] : PALETTE[69];
+      : (isBarbary ? PALETTE[71] : (culture === "ottoman" ? PALETTE[130] : (st.roofOut || st.roofShd)));
+    const streetGroundCol = isBarbary ? PALETTE[66] : (culture === "greek" ? PALETTE[72] : PALETTE[69]);
+    const barbaryShadowCol = PALETTE[64]; // crisp dark earth/stone SE cast shadow so white casbah blocks pop on sand
     const outCol = st.wallOut;
 
     const { gw, gh, gxMin, gyMin, grid, blockGrid, altGrid } = lay;
@@ -15590,6 +15952,30 @@ registerSprite("g4_district", {
         }
         if (grid[idx + gw] && blockGrid[idx + gw] !== bId) {
           g.fillRect(x0, y0 + cellPx - px, cellPx, px * 2);
+        }
+      }
+    }
+
+    // Pass 1b: 1 px SE cast shadow on the lower-right side of each white Barbary casbah block so it reads crisply on sand!
+    if (isBarbary) {
+      g.fillStyle = barbaryShadowCol;
+      for (let r = 0; r < gh; r++) {
+        const y0 = oySnap + (gyMin + r) * cellPx;
+        for (let c = 0; c < gw; c++) {
+          const idx = r * gw + c;
+          if (!grid[idx]) continue;
+          const bId = blockGrid[idx];
+          const x0 = oxSnap + (gxMin + c) * cellPx;
+          const sameR = c + 1 < gw && grid[idx + 1] && blockGrid[idx + 1] === bId;
+          const sameB = r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] === bId;
+          const streetR = !sameR && c + 1 < gw && grid[idx + 1] && blockGrid[idx + 1] !== bId;
+          const streetB = !sameB && r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] !== bId;
+          const wDraw = cellPx - (streetR ? px : 0);
+          const hDraw = cellPx - (streetB ? px : 0);
+          if (wDraw <= 0 || hDraw <= 0) continue;
+          if (!sameR) g.fillRect(x0 + wDraw, y0 + px, px, hDraw);
+          if (!sameB) g.fillRect(x0 + px, y0 + hDraw, wDraw, px);
+          if (!sameR && !sameB) g.fillRect(x0 + wDraw, y0 + hDraw, px, px);
         }
       }
     }
@@ -15633,7 +16019,7 @@ registerSprite("g4_district", {
           g.fillStyle = rCol;
           g.fillRect(x0, y0, wDraw, hDraw);
           const nbrCount = (sameL ? 1 : 0) + (sameR ? 1 : 0) + (sameT ? 1 : 0) + (sameB ? 1 : 0);
-          if (isBarbary && nbrCount >= 3 && wDraw >= 3 && hDraw >= 3 && ((c * 7 + r * 13) % 3 === 0)) {
+          if (isBarbary && nbrCount >= 3 && wDraw >= 3 && hDraw >= 3 && ((c * 7 + r * 13) % 4 === 0)) {
             // Shaded interior riad/courtyard well inside whitewashed Maghrebi flat-roof blocks
             g.fillStyle = PALETTE[66];
             g.fillRect(x0 + 1, y0 + 1, 1, 1);
@@ -15647,10 +16033,11 @@ registerSprite("g4_district", {
           }
         }
 
-        // 1 px darker roof shade ONLY along the outer perimeter of the block
+        // 1 px darker roof shade along outer perimeter; for Barbary, lower-right edge gets a crisp dark shadow line!
         g.fillStyle = blockEdgeCol;
         if (!sameT) g.fillRect(x0, y0, wDraw, px);
         if (!sameL) g.fillRect(x0, y0, px, hDraw);
+        g.fillStyle = isBarbary ? PALETTE[66] : blockEdgeCol;
         if (!sameR) g.fillRect(x0 + wDraw - px, y0, px, hDraw);
         if (!sameB) g.fillRect(x0, y0 + hDraw - px, wDraw, px);
       }
@@ -15815,7 +16202,7 @@ function drawMapLandmarks() {
       phase = Math.floor(now * 1.8 + i * 0.7) & 1;
     } else if (lm.kind === "lighthouse") {
       const tod = getTimeOfDayInfo();
-      if (tod.isNight || tod.nightDensity >= 4) {
+      if (tod.isNight || tod.phase === "dusk") {
         // Blink on/off cleanly at night
         phase = ((Math.floor(now * 1.6 + i * 0.9) % 3) !== 0) ? 2 : 0;
       } else {
@@ -15840,10 +16227,10 @@ function drawMapLandmarks() {
 }
 
 // === G4b: Fishing boats, coastal gulls, day/night dither, night lanterns & storms ===
-// 1. Small fishing boat sprite (6-8 px in Fine; Med = lateen sail, Atlantic/North/Baltic = square sail)
+// 1. Small fishing boat sprite (1 px dark hull outline + light cream 3-4 px lateen/square sail in Fine)
 registerSprite("g4_fish_boat", {
-  w: 11,
-  h: 11,
+  w: 12,
+  h: 12,
   draw(g, p, scale = 1) {
     const hdg = ((p && p.hdg) || 0) & 31;
     const rig = (p && p.rig) || "lateen"; // "lateen" or "square"
@@ -15852,86 +16239,126 @@ registerSprite("g4_fish_boat", {
     const v = (p && p.v) || 0;
     const px = 1 / Math.max(0.5, scale);
     const a = (hdg / 32) * Math.PI * 2;
+    const cosA = Math.cos(a);
+    const sinA = Math.sin(a);
+    const cw = Math.max(4, Math.round(12 * scale));
+    const ch = Math.max(4, Math.round(12 * scale));
 
     g.save();
-    g.translate(5.5, 5.5);
+    g.translate(6.0, 6.0);
     g.rotate(a);
     g.lineJoin = "round";
     g.lineCap = "round";
 
-    // Water dark shadow / tiny ripple
-    if (fine) {
-      g.fillStyle = PALETTE[17];
-      g.fillRect(-3.4, 0.7, 6.4, 1.5);
-    }
-
-    // Small wooden skiff hull (~6-7.5 px long in Fine)
-    const hullLen = fine ? (3.5 + (v & 1) * 0.35) : 3.4;
-    const beam = fine ? 1.55 : 1.75;
+    // Hull interior wood fill (~6-7 px long in Fine) — outlined pixel-exact below for a crisp 1 px dark hull outline!
+    const hullLen = fine ? (3.1 + (v & 1) * 0.25) : 3.0;
+    const beam = fine ? 1.35 : 1.55;
     g.beginPath();
     g.moveTo(hullLen, 0);
-    g.quadraticCurveTo(hullLen * 0.35, beam, -hullLen * 0.88, beam * 0.74);
-    g.lineTo(-hullLen * 0.88, -beam * 0.74);
+    g.quadraticCurveTo(hullLen * 0.35, beam, -hullLen * 0.86, beam * 0.72);
+    g.lineTo(-hullLen * 0.86, -beam * 0.72);
     g.quadraticCurveTo(hullLen * 0.35, -beam, hullLen, 0);
     g.closePath();
     g.fillStyle = (v & 1) ? PALETTE[119] : PALETTE[117];
     g.fill();
-    g.strokeStyle = PALETTE[113];
-    g.lineWidth = px * 0.95;
-    g.stroke();
-
     if (fine) {
-      // Sunlit upper gunwale / deck highlight
       g.fillStyle = PALETTE[123];
-      g.fillRect(-hullLen * 0.55, -beam * 0.42, hullLen * 1.05, beam * 0.78);
+      g.fillRect(-hullLen * 0.50, -beam * 0.38, hullLen * 0.95, beam * 0.68);
     }
+    g.restore();
 
-    // Sail: Mediterranean triangular lateen vs Atlantic/Northern small square sail
-    const sailLit = (v === 2) ? PALETTE[60] : PALETTE[14];
-    const sailShd = PALETTE[73];
-    const sparCol = PALETTE[114];
+    // Exact 1-pixel exterior dark hull outline (PALETTE[216] #181410) around the hull silhouette before drawing the sail
+    const hullImg = g.getImageData(0, 0, cw, ch);
+    const hU32 = new Uint32Array(hullImg.data.buffer);
+    const orig = new Uint8Array(cw * ch);
+    for (let i = 0; i < orig.length; i++) {
+      if (hullImg.data[i * 4 + 3] >= 96) orig[i] = 1;
+    }
+    const outU32 = GFX_PALETTE_U32[216]; // deep dark charcoal-sepia hull outline
+    for (let y = 0; y < ch; y++) {
+      const ro = y * cw;
+      for (let x = 0; x < cw; x++) {
+        const idx = ro + x;
+        if (orig[idx]) continue;
+        if (
+          (x > 0 && orig[idx - 1]) ||
+          (x + 1 < cw && orig[idx + 1]) ||
+          (y > 0 && orig[idx - cw]) ||
+          (y + 1 < ch && orig[idx + cw])
+        ) {
+          hU32[idx] = outU32;
+        }
+      }
+    }
+    g.putImageData(hullImg, 0, 0);
+
+    // Light cream sail (PALETTE[62] #F4EAC8 / PALETTE[60] #FCE9BA) rising clearly to the side/above hull (3-4 px in Fine)
+    g.save();
+    g.translate(6.0, 6.0);
+    g.rotate(a);
+    g.lineJoin = "round";
+    g.lineCap = "round";
+
+    // Offset sail slightly toward screen-up (-sinA, -cosA in boat frame) + leeward so it always pops cleanly above the hull!
+    const upX = -sinA * 0.35;
+    const upY = -cosA * 0.95;
+    const sailCream = (v & 1) ? PALETTE[60] : PALETTE[62];
+    const sailShade = PALETTE[58];
+    const sparCol = PALETTE[113];
+
     if (rig === "lateen") {
-      // Slanted lateen yard from low bow sweeping aft & bellied cleanly to leeward
-      const belly = lee * (fine ? 2.15 : 1.9);
+      // Crisp 3-4 px Fine lateen triangle sweeping from bow tack up to high peak
+      const side = lee >= 0 ? 1 : -1;
+      const peakX = -hullLen * 0.65 + upX;
+      const peakY = side * 2.55 + upY * 0.75;
+      const tackX = hullLen * 0.72;
+      const tackY = -side * 0.45;
+      const clewX = -hullLen * 0.45;
+      const clewY = side * 0.85 + upY * 0.35;
+
       g.beginPath();
-      g.moveTo(hullLen * 0.75, -lee * 0.65);
-      g.quadraticCurveTo(0.25, belly * 1.45, -hullLen * 0.85, belly * 1.05);
-      g.lineTo(-0.35, 0);
+      g.moveTo(tackX, tackY);
+      g.lineTo(peakX, peakY);
+      g.quadraticCurveTo(0.25, side * 1.65 + upY * 0.45, clewX, clewY);
       g.closePath();
-      g.fillStyle = sailLit;
+      g.fillStyle = sailCream;
       g.fill();
       if (fine) {
-        g.strokeStyle = sailShd;
-        g.lineWidth = px * 0.75;
+        g.strokeStyle = sailShade;
+        g.lineWidth = px * 0.65;
         g.stroke();
       }
+      // Thin dark wooden lateen yard along upper edge
       g.strokeStyle = sparCol;
-      g.lineWidth = px * 0.9;
+      g.lineWidth = px * 0.85;
       g.beginPath();
-      g.moveTo(hullLen * 0.78, -lee * 0.75);
-      g.lineTo(-hullLen * 0.88, belly * 0.95);
+      g.moveTo(tackX, tackY);
+      g.lineTo(peakX, peakY);
       g.stroke();
     } else {
-      // Small square-rigged fishing boat (Atlantic / North Sea / Baltic)
-      const yardHalf = fine ? 2.55 : 2.35;
-      const swell = fine ? 1.75 : 1.55;
+      // Crisp 3-4 px Fine light cream square sail (Atlantic / North Sea / Baltic)
+      const yardHalf = fine ? 2.15 : 2.0;
+      const swell = fine ? 1.85 : 1.65;
+      const sx0 = -0.35 + upX * 0.5;
+      const sy0 = upY * 0.55;
       g.beginPath();
-      g.moveTo(0.2, -yardHalf);
-      g.quadraticCurveTo(0.2 + swell, 0, 0.2, yardHalf);
-      g.quadraticCurveTo(0.2 + swell * 0.25, 0, 0.2, -yardHalf);
+      g.moveTo(sx0, sy0 - yardHalf);
+      g.quadraticCurveTo(sx0 + swell, sy0, sx0, sy0 + yardHalf);
+      g.lineTo(sx0 - 0.35, sy0 + yardHalf * 0.85);
+      g.lineTo(sx0 - 0.35, sy0 - yardHalf * 0.85);
       g.closePath();
-      g.fillStyle = sailLit;
+      g.fillStyle = sailCream;
       g.fill();
       if (fine) {
-        g.strokeStyle = sailShd;
-        g.lineWidth = px * 0.75;
+        g.strokeStyle = sailShade;
+        g.lineWidth = px * 0.65;
         g.stroke();
       }
       g.strokeStyle = sparCol;
-      g.lineWidth = px * 0.9;
+      g.lineWidth = px * 0.85;
       g.beginPath();
-      g.moveTo(0.15, -yardHalf);
-      g.lineTo(0.15, yardHalf);
+      g.moveTo(sx0 - 0.1, sy0 - yardHalf);
+      g.lineTo(sx0 - 0.1, sy0 + yardHalf);
       g.stroke();
     }
     g.restore();
@@ -16083,8 +16510,8 @@ function drawFishingBoats() {
       const dy = Math.round(scr.y * vs - spr.height * 0.5) / vs;
       ctx.drawImage(spr, dx, dy, lw, lh);
 
-      // Tiny stern lantern dot on fishing boats at night
-      if (tod.isNight) {
+      // Tiny stern lantern dot on fishing boats at night (drawn in bright pass below)
+      if (tod.isNight && false) {
         const pxV = 1 / vs;
         const lx = Math.round((scr.x - Math.cos(heading) * 1.0) * vs) / vs;
         const ly = Math.round((scr.y - Math.sin(heading) * 1.0) * vs) / vs;
@@ -16216,10 +16643,35 @@ function drawGulls() {
   ctx.restore();
 }
 
-// 3. Night-time warm lantern dots in town districts (count by population) & ship stern lanterns (drawn AFTER night dither!)
+// 3. Night lights drawn AFTER the palette-phase remap so they stay bright:
+//    - Town lanterns: 2 px warm yellow with a 1 px dithered orange glow, more in big districts (Venice = dozens in Fine)
+//    - Ship stern lanterns: 2 px bright lantern + warm orange glow
+//    - Lighthouse blink with a 3 px glow
+function drawTownLanternPoint(sx, sy, pxV, fine, twinkle, seed) {
+  if (fine) {
+    // 1 px dithered orange glow around the 2x2 px warm yellow lantern core (checkerboard/dithered cardinal+diagonal points)
+    ctx.fillStyle = PALETTE[194]; // warm orange glow (#F2651D)
+    const p = seed & 1;
+    // Left & right dithered 1 px orange glow
+    ctx.fillRect(sx - pxV, sy + p * pxV, pxV, pxV);
+    ctx.fillRect(sx + pxV * 2, sy + (1 - p) * pxV, pxV, pxV);
+    // Top & bottom dithered 1 px orange glow
+    ctx.fillRect(sx + (1 - p) * pxV, sy - pxV, pxV, pxV);
+    ctx.fillRect(sx + p * pxV, sy + pxV * 2, pxV, pxV);
+  } else {
+    // Retro: 1 px dithered orange glow beside 2 px lantern
+    ctx.fillStyle = PALETTE[194];
+    ctx.fillRect(sx - pxV, sy, pxV, pxV);
+    ctx.fillRect(sx + pxV * 2, sy, pxV, pxV);
+  }
+  // 2 px warm yellow core (2x2 in Fine, 2x1 in Retro)
+  ctx.fillStyle = twinkle ? PALETTE[157] : ((seed & 1) ? PALETTE[155] : PALETTE[153]);
+  ctx.fillRect(sx, sy, pxV * 2, fine ? pxV * 2 : pxV);
+}
+
 function drawTownNightLanterns() {
   const tod = getTimeOfDayInfo();
-  if (!tod.isNight && tod.nightDensity < 6) return;
+  if (!tod.isNight) return;
   const s = gfxScale();
   const z = getMapZoom();
   const fine = s >= 1;
@@ -16250,52 +16702,79 @@ function drawTownNightLanterns() {
       const lx = Math.round(townS.x * vs) / vs;
       const ly = Math.round((townS.y - 1.2) * vs) / vs;
       ctx.fillStyle = PALETTE[194];
-      ctx.fillRect(lx, ly, pxV, pxV);
+      ctx.fillRect(lx, ly, pxV * 2, pxV);
       continue;
     }
 
-    const pop = getPortPop1600(p);
+    const culture = getPortCulture(p);
+    const rawPop = getPortPop1600(p);
+    const pop = rawPop > 0 ? rawPop : (culture === "barbary" ? (getPortImportance(p) >= 3 ? 45 : 20) : 0);
     const lay = pop > 0 ? getG4DistrictLayout(p.id, z, fine) : null;
     if (lay) {
-      // Sample filled district cells deterministically, scaled by population (4 .. 34 warm 1-2 px lanterns)
-      const targetLanterns = Math.min(34, Math.max(4, Math.round(2.5 + 1.45 * Math.sqrt(pop))));
-      const h0 = portHash("lantern_" + p.id);
-      const totalCells = lay.gw * lay.gh;
-      let drawn = 0;
-      const stride = Math.max(3, Math.floor(totalCells / (targetLanterns * 3.2)) | 1);
-      let idx = h0 % totalCells;
-      for (let step = 0; step < totalCells && drawn < targetLanterns; step++) {
-        idx = (idx + stride) % totalCells;
-        if (!lay.grid[idx]) continue;
-        const r = Math.floor(idx / lay.gw);
-        const c = idx - r * lay.gw;
-        const wx = tx + (lay.gxMin + c) * lay.cellWorld;
-        const wy = ty + (lay.gyMin + r) * lay.cellWorld;
-        const ls = worldToScreen(wx, wy);
-        const sx = Math.round(ls.x * vs) / vs;
-        const sy = Math.round(ls.y * vs) / vs;
-        const twinkle = ((Math.floor(now * 2.1 + drawn * 1.7) + drawn) & 7) === 0;
-        const twoPx = fine && ((drawn + (h0 & 3)) % 5 === 0);
-        ctx.fillStyle = twinkle ? PALETTE[156] : ((drawn & 1) ? PALETTE[153] : PALETTE[151]);
-        ctx.fillRect(sx, sy, twoPx ? pxV * 2 : pxV, pxV);
-        drawn++;
+      // Collect filled cells once per layout so big districts (e.g. Venice 170k -> ~46 lanterns in Fine) get dozens of well-spaced lanterns!
+      if (!lay.filledIndices) {
+        const fi = [];
+        for (let ci = 0; ci < lay.grid.length; ci++) {
+          if (lay.grid[ci]) fi.push(ci);
+        }
+        lay.filledIndices = fi;
+      }
+      const filled = lay.filledIndices;
+      if (filled.length > 0) {
+        const targetLanterns = fine
+          ? Math.min(64, Math.max(6, Math.round(4 + 3.2 * Math.sqrt(pop))))
+          : Math.min(24, Math.max(3, Math.round(2 + 1.35 * Math.sqrt(pop))));
+        const count = Math.min(targetLanterns, Math.max(3, Math.floor(filled.length * 0.35)));
+        const h0 = portHash("lantern_" + p.id);
+        // Coprime step across filled cells so lanterns spread evenly across the whole city footprint
+        let stride = Math.max(1, Math.floor(filled.length / count));
+        while (stride > 1 && filled.length % stride === 0) stride++;
+        for (let k = 0; k < count; k++) {
+          const idx = filled[(h0 + k * stride + ((k * 7) % 3)) % filled.length];
+          const r = Math.floor(idx / lay.gw);
+          const c = idx - r * lay.gw;
+          const wx = tx + (lay.gxMin + c) * lay.cellWorld;
+          const wy = ty + (lay.gyMin + r) * lay.cellWorld;
+          const ls = worldToScreen(wx, wy);
+          const sx = Math.round(ls.x * vs) / vs;
+          const sy = Math.round(ls.y * vs) / vs;
+          const twinkle = ((Math.floor(now * 2.0 + k * 1.7) + k) & 7) === 0;
+          drawTownLanternPoint(sx, sy, pxV, fine, twinkle, h0 + k);
+        }
       }
     }
 
-    // Core town icon warm window/quay lanterns (1-4 by port size)
-    const coreCount = Math.min(4, (p.size || 1) + 1);
+    // Core town icon warm window/quay lanterns (2-5 by port size)
+    const coreCount = Math.min(5, (p.size || 1) + 2);
     const hc = portHash("corelan_" + p.id);
     for (let k = 0; k < coreCount; k++) {
-      const ox = (((hc >>> (k * 4)) & 7) - 3.5) * 1.15 * z;
-      const oy = -1.2 * z - (((hc >>> (k * 4 + 2)) & 3) * 0.95 * z);
+      const ox = (((hc >>> (k * 4)) & 7) - 3.5) * 1.25 * z;
+      const oy = -1.1 * z - (((hc >>> (k * 4 + 2)) & 3) * 0.95 * z);
       const sx = Math.round((townS.x + ox) * vs) / vs;
       const sy = Math.round((townS.y + oy) * vs) / vs;
-      ctx.fillStyle = (k === 0) ? PALETTE[155] : PALETTE[152];
-      ctx.fillRect(sx, sy, (fine && k === 0) ? pxV * 2 : pxV, pxV);
+      const twinkle = ((Math.floor(now * 2.2 + k) + k) & 7) === 0;
+      drawTownLanternPoint(sx, sy, pxV, fine, twinkle, hc + k);
+    }
+
+    // Tiny warm lantern on nearby fishing boats at night (drawn after phase remap so bright)
+    if (getWeatherState() !== "storm" && isPortKnown(p)) {
+      const specs = getPortFishingSpecs(p);
+      for (let b = 0; b < specs.length; b++) {
+        const sp = specs[b];
+        const tAng = now * sp.speed + sp.phase;
+        const wx = sp.cx + Math.cos(tAng) * sp.rx;
+        const wy = sp.cy + Math.sin(tAng) * sp.ry;
+        const heading = Math.atan2(Math.cos(tAng) * sp.ry * sp.speed, -Math.sin(tAng) * sp.rx * sp.speed);
+        const scr = worldToScreen(wx, wy);
+        const lx = Math.round((scr.x - Math.cos(heading) * 1.0) * vs) / vs;
+        const ly = Math.round((scr.y - Math.sin(heading) * 1.0) * vs) / vs;
+        ctx.fillStyle = PALETTE[154];
+        ctx.fillRect(lx, ly, pxV, pxV);
+      }
     }
   }
 
-  // Also render bright lighthouse beacon gleam above night dither when lighthouse is in blink-on phase
+  // Lighthouse blink with a 3 px dithered warm orange/amber glow around a bright beacon core
   for (let i = 0; i < MAP_LANDMARKS.length; i++) {
     const lm = MAP_LANDMARKS[i];
     if (lm.kind !== "lighthouse" || lm.wx === undefined) continue;
@@ -16307,10 +16786,27 @@ function drawTownNightLanterns() {
     const beaconY = scr.y - (lm.style === "alexandria" ? 12.2 : 13.4) * (zoomScale / VIEW_SCALE);
     const bx = Math.round(scr.x * vs) / vs;
     const by = Math.round(beaconY * vs) / vs;
-    ctx.fillStyle = PALETTE[152];
-    ctx.fillRect(bx - pxV, by, pxV * 3, pxV * 2);
+
+    // 3 px radius pixel-art dithered glow (outer orange ring r=3, mid amber ring r=2, bright yellow-white 2x2 core)
+    for (let dy = -3; dy <= 4; dy++) {
+      for (let dx = -3; dx <= 4; dx++) {
+        const cxOff = dx - 0.5;
+        const cyOff = dy - 0.5;
+        const dist = Math.hypot(cxOff, cyOff);
+        if (dist > 3.6) continue;
+        if (dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1) continue; // core drawn last
+        // Checkerboard dither in outer 3 px glow halo so it stays crisp pixel art without alpha blur
+        if (dist > 2.1) {
+          if (((dx + dy) & 1) !== 0) continue;
+          ctx.fillStyle = PALETTE[194]; // orange outer glow
+        } else {
+          ctx.fillStyle = ((dx + dy) & 1) === 0 ? PALETTE[152] : PALETTE[195]; // warm gold-amber inner glow
+        }
+        ctx.fillRect(bx + dx * pxV, by + dy * pxV, pxV, pxV);
+      }
+    }
     ctx.fillStyle = PALETTE[158];
-    ctx.fillRect(bx, by, pxV, pxV);
+    ctx.fillRect(bx, by, pxV * 2, pxV * 2);
   }
 
   ctx.restore();
@@ -16318,8 +16814,9 @@ function drawTownNightLanterns() {
 
 function drawShipSternLantern(vx, vy, angle, lookId, z) {
   const tod = getTimeOfDayInfo();
-  if (!tod.isNight && tod.nightDensity < 6) return;
+  if (!tod.isNight) return;
   const s = gfxScale();
+  const fine = s >= 1;
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
   const sternOff = getShipSternOffset(lookId) * (CONFIG.SHIP_SCALE / CONFIG.BATTLE_SHIP_SCALE) * z * 1.35;
@@ -16329,20 +16826,26 @@ function drawShipSternLantern(vx, vy, angle, lookId, z) {
   const sy = Math.round(ly * vs) / vs;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  if (s >= 1) {
-    // Warm amber halo pixel + bright lantern core
-    ctx.fillStyle = PALETTE[150];
-    ctx.fillRect(sx - pxV, sy, pxV * 3, pxV);
-    ctx.fillRect(sx, sy - pxV, pxV, pxV * 3);
+  if (fine) {
+    // 1 px dithered warm orange glow around 2x2 stern lantern
+    ctx.fillStyle = PALETTE[194];
+    ctx.fillRect(sx - pxV, sy, pxV, pxV);
+    ctx.fillRect(sx + pxV * 2, sy + pxV, pxV, pxV);
+    ctx.fillRect(sx + pxV, sy - pxV, pxV, pxV);
+    ctx.fillRect(sx, sy + pxV * 2, pxV, pxV);
+  } else {
+    ctx.fillStyle = PALETTE[194];
+    ctx.fillRect(sx - pxV, sy, pxV, pxV);
   }
+  // 2 px bright warm yellow stern lantern
   ctx.fillStyle = PALETTE[156];
-  ctx.fillRect(sx, sy, pxV, pxV);
+  ctx.fillRect(sx, sy, pxV * 2, fine ? pxV * 2 : pxV);
   ctx.restore();
 }
 
 function drawAllShipSternLanterns() {
   const tod = getTimeOfDayInfo();
-  if (!tod.isNight && tod.nightDensity < 6) return;
+  if (!tod.isNight) return;
   const now = state.animTime;
   const z = getMapZoom();
   for (let i = 0; i < state.aiShips.length; i++) {
@@ -16359,11 +16862,10 @@ function drawAllShipSternLanterns() {
   drawShipSternLantern(ps.x, ps.y + pBob, state.ship.angle, pLook, z);
 }
 
-// 4. Ordered 4x4 Bayer dither overlay for dawn/dusk/night & storm overcast + 1 px dithered diagonal rain streaks + lightning flash
+// 4. Storm rain streaks + lightning flash (NO full-screen Bayer night/overcast screen-door grid!)
 function drawDayNightAndStormOverlay(x = VIEW.X, y = VIEW.Y, w = VIEW.W, h = VIEW.H) {
-  const tod = getTimeOfDayInfo();
   const weather = getWeatherState();
-  const isStorm = weather === "storm";
+  if (weather !== "storm") return;
   const s = gfxScale();
   const fine = s >= 1;
   const ox = Math.round((VIEW_OFFSET_X + x * VIEW_SCALE) * s);
@@ -16375,66 +16877,44 @@ function drawDayNightAndStormOverlay(x = VIEW.X, y = VIEW.Y, w = VIEW.W, h = VIE
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
 
-  // A) Ordered 4x4 Bayer dark night-blue dither (PALETTE[202] = #1A2442, never alpha blur)
-  let darkDens = tod.nightDensity;
-  let darkPal = 202; // crisp dark night-blue in PALETTE
-  if (isStorm && darkDens < 4) {
-    // Storm overcast slate-blue Bayer dither during daytime
-    darkDens = 4;
-    darkPal = 221; // #2A3042 dark storm slate-blue
-  } else if (isStorm && darkDens > 0) {
-    darkDens = Math.min(13, darkDens + 2);
+  // Storm diagonal rain streaks: prebuilt 512x512 1 px dithered diagonal rain tile scrolled along wind direction
+  const now = state.animTime;
+  const windCos = Math.cos(state.wind.angle);
+  let slantBucket = Math.round(windCos * 3.2);
+  if (slantBucket === 0) slantBucket = windCos >= 0 ? 2 : -2;
+  slantBucket = Math.max(-4, Math.min(4, slantBucket));
+  const rainEntry = getStormRainTile(slantBucket, fine, GFX_ACTIVE_PHASE || "day");
+  const fallSpeed = fine ? 520 : 260;
+  const slant = slantBucket * 0.18;
+  const shiftY = Math.round(now * fallSpeed) & 511;
+  const shiftX = Math.round(now * fallSpeed * slant) & 511;
+
+  if (rainEntry.pat) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, ox + shiftX, oy + shiftY);
+    ctx.fillStyle = rainEntry.pat;
+    ctx.fillRect(-shiftX, -shiftY, vw, vh);
+    ctx.restore();
   }
 
-  if (darkDens > 0) {
-    const entry = getBayerPatternTile(darkPal, darkDens);
-    if (entry.pat) {
-      ctx.fillStyle = entry.pat;
+  // Rare 1-2 frame lightning flash + jagged bolt in storm
+  if (state.lightningFlashFrames > 0) {
+    const flashDens = state.lightningFlashFrames >= 2 ? 7 : 4;
+    const flashEntry = getBayerPatternTile(211, flashDens); // #F2F7FF pale lightning ice-white
+    if (flashEntry.pat) {
+      ctx.fillStyle = flashEntry.pat;
       ctx.fillRect(ox, oy, vw, vh);
     }
-  }
-
-  // B) Storm diagonal rain streaks: prebuilt 256x256 1 px dithered diagonal rain tile scrolled along wind direction
-  if (isStorm) {
-    const now = state.animTime;
-    const windCos = Math.cos(state.wind.angle);
-    let slantBucket = Math.round(windCos * 3.2);
-    if (slantBucket === 0) slantBucket = windCos >= 0 ? 2 : -2;
-    slantBucket = Math.max(-4, Math.min(4, slantBucket));
-    const rainEntry = getStormRainTile(slantBucket, fine);
-    const fallSpeed = fine ? 520 : 260;
-    const slant = slantBucket * 0.18;
-    const shiftY = Math.round(now * fallSpeed) & 511;
-    const shiftX = Math.round(now * fallSpeed * slant) & 511;
-
-    if (rainEntry.pat) {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, ox + shiftX, oy + shiftY);
-      ctx.fillStyle = rainEntry.pat;
-      ctx.fillRect(-shiftX, -shiftY, vw, vh);
-      ctx.restore();
-    }
-
-    // C) Rare 1-2 frame dithered lightning flash + jagged bolt in storm
-    if (state.lightningFlashFrames > 0) {
-      const flashDens = state.lightningFlashFrames >= 2 ? 7 : 4;
-      const flashEntry = getBayerPatternTile(211, flashDens); // #F2F7FF pale lightning ice-white
-      if (flashEntry.pat) {
-        ctx.fillStyle = flashEntry.pat;
-        ctx.fillRect(ox, oy, vw, vh);
-      }
-      // Crisp 1-2 px pixel lightning bolt near upper horizon
-      const boltSeed = Math.floor(state.animTime * 4) + 17;
-      let bx = ox + Math.round(vw * (0.28 + ((terrainHash(boltSeed, 31) & 63) / 63) * 0.44));
-      let by = oy;
-      const boltEnd = oy + Math.round(vh * 0.42);
-      ctx.fillStyle = PALETTE[14];
-      for (let step = 0; by < boltEnd && step < 96; step++) {
-        const jitter = ((terrainHash(step, boltSeed) & 3) - 1);
-        bx += jitter;
-        by += 2;
-        ctx.fillRect(bx, by, fine ? 2 : 1, 2);
-      }
+    const boltSeed = Math.floor(state.animTime * 4) + 17;
+    let bx = ox + Math.round(vw * (0.28 + ((terrainHash(boltSeed, 31) & 63) / 63) * 0.44));
+    let by = oy;
+    const boltEnd = oy + Math.round(vh * 0.42);
+    ctx.fillStyle = PALETTE[14];
+    for (let step = 0; by < boltEnd && step < 96; step++) {
+      const jitter = ((terrainHash(step, boltSeed) & 3) - 1);
+      bx += jitter;
+      by += 2;
+      ctx.fillRect(bx, by, fine ? 2 : 1, 2);
     }
   }
 
@@ -16503,8 +16983,9 @@ function drawPorts() {
       continue;
     }
 
-    // 2a. Shore-hugging population district for POP1600 cities (cached per port x zoom x mode via getSprite)
-    if (getPortPop1600(p) > 0) {
+    // 2a. Shore-hugging population district for POP1600 cities & Barbary casbah ports (cached per port x zoom x mode x phase via getSprite)
+    const culture = getPortCulture(p);
+    if (getPortPop1600(p) > 0 || culture === "barbary") {
       const lay = getG4DistrictLayout(p.id, z, fine);
       if (lay) {
         const distSpr = getSprite("g4_district", { portId: p.id, z, fine }, s);
@@ -16519,7 +17000,6 @@ function drawPorts() {
     }
 
     // 2b. Pixel-art town core icon by culture & port importance (river ports one tier smaller)
-    const culture = getPortCulture(p);
     const imp = getPortImportance(p);
     const river = isInlandRiverPort(p);
     const v = portHash(p.id) & 3;
@@ -22573,6 +23053,10 @@ function drawBattleScreen() {
   const eFlash = Math.max(0, Math.min(1, ((b.enemyFlashUntil || 0) - nowMs) / 220));
   const shakeRem = (b.shakeUntil || 0) - nowMs;
 
+  const todB = getTimeOfDayInfo();
+  const prevPhaseB = GFX_ACTIVE_PHASE;
+  GFX_ACTIVE_PHASE = todB.phase || "day";
+
   ctx.save();
   if (state.screenShake && shakeRem > 0) {
     const mag = (shakeRem / 210) * 1.65;
@@ -22581,26 +23065,26 @@ function drawBattleScreen() {
     ctx.translate(sx, sy);
   }
 
-  // 1. Open sea water and shared wind-driven wave crests
+  // 1. Open sea water and shared wind-driven wave crests (remapped by palette phase)
   if (getWeatherState() === "storm") {
-    ctx.fillStyle = PALETTE[221];
+    ctx.fillStyle = remapPaletteHexForPhase(221, GFX_ACTIVE_PHASE);
     ctx.fillRect(0, 0, 320, 200);
   } else {
     const seaGrad = ctx.createLinearGradient(0, 0, 0, 200);
-    seaGrad.addColorStop(0.0, PALETTE[20]);
-    seaGrad.addColorStop(0.5, PALETTE[23]);
-    seaGrad.addColorStop(1.0, PALETTE[35]);
+    seaGrad.addColorStop(0.0, remapPaletteHexForPhase(20, GFX_ACTIVE_PHASE));
+    seaGrad.addColorStop(0.5, remapPaletteHexForPhase(23, GFX_ACTIVE_PHASE));
+    seaGrad.addColorStop(1.0, remapPaletteHexForPhase(35, GFX_ACTIVE_PHASE));
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 0, 320, 200);
   }
 
+  drawDawnDuskSeaBand(GFX_ACTIVE_PHASE);
   drawWindWaves(0, 0, 320, 200);
-  drawDawnDuskSeaBand();
 
   // Arena boundary escape line (with brief battle-entry highlight)
   const enterRem = state.battleEnterAnimUntil - nowMs;
   traceRoundedRect(6, 20, 308, 156, 6);
-  ctx.strokeStyle = enterRem > 0 ? CPC.FADED_RED : PALETTE[38];
+  ctx.strokeStyle = enterRem > 0 ? CPC.FADED_RED : remapPaletteHexForPhase(38, GFX_ACTIVE_PHASE);
   ctx.lineWidth = enterRem > 0 ? 1.5 : 1.0;
   ctx.stroke();
 
@@ -22669,8 +23153,9 @@ function drawBattleScreen() {
   }
   ctx.restore();
 
-  // 2c. Day/night & storm dither + ship stern lanterns at night
+  // 2c. Storm rain/lightning + ship stern lanterns at night (drawn AFTER phase remap so lanterns & HUD stay bright!)
   drawDayNightAndStormOverlay(0, 0, 320, 200);
+  GFX_ACTIVE_PHASE = prevPhaseB;
   drawShipSternLantern(b.player.x, b.player.y, b.player.angle, getShipLook(state.ship.type, getPlayerFactionId(), null), 1.35);
   drawShipSternLantern(b.enemy.x, b.enemy.y, b.enemy.angle, getShipLook(b.enemy.type, b.enemy.faction, b.enemy.ref && b.enemy.ref.famousId), 1.35);
 
@@ -26604,21 +27089,119 @@ function drawDebugOverlay() {
   }
 }
 
+// Offscreen buffer + cached 64x64 4x4 Bayer alpha masks for smooth ~8%-of-day phase transitions
+let phaseTransitionCanvas = null;
+let phaseTransitionCtx = null;
+const G4_PHASE_MASK_PATS = new Map();
+
+function getPhaseTransitionMaskPattern(targetCtx, density) {
+  const d = Math.max(1, Math.min(15, density | 0));
+  let entry = G4_PHASE_MASK_PATS.get(d);
+  if (!entry) {
+    const can = document.createElement("canvas");
+    can.width = 64;
+    can.height = 64;
+    const mc = can.getContext("2d");
+    const img = mc.createImageData(64, 64);
+    const u32 = new Uint32Array(img.data.buffer);
+    for (let y = 0; y < 64; y++) {
+      const bRow = (y & 3) << 2;
+      const ro = y * 64;
+      for (let x = 0; x < 64; x++) {
+        u32[ro + x] = BAYER_4X4[bRow | (x & 3)] < d ? 0xff000000 : 0;
+      }
+    }
+    mc.putImageData(img, 0, 0);
+    entry = { can, pat: targetCtx.createPattern(can, "repeat") };
+    G4_PHASE_MASK_PATS.set(d, entry);
+  }
+  return entry.pat;
+}
+
+function drawMapWorldForPhase(phase) {
+  const prev = GFX_ACTIVE_PHASE;
+  GFX_ACTIVE_PHASE = phase || "day";
+  try {
+    drawSeaPattern();
+    drawCoastlines();
+    drawMapLandmarks();
+    drawPorts();
+    drawFishingBoats();
+    drawAiShips();
+    drawPlayerShip();
+    drawGulls();
+  } finally {
+    GFX_ACTIVE_PHASE = prev;
+  }
+}
+
 function drawMapAndHud() {
+  const tod = getTimeOfDayInfo();
+  const s = gfxScale();
+
   ctx.save();
   ctx.beginPath();
   ctx.rect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
   ctx.clip();
 
-  drawSeaPattern();
-  drawCoastlines();
-  drawMapLandmarks();
-  drawPorts();
-  drawFishingBoats();
-  drawAiShips();
-  drawPlayerShip();
-  drawGulls();
+  if (tod.transition && tod.transition.density > 0 && tod.transition.density < 16) {
+    // 1) Draw the old phase cleanly onto the main scene canvas
+    drawMapWorldForPhase(tod.transition.fromPhase);
+
+    // 2) Draw the new phase into the transition buffer, mask through a 4x4 Bayer mask whose density grows over the transition, and composite!
+    const fullW = Math.round(SCREEN_W * s);
+    const fullH = Math.round(SCREEN_H * s);
+    if (!phaseTransitionCanvas || phaseTransitionCanvas.width !== fullW || phaseTransitionCanvas.height !== fullH) {
+      phaseTransitionCanvas = document.createElement("canvas");
+      phaseTransitionCanvas.width = fullW;
+      phaseTransitionCanvas.height = fullH;
+      phaseTransitionCtx = phaseTransitionCanvas.getContext("2d");
+    }
+    const ox = Math.round((VIEW_OFFSET_X + VIEW.X * VIEW_SCALE) * s);
+    const oy = Math.round(VIEW.Y * VIEW_SCALE * s);
+    const vw = Math.round(VIEW.W * VIEW_SCALE * s);
+    const vh = Math.round(VIEW.H * VIEW_SCALE * s);
+
+    const savedCtx = ctx;
+    ctx = phaseTransitionCtx;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(ox, oy, vw, vh);
+    applyGfxViewTransform();
+    ctx.beginPath();
+    ctx.rect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
+    ctx.clip();
+    drawMapWorldForPhase(tod.transition.toPhase);
+    ctx.restore();
+
+    const pat = getPhaseTransitionMaskPattern(phaseTransitionCtx, tod.transition.density);
+    if (pat) {
+      phaseTransitionCtx.save();
+      phaseTransitionCtx.setTransform(1, 0, 0, 1, 0, 0);
+      phaseTransitionCtx.globalCompositeOperation = "destination-in";
+      phaseTransitionCtx.fillStyle = pat;
+      phaseTransitionCtx.fillRect(ox, oy, vw, vh);
+      phaseTransitionCtx.restore();
+    }
+
+    ctx = savedCtx;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(phaseTransitionCanvas, ox, oy, vw, vh, ox, oy, vw, vh);
+    ctx.restore();
+  } else {
+    // Clean single-phase draw: zero screen-door dither outside transitions!
+    drawMapWorldForPhase(tod.phase || "day");
+  }
+
+  // Storm rain/lightning + bright night lights + labels + widgets drawn AFTER phase remap so they stay bright!
+  const prevPh = GFX_ACTIVE_PHASE;
+  GFX_ACTIVE_PHASE = tod.phase || "day";
   drawDayNightAndStormOverlay(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
+  GFX_ACTIVE_PHASE = prevPh;
+
   drawTownNightLanterns();
   drawAllShipSternLanterns();
   drawPortLabels();

@@ -94,7 +94,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, registerSprite, getSprite, pixelizeSprite, clearSpriteCache, nearestPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, GFX_PHASE_NAMES, GFX_PHASE_REMAP, GFX_PHASE_REMAP_U32, remapPaletteIndexForPhase, remapPaletteHexForPhase, registerSprite, getSprite, pixelizeSprite, remapPixelizedCanvasToPhase, clearSpriteCache, nearestPaletteIndex, snapPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, MAP_LANDMARKS, getPortFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -105,9 +105,9 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - DUEL       (startDuel, exitDuel, handleDuelKey, cycleDebugDuelCostume, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, duelDrawSkyAndSea, duelDrawEnemyShipBg, duelDrawDeckAndMast, drawDuelScreen, drawDuelFencer, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
-   - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, SEA_BAYER_INDICES, SEA_STORM_BAYER_INDICES, BAYER_4X4, SEA_BAYER_LUT, SEA_STORM_BAYER_LUT, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, LAND_UNIFIED_RAMP, LAND_UPLAND_RAMP, terrainValueNoise, smoothCoastlinePoints, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isVisibleWaterAt, isTownDryLand, isConstantinopleEuropeanLand, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, strokeShadedCliffEdges, blitTileSprite, buildLandTile, getLandTile, getLandTileCache, prebuildLandTileCache, drawLandTileFallback, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, getTimeOfDayInfo, getWeatherState, cycleDebugTimeOfDay, cycleDebugWeather, drawWindWaves, drawDawnDuskSeaBand, drawSeaPattern, drawCoastlines, G4_DISTRICT_LAYOUT_CACHE, getG4DistrictLayout, drawMapLandmarks, drawFishingBoats, drawGulls, drawTownNightLanterns, drawShipSternLantern, drawDayNightAndStormOverlay, drawPorts, resolvePortLabelOverlaps, drawPortLabels)
+   - MAP        (COAST_POLYGONS, RIVER_LINES, LAND_GRID, TERRAIN, SEA_DEPTH_COLOURS, SEA_BAYER_INDICES, SEA_STORM_BAYER_INDICES, BAYER_4X4, SEA_BAYER_LUT_BY_PHASE, SEA_STORM_BAYER_LUT_BY_PHASE, BIOME_TINTS, TERRAIN_GLYPH_COLOURS, VEGETATION_COLOURS, LAND_UNIFIED_RAMP, LAND_UPLAND_RAMP, terrainValueNoise, smoothCoastlinePoints, decodeTerrainData, buildSeaDepthCanvas, buildLandTintCanvas, buildRiverLinesFromData, buildLandCollisionGrid, stampRiversIntoTerrainGrid, pointInPolygon, distanceSqToSegment, isPointNearRiver, getRiverAt, canShipEnterRiver, isVisibleWaterAt, isTownDryLand, isConstantinopleEuropeanLand, isPointOnLandPrecise, isPointOnLand, isHullOnLand, VIEW, worldToScreen, screenToWorld, strokeShadedCliffEdges, blitTileSprite, buildLandTile, getLandTile, getLandTileCache, prebuildLandTileCache, drawLandTileFallback, clearLandTiles, drawLandTintInto, drawRiversInto, terrainRowWorldY, terrainHash, drawTerrainGlyphs, drawVegetationGlyph, getTimeOfDayInfo, getWeatherState, cycleDebugTimeOfDay, cycleDebugWeather, periodicWaveNoise, getWindWaveTile, drawWindWaves, drawDawnDuskSeaBand, drawSeaPattern, drawCoastlines, G4_DISTRICT_LAYOUT_CACHE, getG4DistrictLayout, drawMapLandmarks, drawFishingBoats, drawGulls, drawTownLanternPoint, drawTownNightLanterns, drawShipSternLantern, drawDayNightAndStormOverlay, drawPorts, resolvePortLabelOverlaps, drawPortLabels)
    - SAILING    (clearHeldKeys, normalizeAngle, updateAiShips, getAdriaticSpeedMultiplier, getPlayerSpeedPerkFactor, computeWindEfficiency, updateWindAndWaves, clampShipToWorld, isHullBlockedForPlayer, settleDailyUpkeep, updateSimulation, quantizeHeading32, getOaredPennantIndex, getShipLeeSide, isWindFromAhead, getSailStageFromLevel, getWakeStageFromSpeed, getOarSpriteState, drawOaredShipWaterFx, drawOaredShipSprite, drawSailShipSprite, assertSailShipSpritesAllHeadings, resolveFlagId, getShipMainmastOffset, getShipSternOffset, drawPeriodFlag, drawAiShips, drawPlayerShip)
-   - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, buildModalBackground, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render)
+   - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, drawRoundedPanel, drawHeadingRule, drawCoinIcon, drawUiButton, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, activateNationScreen, activateSpecialty, activateTitleButton, drawTitleScreen, drawSpecialtyScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, drawHudNotice, getChartCache, getMinimapZoomLevel, getMinimapWorldSize, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, drawHUD, drawPauseOverlay, drawMenuModal, drawWrappedText, drawPortScreen, drawHideoutCove, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, getModalBgKey, buildModalBackground, getPhaseTransitionMaskPattern, drawMapWorldForPhase, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render)
    - MAIN LOOP  (loop, startMainLoop)
    ========================================================================== */
 
@@ -13371,40 +13371,35 @@ registerSprite("g1_wave", {
     for (let i = 0; i <= steps; i++) {
       const u = (i / steps) * 2 - 1; // -1..+1 along crest
       const us = u + skew * (1 - u * u);
-      const bow = (1 - us * us) * archPx; // bows cleanly downwind at center
+      const bow = (1 - us * us) * archPx;
       const along = u * halfCrestPx;
       const sx = Math.round(cx + tx * along + wx * (bow + 1.15));
       const sy = Math.round(cy + ty * along + wy * (bow + 1.15));
       putPx(sx, sy, troughCol);
     }
 
-    // 2. Single-arc 1 pxdithered foam tail trailing behind the crest along the wind (upwind -w -> breaking crest at +bow)
+    // 2. Single-arc 1 px dithered foam tail continuing smoothly from one tip of the curved crest downwind (comma/swoosh — NEVER a T/Y fork!)
     if (!calm) {
-      const tailLenPx = Math.round((storm ? [4, 7, 10][sz] : [2, 4, 6][sz]) * (fine ? 1.0 : 0.65));
+      const tailLenPx = Math.round((storm ? [4, 6, 9][sz] : [2, 3, 5][sz]) * (fine ? 1.0 : 0.70));
       const foamMid = storm ? PALETTE[232] : PALETTE[46];
       const foamDim = storm ? PALETTE[229] : PALETTE[24];
+      const tipSign = (curv & 2) ? 1 : -1; // alternate left/right crest tip so curves vary naturally
+      const tipAlong = tipSign * halfCrestPx;
       for (let d = 1; d <= tailLenPx; d++) {
-        // 1 px ordered dithered tail along center + slight taper near crest
-        if ((d & 1) === 0 && d > 2) continue;
+        // Strict 1 px dithered foam tail (every odd step; never solid bar)
+        if ((d & 1) === 0) continue;
         const frac = d / Math.max(1, tailLenPx);
-        const col = frac < 0.45 ? foamMid : foamDim;
-        const offU = ((curv & 2) ? 0.35 : -0.35) * frac;
-        const fx = Math.round(cx + tx * offU + wx * (archPx - 0.8 - d));
-        const fy = Math.round(cy + ty * offU + wy * (archPx - 0.8 - d));
+        const col = frac < 0.5 ? foamMid : foamDim;
+        // Continue tangentially from the crest tip & curve gently downwind (-w behind breaking crest or +w? Prompt: "trailing downwind (1 px dithered)")
+        // Crest breaks downwind (+w at center bow -> 0 at tips), and tail trails downwind (+w) from the tip in a smooth C-curve!
+        const flare = tipSign * d * 0.22;
+        const fx = Math.round(cx + tx * (tipAlong + flare) + wx * (d * 0.92));
+        const fy = Math.round(cy + ty * (tipAlong + flare) + wy * (d * 0.92));
         putPx(fx, fy, col);
-        // Slightly wider foam wake right behind larger crests (1 px dithered, never branching out)
-        if (fine && sz >= 1 && d <= (storm ? 4 : 2) && (d & 1) === 1) {
-          const side = (d === 1 ? 1.1 : -1.1);
-          putPx(
-            Math.round(cx + tx * side + wx * (archPx - 0.9 - d)),
-            Math.round(cy + ty * side + wy * (archPx - 0.9 - d)),
-            foamDim
-          );
-        }
       }
     }
 
-    // 3. Short curved white stroke crest (single clean curve, bright center tapering at tips)
+    // 3. Short curved white stroke crest (single clean curve, bowing downwind at center)
     const crestBright = calm ? PALETTE[26] : (storm ? PALETTE[14] : (sz >= 1 ? PALETTE[14] : PALETTE[47]));
     const crestTip = calm ? PALETTE[24] : (storm ? PALETTE[233] : PALETTE[46]);
     for (let i = 0; i <= steps; i++) {
@@ -13418,7 +13413,7 @@ registerSprite("g1_wave", {
       const py = Math.round(cy + ty * along + wy * bow);
       putPx(px, py, col);
       // 2 px thick crest center on medium/large storm & strong whitecaps in Fine
-      if (fine && !calm && !isTip && (storm || sz === 2) && Math.abs(u) < 0.48) {
+      if (fine && !calm && !isTip && (storm || sz === 2) && Math.abs(u) < 0.45) {
         putPx(Math.round(cx + tx * along + wx * (bow - 0.85)), Math.round(cy + ty * along + wy * (bow - 0.85)), crestBright);
       }
     }
@@ -16229,8 +16224,8 @@ function drawMapLandmarks() {
 // === G4b: Fishing boats, coastal gulls, day/night dither, night lanterns & storms ===
 // 1. Small fishing boat sprite (1 px dark hull outline + light cream 3-4 px lateen/square sail in Fine)
 registerSprite("g4_fish_boat", {
-  w: 12,
-  h: 12,
+  w: 14,
+  h: 14,
   draw(g, p, scale = 1) {
     const hdg = ((p && p.hdg) || 0) & 31;
     const rig = (p && p.rig) || "lateen"; // "lateen" or "square"
@@ -16241,18 +16236,18 @@ registerSprite("g4_fish_boat", {
     const a = (hdg / 32) * Math.PI * 2;
     const cosA = Math.cos(a);
     const sinA = Math.sin(a);
-    const cw = Math.max(4, Math.round(12 * scale));
-    const ch = Math.max(4, Math.round(12 * scale));
+    const cw = Math.max(4, Math.round(14 * scale));
+    const ch = Math.max(4, Math.round(14 * scale));
 
     g.save();
-    g.translate(6.0, 6.0);
+    g.translate(7.0, 7.6);
     g.rotate(a);
     g.lineJoin = "round";
     g.lineCap = "round";
 
     // Hull interior wood fill (~6-7 px long in Fine) — outlined pixel-exact below for a crisp 1 px dark hull outline!
-    const hullLen = fine ? (3.1 + (v & 1) * 0.25) : 3.0;
-    const beam = fine ? 1.35 : 1.55;
+    const hullLen = fine ? (3.3 + (v & 1) * 0.25) : 3.2;
+    const beam = fine ? 1.45 : 1.65;
     g.beginPath();
     g.moveTo(hullLen, 0);
     g.quadraticCurveTo(hullLen * 0.35, beam, -hullLen * 0.86, beam * 0.72);
@@ -16292,34 +16287,32 @@ registerSprite("g4_fish_boat", {
     }
     g.putImageData(hullImg, 0, 0);
 
-    // Light cream sail (PALETTE[62] #F4EAC8 / PALETTE[60] #FCE9BA) rising clearly to the side/above hull (3-4 px in Fine)
+    // Light cream sail (PALETTE[62] #FFFCEE / PALETTE[60] #FFF3C7) rising clearly 3-4 px above the hull in screen space!
     g.save();
-    g.translate(6.0, 6.0);
-    g.rotate(a);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
     g.lineJoin = "round";
     g.lineCap = "round";
 
-    // Offset sail slightly toward screen-up (-sinA, -cosA in boat frame) + leeward so it always pops cleanly above the hull!
-    const upX = -sinA * 0.35;
-    const upY = -cosA * 0.95;
     const sailCream = (v & 1) ? PALETTE[60] : PALETTE[62];
-    const sailShade = PALETTE[58];
+    const sailShade = PALETTE[57];
     const sparCol = PALETTE[113];
+    const cx = 7.0;
+    const cy = 7.6;
+    const dirSign = cosA >= 0 ? 1 : -1;
 
     if (rig === "lateen") {
-      // Crisp 3-4 px Fine lateen triangle sweeping from bow tack up to high peak
-      const side = lee >= 0 ? 1 : -1;
-      const peakX = -hullLen * 0.65 + upX;
-      const peakY = side * 2.55 + upY * 0.75;
-      const tackX = hullLen * 0.72;
-      const tackY = -side * 0.45;
-      const clewX = -hullLen * 0.45;
-      const clewY = side * 0.85 + upY * 0.35;
+      // Crisp ~4 px Fine light cream lateen triangle rising unmistakably above the wooden skiff hull regardless of heading!
+      const tackX = cx + dirSign * 2.4;
+      const tackY = cy - 0.5;
+      const peakX = cx - dirSign * 2.1;
+      const peakY = cy - 4.5;
+      const clewX = cx - dirSign * 1.1;
+      const clewY = cy - 0.7;
 
       g.beginPath();
       g.moveTo(tackX, tackY);
       g.lineTo(peakX, peakY);
-      g.quadraticCurveTo(0.25, side * 1.65 + upY * 0.45, clewX, clewY);
+      g.quadraticCurveTo(cx + dirSign * 0.4, cy - 2.3, clewX, clewY);
       g.closePath();
       g.fillStyle = sailCream;
       g.fill();
@@ -16336,16 +16329,16 @@ registerSprite("g4_fish_boat", {
       g.lineTo(peakX, peakY);
       g.stroke();
     } else {
-      // Crisp 3-4 px Fine light cream square sail (Atlantic / North Sea / Baltic)
-      const yardHalf = fine ? 2.15 : 2.0;
-      const swell = fine ? 1.85 : 1.65;
-      const sx0 = -0.35 + upX * 0.5;
-      const sy0 = upY * 0.55;
+      // Crisp ~3.6x3.6 px Fine light cream small square sail rising cleanly above the hull (Atlantic / North Sea / Baltic)
+      const sw = fine ? 3.5 : 3.2;
+      const sh = fine ? 3.6 : 3.3;
+      const topY = cy - 4.3;
+      const leftX = cx - sw * 0.5;
       g.beginPath();
-      g.moveTo(sx0, sy0 - yardHalf);
-      g.quadraticCurveTo(sx0 + swell, sy0, sx0, sy0 + yardHalf);
-      g.lineTo(sx0 - 0.35, sy0 + yardHalf * 0.85);
-      g.lineTo(sx0 - 0.35, sy0 - yardHalf * 0.85);
+      g.moveTo(leftX, topY);
+      g.lineTo(leftX + sw, topY);
+      g.quadraticCurveTo(leftX + sw + dirSign * 0.65, topY + sh * 0.55, leftX + sw * 0.92, topY + sh);
+      g.lineTo(leftX + sw * 0.08, topY + sh);
       g.closePath();
       g.fillStyle = sailCream;
       g.fill();
@@ -16357,8 +16350,8 @@ registerSprite("g4_fish_boat", {
       g.strokeStyle = sparCol;
       g.lineWidth = px * 0.85;
       g.beginPath();
-      g.moveTo(sx0 - 0.1, sy0 - yardHalf);
-      g.lineTo(sx0 - 0.1, sy0 + yardHalf);
+      g.moveTo(leftX - 0.15, topY);
+      g.lineTo(leftX + sw + 0.15, topY);
       g.stroke();
     }
     g.restore();
@@ -26997,7 +26990,7 @@ function getModalBgKey() {
     state.lang,
     state.day,
     tod.phase,
-    tod.nightDensity,
+    (tod.transition ? tod.transition.density : 0),
     getWeatherState(),
     state.gold,
     state.crew,
@@ -27099,15 +27092,15 @@ function getPhaseTransitionMaskPattern(targetCtx, density) {
   let entry = G4_PHASE_MASK_PATS.get(d);
   if (!entry) {
     const can = document.createElement("canvas");
-    can.width = 64;
-    can.height = 64;
+    can.width = 256;
+    can.height = 256;
     const mc = can.getContext("2d");
-    const img = mc.createImageData(64, 64);
+    const img = mc.createImageData(256, 256);
     const u32 = new Uint32Array(img.data.buffer);
-    for (let y = 0; y < 64; y++) {
+    for (let y = 0; y < 256; y++) {
       const bRow = (y & 3) << 2;
-      const ro = y * 64;
-      for (let x = 0; x < 64; x++) {
+      const ro = y * 256;
+      for (let x = 0; x < 256; x++) {
         u32[ro + x] = BAYER_4X4[bRow | (x & 3)] < d ? 0xff000000 : 0;
       }
     }

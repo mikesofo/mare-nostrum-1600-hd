@@ -24513,7 +24513,7 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   }
 }
 
-function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, culture, isMalta, isVenice, isConst, isVillage, hasSecondRidge, rng) {
+function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, culture, isMalta, isVenice, isConst, isVillage, pop, hasSecondRidge, rng) {
   // Light daytime atmospheric hinterland + sunlit foreground hills (phase-remapped for dawn/dusk/night)
   let farLit = 232, farShd = 230, farOut = 228;
   let midLit = 48, midShd = 30, midOut = 32;
@@ -24559,8 +24559,8 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     return waterTopU - h * mouthFade;
   };
 
-  const slopeEndU = isVillage ? (culture === "greek" ? 298 : 268) : 362;
-  const slopeFadeStartU = isVillage ? (culture === "greek" ? 250 : 212) : 318;
+  const slopeEndU = isVillage ? (culture === "greek" ? 298 : 268) : (isConst ? 452 : Math.min(390, Math.max(276, 14 + Math.round(362 * Math.min(1, 0.30 + 0.12 * Math.log2(Math.max(1, pop) / 10))) + 62)));
+  const slopeFadeStartU = slopeEndU - (isVillage ? 48 : 44);
   const slopeY = (ux) => {
     const nx = ux / unitW;
     const fade = ux <= slopeFadeStartU ? 1 : Math.max(0, 1 - (ux - slopeFadeStartU) / (slopeEndU - slopeFadeStartU));
@@ -24571,18 +24571,19 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     } else if (culture === "northern") {
       h = 6.5 + Math.max(0, (0.60 - nx) * 12.5) + Math.sin(nx * 9.0 + pSeed2) * 1.0;
     } else if (isConst) {
-      const h1 = Math.exp(-Math.pow((nx - 0.22) / 0.22, 2)) * 27.0;
-      const h2 = Math.exp(-Math.pow((nx - 0.52) / 0.20, 2)) * 22.5;
-      h = 6.5 + Math.max(h1, h2) + Math.sin(nx * 14.0) * 1.1;
+      const h1 = Math.exp(-Math.pow((nx - 0.20) / 0.22, 2)) * 27.0;
+      const h2 = Math.exp(-Math.pow((nx - 0.50) / 0.22, 2)) * 24.0;
+      const h3 = Math.exp(-Math.pow((nx - 0.80) / 0.16, 2)) * 20.5;
+      h = 6.5 + Math.max(h1, h2, h3) + Math.sin(nx * 14.0) * 1.1;
     } else if (culture === "greek") {
-      const choraPeak = Math.exp(-Math.pow((nx - 0.23) / 0.20, 2)) * (isVillage ? 20.5 : 27.0);
-      const millRidge = Math.exp(-Math.pow((nx - 0.54) / 0.17, 2)) * 16.0;
+      const choraPeak = Math.exp(-Math.pow((nx - 0.23) / 0.22, 2)) * (isVillage ? 20.5 : 27.0);
+      const millRidge = Math.exp(-Math.pow((nx - 0.54) / 0.18, 2)) * 16.0;
       h = 5.5 + Math.max(choraPeak, millRidge);
     } else if (culture === "barbary") {
-      const kasbah = Math.max(0, 1 - Math.abs(nx - 0.24) / 0.38) * 28.0;
+      const kasbah = Math.max(0, 1 - Math.abs(nx - 0.28) / 0.44) * 28.0;
       h = 5.5 + kasbah + Math.sin(nx * 11.0 + pSeed1) * 1.2;
     } else {
-      const rise = Math.exp(-Math.pow((nx - 0.25) / 0.30, 2)) * (hasSecondRidge ? 25.5 : (isVillage ? 15.5 : 21.5));
+      const rise = Math.exp(-Math.pow((nx - 0.30) / 0.36, 2)) * (hasSecondRidge ? 25.5 : (isVillage ? 15.5 : 21.5));
       h = 5.5 + rise + Math.sin(nx * 10.2 + pSeed1) * 1.4;
     }
     return waterTopU - h * fade;
@@ -25107,26 +25108,49 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
     const c1 = Math.round(houseTotal * 0.34);
     rowCounts = [houseTotal - c1 - c2, c1, c2];
   } else {
-    const c3 = Math.round(houseTotal * 0.19);
+    const c3 = Math.round(houseTotal * 0.21);
     const c2 = Math.round(houseTotal * 0.24);
     const c1 = Math.round(houseTotal * 0.27);
     rowCounts = [houseTotal - c1 - c2 - c3, c1, c2, c3];
   }
 
   const stepFracs = numRows === 1 ? [0] : (numRows === 2 ? [0, 0.45] : (numRows === 3 ? [0, 0.35, 0.66] : [0, 0.25, 0.49, 0.72]));
-  const tierScales = isVenice ? [1.0, 0.92] : [1.0, 0.87, 0.77, 0.69];
-  const baseWidths = culture === "northern" ? [7.2, 8.0, 8.8, 9.8, 10.8] : [7.2, 8.4, 9.6, 10.8, 11.8];
+  const tierScales = isVenice ? [1.0, 0.92] : [1.0, 0.88, 0.78, 0.70];
+  const baseWidths = culture === "northern" ? [7.6, 8.6, 9.6, 10.6, 11.6] : [7.8, 9.2, 10.6, 11.8, 12.8];
   const baseHeights = culture === "northern" ? [9.4, 12.2, 10.4, 13.6, 11.2, 12.8] : [7.6, 10.8, 8.5, 12.4, 9.4, 11.5];
 
-  const townLeftU = isVenice ? 10 : (isVillage ? 62 : 16);
-  const maxRightLimit = isVenice ? 304 : (isConst ? 268 : (isVillage ? 190 : (culture === "northern" ? 236 : 292)));
+  // Town span as fraction of horizontal space between left margin and fortress headland
+  const townLeftU = isVenice ? 10 : 14;
+  const fortLeftEdgeU = isVillage ? 388 : 376;
+  const spanFrac = isVenice ? 0.84 : Math.max(0.30, Math.min(1.00, 0.30 + 0.12 * Math.log2(Math.max(1, pop) / 10)));
+  const targetSpanU = Math.max(54, (fortLeftEdgeU - townLeftU) * spanFrac);
+  const targetRightU = townLeftU + targetSpanU;
+
+  // Ottoman cypresses tucked strictly inside the town span (never scattered on empty hill)
+  if (culture === "ottoman") {
+    const cypSpanEnd = isConst ? 436 : targetRightU - 6;
+    const cypCount = isConst ? 16 : (isVillage ? 3 : Math.max(5, Math.round(targetSpanU / 32)));
+    for (let ci = 0; ci < cypCount; ci++) {
+      const ux = townLeftU + 6 + (ci / Math.max(1, cypCount - 1)) * Math.max(18, cypSpanEnd - townLeftU - 12) + (rng() - 0.5) * 6;
+      const sy = slopeY(ux);
+      const uy = sy + (waterTopU - sy) * (0.20 + rng() * 0.40);
+      const cx = Math.round(ux * sc), by = Math.round(uy * sc), hPx = Math.max(5, Math.round((7.5 + rng() * 4.0) * sc));
+      setPx(cx, by, 114);
+      for (let dy = 1; dy <= hPx; dy++) {
+        const hw = Math.max(0, Math.round(Math.sin((dy / hPx) * Math.PI * 0.88) * (1.7 * sc)));
+        for (let dx = -hw; dx <= hw; dx++) {
+          setPx(cx + dx, by - dy, (dx === -hw || dx === hw || dy === hPx) ? 80 : (dx <= 0 ? 83 : 81));
+        }
+      }
+    }
+  }
 
   const rowYAt = (r, ux, uhRef = 8.5) => {
     if (isVenice) return r === 0 ? quayTopU + 0.4 : quayTopU - 5.8;
     const sy = slopeY(ux);
     const avail = Math.max(7.5, quayTopU - sy);
     if (r === 0) {
-      const cliffLift = (culture === "greek" || culture === "barbary") ? Math.max(0, (1 - (ux - townLeftU) / 115) * 2.2) : 0;
+      const cliffLift = (culture === "greek" || culture === "barbary") ? Math.max(0, (1 - (ux - townLeftU) / Math.max(90, targetSpanU * 0.7)) * 2.2) : 0;
       return quayTopU + 0.4 - cliffLift;
     }
     const minClimb = r * (culture === "northern" ? 4.3 : 5.6);
@@ -25134,41 +25158,60 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
     return Math.max(sy + uhRef * 0.62, rawY);
   };
 
-  // Pre-build packed horizontal layouts per row so roofs overlap with zero empty gaps
+  // Spread rows across targetSpanU (spacing from rowSpan / housesPerRow, small 0-3 px gaps, never > 1 house)
   const rowItems = [];
   let maxTownRightU = townLeftU + 40;
   for (let r = 0; r < numRows; r++) {
-    const cnt = rowCounts[r];
+    const cnt = Math.max(1, rowCounts[r]);
     const tScale = tierScales[r];
-    const insetU = r * (isVenice ? 2.5 : 4.5);
-    let curX = townLeftU + insetU;
+    const insetFrac = r === 0 ? 0 : (isVenice ? 0.03 : Math.min(0.09, 0.03 * r));
+    const rowStartU = townLeftU + targetSpanU * insetFrac;
+    const rowEndU = isConst && r >= 2 ? 372 : (targetRightU - targetSpanU * insetFrac);
+    const rowSpanU = Math.max(24, rowEndU - rowStartU);
+    const cellU = rowSpanU / cnt;
     const items = [];
     for (let i = 0; i < cnt; i++) {
       const seedIdx = r * 37 + i * 7 + (cnt & 3);
-      const uw = baseWidths[(seedIdx + i) % baseWidths.length] * (r === 0 ? 1.0 : tScale * 1.04);
+      const baseW = baseWidths[(seedIdx + i) % baseWidths.length] * (r === 0 ? 1.0 : tScale * 1.05);
+      // Random 0-3 px gap (in native pixels: 0..1.5 u in Fine, 0..3 u in Retro), clamped < one house width
+      const gapU = Math.min(baseW * 0.45, (rng() * 3.0) / sc);
+      const jitterU = (i === 0 || i === cnt - 1) ? 0 : (rng() - 0.5) * Math.min(1.0, cellU * 0.10);
+      const ux = rowStartU + i * cellU + jitterU;
+      const uw = Math.min(baseW * 1.90, Math.max(baseW * 0.78, cellU - gapU + (isVenice ? 0.9 : 0.25)));
       const uh = baseHeights[(seedIdx + i * 3) % baseHeights.length] * tScale;
-      items.push({ ux: curX, uw, uh, seedIdx });
-      const overlap = 0.81 + ((i * 5 + r) % 3) * 0.04;
-      const alley = (i > 0 && i < cnt - 1 && (i % (isVenice ? 7 : 5)) === 3) ? 2.2 : 0;
-      const splitGap = (isConst && i === Math.floor(cnt * 0.60)) ? 10.0 : 0;
-      curX += uw * overlap + alley + splitGap;
+      items.push({ ux, uw, uh, seedIdx });
     }
-    const naturalEnd = items.length > 0 ? items[items.length - 1].ux + items[items.length - 1].uw : curX;
-    const availSpan = maxRightLimit - insetU - (townLeftU + insetU);
-    if (naturalEnd > maxRightLimit - insetU && naturalEnd > townLeftU + insetU + 10) {
-      const compress = availSpan / (naturalEnd - (townLeftU + insetU));
-      for (let i = 0; i < items.length; i++) {
-        items[i].ux = townLeftU + insetU + (items[i].ux - (townLeftU + insetU)) * compress;
+    for (let i = 1; i < cnt; i++) {
+      const gap = items[i].ux - (items[i - 1].ux + items[i - 1].uw);
+      const maxGapU = Math.min(items[i - 1].uw * 0.65, 3.0 / sc);
+      if (gap > maxGapU) {
+        items[i - 1].uw += (gap - maxGapU);
+      } else if (gap < -items[i - 1].uw * 0.32) {
+        items[i - 1].uw = Math.max(4.5, items[i].ux - items[i - 1].ux + 1.0);
       }
     }
-    const finalEnd = items.length > 0 ? items[items.length - 1].ux + items[items.length - 1].uw : curX;
+    items[cnt - 1].uw = Math.max(items[cnt - 1].uw * 0.85, Math.min(items[cnt - 1].uw * 1.25, rowEndU - items[cnt - 1].ux));
+    const finalEnd = items[cnt - 1].ux + items[cnt - 1].uw;
     if (finalEnd > maxTownRightU) maxTownRightU = finalEnd;
     rowItems.push(items);
   }
 
-  const townSpanActual = Math.max(36, maxTownRightU - townLeftU);
-  const lmPrimaryX = townLeftU + townSpanActual * (isVenice ? 0.44 : (culture === "greek" ? 0.46 : 0.40));
-  const lmSecondaryX = townLeftU + townSpanActual * 0.74;
+  // Constantinople special: hazier Galata suburb row continuing BEHIND the harbour-mouth fortress (x ~368..438)
+  const galataItems = [];
+  if (isConst) {
+    let gx = 368;
+    for (let gi = 0; gi < 9; gi++) {
+      const seedIdx = 211 + gi * 11;
+      const uw = (8.8 + (gi % 3) * 1.3) * 0.76;
+      const uh = (9.4 + ((gi * 3) % 4) * 1.1) * 0.76;
+      galataItems.push({ ux: gx, uw, uh, seedIdx });
+      gx += uw * 0.90 + (rng() * 0.9);
+    }
+  }
+
+  const townSpanActual = Math.max(40, maxTownRightU - townLeftU);
+  const lmPrimaryX = townLeftU + townSpanActual * (isVenice ? 0.42 : (culture === "greek" ? 0.41 : 0.39));
+  const lmSecondaryX = townLeftU + townSpanActual * 0.75;
 
   // Barbary crenellated kasbah curtain wall wrapping mid-slope behind lower rows
   if (culture === "barbary" && !isVillage) {
@@ -25201,12 +25244,37 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
 
   // Draw rows strictly back-to-front, embedding landmarks inside the rows (not floating above)
   let houseSeq = 0;
+  if (isConst && galataItems.length > 0) {
+    const stGalata = getG6HazedStyle(st, 2);
+    // Hazier Galata Tower crowning the slope behind the harbour-mouth fortress (away from flagpole at 405 u)
+    const gtx = 390, gty = slopeY(gtx) + 8.5;
+    markSpan(gtx - 5, gtx + 5);
+    drawBoxU(gtx - 4.2, gty - 19.5, 8.4, 19.5, stGalata.wallLit, stGalata.wallShd, stGalata.wallOut, fine);
+    drawBoxU(gtx - 4.7, gty - 21.5, 9.4, 2.1, stGalata.wallLit, stGalata.wallShd, stGalata.wallOut, false);
+    drawPitchedRoofU(gtx - 4.5, gty - 21.5, 9.0, 6.8, stGalata.domeLit, stGalata.domeShd, stGalata.domeOut, 0.3);
+    recordWin(gtx - 1.1, gty - 20.4, false);
+    for (let gi = 0; gi < galataItems.length; gi++) {
+      const it = galataItems[gi];
+      const gyBase = Math.min(quayTopU - 11.2, slopeY(it.ux + it.uw * 0.5) + 11.4 + (gi % 2) * 1.8);
+      const lightWin = (gi % 3) === 1;
+      drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stGalata, it.ux, gyBase, it.uw, it.uh, 0.74, it.seedIdx, lightWin, recordWin, markSpan);
+    }
+  }
+
   const lmEmbedRow = Math.min(numRows - 1, 1);
   for (let r = numRows - 1; r >= 0; r--) {
     const hazeSteps = r === 0 ? 0 : (r === 1 ? 1 : 2);
     const stRow = getG6HazedStyle(st, hazeSteps);
     const tScale = tierScales[r];
     const items = rowItems[r];
+
+    if (isConst && r === 3) {
+      const stM3 = getG6HazedStyle(st, 2);
+      const m3x = townLeftU + townSpanActual * 0.19;
+      drawConstMosque(m3x, rowYAt(3, m3x, 9.5) + 1.2, 20, 9.2, 2, stM3);
+      const m3bx = townLeftU + townSpanActual * 0.83;
+      drawConstMosque(m3bx, rowYAt(3, m3bx, 9.0) + 1.2, 18, 8.6, 2, stM3);
+    }
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -25223,22 +25291,21 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
 
     if (isConst && r === 2) {
       const stM2 = getG6HazedStyle(st, 1);
-      drawConstMosque(townLeftU + 56, rowYAt(2, townLeftU + 56, 10) + 1.4, 22, 9.8, 4, stM2);
-      drawDomeU(townLeftU + 108, rowYAt(2, townLeftU + 108, 8) - 3.5, 5.2, 4.0, stM2.domeLit, stM2.domeShd, stM2.domeOut, 151);
-      const gx = Math.min(maxTownRightU - 14, townLeftU + townSpanActual * 0.82);
-      const gy = rowYAt(2, gx, 12) + 2.2;
-      markSpan(gx - 5, gx + 5);
-      drawBoxU(gx - 4.4, gy - 20.5, 8.8, 20.5, 73, 69, 64, fine);
-      drawBoxU(gx - 4.8, gy - 22.6, 9.6, 2.2, 74, 70, 64, false);
-      drawPitchedRoofU(gx - 4.6, gy - 22.6, 9.2, 7.0, st.domeLit, st.domeShd, st.domeOut, 0.3);
-      recordWin(gx - 1.2, gy - 21.4, true);
+      const m2x = townLeftU + townSpanActual * 0.42;
+      drawConstMosque(m2x, rowYAt(2, m2x, 10.5) + 1.4, 24, 10.4, 4, stM2);
+      const d1x = townLeftU + townSpanActual * 0.30;
+      drawDomeU(d1x, rowYAt(2, d1x, 8) - 3.5, 5.2, 4.0, stM2.domeLit, stM2.domeShd, stM2.domeOut, 151);
+      const d2x = townLeftU + townSpanActual * 0.56;
+      drawDomeU(d2x, rowYAt(2, d2x, 8) - 3.2, 4.8, 3.8, stM2.domeLit, stM2.domeShd, stM2.domeOut, 151);
     }
     if (isConst && r === 1) {
-      drawConstMosque(townLeftU + 148, rowYAt(1, townLeftU + 148, 9) + 1.2, 18, 8.8, 2, st);
+      const m1x = townLeftU + townSpanActual * 0.69;
+      drawConstMosque(m1x, rowYAt(1, m1x, 9.5) + 1.2, 20, 9.2, 2, st);
     }
-    if (!isConst && numRows >= 4 && r === 2) {
+    if (!isConst && pop >= 100 && r === Math.min(numRows - 1, 2) && (numRows >= 3 || (isVenice && r === 1))) {
       const stLm2 = getG6HazedStyle(st, 1);
-      drawG6HarbourLandmark(ops, sc, fine, culture, isMalta, isVenice, isVillage, pop, isConst, stLm2, 1, lmSecondaryX, rowYAt(2, lmSecondaryX, 10) + 1.2, recordWin, markSpan);
+      const lm2Y = isVenice ? (quayTopU - 4.2) : (rowYAt(r, lmSecondaryX, 10) + 1.2);
+      drawG6HarbourLandmark(ops, sc, fine, culture, isMalta, isVenice, isVillage, pop, isConst, stLm2, 1, lmSecondaryX, lm2Y, recordWin, markSpan);
     }
     if (!isConst && r === lmEmbedRow) {
       const lmY = isVenice ? (quayTopU - 2.2) : (rowYAt(lmEmbedRow, lmPrimaryX, 10.5) + 1.4);
@@ -25249,8 +25316,8 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
   // Greek island windmills along the ridge right of the town cluster
   if (culture === "greek") {
     const millCount = isVillage ? 2 : 3;
-    const millStart = Math.max(isVillage ? 168 : 196, maxTownRightU + 16);
-    const millStep = isVillage ? 22 : 24;
+    const millStart = Math.min(324, Math.max(maxTownRightU + 14, 154));
+    const millStep = isVillage ? 20 : 22;
     for (let mi = 0; mi < millCount; mi++) {
       const mx = millStart + mi * millStep;
       const my = slopeY(mx) + 5.8;
@@ -25275,11 +25342,11 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
     }
   }
 
-  // Cultural waterfront buildings adjacent to the town along the quay
+  // Cultural waterfront buildings integrated at the right end of the town span
   let waterfrontRightU = maxTownRightU;
   if (culture === "ottoman" && !isVillage) {
-    const ax = Math.min(264, maxTownRightU + 3);
-    const aw = isConst ? 52 : 40;
+    const aw = isConst ? 48 : 36;
+    const ax = isConst ? (maxTownRightU - aw - 4) : Math.min(336, maxTownRightU + 2);
     const arches = isConst ? 4 : 3;
     markSpan(ax, ax + aw);
     drawBoxU(ax, quayTopU - 8.2, aw, 8.8, 73, 69, 64, fine);
@@ -25290,12 +25357,12 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
       fillRectPx((cx - archW * 0.28) * sc, (quayTopU - 4.8) * sc, (archW * 0.56) * sc, 5.0 * sc, 113);
       drawDomeU(cx, quayTopU - 4.8, archW * 0.28, 2.0, 114, 112, 64, -1);
     }
-    waterfrontRightU = ax + aw;
+    waterfrontRightU = Math.max(maxTownRightU, ax + aw);
   } else if (culture === "northern" && !isVillage) {
-    const baseWx = Math.min(258, maxTownRightU + 3);
+    const baseWx = Math.min(316, maxTownRightU - 16);
     for (let wi = 0; wi < 2; wi++) {
-      const wx = baseWx + wi * 20;
-      const ww = 18.5, wh = 13.0;
+      const wx = baseWx + wi * 19;
+      const ww = 18.0, wh = 13.0;
       markSpan(wx, wx + ww);
       drawBoxU(wx, quayTopU - wh, ww, wh, wi === 0 ? st.wallLit : st.wallAltLit, st.wallShd, st.wallOut, fine);
       drawPitchedRoofU(wx, quayTopU - wh, ww, 6.2, st.roofLit, st.roofShd, st.roofOut, 0.6);
@@ -25305,7 +25372,7 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
       drawLine1Px(cx * sc, (quayTopU - wh - 3.6) * sc, (cx + 4.5) * sc, (quayTopU - wh - 3.6) * sc, 113);
       if (fine) drawLine1Px((cx + 4.2) * sc, (quayTopU - wh - 3.6) * sc, (cx + 4.2) * sc, (quayTopU - 3.0) * sc, 69);
       if (wi === 0) recordWin(wx + 3.2, quayTopU - wh + 3.5, true);
-      waterfrontRightU = wx + ww;
+      waterfrontRightU = Math.max(waterfrontRightU, wx + ww);
     }
   }
   return { townLeftU, maxTownRightU, waterfrontRightU };
@@ -25357,8 +25424,9 @@ function drawG6HarbourQuay(ops, pw, sc, fine, culture, isMalta, isVillage, st, w
   };
 
   if (isVillage) {
-    drawStoneBand(224, quayTopU, waterTopU + 0.4, 72, 68, 66, 65);
-    const jx = 132, jw = 68, jy = waterTopU + 2.6;
+    const vilMoleW = Math.min(228, Math.max(134, Math.round(waterfrontRightU + 22)));
+    drawStoneBand(vilMoleW, quayTopU, waterTopU + 0.4, 72, 68, 66, 65);
+    const jx = Math.max(82, vilMoleW - 42), jw = 64, jy = waterTopU + 2.6;
     fillRectPx(jx * sc, jy * sc, jw * sc, 2.2 * sc, 119);
     strokeRect1Px(jx * sc, jy * sc, jw * sc, 2.2 * sc, 113);
     for (let pxU = jx + 4; pxU < jx + jw - 2; pxU += 9) {
@@ -25368,10 +25436,10 @@ function drawG6HarbourQuay(ops, pw, sc, fine, culture, isMalta, isVillage, st, w
     for (let px = Math.round(jx * sc); px < Math.min(pw, Math.round((jx + jw) * sc)); px++) {
       shoreWaterY[px] = Math.round((jy + 6.6) * sc);
     }
-    return 224;
+    return vilMoleW;
   }
 
-  const moleW = Math.min(332, Math.max(182, Math.round(waterfrontRightU + (culture === "northern" ? 30 : 28))));
+  const moleW = Math.min(392, Math.max(168, Math.round(waterfrontRightU + (culture === "northern" ? 26 : 24))));
   const qTop = isMalta ? 61 : (culture === "northern" ? 73 : 75);
   const qFace = isMalta ? 57 : (culture === "northern" ? 68 : 71);
   const qShd = isMalta ? 55 : (culture === "northern" ? 66 : 68);
@@ -25559,7 +25627,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
 
     const { slopeY } = drawG6HarbourHills(
       ops, pw, sc, fine, unitW, waterTopU, waterTopPx,
-      culture, isMalta, isVenice, isConst, isVillage, hasSecondRidge, rng
+      culture, isMalta, isVenice, isConst, isVillage, pop, hasSecondRidge, rng
     );
 
     if (culture === "greek") {
@@ -25576,23 +25644,6 @@ function getG6HarbourBannerEntry(p, vw, vh) {
             setPx(px, py, 64);
             setPx(px, py + 1, (px & 1) ? 72 : 69);
             if (fine) setPx(px, py + 2, 67);
-          }
-        }
-      }
-    }
-
-    if (culture === "ottoman") {
-      const cypCount = isConst ? 14 : (isVillage ? 4 : 8);
-      for (let ci = 0; ci < cypCount; ci++) {
-        const ux = 16 + (ci / Math.max(1, cypCount - 1)) * (unitW * 0.66) + (rng() - 0.5) * 12;
-        const sy = slopeY(ux);
-        const uy = sy + (waterTopU - sy) * (0.18 + rng() * 0.42);
-        const cx = Math.round(ux * sc), by = Math.round(uy * sc), hPx = Math.max(5, Math.round((7.5 + rng() * 4.0) * sc));
-        setPx(cx, by, 114);
-        for (let dy = 1; dy <= hPx; dy++) {
-          const hw = Math.max(0, Math.round(Math.sin((dy / hPx) * Math.PI * 0.88) * (1.7 * sc)));
-          for (let dx = -hw; dx <= hw; dx++) {
-            setPx(cx + dx, by - dy, (dx === -hw || dx === hw || dy === hPx) ? 80 : (dx <= 0 ? 83 : 81));
           }
         }
       }

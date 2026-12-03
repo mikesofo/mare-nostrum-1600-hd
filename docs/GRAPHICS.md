@@ -118,6 +118,15 @@ Sprite at Fine: 12x8 px on the map, 48x32 in UI. Retro: simplified automatically
   culture where cheap (turban, ruff, Nordic hat).
 - **G8 Duel:** convert the cartoon duel to pixel art with the same rules (keep the poses and
   animation code, redraw figures and stage through `getSprite`).
+  Also for Step 7F/7G: a fortress on the shore inside the battle arena (by culture, reusing
+  the G6 fortress designs, damage states 0-3, guns flashing from embrasures), a town wall and
+  gate backdrop for the assault duel (by culture), and small escort ship sprites trailing the
+  flagship on the map at close zoom.
+  Also for Step 7H (sneaking into a town): a top-down night town by culture (streets, roofs,
+  walls, squares, doors of tavern / smuggler / governor marked with small signs), the cloaked
+  captain (4 directions, walk / creep, 2-3 frames), guards with lanterns (4 directions,
+  culture uniforms), light pools and dithered sight cones, a detection meter in the HUD, and a
+  night street backdrop for the guard duel. Likely its own part (G8c).
 - **G9 Treasure maps, chart, minimap:** parchment with stipple-hatched land, shore shading strokes,
   portolan rhumb lines from a 16-point compass rose (fleur-de-lis north), small mountains, trees,
   a tiny ship, sometimes a sea monster; torn notches, burnt corner, water stain, fold creases;

@@ -24142,33 +24142,35 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
     for (let x = x0; x <= x1; x++) reflectMask[x] = 1;
   };
 
-  // 1. Distant hazy rock ridges flanking the narrow open-sea mouth (center mouth x ~204..268 u)
+  // 1. Distant hazy rock ridges flanking the open-sea cove mouth (center mouth x ~198..264 u)
   for (let px = 0; px < pw; px++) {
     const ux = px / sc;
     let dyTop = waterTopU + 2;
-    if (ux < 214) {
-      const f = ux < 176 ? 1 : (214 - ux) / 38;
+    if (ux < 208) {
+      const f = ux < 168 ? 1 : (208 - ux) / 40;
       dyTop = waterTopU - (14 + Math.sin(ux * 0.065) * 4.5 + Math.cos(ux * 0.13) * 2.0) * f;
-    } else if (ux > 258) {
-      const f = ux > 296 ? 1 : (ux - 258) / 38;
+    } else if (ux > 254) {
+      const f = ux > 294 ? 1 : (ux - 254) / 40;
       dyTop = waterTopU - (15 + Math.sin(ux * 0.06 + 1.2) * 4.8 + Math.cos(ux * 0.12) * 2.2) * f;
     }
     if (dyTop < waterTopU) {
       const y0 = Math.max(2, Math.round(dyTop * sc));
       setPx(px, y0, 68);
+      const midR = Math.round((y0 + waterTopPx) * 0.55);
       for (let py = y0 + 1; py <= waterTopPx; py++) {
-        setPx(px, py, BAYER_4X4[((py & 3) << 2) | (px & 3)] < 7 ? 70 : 72);
+        const c = py < midR - 1 ? 72 : (py > midR + 1 ? 70 : (BAYER_4X4[((py & 3) << 2) | (px & 3)] < 8 ? 70 : 72));
+        setPx(px, py, c);
       }
     }
   }
 
-  // 2. Narrow inlet water: darker sea at the mouth -> turquoise mid -> dithered sandy bottom shallows
+  // 2. Inlet water: darker sea at the mouth -> turquoise mid -> dithered sandy bottom shallows
   for (let py = waterTopPx; py < ph; py++) {
     const t = (py - waterTopPx) / Math.max(1, ph - 1 - waterTopPx);
     const bRow = (py & 3) << 2;
     for (let px = 0; px < pw; px++) {
       const ux = px / sc;
-      const mouthDist = Math.abs(ux - 236) / (68 + t * 110);
+      const mouthDist = Math.abs(ux - 231) / (76 + t * 124);
       let c;
       if (t < 0.18) {
         c = BAYER_4X4[bRow | (px & 3)] < Math.round(t * 54) ? 21 : 17; // darker deep sea at mouth
@@ -24179,7 +24181,6 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
         const d = Math.round(((t - 0.44) / 0.22) * 16 + mouthDist * 4);
         c = BAYER_4X4[bRow | (px & 3)] < Math.min(16, d) ? 38 : 36;    // bright turquoise shallows
       } else {
-        // Sandy bottom dithered through clear turquoise shallows (subtle near channel center, richer near shoals)
         const d = Math.min(13, Math.round(((t - 0.66) / 0.34) * 9 + mouthDist * 7));
         c = BAYER_4X4[bRow | (px & 3)] < d ? 53 : 38;
       }
@@ -24187,38 +24188,30 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
     }
   }
 
-  // 3. Small sandy beach crescent at the inner right/head of the cove (x: 112..372 u) before foreground cliffs
-  const beachYAt = (ux) => {
-    if (ux < 108 || ux > 376) return unitH + 4;
-    const norm = (ux - 252) / 124;
-    return waterTopU + 6.5 + (1 - norm * norm) * 14.5 - (ux > 240 ? (ux - 240) * 0.08 : 0);
-  };
-  // Note: beach sits on the inner shore; left half (198..272) stays open water channel from mouth to foreground!
-  for (let px = Math.round(112 * sc); px <= Math.round(372 * sc); px++) {
+  // 3. Wide sandy beach crescent across the cove (x: 84..394 u) with open channel mouth at x ~198..232 u
+  for (let px = Math.round(84 * sc); px <= Math.round(394 * sc); px++) {
     const ux = px / sc;
-    // Cove beach shelf sits on the sheltered inner curve (x: 116..368, y: waterTopU - 1.5 .. beachEdgeY)
-    const channelIndent = Math.exp(-Math.pow((ux - 212) / 42, 2)) * 15.5;
+    const channelIndent = Math.exp(-Math.pow((ux - 213) / 28, 2)) * 15.8;
     const sandTopU = waterTopU - 2.2;
-    const sandWaterU = waterTopU + 15.8 - channelIndent;
+    const sandWaterU = waterTopU + 16.4 - channelIndent + (ux > 260 ? Math.min(2.6, (ux - 260) * 0.025) : 0);
     const y0 = Math.round(sandTopU * sc), y1 = Math.round(sandWaterU * sc);
     if (y1 <= y0) continue;
     setPx(px, y0, 65);
     for (let py = y0 + 1; py <= y1; py++) {
       const bRow = (py & 3) << 2;
       const wet = py >= y1 - sc * 2;
-      setPx(px, py, wet ? (BAYER_4X4[bRow | (px & 3)] < 9 ? 54 : 56) : (BAYER_4X4[bRow | (px & 3)] < 5 ? 57 : 59));
+      setPx(px, py, wet ? (BAYER_4X4[bRow | (px & 3)] < 8 ? 54 : 56) : (py < y0 + sc * 4 ? 59 : (BAYER_4X4[bRow | (px & 3)] < 4 ? 57 : 59)));
     }
-    // Foam & turquoise lip at wet sand waterline
-    setPx(px, y1 + 1, (px & 1) ? 46 : 41);
+    setPx(px, y1 + 1, (px & 1) ? 46 : 41); // 1 px turquoise/white surf lip
     shoreWaterY[px] = Math.max(shoreWaterY[px], y1 + 1);
     refOriginY[px] = y1 - Math.max(1, sc);
     markSpan(ux - 0.5, ux + 0.5);
   }
 
   // 4. Wooden palisade wall with sharpened stakes & open gate guarding the pirate camp
-  const palYBase = waterTopU + 3.2;
-  for (let sxU = 136; sxU <= 292; sxU += 2.6) {
-    if (sxU > 206 && sxU < 220) continue; // camp gateway
+  const palYBase = waterTopU + 3.0;
+  for (let sxU = 112; sxU <= 298; sxU += 2.6) {
+    if (sxU > 201 && sxU < 224) continue; // camp gateway facing inlet mouth
     const shU = 5.8 + ((Math.round(sxU * 3) % 3) * 0.6);
     const sxPx = Math.round(sxU * sc), syTop = Math.round((palYBase - shU) * sc), syBot = Math.round(palYBase * sc);
     const wPx = Math.max(1, Math.round(1.7 * sc));
@@ -24226,69 +24219,118 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
     setPx(sxPx, syTop, 113); // pointed stake tip
     drawLine1Px(sxPx + wPx, syTop + sc, sxPx + wPx, syBot, 112);
   }
-  fillRectPx(136 * sc, (palYBase - 2.6) * sc, 70 * sc, Math.max(1, sc), 114); // horizontal lashing rail
-  fillRectPx(220 * sc, (palYBase - 2.6) * sc, 72 * sc, Math.max(1, sc), 114);
+  fillRectPx(112 * sc, (palYBase - 2.6) * sc, 89 * sc, Math.max(1, sc), 114);
+  fillRectPx(224 * sc, (palYBase - 2.6) * sc, 74 * sc, Math.max(1, sc), 114);
 
-  // 5. Timber & thatch pirate huts + canvas sailcloth lean-to inside/before the palisade
+  // 5. Timber & thatch pirate huts + canvas sailcloth lean-to + daytime campfire pit on the beach in front of huts
   const drawHut = (hx, hy, hw, hh) => {
     drawBoxU(hx, hy - hh, hw, hh, 118, 115, 112, fine);
     drawPitchedRoofU(hx, hy - hh, hw, 4.0, 56, 54, 113, 0.9);
     fillRectPx((hx + hw * 0.38) * sc, (hy - 3.2) * sc, 1.8 * sc, 3.0 * sc, 112);
   };
-  drawHut(145, waterTopU + 5.8, 16.5, 6.8);
-  drawHut(168, waterTopU + 4.8, 14.0, 6.2);
-  drawHut(258, waterTopU + 5.4, 18.0, 7.2);
+  drawHut(124, waterTopU + 5.8, 16.5, 6.8);
+  drawHut(148, waterTopU + 4.8, 14.2, 6.2);
+  drawHut(252, waterTopU + 5.2, 18.0, 7.2);
   // Sailcloth tent
-  drawPitchedRoofU(234, waterTopU + 6.8, 15.0, 6.4, 75, 70, 64, 0.2);
-  fillRectPx(240.5 * sc, (waterTopU + 3.2) * sc, 2.2 * sc, 3.6 * sc, 112);
+  drawPitchedRoofU(232, waterTopU + 6.4, 15.0, 6.2, 75, 70, 64, 0.2);
+  fillRectPx(238.5 * sc, (waterTopU + 3.0) * sc, 2.2 * sc, 3.4 * sc, 112);
+  // Stone-ringed campfire pit on dry sand directly in front of the right hut & tent (x ~258, y ~waterTopU + 10.6)
+  const cfUX = 258, cfUY = waterTopU + 10.6;
+  fillRectPx((cfUX - 2.8) * sc, (cfUY - 0.5) * sc, 5.6 * sc, Math.max(1, 1.2 * sc), 66); // fire ring stones
+  fillRectPx((cfUX - 1.8) * sc, (cfUY - 1.1) * sc, 3.6 * sc, Math.max(1, 1.0 * sc), 113); // crossed firewood logs
+  fillRectPx((cfUX - 0.8) * sc, (cfUY - 1.8) * sc, 1.6 * sc, Math.max(1, 1.0 * sc), 136); // daytime glowing coals
 
-  // 6. Careened ship hull heeled over on its side on the beach, shored up with timber props + smoking tar pot
-  const cxU = 310, cyU = waterTopU + 10.6;
-  const hullW = 42, hullH = 8.4;
-  // Heeled hull: dark copper/pitched lower bilge exposed, warm oak upper strakes, 1 px dark outline
-  for (let dy = -Math.round(hullH * sc); dy <= Math.round(2.5 * sc); dy++) {
-    const ny = dy / (hullH * sc);
-    const halfL = Math.round((hullW * 0.5 * (1 - Math.max(0, ny + 0.35) * 0.42)) * sc);
+  // 6. Careened ship hull tilted ~40 deg onto its side on the sand: exposed bottom planking + green weed line
+  // at the old waterline facing the viewer, 4 wooden props, scaffold plank, smoking tar pot, stepped-down mast on sand.
+  const cxU = 330, cyU = waterTopU + 10.6;
+  const hullHalfW = 22.5;
+  // Heeled hull cross-section (~40 deg roll toward viewer, tilted up toward bow-left & stern-right):
+  // - Upper arc: heeled dark upper topsides & gunwale rail receding away
+  // - Mid-upper band: green marine weed/algae fouling strip along the old waterline
+  // - Broad lower face: careened bottom hull planking + keel edge at bottom facing viewer
+  const topR = Math.round(9.4 * sc), botR = Math.round(2.4 * sc);
+  for (let dy = -topR; dy <= botR; dy++) {
+    const uyOff = dy / sc;
+    const rocker = uyOff > -2.5 ? Math.pow((uyOff + 2.5) / 5.0, 2) * 0.24 : Math.pow((-uyOff - 2.5) / 7.2, 1.5) * 0.30;
+    const spanFrac = Math.max(0.28, 1 - rocker);
+    // Diagonal ~40 deg cant: upper gunwale shifts back/left (-0.42*uyOff), lower keel projects forward/down
+    const xL = Math.round((cxU - hullHalfW * spanFrac + uyOff * 0.42) * sc);
+    const xR = Math.round((cxU + hullHalfW * spanFrac + uyOff * 0.28) * sc);
     const py = Math.round(cyU * sc) + dy;
-    const xL = Math.round(cxU * sc) - halfL, xR = Math.round((cxU + 3) * sc) + halfL;
     for (let px = xL; px <= xR; px++) {
-      if (px === xL || px === xR || dy === -Math.round(hullH * sc) || dy === Math.round(2.5 * sc)) {
-        setPx(px, py, 112);
+      const uxRel = (px / sc) - cxU;
+      const sheerAndTilt = (uxRel * uxRel) / (hullHalfW * hullHalfW) * 1.35 - uxRel * 0.045;
+      const effU = uyOff - sheerAndTilt;
+      if (px === xL || px === xR || dy === -topR || dy === botR) {
+        setPx(px, py, 112); // crisp dark timber outline & keelshoe
+      } else if (effU < -5.2) {
+        // Receding upper bulwark / topside strakes tilted away
+        setPx(px, py, (Math.abs(dy) % Math.max(2, sc * 2) === 0) ? 113 : (uxRel < 2 ? 116 : 114));
+      } else if (effU < -3.5) {
+        // Green weed / sea-moss fouling line along the old waterline!
+        const weedEdge = effU > -4.0 || effU < -4.8;
+        setPx(px, py, weedEdge && ((px + py) & 1) ? 84 : (uxRel < 4 ? 86 : 82));
       } else {
-        const careenBelly = dy > -Math.round(2.2 * sc);
-        const plankRow = (Math.abs(dy) % Math.max(2, sc * 2)) === 0;
-        setPx(px, py, careenBelly ? (plankRow ? 113 : 114) : (px < Math.round(cxU * sc) ? (plankRow ? 116 : 120) : 116));
+        // Exposed careened bottom planking facing the viewer + dark plank seams + fresh pitch patch
+        const seam = (Math.abs(Math.round(effU * sc)) % Math.max(2, sc * 2)) === 0;
+        const freshPitch = uxRel > -16 && uxRel < -4 && effU > -1.8;
+        if (freshPitch) {
+          setPx(px, py, seam ? 216 : 219);
+        } else {
+          setPx(px, py, seam ? 114 : (uxRel < 5 ? 120 : 117));
+        }
       }
     }
   }
-  // Two tilted masts jutting sideways at ~38 deg from the careened deck
-  drawLine1Px((cxU - 6) * sc, (cyU - 6.5) * sc, (cxU - 24) * sc, (cyU - 19.5) * sc, 114);
-  drawLine1Px((cxU + 8) * sc, (cyU - 6.2) * sc, (cxU - 8) * sc, (cyU - 18.0) * sc, 114);
-  drawLine1Px((cxU - 18) * sc, (cyU - 15.0) * sc, (cxU - 6) * sc, (cyU - 6.5) * sc, 69); // stay rigging
-  // Diagonal timber shoring props bracing the heeled hull against the sand
-  for (let pi = 0; pi < 3; pi++) {
-    const pxU = cxU - 10 + pi * 10.5;
-    drawLine1Px(pxU * sc, (cyU - 3.2) * sc, (pxU + 4.2) * sc, (cyU + 3.6) * sc, 119);
-    if (fine) drawLine1Px((pxU * sc) + 1, (cyU - 3.2) * sc, ((pxU + 4.2) * sc) + 1, (cyU + 3.6) * sc, 113);
+  // Short canted bowsprit stub at left stem & tilted sternpost/rudder timber on right
+  drawLine1Px((cxU - hullHalfW - 1.5) * sc, (cyU - 5.2) * sc, (cxU - hullHalfW - 8.5) * sc, (cyU - 9.2) * sc, 114);
+  drawLine1Px((cxU + hullHalfW - 1.0) * sc, (cyU - 7.8) * sc, (cxU + hullHalfW + 1.8) * sc, (cyU - 1.2) * sc, 112);
+
+  // 4 stout diagonal wooden props bracing the tilted bottom & bilge against the sand
+  const propXs = [-14.5, -5.0, 4.8, 14.0];
+  for (let pi = 0; pi < propXs.length; pi++) {
+    const pxU = cxU + propXs[pi];
+    const footX = pxU + 3.6, footY = cyU + 3.8;
+    drawLine1Px(pxU * sc, (cyU - 2.4) * sc, footX * sc, footY * sc, 120);
+    drawLine1Px((pxU * sc) + 1, (cyU - 2.4) * sc, (footX * sc) + 1, footY * sc, 113);
+    fillRectPx((footX - 0.8) * sc, footY * sc, 2.2 * sc, Math.max(1, sc), 114);
   }
-  // Black iron tar pot / pitch cauldron over glowing embers beside the hull
-  const tarX = cxU - 23, tarY = cyU + 1.8;
-  fillRectPx(tarX * sc, (tarY - 2.4) * sc, 4.2 * sc, 2.4 * sc, 220);
-  strokeRect1Px(tarX * sc, (tarY - 2.4) * sc, 4.2 * sc, 2.4 * sc, 216);
-  fillRectPx((tarX + 0.6) * sc, tarY * sc, 3.0 * sc, Math.max(1, sc), 136); // embers under tar pot
-  // Wisp of pale grey pitch smoke
-  for (let sm = 0; sm < 4; sm++) {
-    setPx(Math.round((tarX + 2.0 - sm * 0.6) * sc), Math.round((tarY - 3.4 - sm * 1.4) * sc), sm < 2 ? 71 : 73);
+  // Careening scaffold plank on two wooden trestles along the exposed hull bottom
+  const scX0 = cxU - 13.5, scW = 21.0, scY = cyU + 0.9;
+  drawLine1Px((scX0 + 2.5) * sc, scY * sc, (scX0 + 1.2) * sc, (scY + 3.1) * sc, 114);
+  drawLine1Px((scX0 + 2.5) * sc, scY * sc, (scX0 + 3.8) * sc, (scY + 3.1) * sc, 113);
+  drawLine1Px((scX0 + scW - 2.5) * sc, scY * sc, (scX0 + scW - 3.8) * sc, (scY + 3.1) * sc, 114);
+  drawLine1Px((scX0 + scW - 2.5) * sc, scY * sc, (scX0 + scW - 1.2) * sc, (scY + 3.1) * sc, 113);
+  fillRectPx(scX0 * sc, (scY - 0.8) * sc, scW * sc, Math.max(1, Math.round(1.1 * sc)), 121);
+  drawLine1Px(scX0 * sc, scY * sc, (scX0 + scW) * sc, scY * sc, 112);
+
+  // Stepped-down mainmast & furled yard lying clearly in the foreground on the sand (x ~284..326, y ~waterTopU + 15.2)
+  const mastSandY = waterTopU + 15.1;
+  fillRectPx(291 * sc, (mastSandY - 1.2) * sc, 2.4 * sc, 1.5 * sc, 113); // wooden chock blocks on sand
+  fillRectPx(316 * sc, (mastSandY - 0.9) * sc, 2.4 * sc, 1.5 * sc, 113);
+  drawLine1Px(284 * sc, (mastSandY - 0.8) * sc, 327 * sc, (mastSandY + 0.2) * sc, 121); // sunlit upper edge of spar
+  drawLine1Px(284 * sc, (mastSandY - 0.3) * sc, 327 * sc, (mastSandY + 0.7) * sc, 115); // lower shadow of spar
+  fillRectPx(296 * sc, (mastSandY - 2.0) * sc, 3.2 * sc, 1.6 * sc, 112);                // wooden mast-top / crosstrees collar
+  drawLine1Px(299 * sc, (mastSandY + 0.2) * sc, 321 * sc, (mastSandY + 0.9) * sc, 74);  // lashed white canvas sail roll
+
+  // Smoking black iron tar pot beside the careened hull (clear of the lowered mast)
+  const tarX = cxU - 30.5, tarY = cyU + 1.8;
+  fillRectPx(tarX * sc, (tarY - 2.8) * sc, 4.6 * sc, 2.8 * sc, 220);
+  strokeRect1Px(tarX * sc, (tarY - 2.8) * sc, 4.6 * sc, 2.8 * sc, 216);
+  fillRectPx((tarX + 0.6) * sc, tarY * sc, 3.4 * sc, Math.max(1, sc), 136); // glowing embers under tar pot
+  for (let sm = 0; sm < 6; sm++) {
+    const smX = Math.round((tarX + 2.2 - sm * 0.65 + Math.sin(sm) * 0.45) * sc);
+    const smY = Math.round((tarY - 3.8 - sm * 1.5) * sc);
+    fillRectPx(smX, smY, Math.max(1, sc), Math.max(1, sc), sm < 2 ? 69 : (sm < 4 ? 72 : 74));
   }
 
   // 7. Stacked wooden barrels & drying fishing/cargo nets on posts
   for (let bi = 0; bi < 3; bi++) {
-    const bx = (bi === 2 ? 191.2 : 189 + bi * 4.2), by = bi === 2 ? waterTopU + 6.4 : waterTopU + 9.2;
+    const bx = (bi === 2 ? 178.2 : 176 + bi * 4.2), by = bi === 2 ? waterTopU + 6.4 : waterTopU + 9.2;
     drawBoxU(bx, by - 3.0, 3.6, 3.0, 120, 116, 112, false, false);
-    if (fine) drawLine1Px(bx * sc, (by - 1.5) * sc, (bx + 3.6) * sc, (by - 1.5) * sc, 219); // iron hoop
+    if (fine) drawLine1Px(bx * sc, (by - 1.5) * sc, (bx + 3.6) * sc, (by - 1.5) * sc, 219);
   }
-  // Drying net hung between two beach stakes (crisscross dithered cordage)
-  const nx0 = 152, nx1 = 171, nyT = waterTopU + 7.6, nyB = waterTopU + 11.4;
+  const nx0 = 134, nx1 = 154, nyT = waterTopU + 7.6, nyB = waterTopU + 11.4;
   drawLine1Px(nx0 * sc, (nyT - 0.8) * sc, nx0 * sc, (nyB + 0.8) * sc, 113);
   drawLine1Px(nx1 * sc, (nyT - 0.8) * sc, nx1 * sc, (nyB + 0.8) * sc, 113);
   for (let px = Math.round(nx0 * sc) + 1; px < Math.round(nx1 * sc); px++) {
@@ -24307,106 +24349,180 @@ function finishG6HideoutDayScene(stCove, pw, ph, sc, fine) {
   const { setPx, fillRectPx, drawLine1Px } = ops;
   const unitW = pw / sc, unitH = ph / sc;
 
-  // 8. Steep craggy rock cliffs framing both sides of the cove (NW lit, rock cracks, sparse maquis & wind-bent pines)
+  // 8. Steep craggy rock cliffs framing both sides so the cove takes >= 61% of width:
+  // 4 SOLID shade bands (NW lit faces light, shadowed faces dark), Bayer dither ONLY on 2-3 px transitions
+  // between bands, 1 px darker crack lines, rock ledges with 1 px highlight, maquis/pine clumps,
+  // and a clean wet darker band + 1 px foam line at the cliff waterline base (no dark blob).
   const drawCliffSide = (isLeft) => {
+    const leftW = 94, rightW = 90; // total cliff width = 184 / 475 (~38.7%) -> cove is ~61.3% (>= 55%)!
     const topPts = isLeft
-      ? [[0, 6], [28, 4], [58, 9], [86, 17], [112, 29], [134, 48], [150, unitH + 2]]
-      : [[unitW - 146, unitH + 2], [unitW - 130, 46], [unitW - 108, 26], [unitW - 82, 15], [unitW - 52, 7], [unitW - 22, 4], [unitW, 6]];
+      ? [[0, 6], [20, 4], [42, 9], [64, 18], [80, 34], [leftW, 68]]
+      : [[unitW - rightW, 67], [unitW - 76, 33], [unitW - 58, 17], [unitW - 38, 8], [unitW - 18, 4], [unitW, 6]];
     const profileAt = (ux) => {
       for (let i = 0; i < topPts.length - 1; i++) {
         const a = topPts[i], b = topPts[i + 1];
         if ((ux >= a[0] && ux <= b[0]) || (ux <= a[0] && ux >= b[0])) {
           const t = (ux - a[0]) / (b[0] - a[0] || 1);
-          return a[1] + (b[1] - a[1]) * t + Math.sin(ux * 0.35) * 1.1;
+          return a[1] + (b[1] - a[1]) * t + Math.sin(ux * 0.42) * 0.9;
         }
       }
       return unitH + 4;
     };
-    const xStart = isLeft ? 0 : Math.max(0, Math.floor((unitW - 146) * sc));
-    const xEnd = isLeft ? Math.min(pw - 1, Math.ceil(150 * sc)) : pw - 1;
+    // Cliff base waterline rises smoothly from foreground corner into the cove mouth (no dark blob)
+    const baseAt = (ux) => {
+      const distIn = isLeft ? (leftW - ux) / leftW : (ux - (unitW - rightW)) / rightW;
+      return 68.5 + Math.pow(Math.max(0, distIn), 0.75) * 19.5 + Math.sin(ux * 0.28) * 0.7;
+    };
+    const xStart = isLeft ? 0 : Math.max(0, Math.floor((unitW - rightW) * sc));
+    const xEnd = isLeft ? Math.min(pw - 1, Math.ceil(leftW * sc)) : pw - 1;
+    // Left cliff: sunlit upper-NW shoulder -> mid limestone -> shadowed SE inner face (4 solid bands: 74, 71, 68, 66)
+    // Right cliff: faces NW directly into light -> broad sunlit upper/outer faces -> shaded lower strata (75, 73, 70, 67)
+    const bands = isLeft ? [74, 71, 68, 66] : [75, 73, 70, 67];
+    const transHalfPx = fine ? 1.5 : 1.0; // strictly 2-3 px Bayer transition seam between solid bands!
+
     for (let px = xStart; px <= xEnd; px++) {
       const ux = px / sc;
       const topU = profileAt(ux);
-      if (topU >= unitH + 1) continue;
+      const botU = baseAt(ux);
+      if (topU >= botU - 0.5) continue;
       const y0 = Math.max(0, Math.round(topU * sc));
+      const yBase = Math.min(ph - 2, Math.round(botU * sc));
+      const wetH = Math.max(2, Math.round(2.0 * sc)); // wet darker band right above waterline
+      const rockBot = Math.max(y0 + 1, yBase - wetH);
+
+      // Sloping geological strata / NW-lit facet boundaries in pixels
+      const slopeOff = isLeft ? (leftW - ux) * 0.24 : (ux - (unitW - rightW)) * 0.22;
+      const stepWave = Math.sin(ux * 0.21 + (isLeft ? 0.3 : 1.9)) * 1.4;
+      const s1Px = (topU + (isLeft ? 10.5 : 17.5) + slopeOff * 0.45 + stepWave) * sc;
+      const s2Px = (topU + (isLeft ? 23.0 : 34.0) + slopeOff * 0.75 - stepWave * 0.7) * sc;
+      const s3Px = (topU + (isLeft ? 38.0 : 50.0) + slopeOff * 0.95 + stepWave * 0.5) * sc;
+
       setPx(px, y0, 64);
-      // NW lighting: left cliff gets sunlit upper-left ledges & shadowed SE inner wall; right cliff faces NW toward light!
-      const litSeamY = isLeft ? (topU + 14 + (150 - ux) * 0.22) : (topU + 34 + (ux - (unitW - 146)) * 0.16);
-      for (let py = y0 + 1; py < ph; py++) {
-        const uy = py / sc;
-        const bRow = (py & 3) << 2;
-        const nearSeam = Math.abs(uy - litSeamY) < 4.5;
+      if (y0 + 1 < rockBot) setPx(px, y0 + 1, isLeft ? 75 : 75); // crisp sunlit top rim
+
+      for (let py = y0 + 2; py < rockBot; py++) {
         let c;
-        if (uy < litSeamY - 4.5) {
-          c = BAYER_4X4[bRow | (px & 3)] < 4 ? 70 : 73; // NW sunlit limestone face
-        } else if (nearSeam) {
-          const d = Math.round(((uy - (litSeamY - 4.5)) / 9.0) * 16);
-          c = BAYER_4X4[bRow | (px & 3)] < d ? 67 : 72;
+        if (py < s1Px - transHalfPx) {
+          c = bands[0]; // SOLID band 0
+        } else if (py < s1Px + transHalfPx) {
+          const d = Math.round(((py - (s1Px - transHalfPx)) / (2 * transHalfPx)) * 16);
+          c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[1] : bands[0];
+        } else if (py < s2Px - transHalfPx) {
+          c = bands[1]; // SOLID band 1
+        } else if (py < s2Px + transHalfPx) {
+          const d = Math.round(((py - (s2Px - transHalfPx)) / (2 * transHalfPx)) * 16);
+          c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[2] : bands[1];
+        } else if (py < s3Px - transHalfPx) {
+          c = bands[2]; // SOLID band 2
+        } else if (py < s3Px + transHalfPx) {
+          const d = Math.round(((py - (s3Px - transHalfPx)) / (2 * transHalfPx)) * 16);
+          c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[3] : bands[2];
         } else {
-          c = BAYER_4X4[bRow | (px & 3)] < 8 ? 65 : 67; // shadowed crag face
-        }
-        // Irregular craggy geological fissures & rock ledges (non-periodic, broken segments)
-        const fA = Math.sin(ux * 0.29 + uy * 0.11 + (isLeft ? 0.4 : 2.3)) + Math.cos(ux * 0.67 - uy * 0.24) * 0.65;
-        const fB = Math.sin(ux * 0.51 - uy * 0.19 + (isLeft ? 1.7 : 0.9)) + Math.cos(uy * 0.43 + ux * 0.17) * 0.55;
-        if (py > y0 + sc * 3 && ((Math.abs(fA) < 0.055 && ((py + px * 3) % 7 > 1)) || (Math.abs(fB - 0.72) < 0.045 && ((py * 2 + px) % 9 > 2)))) {
-          c = 64;
+          c = bands[3]; // SOLID band 3
         }
         setPx(px, py, c);
         if (!isLeft && px <= xStart + sc * 2) ops.markWestRimPx(px, py, py + 1);
       }
-      if (px > 0 && px < pw) {
-        shoreWaterY[px] = ph; // cliff occludes water to bottom
+
+      // Wet darker rock band at the waterline + crisp 1 px foam line (no dark blob)
+      for (let py = rockBot; py < yBase; py++) {
+        setPx(px, py, py === rockBot ? 65 : 64);
+      }
+      setPx(px, yBase, (px % 5 === 0) ? 41 : 46); // 1 px white/pale-turquoise surf foam line
+      if (fine && yBase + 1 < ph && (px & 1) === 0) setPx(px, yBase + 1, 41);
+
+      if (px >= 0 && px < pw) {
+        shoreWaterY[px] = Math.max(shoreWaterY[px], yBase + 1);
+        refOriginY[px] = Math.max(y0 + 2, yBase - Math.max(2, sc * 2));
+        reflectMask[px] = 1;
       }
     }
-    // Crisp 1 px dark inner cliff silhouette edge against the cove inlet
+
+    // Crisp 1 px dark inner cliff silhouette edge against the sky & cove inlet
     for (let i = 0; i < topPts.length - 1; i++) {
       drawLine1Px(topPts[i][0] * sc, topPts[i][1] * sc, topPts[i + 1][0] * sc, topPts[i + 1][1] * sc, 64);
     }
-    // Sparse Mediterranean maquis scrub & wind-sculpted cliff pines along ledges
-    const scrubXs = isLeft ? [18, 44, 72, 98] : [unitW - 96, unitW - 68, unitW - 38];
-    for (let si = 0; si < scrubXs.length; si++) {
-      const sx = scrubXs[si], sy = profileAt(sx) + 1.2;
-      const rPx = Math.max(2, Math.round((3.4 - (si % 2) * 0.7) * sc));
+
+    // Stepped rock ledges with 1 px sunlit highlight on top & 1 px darker shadow underneath
+    const ledges = isLeft
+      ? [[8, 24, 29], [30, 50, 38], [16, 42, 53], [48, 72, 50], [24, 56, 68]]
+      : [[unitW - 30, unitW - 8, 27], [unitW - 56, unitW - 32, 36], [unitW - 76, unitW - 50, 49], [unitW - 44, unitW - 16, 55], [unitW - 64, unitW - 30, 67]];
+    for (let li = 0; li < ledges.length; li++) {
+      const [lx0, lx1, lyU] = ledges[li];
+      for (let px = Math.round(lx0 * sc); px <= Math.round(lx1 * sc); px++) {
+        const ux = px / sc;
+        if (lyU <= profileAt(ux) + 2.5 || lyU >= baseAt(ux) - 4.0) continue;
+        const py = Math.round((lyU + Math.sin(ux * 0.5 + li) * 0.6) * sc);
+        setPx(px, py - 1, isLeft ? 75 : 14); // 1 px sunlit ledge highlight
+        setPx(px, py, 64);                   // 1 px darker under-ledge shadow
+      }
+    }
+
+    // 1 px darker diagonal/vertical geological crack lines across the solid rock faces
+    const cracks = isLeft
+      ? [[16, 14, 22, 36], [38, 16, 33, 44], [56, 25, 64, 52], [28, 44, 36, 70], [68, 36, 78, 60]]
+      : [[unitW - 20, 13, unitW - 26, 38], [unitW - 42, 16, unitW - 36, 45], [unitW - 60, 26, unitW - 68, 54], [unitW - 30, 44, unitW - 38, 70], [unitW - 74, 39, unitW - 80, 61]];
+    for (let ci = 0; ci < cracks.length; ci++) {
+      const [cx0, cy0, cx1, cy1] = cracks[ci];
+      const steps = Math.max(4, Math.round(Math.hypot(cx1 - cx0, cy1 - cy0) * sc));
+      for (let stp = 0; stp <= steps; stp++) {
+        const t = stp / steps;
+        const ux = cx0 + (cx1 - cx0) * t + Math.sin(t * 7.5 + ci) * 0.55;
+        const uy = cy0 + (cy1 - cy0) * t;
+        if (uy > profileAt(ux) + 2.0 && uy < baseAt(ux) - 3.5) {
+          const px = Math.round(ux * sc), py = Math.round(uy * sc);
+          setPx(px, py, 65);
+          if (fine && stp % 3 === 1) setPx(px + (isLeft ? 1 : -1), py, 74); // faint lit crack lip
+        }
+      }
+    }
+
+    // Sparse Mediterranean maquis scrub clumps & wind-sculpted cliff pines along shoulders/ledges
+    const scrubPts = isLeft
+      ? [[14, profileAt(14) + 1.2], [35, profileAt(35) + 1.2], [74, profileAt(74) + 1.4], [38, 37.5]]
+      : [[unitW - 70, profileAt(unitW - 70) + 1.3], [unitW - 44, profileAt(unitW - 44) + 1.2], [unitW - 16, profileAt(unitW - 16) + 1.2], [unitW - 44, 35.5]];
+    for (let si = 0; si < scrubPts.length; si++) {
+      const [sx, sy] = scrubPts[si];
+      const rPx = Math.max(2, Math.round((3.1 - (si % 2) * 0.6) * sc));
       for (let dy = -rPx; dy <= 1; dy++) {
-        const hw = Math.round(rPx * 1.4 * Math.cos((dy / (rPx + 1)) * 1.2));
+        const hw = Math.round(rPx * 1.35 * Math.cos((dy / (rPx + 1)) * 1.2));
         for (let dx = -hw; dx <= hw; dx++) {
           setPx(Math.round(sx * sc) + dx, Math.round(sy * sc) + dy, (dx === -hw || dx === hw || dy === -rPx) ? 81 : (dx < 0 ? 87 : 84));
         }
       }
     }
-    // Wind-bent Mediterranean pine on high cliff shoulder
-    const pineX = isLeft ? 54 : (unitW - 56), pineY = profileAt(pineX) + 0.8;
-    drawLine1Px(pineX * sc, pineY * sc, (pineX + (isLeft ? 2.8 : -2.4)) * sc, (pineY - 6.8) * sc, 114);
-    const pcx = Math.round((pineX + (isLeft ? 3.2 : -2.8)) * sc), pcy = Math.round((pineY - 7.4) * sc);
-    for (let dy = -Math.round(2.4 * sc); dy <= Math.round(1.2 * sc); dy++) {
-      const hw = Math.round((5.2 - Math.abs(dy / sc) * 1.2) * sc);
+    const pineX = isLeft ? 26 : (unitW - 28), pineY = profileAt(pineX) + 0.8;
+    drawLine1Px(pineX * sc, pineY * sc, (pineX + (isLeft ? 2.6 : -2.2)) * sc, (pineY - 6.6) * sc, 114);
+    const pcx = Math.round((pineX + (isLeft ? 3.0 : -2.6)) * sc), pcy = Math.round((pineY - 7.2) * sc);
+    for (let dy = -Math.round(2.3 * sc); dy <= Math.round(1.1 * sc); dy++) {
+      const hw = Math.round((4.8 - Math.abs(dy / sc) * 1.15) * sc);
       for (let dx = -hw; dx <= hw; dx++) {
-        setPx(pcx + dx, pcy + dy, (dx === -hw || dx === hw || dy === -Math.round(2.4 * sc)) ? 80 : (dx < 0 ? 86 : 83));
+        setPx(pcx + dx, pcy + dy, (dx === -hw || dx === hw || dy === -Math.round(2.3 * sc)) ? 80 : (dx < 0 ? 86 : 83));
       }
     }
   };
   drawCliffSide(true);
   drawCliffSide(false);
 
-  // 9. Cliff-top pirate lookout post on left headland (ux ~84, uy ~16.5) with tiny dark black pirate flag (no text)
-  const lx = 84, ly = 16.8;
-  fillRectPx((lx - 3.5) * sc, (ly - 2.4) * sc, 7.0 * sc, 2.4 * sc, 116); // timber lookout platform
+  // 9. Cliff-top pirate lookout post on left headland (ux ~58, uy ~15.8) with tiny dark black pirate flag (no text)
+  const lx = 58, ly = 15.8;
+  fillRectPx((lx - 3.5) * sc, (ly - 2.4) * sc, 7.0 * sc, 2.4 * sc, 116);
   ops.strokeRect1Px((lx - 3.5) * sc, (ly - 2.4) * sc, 7.0 * sc, 2.4 * sc, 112);
-  // Tiny lookout sentry silhouette (head + shoulders + spyglass)
   fillRectPx((lx - 1.6) * sc, (ly - 5.4) * sc, 1.8 * sc, 3.0 * sc, 218);
   setPx(Math.round((lx - 0.8) * sc), Math.round((ly - 6.2) * sc), 58);
-  drawLine1Px((lx - 0.2) * sc, (ly - 5.0) * sc, (lx + 2.6) * sc, (ly - 5.4) * sc, 150); // brass spyglass
-  // Flagpole + tiny dark black pirate pennant/flag (strictly black/charcoal, zero text)
+  drawLine1Px((lx - 0.2) * sc, (ly - 5.0) * sc, (lx + 2.6) * sc, (ly - 5.4) * sc, 150);
   const fpX = Math.round((lx + 2.2) * sc);
   for (let py = Math.round((ly - 12.2) * sc); py <= Math.round((ly - 2.4) * sc); py++) setPx(fpX, py, 113);
   return {
     u32, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng,
     flagPole: { x: fpX, y: Math.round((ly - 12.0) * sc) },
-    campfire: { x: Math.round(234 * sc), y: Math.round((waterTopU + 8.0) * sc) },
+    // Campfire on the dry beach sand directly in front of the huts (shoreWaterY here is ~waterTopU + 16.5 u)
+    campfire: { x: Math.round(258 * sc), y: Math.round((waterTopU + 10.2) * sc) },
+    // 3 warm lanterns: left hut eave, right hut eave, and careened hull bow/stern post
     lanterns: [
-      { x: Math.round(156 * sc), y: Math.round((waterTopU + 3.2) * sc), reflect: true },
-      { x: Math.round(271 * sc), y: Math.round((waterTopU + 2.6) * sc), reflect: true },
-      { x: Math.round(299 * sc), y: Math.round((waterTopU + 7.2) * sc), reflect: true }
+      { x: Math.round(138 * sc), y: Math.round((waterTopU + 2.4) * sc), reflect: true },
+      { x: Math.round(268 * sc), y: Math.round((waterTopU + 1.8) * sc), reflect: true },
+      { x: Math.round(313 * sc), y: Math.round((waterTopU + 6.4) * sc), reflect: true }
     ]
   };
 }
@@ -24439,8 +24555,8 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
   if (!dayScene || dayScene.pw !== pw || dayScene.ph !== ph) {
     const base = finishG6HideoutDayScene(buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine), pw, ph, sc, fine);
     const waveAnchors = [];
-    for (let wi = 0; wi < 22; wi++) {
-      const wx = 135 + base.rng() * 210;
+    for (let wi = 0; wi < 26; wi++) {
+      const wx = 96 + base.rng() * 282;
       const wy = base.waterTopU + 3.0 + base.rng() * 28;
       waveAnchors.push({ x: Math.round(wx * sc), y: Math.round(wy * sc), len: Math.max(2, Math.round((3 + base.rng() * 4) * (fine ? 1 : 0.7))), col: wy > base.waterTopU + 15 ? 46 : 42 });
     }
@@ -24497,49 +24613,61 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
           }
         }
       } else if (phase === "night") {
-        // Campfire glow on the beach (dithered warm halo + flickering flame core + water reflection)
+        // Campfire on the beach in front of the huts: warm glow disc dithered strictly on the sand
+        // (never bleeding onto the water!), 3x4 px flickering 2-frame fire, and warm water reflection streaks below
         const cf = dayScene.campfire;
-        const rHalo = fine ? 13 : 7;
-        for (let dy = -rHalo; dy <= rHalo; dy++) {
+        const rHaloY = fine ? 10 : 6;
+        const rHaloX = fine ? 18 : 10;
+        for (let dy = -rHaloY; dy <= rHaloY; dy++) {
           const py = cf.y + dy;
-          if (py < 0 || py >= ph) continue;
+          if (py < dayScene.waterTopPx - sc * 3 || py >= ph) continue;
           const bRow = (py & 3) << 2;
-          for (let dx = -rHalo * 2; dx <= rHalo * 2; dx++) {
+          for (let dx = -rHaloX; dx <= rHaloX; dx++) {
             const px = cf.x + dx;
             if (px < 0 || px >= pw) continue;
-            const dist = Math.hypot(dx * 0.55, dy) / rHalo;
+            // Clamp warm glow disc strictly to beach/land above the shoreline (never over open water!)
+            if (py >= dayScene.shoreWaterY[px] - 1) continue;
+            const dist = Math.hypot(dx / rHaloX, dy / rHaloY);
             if (dist > 1) continue;
             const dens = Math.round((1 - dist) * 14);
             if (BAYER_4X4[bRow | (px & 3)] < dens) {
-              fOps.setPx(px, py, dist < 0.42 ? 199 : 196);
+              fOps.setPx(px, py, dist < 0.36 ? 200 : (dist < 0.68 ? 198 : 196));
             }
           }
         }
-        fOps.fillRectPx(cf.x - sc, cf.y, sc * 2 + 1, Math.max(1, sc), 112); // charred logs
-        fOps.fillRectPx(cf.x - (fine ? 2 : 1), cf.y - (fine ? 3 : 2), fine ? 4 : 2, fine ? 3 : 2, 198);
-        fOps.fillRectPx(cf.x - 1, cf.y - (fIdx === 0 ? (fine ? 4 : 2) : (fine ? 3 : 2)), 2, fine ? 3 : 2, 154);
-        fOps.setPx(cf.x + (fIdx === 0 ? 0 : -1), cf.y - 1, 156);
+        // Charred logs + crisp 3x4 px flickering 2-frame campfire flame
+        fOps.fillRectPx(cf.x - (fine ? 2 : 1), cf.y, fine ? 5 : 3, 1, 112);
+        const fBaseX = cf.x - 1;
+        for (let fy = 0; fy < 4; fy++) {
+          for (let fx = 0; fx < 3; fx++) {
+            if (fy === 0 && ((fIdx === 0 && fx !== 1) || (fIdx === 1 && fx !== 2))) continue;
+            if (fy === 1 && ((fIdx === 0 && fx === 2) || (fIdx === 1 && fx === 0))) continue;
+            const col = fy === 0 ? 198 : (fy === 1 ? 154 : (fx === 1 && fy >= 2 ? 156 : 153));
+            fOps.setPx(fBaseX + fx, cf.y - (4 - fy), col);
+          }
+        }
 
-        const streakCols = [154, 153, 200, 198, 196];
+        const streakCols = [155, 154, 153, 200, 198, 196];
         const drawStreak = (wx, count, wide) => {
           const ix = Math.max(2, Math.min(pw - 4, wx | 0));
           const wy0 = Math.min(ph - 4, dayScene.shoreWaterY[ix] + 2);
           for (let k = 0; k < count; k++) {
             const py = wy0 + k * 2;
             if (py >= ph - 1) break;
-            const dx = ((k + fIdx) & 1) ? 1 : 0;
-            const sw = (k === 0 && wide) ? 3 : (k < count - 1 ? 2 : 1);
+            const dx = ((k + fIdx) & 1) ? (fine ? 2 : 1) : 0;
+            const sw = (k === 0 && wide) ? (fine ? 5 : 3) : (k < count - 1 ? (fine ? 3 : 2) : (fine ? 2 : 1));
             fOps.fillRectPx(ix + dx - (sw >> 1), py, sw, 1, streakCols[Math.min(streakCols.length - 1, k + (wide ? 0 : 1))]);
           }
         };
-        drawStreak(cf.x, fine ? 6 : 4, true);
-        // 3 warm pirate lantern dots (huts & careened hull) with water reflections
+        drawStreak(cf.x, fine ? 7 : 5, true);
+        // 3 warm pirate lanterns on huts & careened hull, each with warm water reflection streaks below
         for (let li = 0; li < dayScene.lanterns.length; li++) {
           const lt = dayScene.lanterns[li];
           fOps.setPx(lt.x - 1, lt.y, 198);
           fOps.setPx(lt.x + 2, lt.y, 198);
-          fOps.fillRectPx(lt.x, lt.y, 2, 1, (li + fIdx) % 2 === 0 ? 155 : 153);
-          if (lt.reflect) drawStreak(lt.x + 1, fine ? 4 : 3, false);
+          fOps.setPx(lt.x, lt.y - 1, 198);
+          fOps.fillRectPx(lt.x, lt.y, 2, Math.max(1, sc), (li + fIdx) % 2 === 0 ? 155 : 154);
+          if (lt.reflect) drawStreak(lt.x + 1, fine ? 5 : 3, false);
         }
       }
     }

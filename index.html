@@ -24800,6 +24800,460 @@ function getG6HarbourPop(port) {
   return 7;
 }
 
+const G6_SHIP_TYPE_TO_FAMILY = {
+  galley: "galley", galley_start: "galley", brigantine: "galley",
+  nave: "round", galleon_small: "round", bertone: "round", hulk: "round", pinnace: "round",
+  fluyt: "fluyt",
+  polacca: "lateen", galiot: "lateen", fusta: "lateen", galliot_light: "lateen",
+  karamursel: "lateen", sayka: "lateen", chaika: "lateen",
+  buss: "fishing"
+};
+
+function getG6PortShipFlagIndices(factionId) {
+  if (!factionId) return [12, 14];
+  const nationId = getNationIdForFaction(factionId);
+  if (nationId) {
+    const nat = getNation(nationId);
+    if (nat && nat.flag && nat.flag.length >= 2) return [nat.flag[0] & 255, nat.flag[1] & 255];
+  }
+  const fCol = getFactionFlagColour(factionId);
+  const idx = PALETTE.indexOf(fCol);
+  return [idx >= 0 ? idx : 12, 14];
+}
+
+function getG6FactionShipFamilies(factionId) {
+  let list = (factionId === "barbary" && getCurrentYear() >= 1606) ? SHIPYARD_LISTS.barbary_1606 : SHIPYARD_LISTS[factionId];
+  if (!list) {
+    if (factionId === "corsairs") list = SHIPYARD_LISTS.uskoks;
+    else if (factionId === "crimea" || factionId === "wallachia" || factionId === "georgia") list = SHIPYARD_LISTS.ottoman;
+    else if (factionId === "morocco") list = SHIPYARD_LISTS.barbary;
+    else if (factionId === "papal" || factionId === "italian_duchies" || factionId === "savoy") list = SHIPYARD_LISTS.genoa;
+    else if (factionId === "scotland") list = SHIPYARD_LISTS.england;
+    else if (factionId === "hre" || factionId === "swiss") list = SHIPYARD_LISTS.hansa;
+    else if (factionId === "prussia") list = SHIPYARD_LISTS.poland;
+    else list = SHIPYARD_LISTS.venice;
+  }
+  const fams = [];
+  for (let i = 0; i < list.length; i++) {
+    const fam = G6_SHIP_TYPE_TO_FAMILY[list[i]] || "lateen";
+    if (fams.indexOf(fam) < 0) fams.push(fam);
+  }
+  return fams.length ? fams : ["lateen"];
+}
+
+function drawG6SideShipU32(u32, pw, ph, sc, fine, family, dir, flagCols, variant = 0) {
+  const ops = makeG6PixelOps(u32, pw, ph, sc, fine);
+  const { setPx, drawLine1Px } = ops;
+  const cx = pw >> 1;
+  const wlY = ph - Math.max(2, Math.round(2.0 * sc));
+  const sx = (dxU) => Math.round(cx + dxU * dir * sc);
+  const sy = (dyU) => Math.round(wlY + dyU * sc);
+  const spanRow = (yPx, u0, u1, cLit, cMid, cShd, outIdx = 112) => {
+    if (yPx < 0 || yPx >= ph) return;
+    let x0 = sx(u0), x1 = sx(u1);
+    if (x0 > x1) { const t = x0; x0 = x1; x1 = t; }
+    x0 = Math.max(0, x0); x1 = Math.min(pw - 1, x1);
+    const w = x1 - x0;
+    if (w < 0) return;
+    for (let x = x0; x <= x1; x++) {
+      if (x === x0 || x === x1) {
+        setPx(x, yPx, outIdx);
+      } else {
+        const f = (x - x0) / Math.max(1, w);
+        setPx(x, yPx, f < 0.36 ? cLit : (f < 0.74 ? cMid : cShd));
+      }
+    }
+  };
+  const drawTinyFlag = (mxPx, myPx, big = false) => {
+    const fw = fine ? (big ? 3 : 2) : 2;
+    const fh = fine ? 2 : 1;
+    for (let dy = 0; dy < fh; dy++) {
+      for (let dx = 0; dx < fw; dx++) {
+        setPx(mxPx + 1 + dx, myPx + dy, (dx === fw - 1 && fh > 1 && dy === 1) ? flagCols[1] : flagCols[0]);
+      }
+    }
+  };
+  const drawMastWithFurledSquare = (uX, topDY, botDY, yardDYs, yardHalfWs) => {
+    const mx = sx(uX), yT = sy(topDY), yB = sy(botDY);
+    drawLine1Px(mx, yT, mx, yB, 113);
+    if (fine) drawLine1Px(mx - 1, yT + 2, mx - 1, yB, 118);
+    drawLine1Px(mx, yT + Math.round((yB - yT) * 0.32), sx(uX - 1.8), yB, 65);
+    drawLine1Px(mx, yT + Math.round((yB - yT) * 0.32), sx(uX + 1.8), yB, 65);
+    for (let i = 0; i < yardDYs.length; i++) {
+      const yy = sy(yardDYs[i]), hw = yardHalfWs[i] * sc;
+      const yx0 = Math.round(mx - hw), yx1 = Math.round(mx + hw);
+      drawLine1Px(yx0, yy, yx1, yy, 112);
+      for (let x = yx0 + 1; x <= yx1 - 1; x++) {
+        const sag = ((x - yx0) % 3 === 1) ? 1 : 0;
+        setPx(x, yy + 1, x < mx ? 75 : 72);
+        if (fine && sag) setPx(x, yy + 2, 69);
+      }
+    }
+    drawTinyFlag(mx, yT, yardDYs.length >= 2);
+  };
+  const drawLateenYard = (uX, mastTopDY, mastBotDY, xLoU, yLoDY, xHiU, yHiDY, withFlag = true) => {
+    const mx = sx(uX), yT = sy(mastTopDY), yB = sy(mastBotDY);
+    drawLine1Px(mx, yT, mx, yB, 113);
+    if (fine) drawLine1Px(mx - 1, yT + 1, mx - 1, yB, 118);
+    const lx0 = sx(xLoU), ly0 = sy(yLoDY), lx1 = sx(xHiU), ly1 = sy(yHiDY);
+    drawLine1Px(lx0, ly0, lx1, ly1, 112);
+    const steps = Math.max(3, Math.hypot(lx1 - lx0, ly1 - ly0) | 0);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = Math.round(lx0 + (lx1 - lx0) * t);
+      const py = Math.round(ly0 + (ly1 - ly0) * t);
+      setPx(px, py + 1, i < steps * 0.55 ? 75 : 72);
+      if (fine && (i % 3 === 1)) setPx(px, py + 2, 68);
+    }
+    if (withFlag) drawTinyFlag(mx, yT, false);
+  };
+
+  if (family === "fishing" || family === "rowboat") {
+    const hRows = fine ? 4 : 2;
+    for (let r = 0; r < hRows; r++) {
+      const t = r / Math.max(1, hRows - 1);
+      spanRow(wlY - hRows + 1 + r, -4.2 + t * 0.9, 4.4 - t * 1.0, 121, 118, 115, 112);
+    }
+    drawLine1Px(sx(-4.4), wlY - hRows, sx(4.5), wlY - hRows, 112);
+    if (family === "fishing") {
+      drawLateenYard(0.4, -8.6, -1.5, -3.5, -3.4, 3.8, -8.2, false);
+      setPx(sx(0.4) + 1, sy(-8.6), flagCols[0]);
+    } else {
+      drawLine1Px(sx(-2.0), wlY - hRows, sx(3.4), wlY - hRows + 1, 120);
+    }
+  } else if (family === "barge") {
+    const hRows = fine ? 5 : 3;
+    for (let r = 0; r < hRows; r++) {
+      const t = r / Math.max(1, hRows - 1);
+      spanRow(wlY - hRows + 1 + r, -11.5 + t * 1.2, 11.5 - t * 1.2, 120, 117, 114, 112);
+    }
+    drawLine1Px(sx(-11.6), wlY - hRows, sx(11.6), wlY - hRows, 112);
+    for (let r = 0; r < (fine ? 4 : 2); r++) {
+      spanRow(wlY - hRows - 1 - r, -5.5 + r * 0.4, 3.8 - r * 0.4, 73, 70, 67, 64);
+    }
+    for (let r = 0; r < (fine ? 3 : 2); r++) {
+      spanRow(wlY - hRows - 1 - r, -10.2, -6.4, 119, 116, 113, 112);
+    }
+    if ((variant & 1) === 0) {
+      drawLateenYard(2.2, -12.5, -2.2, -3.8, -5.2, 7.2, -11.8, true);
+    } else {
+      drawLine1Px(sx(5.5), sy(-9.5), sx(5.5), sy(-2.0), 113);
+      drawTinyFlag(sx(5.5), sy(-9.5), false);
+    }
+  } else if (family === "lateen") {
+    const hRows = fine ? 6 : 3;
+    for (let r = 0; r < hRows; r++) {
+      const t = r / Math.max(1, hRows - 1);
+      spanRow(wlY - hRows + 1 + r, -9.8 + t * 1.4, 10.4 - t * 2.0, 121, 118, 115, 112);
+    }
+    for (let r = 0; r < (fine ? 3 : 2); r++) {
+      spanRow(wlY - hRows - r, -10.4 + r * 0.3, -5.2, 122, 118, 115, 112);
+    }
+    drawLine1Px(sx(9.8), wlY - hRows + 1, sx(12.8), sy(-4.6), 112);
+    drawLateenYard(1.8, -14.2, -2.5, -5.2, -5.8, 7.8, -13.6, true);
+    drawLateenYard(-4.8, -10.8, -3.2, -9.4, -5.2, -0.8, -10.2, false);
+  } else if (family === "galley") {
+    const hRows = fine ? 5 : 3;
+    for (let r = 0; r < hRows; r++) {
+      const t = r / Math.max(1, hRows - 1);
+      spanRow(wlY - hRows + 1 + r, -15.5 + t * 1.8, 15.0 - t * 2.2, 121, 118, 115, 112);
+    }
+    drawLine1Px(sx(14.5), wlY - hRows + 1, sx(18.8), wlY - hRows, 112);
+    if (fine) drawLine1Px(sx(14.5), wlY - hRows + 2, sx(17.8), wlY - hRows + 1, 120);
+    const awLit = flagCols[0] === 12 ? 165 : 164;
+    for (let r = 0; r < (fine ? 4 : 2); r++) {
+      spanRow(wlY - hRows - r, -15.8 + r * 0.4, -9.6, awLit, 162, 160, 112);
+    }
+    const oarCount = fine ? 9 : 6;
+    for (let oi = 0; oi < oarCount; oi++) {
+      const ou = -7.8 + (oi / (oarCount - 1)) * 18.6;
+      drawLine1Px(sx(ou), wlY - hRows, sx(ou - 1.6), wlY - hRows - (fine ? 3 : 2), oi % 2 === 0 ? 122 : 119);
+    }
+    drawLateenYard(2.6, -15.6, -2.2, -6.5, -5.8, 10.6, -14.8, true);
+    drawLateenYard(-5.8, -11.8, -2.5, -11.8, -5.2, -0.5, -11.2, false);
+  } else if (family === "fluyt") {
+    const hRows = fine ? 8 : 4;
+    for (let r = 0; r < hRows; r++) {
+      const t = r / Math.max(1, hRows - 1);
+      const tumble = Math.sin(t * Math.PI * 0.85) * 1.2;
+      spanRow(wlY - hRows + 1 + r, -11.2 - tumble + t * 0.8, 11.2 + tumble - t * 1.1, 121, 118, 115, 112);
+    }
+    const stRows = fine ? 7 : 4;
+    for (let r = 0; r < stRows; r++) {
+      const t = r / Math.max(1, stRows - 1);
+      const halfW = 1.6 + Math.sin(t * Math.PI * 0.9) * 1.8;
+      spanRow(wlY - hRows - stRows + 1 + r, -9.6 - halfW * 0.5, -9.6 + halfW * 1.1, 122, 119, 115, 112);
+    }
+    if (fine) setPx(sx(-10.2), wlY - hRows - stRows + 2, 152);
+    for (let r = 0; r < (fine ? 3 : 2); r++) {
+      spanRow(wlY - hRows - r, 6.8, 11.4 - r * 0.4, 121, 118, 115, 112);
+    }
+    drawLine1Px(sx(10.8), wlY - hRows - 1, sx(15.2), sy(-8.2), 113);
+    drawMastWithFurledSquare(0.6, -18.2, -3.5, [-14.2, -9.6], [3.6, 4.8]);
+    drawMastWithFurledSquare(6.6, -15.0, -4.2, [-11.4, -7.8], [2.8, 3.8]);
+    drawLateenYard(-6.6, -13.2, -5.8, -10.5, -7.8, -3.2, -12.6, false);
+  } else {
+    const hRows = fine ? 8 : 4;
+    for (let r = 0; r < hRows; r++) {
+      const t = r / Math.max(1, hRows - 1);
+      spanRow(wlY - hRows + 1 + r, -12.4 + t * 1.4, 12.2 - t * 1.6, 121, 118, 114, 112);
+    }
+    if (fine) {
+      const gpY = wlY - Math.round(hRows * 0.55);
+      drawLine1Px(sx(-11.2), gpY - 1, sx(10.8), gpY - 1, 151);
+      for (let gu = -7.5; gu <= 7.5; gu += 3.6) setPx(sx(gu), gpY, 216);
+    }
+    const stRows = fine ? 7 : 4;
+    for (let r = 0; r < stRows; r++) {
+      const t = r / Math.max(1, stRows - 1);
+      spanRow(wlY - hRows - stRows + 1 + r, -13.2 + (1 - t) * 1.2, -5.6 - (1 - t) * 1.6, 122, 118, 115, 112);
+    }
+    if (fine) {
+      drawLine1Px(sx(-12.6), wlY - hRows - stRows + 1, sx(-7.2), wlY - hRows - stRows + 1, 151);
+      setPx(sx(-12.8), wlY - hRows - stRows, 152);
+    }
+    for (let r = 0; r < (fine ? 4 : 2); r++) {
+      spanRow(wlY - hRows - r, 6.6, 12.6 - r * 0.4, 121, 118, 115, 112);
+    }
+    drawLine1Px(sx(12.2), wlY - hRows - 1, sx(15.0), wlY - hRows - 2, 150);
+    drawLine1Px(sx(12.0), wlY - hRows - 2, sx(17.2), sy(-9.6), 113);
+    drawMastWithFurledSquare(0.4, -18.8, -3.8, [-14.6, -9.8], [4.2, 5.6]);
+    drawMastWithFurledSquare(7.4, -15.8, -4.8, [-12.0, -8.2], [3.2, 4.4]);
+    drawLateenYard(-7.6, -14.2, -6.8, -11.8, -8.8, -3.8, -13.4, true);
+  }
+  for (let x = 1; x < pw - 1; x++) {
+    if (u32[wlY * pw + x] !== 0) {
+      setPx(x, wlY, 112);
+      if ((x & 1) === 0 && wlY + 1 < ph) setPx(x, wlY + 1, 42);
+    }
+  }
+}
+
+const G6_SHIP_SPRITE_CACHE = new Map();
+const G6_ANIM_SPRITE_CACHE = new Map();
+
+function getG6BakedShipFrames(family, dir, flagCols, variant, mode, phase, sc, fine) {
+  const f0 = flagCols[0] & 255, f1 = flagCols[1] & 255;
+  const key = family + "|" + dir + "|" + f0 + "_" + f1 + "|" + (variant & 1) + "|" + mode + "|" + phase;
+  const hit = G6_SHIP_SPRITE_CACHE.get(key);
+  if (hit) return hit;
+
+  const uW = family === "galley" ? 42 : (family === "round" || family === "fluyt" ? 38 : (family === "barge" || family === "lateen" ? 30 : 14));
+  const uAbv = (family === "round" || family === "fluyt") ? 21 : (family === "galley" ? 18 : (family === "lateen" || family === "barge" ? 16 : 11));
+  const uRef = (family === "fishing" || family === "rowboat") ? 8 : 13;
+  const sw = Math.max(8, Math.round(uW * sc));
+  const wlPx = Math.max(4, Math.round(uAbv * sc));
+  const sh = wlPx + Math.max(4, Math.round(uRef * sc)) + 2;
+
+  const baseH = wlPx + Math.max(2, Math.round(2.0 * sc));
+  const baseU32 = new Uint32Array(sw * baseH);
+  drawG6SideShipU32(baseU32, sw, baseH, sc, fine, family, dir, [f0, f1], variant);
+  const realWlY = baseH - Math.max(2, Math.round(2.0 * sc));
+
+  const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
+  const remapVal = (v) => {
+    if (!outTbl || v === 0) return v;
+    const idx = GFX_U32_TO_IDX.get(v);
+    return idx !== undefined ? outTbl[idx] : v;
+  };
+
+  const frames = [null, null];
+  const stripShift = fine ? 2 : 1;
+  const maxRefH = sh - realWlY - 2;
+  for (let fIdx = 0; fIdx < 2; fIdx++) {
+    const bobDy = fIdx; // 1 px up/down bobbing between frame 0 and frame 1!
+    const can = acquireG6BannerCanvas("ship_" + key + "|" + fIdx, sw, sh);
+    const g = can.getContext("2d");
+    const img = g.createImageData(sw, sh);
+    const dst = new Uint32Array(img.data.buffer);
+    const wlCur = realWlY + bobDy;
+
+    // Copy bobbed hull & rigging above waterline
+    for (let y = 0; y <= realWlY + 1; y++) {
+      const dy = y + bobDy;
+      if (dy < 0 || dy >= sh) continue;
+      for (let x = 0; x < sw; x++) {
+        const v = baseU32[y * sw + x];
+        if (v !== 0) dst[dy * sw + x] = remapVal(v);
+      }
+    }
+
+    // Bake broken horizontal Bayer reflection strips below hull (exact same method as harbour town)
+    for (let px = 1; px < sw - 1; px++) {
+      // Only reflect columns that have hull/rigging above
+      let hasCol = false;
+      for (let checkY = 0; checkY <= realWlY; checkY++) {
+        if (baseU32[checkY * sw + px] !== 0) { hasCol = true; break; }
+      }
+      if (!hasCol) continue;
+      for (let dy = 1; dy <= maxRefH; dy++) {
+        const py = wlCur + 1 + dy;
+        if (py >= sh) break;
+        if ((dy & 1) !== 0) continue;
+        const rStep = dy >> 1;
+        const t = dy / Math.max(1, maxRefH);
+        const dxWave = Math.round(Math.sin(rStep * 0.9 + fIdx * Math.PI) * (fine ? 1.5 : 0.8));
+        const sx = Math.max(0, Math.min(sw - 1, px + dxWave));
+        const srcY = realWlY - Math.round(dy * 1.15);
+        if (srcY < 0 || srcY > realWlY) continue;
+        const sv = baseU32[srcY * sw + sx];
+        if (sv === 0) continue;
+        const thresh = Math.round(13 * (1 - t * 0.80));
+        const stripX = ((px + (rStep & 1) * (fine ? 4 : 2) + fIdx * (fine ? 3 : 2)) >> stripShift) & 3;
+        if (BAYER_4X4[((rStep & 3) << 2) | stripX] >= thresh) continue;
+        const srcIdx = GFX_U32_TO_IDX.get(sv);
+        if (srcIdx === undefined) continue;
+        dst[py * sw + px] = remapVal(GFX_PALETTE_U32[G6_REFLECT_LUT[srcIdx]]);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    frames[fIdx] = can;
+  }
+  const res = { frames, wlY: realWlY, sw, sh };
+  G6_SHIP_SPRITE_CACHE.set(key, res);
+  return res;
+}
+
+function buildG6PortShipList(p, portId, isRiver, isVillage, waterTopU, unitH, waterfrontRightU, moleW, sc) {
+  let seed = (portHash("g6_ships_" + portId) ^ 0x517cc1b7) >>> 0;
+  const srng = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const inlandRiver = isInlandRiverPort(p);
+  const factionId = getPortFaction(p);
+  const flagCols = getG6PortShipFlagIndices(factionId);
+  const families = inlandRiver ? ["barge"] : getG6FactionShipFamilies(factionId);
+  const sz = (p && p.size) || 1;
+
+  // Count by size: village 1 fishing boat, size 1 = 1-2, size 2 = 2-3, size 3 = 3-4 + 1-2 fishing boats
+  const specs = [];
+  if (isVillage) {
+    specs.push({ family: inlandRiver ? "barge" : "fishing", small: !inlandRiver });
+  } else {
+    const mainCount = sz >= 3 ? (3 + (srng() < 0.55 ? 1 : 0)) : (sz === 2 ? (2 + (srng() < 0.55 ? 1 : 0)) : (1 + (srng() < 0.50 ? 1 : 0)));
+    const nonFish = families.filter((f) => f !== "fishing");
+    const pool = nonFish.length ? nonFish : families;
+    for (let i = 0; i < mainCount; i++) {
+      const fam = pool[(Math.floor(srng() * pool.length) + i) % pool.length];
+      specs.push({ family: fam, small: false });
+    }
+    if (sz >= 3 && !inlandRiver) {
+      const fishCount = 1 + (srng() < 0.55 ? 1 : 0);
+      for (let f = 0; f < fishCount; f++) specs.push({ family: "fishing", small: true });
+    }
+  }
+
+  // Horizontal water band strictly in front of the quay, never overlapping the right fortress/bridge!
+  const leftMarginU = isVillage ? 44 : 28;
+  let rightLimitU;
+  if (isRiver) {
+    const pop = getG6HarbourPop(p);
+    rightLimitU = pop >= 40 ? Math.min(252, Math.max(110, waterfrontRightU + 12)) : Math.min(350, Math.max(120, waterfrontRightU + 20));
+  } else {
+    rightLimitU = Math.min(346, Math.max(120, moleW - 14));
+  }
+  const spanU = Math.max(36, rightLimitU - leftMarginU);
+  const waterDepthU = Math.max(12, unitH - waterTopU);
+
+  const ships = [];
+  const total = specs.length;
+  for (let i = 0; i < total; i++) {
+    const sp = specs[i];
+    const slotW = spanU / total;
+    const ux = leftMarginU + (i + 0.24 + srng() * 0.52) * slotW;
+    // Waterline sits clearly on the harbour water below the quay face (quay ends around waterTopU + 3..5 u)
+    // so hulls sit on water in front of the quay and never float up over houses!
+    const minOffU = isRiver ? 5.6 : (isVillage ? 9.8 : 6.8);
+    const maxOffU = Math.min(waterDepthU - 7.0, isRiver ? 11.5 : 15.8);
+    const uy = waterTopU + minOffU + srng() * Math.max(1.2, maxOffU - minOffU);
+    const dir = srng() < 0.5 ? 1 : -1;
+    const phaseOff = srng() * 1.6; // out of phase bobbing across ~0.8 s half-period
+    const variant = srng() < 0.5 ? 0 : 1;
+    ships.push({
+      family: sp.family,
+      dir,
+      flagCols,
+      variant,
+      xPx: Math.round(ux * sc),
+      wlYPx: Math.round(uy * sc),
+      phaseOff
+    });
+  }
+  // Sort back-to-front by waterline Y so nearer ships overlap farther ones naturally
+  ships.sort((a, b) => a.wlYPx - b.wlYPx);
+  return ships;
+}
+
+function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
+  const key = mode + "|" + phase;
+  const hit = G6_ANIM_SPRITE_CACHE.get(key);
+  if (hit) return hit;
+  const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
+  const col = (idx) => {
+    const u = GFX_PALETTE_U32[idx & 255];
+    if (!outTbl) return u;
+    const m = GFX_U32_TO_IDX.get(u);
+    return m !== undefined ? outTbl[m] : u;
+  };
+  const makeSpr = (tag, w, h, paintFn) => {
+    const can = acquireG6BannerCanvas("anim_" + key + "_" + tag, w, h);
+    const g = can.getContext("2d");
+    const img = g.createImageData(w, h);
+    const dst = new Uint32Array(img.data.buffer);
+    paintFn(dst, w, h);
+    g.putImageData(img, 0, 0);
+    return can;
+  };
+
+  // Gulls: 2 sizes (3x2 and 5x2 px), 2-frame flapping, dark grey wings (222/224) with crisp white body (14)
+  const gullSmall = [
+    makeSpr("gs0", 3, 2, (d) => { d[0] = col(222); d[2] = col(222); d[3 + 1] = col(14); }),
+    makeSpr("gs1", 3, 2, (d) => { d[1] = col(14); d[3 + 0] = col(222); d[3 + 2] = col(222); })
+  ];
+  const gullLarge = [
+    makeSpr("gl0", 5, 2, (d) => {
+      d[0] = col(221); d[1] = col(225); d[3] = col(225); d[4] = col(221);
+      d[5 + 2] = col(14);
+    }),
+    makeSpr("gl1", 5, 2, (d) => {
+      d[1] = col(225); d[2] = col(14); d[3] = col(225);
+      d[5 + 0] = col(221); d[5 + 4] = col(221);
+    })
+  ];
+
+  // Chimney smoke puffs: 4 fading stages (2..4 px) using Bayer dither so rising smoke dissolves cleanly
+  const puffs = [];
+  const puffSpecs = [
+    { sz: fine ? 2 : 2, thresh: 15, cIdx: 74 },
+    { sz: fine ? 3 : 2, thresh: 12, cIdx: 73 },
+    { sz: fine ? 4 : 3, thresh: 8,  cIdx: 72 },
+    { sz: fine ? 4 : 3, thresh: 4,  cIdx: 70 }
+  ];
+  for (let s = 0; s < puffSpecs.length; s++) {
+    const ps = puffSpecs[s];
+    puffs.push(makeSpr("pf" + s, ps.sz, ps.sz, (d, w, h) => {
+      const uCol = col(ps.cIdx);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (w >= 4 && ((x === 0 || x === w - 1) && (y === 0 || y === h - 1))) continue;
+          if (BAYER_4X4[((y & 3) << 2) | (x & 3)] < ps.thresh) d[y * w + x] = uCol;
+        }
+      }
+    }));
+  }
+  // Thin 1-2 px cooking-smoke wisp stages for Ottoman / Barbary / Greek ports
+  const wisps = [
+    makeSpr("ws0", 2, 2, (d) => { d[0] = col(74); d[3] = col(73); }),
+    makeSpr("ws1", 2, 3, (d) => { d[1] = col(73); d[2] = col(72); if (fine) d[5] = col(71); }),
+    makeSpr("ws2", 2, 3, (d) => { if (BAYER_4X4[0] < 8) d[0] = col(72); d[3] = col(70); })
+  ];
+
+  const bundle = { gullSmall, gullLarge, puffs, wisps };
+  G6_ANIM_SPRITE_CACHE.set(key, bundle);
+  return bundle;
+}
+
 function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null) {
   const setPx = (x, y, idx) => {
     const ix = x | 0, iy = y | 0;
@@ -25371,7 +25825,7 @@ function drawG6HarbourFortress(ops, sc, fine, unitW, unitH, vw, vh, waterTopU, s
   };
 }
 
-function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, uw, uh, tierScale, idxSeed, lightWin, recordWin, markSpan) {
+function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, uw, uh, tierScale, idxSeed, lightWin, recordWin, markSpan, recordSmoke = null) {
   const { fillRectPx, strokeRect1Px, drawBoxU, drawPitchedRoofU } = ops;
   const alt = (idxSeed & 1) === 1;
   const wLit = alt ? stRow.wallAltLit : stRow.wallLit;
@@ -25386,7 +25840,9 @@ function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, 
     if (fine && tierScale >= 0.8) {
       fillRectPx(Math.round(ux * sc), Math.round((uyBase - gH) * sc), Math.round(uw * sc), 1, stRow.doorCol);
     }
-    drawPitchedRoofU(ux - 0.8 * tierScale, topY, uw + 1.6 * tierScale, 3.2 * tierScale, stRow.roofLit, stRow.roofShd, stRow.roofOut, 1.05 * tierScale);
+    const rH = 3.2 * tierScale;
+    drawPitchedRoofU(ux - 0.8 * tierScale, topY, uw + 1.6 * tierScale, rH, stRow.roofLit, stRow.roofShd, stRow.roofOut, 1.05 * tierScale);
+    if (recordSmoke && tierScale >= 0.82 && (idxSeed % 5 === 2)) recordSmoke(ux + uw * 0.62, topY - rH * 0.75, true);
     const wy = topY + uH * 0.34;
     if (fine && tierScale >= 0.72) {
       fillRectPx((ux + uw * 0.20) * sc, wy * sc, 1.3 * sc, 1.7 * sc, stRow.winCol);
@@ -25411,6 +25867,13 @@ function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, 
         fillRectPx(Math.round(sx * sc), Math.round(sy * sc), Math.max(1, Math.round(sw * sc)), 1, 74);
       }
     }
+    if (tierScale >= 0.80 && (idxSeed % 2 === 0)) {
+      const chU = ux + uw * (alt ? 0.26 : 0.72);
+      const chTopU = topY - gableH * 0.85;
+      fillRectPx(chU * sc, (chTopU - 2.2) * sc, Math.max(1, Math.round(1.3 * sc)), Math.round(2.4 * sc), 133);
+      strokeRect1Px(chU * sc, (chTopU - 2.2) * sc, Math.max(1, Math.round(1.3 * sc)), Math.round(2.4 * sc), stRow.wallOut);
+      if (recordSmoke) recordSmoke(chU + 0.5, chTopU - 2.4, false);
+    }
     const wy1 = topY + uh * 0.22, wy2 = topY + uh * 0.55;
     if (fine && tierScale >= 0.74) {
       fillRectPx((ux + uw * 0.20) * sc, wy1 * sc, 1.2 * sc, 1.7 * sc, stRow.winCol);
@@ -25431,6 +25894,7 @@ function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, 
         fillRectPx(mx * sc, (topY - 2.1 * tierScale) * sc, 1.1 * sc, 0.9 * sc, stRow.wallLit);
       }
     }
+    if (recordSmoke && tierScale >= 0.84 && (idxSeed % 5 === 1)) recordSmoke(ux + uw * 0.55, topY - 1.6 * tierScale, true);
     const wy = topY + uh * 0.32;
     if (fine && tierScale >= 0.74) {
       fillRectPx((ux + uw * 0.26) * sc, wy * sc, 1.1 * sc, 1.5 * sc, stRow.winCol);
@@ -25443,6 +25907,7 @@ function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, 
   if (culture === "greek") {
     drawBoxU(ux, topY, uw, uh, stRow.wallLit, stRow.wallShd, stRow.wallOut, fine);
     fillRectPx((ux - 0.2 * tierScale) * sc, (topY - 1.0 * tierScale) * sc, Math.max(2, (uw + 0.4 * tierScale) * sc), Math.max(1, 1.0 * tierScale * sc), stRow.wallLit);
+    if (recordSmoke && tierScale >= 0.84 && (idxSeed % 4 === 1)) recordSmoke(ux + uw * 0.65, topY - 1.2 * tierScale, true);
     const wy = topY + uh * 0.30;
     if (tierScale >= 0.75) {
       if (fine) {
@@ -25467,16 +25932,24 @@ function drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, ux, uyBase, 
     return;
   }
 
-  // Venetian or Iberian pitched-roof town house / palazzo with overlapping eaves
+  // Venetian, French, or Iberian pitched-roof town house / palazzo with overlapping eaves
   drawBoxU(ux, topY, uw, uh, wLit, wShd, stRow.wallOut, fine);
-  const rH = (culture === "venetian" ? 2.9 : 3.2) * tierScale;
-  drawPitchedRoofU(ux, topY, uw, rH, stRow.roofLit, stRow.roofShd, stRow.roofOut, 1.05 * tierScale);
-  if (culture === "venetian" && tierScale >= 0.82 && (idxSeed % 2 === 0)) {
+  const rH = (culture === "venetian" ? 2.9 : (culture === "french" ? 4.4 : 3.2)) * tierScale;
+  drawPitchedRoofU(ux, topY, uw, rH, stRow.roofLit, stRow.roofShd, stRow.roofOut, (culture === "french" ? 0.7 : 1.05) * tierScale);
+  if ((culture === "venetian" || culture === "french") && tierScale >= 0.80 && (idxSeed % 2 === 0)) {
     const chX = Math.round((ux + uw * (alt ? 0.24 : 0.74)) * sc);
     const chY = Math.round((topY - rH * 0.55) * sc);
-    fillRectPx(chX, chY - 3 * sc, Math.max(1, Math.round(1.1 * sc)), 3 * sc, stRow.roofLit);
-    fillRectPx(chX - sc, chY - 4 * sc, Math.max(3, Math.round(3.1 * sc)), Math.max(1, Math.round(1.2 * sc)), stRow.roofLit);
-    strokeRect1Px(chX - sc, chY - 4 * sc, Math.max(3, Math.round(3.1 * sc)), Math.max(1, Math.round(1.2 * sc)), stRow.roofOut);
+    const chCol = culture === "french" ? 74 : stRow.roofLit;
+    const chOut = culture === "french" ? 64 : stRow.roofOut;
+    fillRectPx(chX, chY - 3 * sc, Math.max(1, Math.round(1.2 * sc)), 3 * sc, chCol);
+    if (culture === "venetian") {
+      fillRectPx(chX - sc, chY - 4 * sc, Math.max(3, Math.round(3.1 * sc)), Math.max(1, Math.round(1.2 * sc)), chCol);
+      strokeRect1Px(chX - sc, chY - 4 * sc, Math.max(3, Math.round(3.1 * sc)), Math.max(1, Math.round(1.2 * sc)), chOut);
+      if (recordSmoke) recordSmoke(chX / sc + 0.5, chY / sc - 4.2, false);
+    } else {
+      strokeRect1Px(chX, chY - 3 * sc, Math.max(1, Math.round(1.2 * sc)), 3 * sc, chOut);
+      if (recordSmoke) recordSmoke(chX / sc + 0.5, chY / sc - 3.2, false);
+    }
   }
   const wy = topY + uh * 0.26;
   if (fine && tierScale >= 0.74) {
@@ -25701,7 +26174,7 @@ function drawG6HarbourLandmark(ops, sc, fine, culture, isMalta, isVenice, isVill
   recordWin(ux - 1.8, uyBase - 6.2, true);
 }
 
-function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, isVillage, pop, houseTotal, st, slopeY, waterTopU, quayTopU, rng, recordWin, markSpan, windmillHubs, lmSpecialId = null, maxSpanRightU = 0) {
+function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, isVillage, pop, houseTotal, st, slopeY, waterTopU, quayTopU, rng, recordWin, markSpan, windmillHubs, lmSpecialId = null, maxSpanRightU = 0, recordSmoke = null) {
   const { setPx, fillRectPx, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU } = ops;
   const numRows = isVenice ? 2 : (pop < 15 ? (pop < 5 ? 1 : 2) : (pop < 100 ? 3 : 4));
   let rowCounts;
@@ -25894,7 +26367,7 @@ function drawG6HarbourTown(ops, sc, fine, culture, isMalta, isVenice, isConst, i
       const uy = rowYAt(r, it.ux + it.uw * 0.5, it.uh) + (isVenice ? 0 : (rng() - 0.5) * 1.2);
       const lightWin = (houseSeq % 3) === 1;
       houseSeq++;
-      drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, it.ux, uy, it.uw, it.uh, tScale, it.seedIdx, lightWin, recordWin, markSpan);
+      drawG6HarbourHouse(ops, sc, fine, culture, isMalta, stRow, it.ux, uy, it.uw, it.uh, tScale, it.seedIdx, lightWin, recordWin, markSpan, r <= 1 ? recordSmoke : null);
     }
 
     if (isConst && r === 2) {
@@ -26707,8 +27180,12 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     const nightWindows = [];
     const waveAnchors = [];
     const windmillHubs = [];
+    const rawChimneys = [];
     const recordWin = (ux, uy, nearWater = true) => {
       nightWindows.push({ x: Math.round(ux * sc), y: Math.round(uy * sc), nearWater: !!nearWater });
+    };
+    const recordSmoke = (ux, uy, isWisp = false) => {
+      rawChimneys.push({ x: Math.round(ux * sc), y: Math.round(uy * sc), wisp: !!isWisp });
     };
     const markSpan = (ux0, ux1) => {
       const x0 = Math.max(0, Math.floor(ux0 * sc)), x1 = Math.min(pw - 1, Math.ceil(ux1 * sc));
@@ -26716,6 +27193,8 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     };
 
     let fortLantern = null;
+    let sceneWaterfrontRightU = 220;
+    let sceneMoleW = 240;
     if (isRiver) {
       // G6b River Port scene: river band (~30% height), far bank with trees/fields or hazier suburb,
       // multi-arch bridge for pop >= 40, near-bank town (span-by-pop), stone riverside quay + steps + mooring posts,
@@ -26744,25 +27223,16 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       const maxSpanRight = pop >= 40 ? 256 : 338;
       const { waterfrontRightU } = drawG6HarbourTown(
         ops, sc, fine, bannerStyle, false, false, false, isVillage, pop, houseTotal,
-        st, slopeY, waterTopU, quayTopU, rng, recordWin, markSpan, windmillHubs, lmSpec, maxSpanRight
+        st, slopeY, waterTopU, quayTopU, rng, recordWin, markSpan, windmillHubs, lmSpec, maxSpanRight, recordSmoke
       );
+      sceneWaterfrontRightU = waterfrontRightU;
 
       const defInfo = drawG6RiverQuayAndDefence(
         ops, pw, sc, fine, unitW, unitH, vw, vh, waterTopU, quayTopU, rTop,
         portId, bannerStyle, st, waterfrontRightU, markSpan, shoreWaterY, refOriginY, nightWindows
       );
       fortLantern = defInfo.lantern;
-
-      // Low-slung river barge moored beside the riverside quay
-      const bargeX = Math.min(248, Math.max(76, Math.round(waterfrontRightU * 0.48)));
-      const bargeY = waterTopU + 4.4;
-      fillRectPx((bargeX - 9.5) * sc, bargeY * sc, 19 * sc, 2.2 * sc, 116);
-      drawLine1Px((bargeX - 10.5) * sc, (bargeY - 0.4) * sc, (bargeX + 10.5) * sc, (bargeY - 0.4) * sc, 113);
-      fillRectPx((bargeX - 4.5) * sc, (bargeY - 2.0) * sc, 7.5 * sc, 1.8 * sc, 55); // canvas cargo tarp
-      drawLine1Px((bargeX + 4.5) * sc, bargeY * sc, (bargeX + 4.5) * sc, (bargeY - 9.0) * sc, 114);
-      for (let px = Math.max(0, Math.round((bargeX - 11) * sc)); px <= Math.min(pw - 1, Math.round((bargeX + 11) * sc)); px++) {
-        shoreWaterY[px] = Math.max(shoreWaterY[px], Math.round((bargeY + 2.5) * sc));
-      }
+      sceneMoleW = defInfo.quayEndU;
 
       // Gentle horizontal river current lines moving slowly across the 2 baked frames
       for (let ci = 0; ci < 36; ci++) {
@@ -26798,8 +27268,9 @@ function getG6HarbourBannerEntry(p, vw, vh) {
 
       const { waterfrontRightU } = drawG6HarbourTown(
         ops, sc, fine, bannerStyle, isMalta, isVenice, isConst, isVillage, pop, houseTotal,
-        st, slopeY, waterTopU, quayTopU, rng, recordWin, markSpan, windmillHubs
+        st, slopeY, waterTopU, quayTopU, rng, recordWin, markSpan, windmillHubs, null, 0, recordSmoke
       );
+      sceneWaterfrontRightU = waterfrontRightU;
 
       // Harbour water depth bands (~35% height)
       const waterH = ph - waterTopPx;
@@ -26817,6 +27288,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
         ops, pw, sc, fine, bannerStyle, isMalta, isVillage, st,
         waterTopU, quayTopU, seaTop, waterfrontRightU, markSpan, shoreWaterY, refOriginY
       );
+      sceneMoleW = moleW;
 
       // Fortress / watchtower on rock at harbour mouth
       const fortInfo = drawG6HarbourFortress(
@@ -26829,17 +27301,6 @@ function getG6HarbourBannerEntry(p, vw, vh) {
         refOriginY[px] = fortInfo.waterYPx - Math.max(1, sc);
       }
 
-      // Small moored coaster / harbour felucca silhouette
-      const boatX = isVillage ? 168 : Math.min(moleW - 28, 198);
-      const boatY = waterTopU + 5.8;
-      fillRectPx((boatX - 8) * sc, boatY * sc, 16 * sc, 2.4 * sc, 116);
-      drawLine1Px((boatX - 9.5) * sc, (boatY - 0.5) * sc, (boatX + 9.5) * sc, (boatY - 0.5) * sc, 113);
-      drawLine1Px(boatX * sc, boatY * sc, boatX * sc, (boatY - 12.0) * sc, 114);
-      drawLine1Px((boatX - 6.5) * sc, (boatY - 4.0) * sc, (boatX + 6.5) * sc, (boatY - 10.8) * sc, 115);
-      for (let px = Math.max(0, Math.round((boatX - 10) * sc)); px <= Math.min(pw - 1, Math.round((boatX + 10) * sc)); px++) {
-        shoreWaterY[px] = Math.max(shoreWaterY[px], Math.round((boatY + 2.8) * sc));
-      }
-
       for (let wi = 0; wi < 30; wi++) {
         const wx = 10 + rng() * (unitW - 24);
         const wy = waterTopU + 4.5 + rng() * Math.max(4, (unitH - waterTopU) - 7.0);
@@ -26848,9 +27309,48 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       }
     }
 
+    // Select chimney / cooking-smoke emitters by bannerStyle (venetian/french/northern: 3-5 chimneys; ottoman/barbary/greek: 1 wisp max)
+    const chimneys = [];
+    if (bannerStyle === "venetian" || bannerStyle === "french" || bannerStyle === "northern") {
+      const targetCh = isVillage ? 3 : Math.min(5, 3 + ((p && p.size) >= 3 ? 2 : ((p && p.size) === 2 ? 1 : 0)));
+      if (rawChimneys.length > 0) {
+        const step = rawChimneys.length / targetCh;
+        for (let ci = 0; ci < targetCh && ci < rawChimneys.length; ci++) {
+          const src = rawChimneys[Math.min(rawChimneys.length - 1, Math.floor(ci * step))];
+          chimneys.push({ x: src.x, y: src.y, wisp: false, phase: ci * 0.73 });
+        }
+      }
+    } else if (bannerStyle === "ottoman" || bannerStyle === "barbary" || bannerStyle === "greek") {
+      if (rawChimneys.length > 0) {
+        const src = rawChimneys[(rawChimneys.length >> 1)];
+        chimneys.push({ x: src.x, y: src.y, wisp: true, phase: 0.4 });
+      }
+    }
+
+    // Build deterministic 2-5 gliding sky gulls (active in day/dawn/dusk; hidden at night)
+    let gSeed = (portHash("g6_gulls_" + portId) ^ 0x27d4eb2d) >>> 0;
+    const grng = () => {
+      gSeed = (Math.imul(gSeed, 1664525) + 1013904223) >>> 0;
+      return gSeed / 4294967296;
+    };
+    const gullCount = isVillage ? 2 : Math.min(5, 2 + ((p && p.size) || 1) + (grng() < 0.4 ? 1 : 0));
+    const gulls = [];
+    for (let gi = 0; gi < gullCount; gi++) {
+      gulls.push({
+        x0: grng() * pw,
+        yPx: Math.round((5.5 + grng() * 19.5) * sc),
+        vxPx: (7.5 + grng() * 5.5) * sc * (grng() < 0.65 ? 1 : -1),
+        ampPx: (1.2 + grng() * 1.4) * sc,
+        flapRate: 3.6 + grng() * 1.3,
+        phase: grng() * 6.28,
+        large: fine ? (gi % 2 === 0) : false
+      });
+    }
+
+    const mooredShips = buildG6PortShipList(p, portId, isRiver, isVillage, waterTopU, unitH, sceneWaterfrontRightU, sceneMoleW, sc);
     const frame0 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 0);
     const frame1 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 1);
-    dayScene = { frames: [frame0, frame1], rimMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, sc };
+    dayScene = { frames: [frame0, frame1], rimMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, mooredShips, chimneys, gulls, sc };
     G6_BANNER_DAY_SCENES.set(sceneKey, dayScene);
   }
 
@@ -26932,15 +27432,90 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     outFrames[fIdx] = fCan;
   }
 
+  const bakedShips = [];
+  const rawShips = dayScene.mooredShips;
+  if (rawShips) {
+    for (let si = 0; si < rawShips.length; si++) {
+      const shSpec = rawShips[si];
+      const spr = getG6BakedShipFrames(shSpec.family, shSpec.dir, shSpec.flagCols, shSpec.variant, mode, phase, sc, fine);
+      bakedShips.push({
+        f0: spr.frames[0],
+        f1: spr.frames[1],
+        dx: shSpec.xPx - (spr.sw >> 1),
+        dy: shSpec.wlYPx - spr.wlY,
+        phaseOff: shSpec.phaseOff
+      });
+    }
+  }
+  const animSpr = phase === "night" ? null : getG6GullAndSmokeSprites(mode, phase, sc, fine);
+
   const outEntry = {
     can: outFrames[0],
     frames: outFrames,
+    pw,
+    ph,
+    ships: bakedShips,
+    chimneys: dayScene.chimneys,
+    gulls: dayScene.gulls,
+    animSpr,
     nightWindows: dayScene.nightWindows,
     windmillHubs: dayScene.windmillHubs,
     sc: dayScene.sc
   };
   G6_BANNER_CACHE.set(key, outEntry);
   return outEntry;
+}
+
+function drawG6BannerOverlayLife(ctx, ox, oy, pw, sc, now, phase, ships, chimneys, gulls, animSpr) {
+  // 1. Moored side-view ships bobbing 1 px up/down every ~0.8 s, each out of phase
+  if (ships) {
+    for (let i = 0; i < ships.length; i++) {
+      const sh = ships[i];
+      const bob = Math.floor(now * 1.25 + sh.phaseOff) & 1;
+      ctx.drawImage(bob ? sh.f1 : sh.f0, ox + sh.dx, oy + sh.dy);
+    }
+  }
+  if (phase === "night" || !animSpr) return;
+
+  // 2. Chimney puffs (loop ~3 s, rising & fading with Bayer) or single thin cooking-smoke wisp
+  if (chimneys) {
+    for (let i = 0; i < chimneys.length; i++) {
+      const ch = chimneys[i];
+      if (ch.wisp) {
+        for (let k = 0; k < 2; k++) {
+          const u = ((now + ch.phase + k * 1.5) % 3.0) / 3.0;
+          const stg = u < 0.34 ? 0 : (u < 0.70 ? 1 : 2);
+          const dx = Math.round(Math.sin(u * 6.28 + i) * sc + u * 2.0 * sc);
+          const dy = Math.round(u * 9.5 * sc);
+          ctx.drawImage(animSpr.wisps[stg], ox + ch.x + dx, oy + ch.y - dy);
+        }
+      } else {
+        for (let k = 0; k < 3; k++) {
+          const u = ((now + ch.phase + k * 1.0) % 3.0) / 3.0;
+          const stg = Math.min(3, (u * 4) | 0);
+          const spr = animSpr.puffs[stg];
+          const dx = Math.round(u * 3.8 * sc + Math.sin(u * 5.0 + i) * 0.8 * sc);
+          const dy = Math.round(u * 10.5 * sc);
+          ctx.drawImage(spr, ox + ch.x + dx - (spr.width >> 1), oy + ch.y - dy - spr.height);
+        }
+      }
+    }
+  }
+
+  // 3. Sky gulls (2-frame flapping, gliding slowly across the sky; none at night)
+  if (gulls) {
+    const span = pw + 24 * sc;
+    for (let i = 0; i < gulls.length; i++) {
+      const gl = gulls[i];
+      let gx = (gl.x0 + now * gl.vxPx) % span;
+      if (gx < 0) gx += span;
+      gx -= 12 * sc;
+      const gy = gl.yPx + Math.sin(now * 1.35 + gl.phase) * gl.ampPx;
+      const flap = Math.floor(now * gl.flapRate + gl.phase) & 1;
+      const pair = gl.large ? animSpr.gullLarge : animSpr.gullSmall;
+      ctx.drawImage(pair[flap], ox + (gx | 0), oy + (gy | 0));
+    }
+  }
 }
 
 function drawG6HarbourBanner(p, vx, vy, vw, vh) {
@@ -26959,6 +27534,7 @@ function drawG6HarbourBanner(p, vx, vy, vw, vh) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(entry.frames ? entry.frames[waveIdx] : entry.can, ox, oy);
+  drawG6BannerOverlayLife(ctx, ox, oy, entry.pw, entry.sc, now, phase, entry.ships, entry.chimneys, entry.gulls, entry.animSpr);
   ctx.restore();
 
   // Existing animated 48x32 owner faction flag on the right fortress bastion (exact same position, size & call)

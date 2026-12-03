@@ -116,6 +116,10 @@ Sprite at Fine: 12x8 px on the map, 48x32 in UI. Retro: simplified automatically
 - **G6 Port scenes:** one scene per culture plus hideout cove; time of day.
 - **G7 Characters:** governor, tavern keeper, shady map seller, merchant, shipwright; one per
   culture where cheap (turban, ruff, Nordic hat).
+  Done as G7a (portrait generator + Shift+J gallery) and G7b (portraits in screens). G7b also
+  adds, for Step 9: female player portraits for every culture and specialty (c.1600 dress,
+  sea clothes allowed), spouse portraits (woman and man, governor / merchant families), and
+  a female variant of the duel fencer later in G8.
 - **G8 Duel:** convert the cartoon duel to pixel art with the same rules (keep the poses and
   animation code, redraw figures and stage through `getSprite`).
   Also for Step 7F/7G: a fortress on the shore inside the battle arena (by culture, reusing

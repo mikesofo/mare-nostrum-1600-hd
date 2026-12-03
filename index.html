@@ -4202,13 +4202,15 @@ function getSprite(kind, params, s, phaseOverride) {
   const off = document.createElement("canvas");
   off.width = w;
   off.height = h;
-  const c = off.getContext("2d");
+  const c = off.getContext("2d", def.preSnapped ? undefined : { willReadFrequently: true });
   c.imageSmoothingEnabled = false;
   c.save();
   c.setTransform(scale, 0, 0, scale, 0, 0);
   def.draw(c, params, scale);
   c.restore();
-  pixelizeSprite(c, w, h, false, 0, 0, phase);
+  if (!def.preSnapped) {
+    pixelizeSprite(c, w, h, false, 0, 0, phase);
+  }
   GFX_SPRITE_CACHE.set(key, off);
   return off;
 }
@@ -33997,6 +33999,8 @@ function drawG7HeadAndFace(S, rec) {
   // Neck column (shaded under chin unless covered by millstone ruff)
   if (rec.coat !== "iberian_ruff" && rec.coat !== "northern_ruff" && rec.coat !== "merchant_fur_ruff") {
     S.fillPoly160([[67, 102], [93, 102], [97, 123], [63, 123]], skinR, 4, 0.22);
+  } else {
+    S.fillPoly160([[68, 102], [92, 102], [94, 117], [66, 117]], skinR, 4, 0.22);
   }
 
   // Ears
@@ -34371,6 +34375,7 @@ function drawG7RoleProp(S, rec) {
 // Fine (scale >= 1): rendered at native 160x192 px; Retro (scale < 1): rendered at 80x96 px with simpler detail.
 // Cached by key (role|culture|seed|mode[+expr]).
 registerSprite("g7_portrait", {
+  preSnapped: true,
   key(p) {
     const role = (p && p.role) || "captain";
     const cult = (p && p.culture) || "venetian";
@@ -34469,7 +34474,11 @@ function getG7GalleryItems() {
 function toggleG7PortraitGallery() {
   G7_GALLERY_STATE.open = !G7_GALLERY_STATE.open;
   if (G7_GALLERY_STATE.open) {
-    getG7GalleryItems();
+    const items = getG7GalleryItems();
+    const s = gfxScale();
+    for (let i = 0; i < items.length; i++) {
+      getSprite("g7_portrait", items[i].params, s, "day");
+    }
   }
   playBeep(G7_GALLERY_STATE.open ? 620 : 440, 0.04);
 }

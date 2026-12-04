@@ -31395,15 +31395,15 @@ function drawFencer(ctx, x, y, pose, costume) {
     ctx.rotate(headTilt);
     ctx.fillStyle = c.skinShade;
     ctx.beginPath();
-    ctx.moveTo(isFemN ? -1.9 : -2.4, 0.8);
-    ctx.lineTo(isFemN ? -2.1 : -2.7, 5.2);
-    ctx.quadraticCurveTo(0.2, 5.8, isFemN ? 2.0 : 2.4, 5.0);
-    ctx.lineTo(isFemN ? 1.7 : 2.0, 1.0);
+    ctx.moveTo(isFemN ? -2.0 : -2.5, -1.6);
+    ctx.lineTo(isFemN ? -2.2 : -2.8, 5.4);
+    ctx.quadraticCurveTo(0.2, 6.0, isFemN ? 2.1 : 2.5, 5.2);
+    ctx.lineTo(isFemN ? 1.8 : 2.1, -1.2);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
     info._g8aHeadX = head.x - 0.2;
-    info._g8aHeadY = head.y + 3.35;
+    info._g8aHeadY = head.y + 1.45;
     info._g8aHeadTilt = headTilt;
   } else {
     const rec = c.headRec || null;
@@ -32315,7 +32315,7 @@ function drawFencer(ctx, x, y, pose, costume) {
 // G8a pixel-art duel fencer sprite cache (LRU capped at 460 entries so all 446 duel pose keys stay 100% resident with pooled 2D canvases)
 const G8A_FENCER_CACHE = new Map();
 const G8A_FENCER_CACHE_MAX = 480;
-const G8A_CACHE_VER = "g8b2";
+const G8A_CACHE_VER = "g8b4";
 function getG8bFallAngle(fallen) {
   const st = typeof fallen === "number" ? fallen : (fallen ? 2 : 0);
   return st === 1 ? -0.72 : (st === 2 ? -1.32 : (st === 3 ? -1.82 : (st === 4 ? -1.54 : 0)));
@@ -32350,11 +32350,11 @@ function releaseAllG8aFencerCache() {
   G8A_FENCER_CACHE.clear();
 }
 
-// Dedicated pixel-art 3/4-view portrait head renderer (~1/5.5 body height: ~32-34 px tall in Fine, ~16-17 px in Retro)
+// Dedicated pixel-art 3/4-view portrait head renderer (~1/5.5 of figure height in both Fine and Retro)
 // built directly from the fencer's G7 portrait recipe (face shape, skin ramp, age, hair+beard style & ramp, headwear, scar, patch, female coiffure).
 function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, fine, openMouth) {
   if (!rec || typeof G7_SKIN_RAMPS === "undefined") return;
-  const sc = fine ? 1.0 : 0.5;
+  const sc = fine ? 1.44 : 0.72;
   const dir = facing >= 0 ? 1 : -1;
   const cosA = rotRad ? Math.cos(rotRad) : 1;
   const sinA = rotRad ? Math.sin(rotRad) : 0;
@@ -32394,7 +32394,7 @@ function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, 
     }
   };
 
-  const step = fine ? 0.52 : 0.92;
+  const step = fine ? 0.36 : 0.68;
   const fillBox = (x0, y0, x1, y1, ramp, shBias) => {
     for (let ly = y0; ly <= y1 + 0.01; ly += step) {
       for (let lx = x0; lx <= x1 + 0.01; lx += step) {
@@ -32724,11 +32724,11 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   const s = fine ? 1.0 : 0.5;
   const vs = VIEW_SCALE * s;
   const fallAng = getG8bFallAngle(fallen);
-  // Local logical bounds around feet (0, 0) with full headroom for ~33 px G8b heads, tall hats/plumes, and all 4 backward fall angles
-  const lx0 = fallAng ? -108 : -46;
-  const lx1 = fallAng ? 54 : 74;
-  const ly0 = fallAng ? -86 : -104;
-  const ly1 = fallAng ? 56 : 6;
+  // Local logical bounds around feet (0, 0) with full headroom for ~1/5.5 G8b heads, tall hats/plumes, and all 4 backward fall angles
+  const lx0 = fallAng ? -114 : -48;
+  const lx1 = fallAng ? 58 : 76;
+  const ly0 = fallAng ? -92 : -106;
+  const ly1 = fallAng ? 60 : 6;
   const w = Math.max(16, Math.ceil((lx1 - lx0) * vs) + 6);
   const h = Math.max(16, Math.ceil((ly1 - ly0) * vs) + 6);
   const ax = Math.round((facing >= 0 ? -lx0 : lx1) * vs) + 3;
@@ -32794,7 +32794,7 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   if (costume.headRec) {
     const dir = facing >= 0 ? 1 : -1;
     const hvx = info._g8aHeadX != null ? info._g8aHeadX : 4.5;
-    const hvy = info._g8aHeadY != null ? info._g8aHeadY : -67.25;
+    const hvy = info._g8aHeadY != null ? info._g8aHeadY : -69.15;
     const htilt = info._g8aHeadTilt || 0;
     let lx = hvx, ly = hvy;
     if (fallAng) {

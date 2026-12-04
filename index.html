@@ -33465,14 +33465,14 @@ function buildG7PortraitRecipe(params) {
   let hair = age === 2 && faceRng() < 0.45 ? 4 : pickF([0, 1, 1, 2]);
   if (culture === "cossack") hair = 3;
 
-  // Beard: 0=clean, 1=spade, 2=pointed+upturned moustache, 3=full c.1600 beard, 4=long moustache
-  let beard = pickF([1, 2, 2, 3, 4, 0]);
+  // Beard: 0=clean, 1=spade, 2=pointed+upturned moustache, 3=full c.1600 beard, 4=long moustache, 5=short cropped jaw beard
+  let beard = pickF([1, 2, 2, 3, 4, 5, 0]);
   if (culture === "cossack") beard = 4;
-  else if (culture === "uskok" || culture === "greek") beard = pickF([4, 4, 3, 1]);
-  else if (culture === "ottoman" || culture === "barbary") beard = pickF([3, 3, 1, 2, 4]);
-  else if (culture === "iberian" || culture === "venetian") beard = pickF([2, 2, 1, 3]);
-  else if (culture === "northern") beard = pickF([2, 1, 0, 3]);
-  if (age === 0 && faceRng() < 0.35 && culture !== "cossack" && culture !== "ottoman") beard = pickF([0, 2, 4]);
+  else if (culture === "uskok" || culture === "greek") beard = pickF([4, 4, 3, 1, 5]);
+  else if (culture === "ottoman" || culture === "barbary") beard = pickF([3, 3, 1, 2, 5]);
+  else if (culture === "iberian" || culture === "venetian") beard = pickF([2, 2, 1, 3, 5]);
+  else if (culture === "northern") beard = pickF([2, 1, 5, 0, 3]);
+  if (age === 0 && faceRng() < 0.35 && culture !== "cossack" && culture !== "ottoman") beard = pickF([0, 2, 4, 5]);
 
   const isPirateRole = role === "pirate_chief" || (role === "captain" && (sub === "corsairs" || sub === "barbary" || sub === "uskoks" || sub === "maniots"));
   const scar = isPirateRole && roleRng() < 0.38 ? (roleRng() < 0.5 ? 1 : 2) : 0;
@@ -33817,7 +33817,7 @@ function makeG7Surface(pw, ph, fine) {
           continue;
         }
         const shade = 0.40 + (nx * 0.40 + ny * 0.34) + r2 * 0.14 + lightBias;
-        if (tId === 5 && r2 < 0.78) {
+        if (tId === 5) {
           const n = Math.max(2, ramp.length - 1);
           const idx = Math.max(0, Math.min(n - 1, Math.round(shade * (n - 1))));
           putPx(px, py, ramp[idx], tId, oIdx, clipOval);
@@ -33850,23 +33850,14 @@ function makeG7Surface(pw, ph, fine) {
       for (let px = x0; px <= x1; px++) {
         const x = px + 0.5;
         let inside = false;
-        let minEdgeSq = 999;
         for (let i = 0, j = sp.length - 1; i < sp.length; j = i++) {
           const xi = sp[i][0], yi = sp[i][1], xj = sp[j][0], yj = sp[j][1];
           if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi)) inside = !inside;
-          if (tId === 5) {
-            const ex = xj - xi, ey = yj - yi;
-            const len2 = ex * ex + ey * ey + 1e-9;
-            const tProj = Math.max(0, Math.min(1, ((x - xi) * ex + (y - yi) * ey) / len2));
-            const dxE = x - (xi + tProj * ex), dyE = y - (yi + tProj * ey);
-            const d2 = dxE * dxE + dyE * dyE;
-            if (d2 < minEdgeSq) minEdgeSq = d2;
-          }
         }
         if (!inside) continue;
         const nx = (x - midX) / spanX, ny = (y - midY) / spanY;
         const shade = 0.42 + nx * 0.36 + ny * 0.28 + lightBias;
-        if (tId === 5 && minEdgeSq > (fine ? 3.2 : 1.8)) {
+        if (tId === 5) {
           const n = Math.max(2, ramp.length - 1);
           const idx = Math.max(0, Math.min(n - 1, Math.round(shade * (n - 1))));
           putPx(px, py, ramp[idx], tId, oIdx, clipOval);
@@ -33945,8 +33936,13 @@ function applyG7SelectiveOutlines(S) {
         for (let k = 0; k < 4; k++) {
           const ni = nbs[k];
           const nt = srcTag[ni];
-          if (nt >= 2 && nt < t0 && !(t0 === 5 && nt === 4)) {
-            if (k === 1 || k === 3 || t0 >= 7) {
+          if (nt >= 2 && nt < t0) {
+            if (t0 === 5) {
+              if (nt !== 4) {
+                col[i] = outCol[i];
+                break;
+              }
+            } else if (k === 1 || k === 3 || t0 >= 7) {
               col[i] = outCol[i];
               break;
             }
@@ -34159,41 +34155,82 @@ function drawG7HeadAndFace(S, rec) {
   const fx = 80 + tx;
   const chinUp = mood === "stern" ? -2.0 : 0; // governor: chin raised ~1-2 px in 160 space (1 px in Retro)
 
-  // Back-of-head / shoulder-length hair behind neck & ears (with strand texture)
-  if (rec.hair === 2 && rec.hat !== "hood" && rec.hat !== "burnous_hood") {
-    S.fillEllipse160(fx - 27, 98, 9, 20, hairR, 5, -0.05);
-    S.fillEllipse160(fx + 27, 98, 9, 20, hairR, 5, 0.15);
+  // Back-of-head / shoulder-length or tied hair behind neck & ears (with organic lock bumps breaking silhouette)
+  const isFem = rec.gender === "f";
+  if ((rec.hair === 2 || rec.hair === 5 || rec.hair === 7) && rec.hat !== "hood" && rec.hat !== "burnous_hood" && rec.hat !== "ferace_veil" && rec.hat !== "mantilla" && rec.hat !== "malta_mantle") {
+    if (rec.hair === 5) {
+      // Tied-back sea-captain braid / low knot behind neck & left shoulder
+      S.fillEllipse160(fx - 24, 94, 7.5, 14, hairR, 5, -0.06);
+      S.fillEllipse160(fx + 24, 94, 7.5, 14, hairR, 5, 0.14);
+      S.fillEllipse160(fx + 22, 112, 6.5, 10, hairR, 5, 0.16);
+    } else if (rec.hair === 7) {
+      // Long wavy locks / Grace O'Malley / Greek / Venetian loose back locks with 2-4 px lock bumps
+      for (let lk = 0; lk < 4; lk++) {
+        const lyL = 84 + lk * 9.5;
+        const wob = (lk & 1) ? 2.6 : -1.4;
+        S.fillEllipse160(fx - 26 + wob, lyL, 8.2 - lk * 0.6, 8.5, hairR, 5, -0.06);
+        S.fillEllipse160(fx + 26 - wob, lyL, 8.2 - lk * 0.6, 8.5, hairR, 5, 0.16);
+      }
+    } else {
+      for (let lk = 0; lk < 3; lk++) {
+        const lyL = 86 + lk * 9.5;
+        const wob = (lk === 1) ? 2.8 : -1.0;
+        S.fillEllipse160(fx - 26.5 - wob * 0.5, lyL, 8.0, 8.2, hairR, 5, -0.05);
+        S.fillEllipse160(fx + 26.5 + wob * 0.5, lyL, 8.0, 8.2, hairR, 5, 0.15);
+      }
+    }
   }
 
-  // Neck column with cast shadow under jaw
-  const neckBot = (rec.coat !== "iberian_ruff" && rec.coat !== "northern_ruff" && rec.coat !== "merchant_fur_ruff") ? 123 : 117;
-  S.fillPoly160([[fx - 13, 102], [fx + 13, 102], [fx + 16, neckBot], [fx - 16, neckBot]], s5, 4, 0.24);
+  // Neck column with cast shadow under jaw (slenderer on women)
+  const hasHighRuff = rec.coat === "iberian_ruff" || rec.coat === "northern_ruff" || rec.coat === "merchant_fur_ruff" || rec.coat === "iberian_gown" || rec.coat === "northern_bodice";
+  const neckBot = hasHighRuff ? 117 : 123;
+  const neckWTop = isFem ? 10.5 : 13, neckWBot = isFem ? 13 : 16;
+  S.fillPoly160([[fx - neckWTop, 101], [fx + neckWTop, 101], [fx + neckWBot, neckBot], [fx - neckWBot, neckBot]], s5, 4, 0.24);
 
-  // Smaller skin-coloured ears tucked close to head, partly covered by hair/headwear, with 1 px inner shadow
-  if (rec.hat !== "hood" && rec.hat !== "burnous_hood") {
-    const earLX = fx - 24.5 - (rec.turn > 0 ? 1.2 : 0);
-    const earRX = fx + 24.5 - (rec.turn < 0 ? -1.2 : 0);
+  // Smaller skin-coloured ears tucked close to head, partly covered by hair/headwear, with 1 px inner shadow (+ earrings)
+  const hideEars = rec.hat === "hood" || rec.hat === "burnous_hood" || rec.hat === "ferace_veil" || rec.hat === "malta_mantle";
+  if (!hideEars) {
+    const earLX = fx - (isFem ? 23.0 : 24.5) - (rec.turn > 0 ? 1.2 : 0);
+    const earRX = fx + (isFem ? 23.0 : 24.5) - (rec.turn < 0 ? -1.2 : 0);
     const earY = 85.0 + chinUp * 0.5;
     const earRamp = [s5[1], s5[1], s5[2], s5[3], s5[4]];
-    S.fillEllipse160(earLX, earY, 3.0, 5.2, earRamp, 4, 0.02);
-    S.fillEllipse160(earRX, earY, 3.0, 5.2, earRamp, 4, 0.22);
+    S.fillEllipse160(earLX, earY, isFem ? 2.6 : 3.0, isFem ? 4.6 : 5.2, earRamp, 4, 0.02);
+    S.fillEllipse160(earRX, earY, isFem ? 2.6 : 3.0, isFem ? 4.6 : 5.2, earRamp, 4, 0.22);
     // 1 px inner concha shadow line (exact 1 px wide in both Fine and Retro)
     const inLX = Math.round((earLX + 0.6) * sc);
     const inRX = Math.round((earRX - 0.6) * sc);
-    const inY0 = Math.round((earY - 1.8) * sc);
-    const inY1 = Math.round((earY + 1.8) * sc);
+    const inY0 = Math.round((earY - 1.6) * sc);
+    const inY1 = Math.round((earY + 1.6) * sc);
     for (let py = inY0; py <= inY1; py++) {
       S.putPx(inLX, py, s5[3], 4, s5[4]);
       S.putPx(inRX, py, s5[3], 4, s5[4]);
     }
+    // Period earrings (pearl drop or gold hoop/ring)
+    if (rec.earring === "pearl") {
+      const pR = G7_CLOTH_RAMPS.linen;
+      S.fillEllipse160(earLX - 0.3, earY + 5.6, 2.0, 2.3, pR, 7, -0.12);
+      S.fillEllipse160(earRX + 0.3, earY + 5.6, 2.0, 2.3, pR, 7, 0.04);
+    } else if (rec.earring === "gold") {
+      const gR = G7_CLOTH_RAMPS.gold;
+      S.fillEllipse160(earLX - 0.4, earY + 5.4, 2.1, 2.2, gR, 7, -0.10);
+      S.fillEllipse160(earRX + 0.4, earY + 5.4, 2.1, 2.2, gR, 7, 0.08);
+    }
   }
 
-  // 4 distinct face shapes: 0=oval, 1=broad/round, 2=gaunt/long, 3=square-jawed
-  const fDefs = [
-    { topW: 25, cheekW: 26, jawW: 18, chinW: 8,  yTop: 52, yBot: 112 + chinUp },
-    { topW: 26, cheekW: 29, jawW: 23, chinW: 11, yTop: 54, yBot: 112 + chinUp },
-    { topW: 23, cheekW: 23, jawW: 15, chinW: 6,  yTop: 50, yBot: 114 + chinUp },
-    { topW: 26, cheekW: 27, jawW: 24, chinW: 13, yTop: 52, yBot: 112 + chinUp }
+  // Talking jaw drop: chin & lower jaw drop 1 px (Fine = 1.6 in 160-space -> 1-2 px; Retro = 2.0*0.5 = 1 px)
+  const talkJawDrop = rec.expr === 1 ? (fine ? 1.6 : 2.0) : 0;
+
+  // 4 distinct face shapes (male vs female softer jaw & rounded chin)
+  const fDefs = isFem ? [
+    { topW: 23.5, cheekW: 24.5, jawW: 15.0, chinW: 6.2, yTop: 53, yBot: 110.5 + chinUp + talkJawDrop },
+    { topW: 24.5, cheekW: 26.0, jawW: 17.0, chinW: 7.4, yTop: 54, yBot: 110.5 + chinUp + talkJawDrop },
+    { topW: 22.5, cheekW: 23.0, jawW: 13.8, chinW: 5.5, yTop: 52, yBot: 111.5 + chinUp + talkJawDrop },
+    { topW: 24.0, cheekW: 25.2, jawW: 16.2, chinW: 6.8, yTop: 53, yBot: 110.5 + chinUp + talkJawDrop }
+  ] : [
+    { topW: 25, cheekW: 26, jawW: 18, chinW: 8,  yTop: 52, yBot: 112 + chinUp + talkJawDrop },
+    { topW: 26, cheekW: 29, jawW: 23, chinW: 11, yTop: 54, yBot: 112 + chinUp + talkJawDrop },
+    { topW: 23, cheekW: 23, jawW: 15, chinW: 6,  yTop: 50, yBot: 114 + chinUp + talkJawDrop },
+    { topW: 26, cheekW: 27, jawW: 24, chinW: 13, yTop: 52, yBot: 112 + chinUp + talkJawDrop }
   ];
   const fd = fDefs[rec.face & 3];
   const y0 = Math.floor(fd.yTop * sc), y1 = Math.ceil(fd.yBot * sc);
@@ -34402,7 +34439,10 @@ function drawG7EyesAndNose(S, rec, s5, hairR, fx, chinUp) {
   S.putPx(Math.round((nxTip + nd.w * 0.58) * sc), Math.round((nd.yTip + 1.5) * sc), s5[4], 4, s5[4]);
 }
 
-// Mouth drawn ON TOP of moustache/beard (2 lip shades + 1 px dark opening; talking = 2-3 px open cavity + teeth for fierce)
+// Mouth drawn ON TOP of moustache/beard:
+// Neutral = 2-shade lips + 1 px dark opening over beard.
+// Talking = clearly open 3-4 px tall x 4-6 px wide (Retro) / ~4 px tall x 6 px wide logical (Fine: 7 px tall x 11 px wide) dark inside,
+// upper teeth line 1 px for friendly/fierce roles, lower lip shifted down with the 1 px jaw drop!
 function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
   const { sc, fine } = S;
   const mood = rec.mood || "wary";
@@ -34410,19 +34450,25 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
   const lipUp = 132, lipLo = 135; // 2 distinct lip shades
   const darkOpen = 216;
   const tM = rec.beard > 0 ? 5 : 4; // match underlying beard/skin tag so selective outline never eats the lips!
+  const showTeeth = mood === "friendly" || mood === "fierce";
 
   if (!fine) {
     // Crisp pixel-exact Retro (80x96) mouth on top of beard/moustache
     const mx = Math.round(fx * sc);
     const pyM = Math.round(my * sc);
     if (rec.expr === 1) {
-      // Talking: 2-3 px tall dark opening + 2 lip shades (+ white teeth row for fierce)
+      // Talking: open 3 px tall (pyM..pyM+2) x 5-6 px wide (dx = -2..3 or -3..2) dark inside, 1 px upper teeth for friendly/fierce, lower lip dropped 1 px
       for (let dx = -3; dx <= 3; dx++) {
         S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
-        S.putPx(mx + dx, pyM,     (rec.mood === "fierce" && Math.abs(dx) <= 2) ? 75 : darkOpen, tM, s5[4]);
-        S.putPx(mx + dx, pyM + 1, darkOpen, tM, s5[4]);
-        if (Math.abs(dx) <= 2) S.putPx(mx + dx, pyM + 2, lipLo, tM, s5[4]);
       }
+      for (let dx = -2; dx <= 2; dx++) {
+        S.putPx(mx + dx, pyM,     showTeeth && Math.abs(dx) <= 2 ? 75 : darkOpen, tM, s5[4]);
+        S.putPx(mx + dx, pyM + 1, darkOpen, tM, s5[4]);
+        S.putPx(mx + dx, pyM + 2, darkOpen, tM, s5[4]);
+        S.putPx(mx + dx, pyM + 3, lipLo, tM, s5[4]);
+      }
+      S.putPx(mx - 3, pyM, darkOpen, tM, s5[4]); S.putPx(mx + 3, pyM, darkOpen, tM, s5[4]);
+      S.putPx(mx - 3, pyM + 1, darkOpen, tM, s5[4]); S.putPx(mx + 3, pyM + 1, darkOpen, tM, s5[4]);
       if (mood === "friendly") { S.putPx(mx - 4, pyM - 1, lipUp, tM, s5[4]); S.putPx(mx + 4, pyM - 1, lipUp, tM, s5[4]); }
       else if (mood === "sly") { S.putPx(mx + 4, pyM - 1, lipUp, tM, s5[4]); }
     } else if (mood === "friendly") {
@@ -34456,19 +34502,33 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
     return;
   }
 
-  // Fine (160x192): 2-shade lips + 1 px dark opening (neutral) or 2-3 px tall dark open cavity (+ teeth for fierce) ON TOP of beard
+  // Fine (160x192): Neutral = lips over beard. Talking = unmistakably open dark mouth cavity (7-8 px tall x 11 px wide in 160-space),
+  // 1 px upper teeth line for friendly/fierce roles, lower lip dropped cleanly with the jaw!
   if (rec.expr === 1) {
-    const fierceTeeth = mood === "fierce";
-    const cavH = fierceTeeth ? 3.2 : 2.5;
-    S.fillEllipse160(fx, my + 0.9, 5.8, cavH, [darkOpen, darkOpen, darkOpen, darkOpen, darkOpen], tM, 0);
-    if (fierceTeeth) {
-      S.drawLine160(fx - 4.2, my - 0.8, fx + 4.2, my - 0.8, 0.95, 75, tM, s5[4]);
-      S.drawLine160(fx - 3.6, my + 2.5, fx + 3.6, my + 2.5, 0.75, 74, tM, s5[4]);
+    const mx = Math.round(fx);
+    const pyTop = Math.round(my - 0.5);
+    const openH = mood === "fierce" ? 7 : 6; // 6-7 px tall dark interior inside upper/lower lips -> crystal clear at 1:1!
+    // Fill crisp dark mouth interior
+    for (let dy = 0; dy < openH; dy++) {
+      const halfW = (dy === 0 || dy === openH - 1) ? 4 : 5; // 9-11 px wide in 160x192 (4.5-5.5 px in 80-equiv)
+      for (let dx = -halfW; dx <= halfW; dx++) {
+        S.putPx(mx + dx, pyTop + dy, darkOpen, tM, s5[4]);
+      }
     }
-    const cUp = mood === "friendly" ? -1.5 : (mood === "confident" ? -0.8 : 0);
-    S.drawLine160(fx - 6.0, my - 0.6 + cUp, fx, my - 1.9, 0.9, lipUp, tM, s5[4]);
-    S.drawLine160(fx, my - 1.9, fx + 6.0, my - 0.6 + (mood === "sly" ? -1.6 : cUp), 0.9, lipUp, tM, s5[4]);
-    S.drawLine160(fx - 4.8, my + cavH + 0.9, fx + 4.8, my + cavH + 0.9, 0.95, lipLo, tM, s5[4]);
+    // 1 px upper teeth line for friendly / fierce roles
+    if (showTeeth) {
+      for (let dx = -4; dx <= 4; dx++) {
+        S.putPx(mx + dx, pyTop, Math.abs(dx) === 4 ? 74 : 75, tM, s5[4]);
+      }
+      if (mood === "fierce") {
+        for (let dx = -3; dx <= 3; dx++) S.putPx(mx + dx, pyTop + openH - 1, 74, tM, s5[4]);
+      }
+    }
+    // Upper lip arch + dropped lower lip
+    const cUp = mood === "friendly" ? -1.4 : (mood === "confident" ? -0.7 : 0);
+    S.drawLine160(fx - 6.2, pyTop - 0.3 + cUp, fx, pyTop - 1.5, 0.9, lipUp, tM, s5[4]);
+    S.drawLine160(fx, pyTop - 1.5, fx + 6.2, pyTop - 0.3 + (mood === "sly" ? -1.5 : cUp), 0.9, lipUp, tM, s5[4]);
+    S.drawLine160(fx - 4.8, pyTop + openH + 0.6, fx + 4.8, pyTop + openH + 0.6, 1.0, lipLo, tM, s5[4]);
   } else if (mood === "friendly") {
     // Warm smile: upper lip, 1 px dark opening curving up, warm lower lip
     S.drawLine160(fx - 5.6, my - 2.3, fx, my - 0.5, 0.85, lipUp, tM, s5[4]);
@@ -34506,99 +34566,258 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
 function applyG7HairStrandClusters(S, rec, hairR, fx) {
   const { pw, ph, col, tag, sc, fine } = S;
   const isGrey = rec.hairCol === "grey" || rec.hairCol === "white";
-  // Short diagonal strand clusters (2-3 shades in diagonal runs, zero checkerboard texture inside hair/beard)
-  const darkStrand = isGrey ? 65 : hairR[3];
-  const midStrand = hairR[2];
-  const baseStrand = hairR[1];
-  const hiStrand = hairR[0];
-  const yStart = Math.max(1, Math.floor(42 * sc));
-  const yEnd = Math.min(ph - 2, Math.ceil(128 * sc));
+  // 3 shades in irregular short strands (1x2 / 1x3 px, varied directions following hair/beard flow),
+  // highlight strands on NW side, darker under chin; ZERO repeating tile pattern and ZERO full-area dither!
+  const hiCol = hairR[0];
+  const baseCol = hairR[1];
+  const midCol = hairR[2];
+  const darkCol = isGrey ? 65 : hairR[3];
+  const yStart = Math.max(1, Math.floor(32 * sc));
+  const yEnd = Math.min(ph - 2, Math.ceil(132 * sc));
   const xMid = fx * sc;
-  const seedBias = ((rec.face || 0) * 5 + (rec.nose || 0) * 3) & 15;
+  const chinStart = 104 * sc;
+  const seedH = (((rec.face || 0) * 193 + (rec.nose || 0) * 89 + (rec.beard || 0) * 37) | 0) >>> 0;
+
+  // Step 1: Smooth directional 3-shade base (NW lit -> mid -> SE/under-chin shadow)
   for (let py = yStart; py <= yEnd; py++) {
     const ro = py * pw;
-    const blockY = (py + seedBias) >> (fine ? 2 : 1); // break diagonal runs every 2-4 px into short locks
+    const underChin = py > chinStart;
     for (let px = 4; px < pw - 4; px++) {
       const i = ro + px;
       if (tag[i] !== 5) continue;
-      // Leave 1 px outer perimeter so edge Bayer dither stays intact on edges only
-      if (tag[i - pw] !== 5 || tag[i + pw] !== 5 || tag[i - 1] !== 5 || tag[i + 1] !== 5) continue;
-      const dx = px - xMid;
-      // Short diagonal runs sloping away from facial parting
-      const diag = dx < 0 ? (px + (py >> 1)) : (px - (py >> 1));
-      const run = (diag + blockY * 3 + seedBias) & 7;
-      if (run <= 1) {
-        col[i] = dx < 6 * sc ? hiStrand : baseStrand;
-      } else if (run <= 4) {
-        col[i] = dx > 10 * sc ? midStrand : baseStrand;
-      } else if (run <= 6) {
-        col[i] = midStrand;
+      const dx = (px - xMid) / sc;
+      if (underChin && (py - chinStart) > (dx < 0 ? 7 * sc : 3.5 * sc)) {
+        col[i] = darkCol;
+      } else if (dx > 8 || (underChin && dx > -3)) {
+        col[i] = midCol;
       } else {
-        col[i] = darkStrand;
+        col[i] = baseCol;
+      }
+    }
+  }
+
+  // Step 2: Irregular short 1x2 / 1x3 px strands anchored via non-periodic integer hash, oriented along local hair/beard flow
+  const yMouth = 99.5 * sc;
+  for (let py = yStart + 1; py <= yEnd - 2; py++) {
+    const ro = py * pw;
+    for (let px = 5; px < pw - 5; px++) {
+      const i = ro + px;
+      if (tag[i] !== 5) continue;
+      // Non-periodic integer hash (no modulo grid, no knitted wool or checkerboard!)
+      let h = (Math.imul(px + 17, 374761393) + Math.imul(py + 31, 668265263) + seedH) >>> 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      const r = (h ^ (h >>> 16)) & 255;
+      if (r >= 68) continue; // ~26% sparse anchor density -> distinct 1x2 / 1x3 px short strands
+
+      const dx = (px - xMid) / sc;
+      const isUpperHair = py < 82 * sc;
+      const isMoustacheZone = py >= (yMouth - 7 * sc) && py <= (yMouth + 2 * sc);
+
+      // Local flow vector (sx, sy) per pixel step + strand length (2 or 3 px in Fine, 2 px in Retro)
+      let sx = 0, sy = 1;
+      if (isUpperHair) {
+        if (Math.abs(dx) > 13) {
+          sx = (r & 3) === 0 ? (dx < 0 ? -1 : 1) : 0;
+          sy = 1;
+        } else {
+          sx = dx < -2 ? -1 : (dx > 2 ? 1 : ((r & 1) ? 1 : -1));
+          sy = (r & 2) ? 1 : 0;
+        }
+      } else if (isMoustacheZone) {
+        // Curved moustache wings flowing outward & slightly down
+        sx = dx < 0 ? -1 : 1;
+        sy = Math.abs(dx) > 9 ? 1 : ((r & 3) === 0 ? 1 : 0);
+      } else {
+        // Jaw-following beard strands converging gently toward chin centerline (varied slight angles)
+        if (dx < -7) sx = (r & 2) ? 1 : 0;
+        else if (dx > 7) sx = (r & 2) ? -1 : 0;
+        else sx = (r & 7) === 0 ? 1 : ((r & 7) === 1 ? -1 : 0);
+        sy = 1;
+      }
+
+      const len = fine ? (2 + (r & 1)) : 2; // 1x2 or 1x3 px short strands
+      const underChin = py > chinStart;
+      let sCol;
+      if (!underChin && dx < 5 && (r & 3) !== 0) {
+        sCol = hiCol; // NW highlight strands
+      } else if (underChin || dx > 6 || (r & 1) === 0) {
+        sCol = darkCol; // darker strands under chin & SE side
+      } else {
+        sCol = dx < 0 ? hiCol : midCol;
+      }
+
+      let cxP = px, cyP = py;
+      for (let s = 0; s < len; s++) {
+        if (cxP < 2 || cxP >= pw - 2 || cyP < 2 || cyP >= ph - 2) break;
+        const idx = cyP * pw + cxP;
+        if (tag[idx] !== 5) break;
+        col[idx] = sCol;
+        cxP += sx;
+        cyP += sy;
       }
     }
   }
 }
 
 function drawG7HairBeardAndPatch(S, rec, hairR, fx, chinUp) {
-  // Crown & temple hair (unless covered by hood; turbans/hats sit over upper crown)
-  if (rec.hat !== "hood" && rec.hat !== "burnous_hood") {
+  const isFem = rec.gender === "f";
+  const my = 99.5 + chinUp * 0.7;
+  // Talking jaw drop: chin & beard move down 1 px (Fine = 1.6 in 160-space, Retro = 2.0*0.5 = 1.0 px)
+  const jawDrop = (rec.expr === 1 ? (S.fine ? 1.8 : 2.0) : 0) + chinUp * 0.7;
+
+  // Crown, temple & female/male hair silhouettes with 2-4 px organic lock bumps (never straight block edges!)
+  const hideCrown = rec.hat === "hood" || rec.hat === "burnous_hood" || rec.hat === "ferace_veil" || rec.hat === "malta_mantle";
+  if (!hideCrown) {
     if (rec.hair === 3) {
-      // Cossack oseledets (chub): shaved pate with a long sweeping forelock curl over the left brow/ear!
+      // Cossack oseledets (chub): shaved pate with a sweeping forelock curl over the left brow/ear
       S.fillPoly160([
         [fx - 5, 48], [fx + 7, 48], [fx + 2, 56], [fx - 12, 63],
         [fx - 24, 74], [fx - 28, 85], [fx - 23, 65], [fx - 14, 53]
       ], hairR, 5, -0.08);
     } else if (rec.hair === 4) {
-      S.fillEllipse160(fx - 24, 68, 5.5, 11, hairR, 5, -0.08);
-      S.fillEllipse160(fx + 24, 68, 5.5, 11, hairR, 5, 0.14);
+      // Receding temples with tufted side locks
+      S.fillEllipse160(fx - 24.5, 67, 5.2, 8.5, hairR, 5, -0.08);
+      S.fillEllipse160(fx - 26.0, 75, 4.0, 5.5, hairR, 5, -0.04);
+      S.fillEllipse160(fx + 24.5, 67, 5.2, 8.5, hairR, 5, 0.14);
+      S.fillEllipse160(fx + 26.0, 75, 4.0, 5.5, hairR, 5, 0.16);
+    } else if (rec.hair === 6) {
+      // Raised c.1600 Venetian / formal female coiffure (twin horn-puffs / rolled brow waves + pearl/snoodready volume)
+      S.fillEllipse160(fx - 13, 47, 14.5, 10.5, hairR, 5, -0.08);
+      S.fillEllipse160(fx + 13, 47, 14.5, 10.5, hairR, 5, 0.08);
+      S.fillEllipse160(fx, 49, 13, 8.5, hairR, 5, -0.04);
+      S.fillEllipse160(fx - 24, 61, 6.2, 11.5, hairR, 5, -0.08);
+      S.fillEllipse160(fx + 24, 61, 6.2, 11.5, hairR, 5, 0.14);
+      S.fillEllipse160(fx - 25.5, 72, 4.2, 6.5, hairR, 5, -0.04);
+      S.fillEllipse160(fx + 25.5, 72, 4.2, 6.5, hairR, 5, 0.16);
     } else {
-      S.fillEllipse160(fx, 54, 27, 11, hairR, 5, -0.06);
-      const sideLen = rec.hair === 0 ? 11 : 16;
-      S.fillEllipse160(fx - 25, 68, 5.5, sideLen, hairR, 5, -0.08);
-      S.fillEllipse160(fx + 25, 68, 5.5, sideLen, hairR, 5, 0.14);
+      // Natural crown + scalloped forehead/temple locks (2-4 px bumps breaking the silhouette)
+      S.fillEllipse160(fx - 10, 52.5, 17, 10.0, hairR, 5, -0.08);
+      S.fillEllipse160(fx + 10, 52.5, 17, 10.0, hairR, 5, 0.06);
+      S.fillEllipse160(fx - 19, 56.5, 8.5, 6.8, hairR, 5, -0.08);
+      S.fillEllipse160(fx + 19, 56.5, 8.5, 6.8, hairR, 5, 0.08);
+      if (!isFem) {
+        S.fillEllipse160(fx - 4, 55.5, 6.5, 4.8, hairR, 5, -0.06);
+        S.fillEllipse160(fx + 6, 55.0, 6.0, 4.5, hairR, 5, 0.04);
+      }
+      // Tapered temple locks with 2-4 px lock bumps
+      const longSide = rec.hair === 1 || rec.hair === 2 || rec.hair === 5 || rec.hair === 7;
+      S.fillEllipse160(fx - 24.5, 64, 5.4, 9.0, hairR, 5, -0.08);
+      S.fillEllipse160(fx + 24.5, 64, 5.4, 9.0, hairR, 5, 0.12);
+      if (longSide) {
+        S.fillEllipse160(fx - 26.2, 74, 4.8, 7.5, hairR, 5, -0.06);
+        S.fillEllipse160(fx + 26.2, 74, 4.8, 7.5, hairR, 5, 0.14);
+        if (isFem || rec.hair === 2) {
+          S.fillEllipse160(fx - 25.0, 82, 4.0, 6.5, hairR, 5, -0.04);
+          S.fillEllipse160(fx + 25.0, 82, 4.0, 6.5, hairR, 5, 0.16);
+        }
+      }
     }
   }
 
-  // c.1600 Beard & Moustache styles (around mouth so expression smile/talking stays visible!)
-  const b = rec.beard;
-  const jawDrop = (rec.expr === 1 ? 1.8 : 0) + chinUp * 0.7;
-  const my = 99.5 + chinUp * 0.7;
-  if (b === 1) {
-    // Spade beard (broad squared-off chin beard below lower lip + parted moustache above upper lip)
-    S.fillPoly160([
-      [fx - 16, my + 2], [fx - 8, my + 4], [fx + 8, my + 4], [fx + 16, my + 2],
-      [fx + 14, 119 + jawDrop], [fx - 14, 119 + jawDrop]
-    ], hairR, 5, 0.04);
-    S.fillEllipse160(fx - 7.5, my - 3.6, 7.8, 2.4, hairR, 5, -0.06);
-    S.fillEllipse160(fx + 7.5, my - 3.6, 7.8, 2.4, hairR, 5, 0.08);
-  } else if (b === 2) {
-    // Pointed c.1600 beard + upturned moustache tips
-    S.fillPoly160([
-      [fx - 9, my + 4 + (rec.expr ? 1.5 : 0)], [fx + 9, my + 4 + (rec.expr ? 1.5 : 0)], [fx, 120 + jawDrop]
-    ], hairR, 5, 0.05);
-    S.drawLine160(fx, my + 2 + (rec.expr ? 1.5 : 0), fx, my + 6 + (rec.expr ? 1.5 : 0), 1.6, hairR[1], 5, hairR[4]);
-    S.fillPoly160([[fx - 1, my - 3.5], [fx - 11, my - 2.8], [fx - 17, my - 6.8], [fx - 9, my - 5.2]], hairR, 5, -0.08);
-    S.fillPoly160([[fx + 1, my - 3.5], [fx + 11, my - 2.8], [fx + 17, my - 6.8], [fx + 9, my - 5.2]], hairR, 5, 0.08);
-  } else if (b === 3) {
-    // Full rounded c.1600 captain/patriarch beard
-    S.fillPoly160([
-      [fx - 23, 88], [fx - 15, my + 3], [fx + 15, my + 3], [fx + 23, 88],
-      [fx + 20, 112 + jawDrop], [fx + 9, 124 + jawDrop], [fx - 9, 124 + jawDrop], [fx - 20, 112 + jawDrop]
-    ], hairR, 5, 0.04);
-    S.fillEllipse160(fx - 7.5, my - 3.6, 8.8, 2.6, hairR, 5, -0.08);
-    S.fillEllipse160(fx + 7.5, my - 3.6, 8.8, 2.6, hairR, 5, 0.08);
-  } else if (b === 4) {
-    // Long sweeping Cossack / Uskok / Maniot moustache
-    S.fillPoly160([
-      [fx - 1, my - 4.0], [fx - 10, my - 4.4], [fx - 20, my + 1.5], [fx - 25, my + 8.5], [fx - 17, my + 3.5], [fx - 7, my - 1.2]
-    ], hairR, 5, -0.08);
-    S.fillPoly160([
-      [fx + 1, my - 4.0], [fx + 10, my - 4.4], [fx + 20, my + 1.5], [fx + 25, my + 8.5], [fx + 17, my + 3.5], [fx + 7, my - 1.2]
-    ], hairR, 5, 0.08);
+  // Helper: two separate curved moustache wings (parted at philtrum, curving outward & tapering at tips)
+  function drawMoustacheWings(upturned, longSweep) {
+    if (longSweep) {
+      S.fillPoly160([
+        [fx - 1.5, my - 3.6], [fx - 7.5, my - 5.2], [fx - 15.5, my - 2.6],
+        [fx - 22.5, my + 2.8], [fx - 25.5, my + 8.2], [fx - 19.5, my + 4.8],
+        [fx - 12.5, my + 0.4], [fx - 5.0, my - 1.2]
+      ], hairR, 5, -0.08);
+      S.fillPoly160([
+        [fx + 1.5, my - 3.6], [fx + 7.5, my - 5.2], [fx + 15.5, my - 2.6],
+        [fx + 22.5, my + 2.8], [fx + 25.5, my + 8.2], [fx + 19.5, my + 4.8],
+        [fx + 12.5, my + 0.4], [fx + 5.0, my - 1.2]
+      ], hairR, 5, 0.08);
+    } else if (upturned) {
+      S.fillPoly160([
+        [fx - 1.4, my - 3.2], [fx - 7.0, my - 4.8], [fx - 13.5, my - 3.8],
+        [fx - 18.0, my - 7.2], [fx - 13.5, my - 1.2], [fx - 5.5, my - 1.2]
+      ], hairR, 5, -0.08);
+      S.fillPoly160([
+        [fx + 1.4, my - 3.2], [fx + 7.0, my - 4.8], [fx + 13.5, my - 3.8],
+        [fx + 18.0, my - 7.2], [fx + 13.5, my - 1.2], [fx + 5.5, my - 1.2]
+      ], hairR, 5, 0.08);
+    } else {
+      // Classic curved twin wings Drooping slightly around mouth corners
+      S.fillPoly160([
+        [fx - 1.4, my - 3.3], [fx - 6.8, my - 5.0], [fx - 13.5, my - 3.4],
+        [fx - 17.2, my + 0.8], [fx - 12.2, my + 0.2], [fx - 5.2, my - 1.2]
+      ], hairR, 5, -0.08);
+      S.fillPoly160([
+        [fx + 1.4, my - 3.3], [fx + 6.8, my - 5.0], [fx + 13.5, my - 3.4],
+        [fx + 17.2, my + 0.8], [fx + 12.2, my + 0.2], [fx + 5.2, my - 1.2]
+      ], hairR, 5, 0.08);
+    }
   }
 
-  // Apply strand-cluster shading across all hair & beard regions (including grey hair dark strands)
+  // Helper: narrow jaw-hugging sideburns tapering smoothly up toward the ears
+  function drawTaperedSideburns(yLow) {
+    S.fillPoly160([
+      [fx - 23.2, 82], [fx - 20.8, 82], [fx - 18.0, 96], [fx - 15.0, yLow],
+      [fx - 18.8, yLow - 1], [fx - 22.4, 95]
+    ], hairR, 5, -0.06);
+    S.fillPoly160([
+      [fx + 23.2, 82], [fx + 20.8, 82], [fx + 18.0, 96], [fx + 15.0, yLow],
+      [fx + 18.8, yLow - 1], [fx + 22.4, 95]
+    ], hairR, 5, 0.12);
+  }
+
+  // Jaw-following c.1600 beard silhouettes (0=clean, 1=spade, 2=pointed, 3=full rounded, 4=moustache, 5=short jaw-hugging)
+  const b = isFem ? 0 : (rec.beard || 0);
+  const chinShift = rec.expr === 1 ? (S.fine ? 1.8 : 2.0) : 0;
+  if (b === 1) {
+    // Spade beard: tapers from sideburns along jaw into a rounded-spade bottom with subtle lock bumps
+    drawTaperedSideburns(105 + chinShift * 0.5);
+    S.fillPoly160([
+      [fx - 18.2, 102 + chinShift * 0.4], [fx - 11.5, my + 3.2 + chinShift],
+      [fx - 4.0, my + 2.6 + chinShift], [fx + 4.0, my + 2.6 + chinShift],
+      [fx + 11.5, my + 3.2 + chinShift], [fx + 18.2, 102 + chinShift * 0.4],
+      [fx + 16.5, 111 + jawDrop], [fx + 11.5, 118.5 + jawDrop],
+      [fx + 4.5, 120.5 + jawDrop], [fx - 4.5, 120.5 + jawDrop],
+      [fx - 11.5, 118.5 + jawDrop], [fx - 16.5, 111 + jawDrop]
+    ], hairR, 5, 0.04);
+    drawMoustacheWings(false, false);
+  } else if (b === 2) {
+    // Pointed c.1600 Van Dyke / stiletto beard following chin + two upturned moustache wings
+    S.fillPoly160([
+      [fx - 10.5, my + 3.6 + chinShift], [fx - 2.5, my + 2.2 + chinShift],
+      [fx + 2.5, my + 2.2 + chinShift], [fx + 10.5, my + 3.6 + chinShift],
+      [fx + 7.5, 112 + jawDrop], [fx + 2.2, 119.5 + jawDrop],
+      [fx, 121.5 + jawDrop], [fx - 2.2, 119.5 + jawDrop], [fx - 7.5, 112 + jawDrop]
+    ], hairR, 5, 0.05);
+    drawMoustacheWings(true, false);
+  } else if (b === 3) {
+    // Full rounded c.1600 beard: tapers cleanly at sideburns, follows jaw curve, rounded natural locks at bottom
+    drawTaperedSideburns(104 + chinShift * 0.4);
+    S.fillPoly160([
+      [fx - 21.0, 96], [fx - 15.5, my + 2.0 + chinShift * 0.6],
+      [fx - 7.0, my + 3.2 + chinShift], [fx + 7.0, my + 3.2 + chinShift],
+      [fx + 15.5, my + 2.0 + chinShift * 0.6], [fx + 21.0, 96],
+      [fx + 20.5, 106 + jawDrop], [fx + 17.5, 115 + jawDrop],
+      [fx + 11.0, 122 + jawDrop], [fx + 3.5, 124.5 + jawDrop],
+      [fx - 3.5, 124.5 + jawDrop], [fx - 11.0, 122 + jawDrop],
+      [fx - 17.5, 115 + jawDrop], [fx - 20.5, 106 + jawDrop]
+    ], hairR, 5, 0.04);
+    // Subtle 2-3 px lock bumps along bottom curve so full beard never looks box-cut
+    S.fillEllipse160(fx - 9.5, 120.5 + jawDrop, 4.8, 3.6, hairR, 5, 0.04);
+    S.fillEllipse160(fx, 122.5 + jawDrop, 5.2, 3.8, hairR, 5, 0.06);
+    S.fillEllipse160(fx + 9.5, 120.5 + jawDrop, 4.8, 3.6, hairR, 5, 0.12);
+    drawMoustacheWings(false, false);
+  } else if (b === 4) {
+    // Long sweeping Cossack / Uskok / Maniot two-wing moustache
+    drawMoustacheWings(false, true);
+  } else if (b === 5) {
+    // Short cropped jaw-hugging beard + neat parted moustache wings
+    drawTaperedSideburns(103 + chinShift * 0.4);
+    S.fillPoly160([
+      [fx - 18.5, 101 + chinShift * 0.4], [fx - 11.5, my + 3.6 + chinShift],
+      [fx + 11.5, my + 3.6 + chinShift], [fx + 18.5, 101 + chinShift * 0.4],
+      [fx + 15.0, 109.5 + jawDrop], [fx + 7.5, 114.2 + jawDrop],
+      [fx - 7.5, 114.2 + jawDrop], [fx - 15.0, 109.5 + jawDrop]
+    ], hairR, 5, 0.05);
+    drawMoustacheWings(false, false);
+  }
+
+  // Apply irregular 1x2 / 1x3 px directional strand shading across all hair & beard pixels
   applyG7HairStrandClusters(S, rec, hairR, fx);
 
   // Rare pirate eye-patch (strap + dark leather patch over right eye)

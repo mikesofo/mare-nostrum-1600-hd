@@ -32234,7 +32234,10 @@ function drawFencer(ctx, x, y, pose, costume) {
 // G8a pixel-art duel fencer sprite cache (LRU capped at 400 entries)
 const G8A_FENCER_CACHE = new Map();
 const G8A_FENCER_CACHE_MAX = 400;
+let g8aScratchCanvas = null;
+let g8aScratchCtx = null;
 let g8aOutlineMaskPool = null;
+const G8A_QUANT_IDLE_SCRATCH = {};
 let duelFlashCanvas = null;
 const DUEL_IDLE_POSE = { pose: "idle", t: 0, dur: 1, height: 1 };
 
@@ -32253,10 +32256,16 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   const ax = Math.round((facing >= 0 ? -lx0 : lx1) * vs) + 3;
   const ay = Math.round(-ly0 * vs) + 3;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const sctx = canvas.getContext("2d", { willReadFrequently: true });
+  // Rasterize & read back on a shared willReadFrequently scratch surface, then store into a pure GPU-backed sprite canvas!
+  if (!g8aScratchCanvas || g8aScratchCanvas.width < w || g8aScratchCanvas.height < h) {
+    g8aScratchCanvas = document.createElement("canvas");
+    g8aScratchCanvas.width = Math.max(w, 540);
+    g8aScratchCanvas.height = Math.max(h, 420);
+    g8aScratchCtx = g8aScratchCanvas.getContext("2d", { willReadFrequently: true });
+  }
+  const sctx = g8aScratchCtx;
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.clearRect(0, 0, w, h);
   sctx.imageSmoothingEnabled = true;
   sctx.save();
   sctx.translate(ax, ay);
@@ -32271,10 +32280,8 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   info.tears = null;
   info.pixelPass = true;
   info.retroPass = !fine;
-  info.sunX = facing >= 0 ? 90 : -90; // Sunset at x=214 in scene -> +x for player (124), +x local for enemy (196)? Wait: (214 - 196)*(-1) < 0 for enemy!
-  info.sunX = facing >= 0 ? 90 : 90;  //Wait: in scene x=124 facing=+1 -> (214-124)*1 > 0; x=196 facing=-1 -> (214-196)*(-1) < 0!
-  // Preserve exact scene sunSide: player (+1 at ~124) has sun in front (+1), enemy (-1 at ~196) has sun at x=214 behind (-1)
-  info.sunX = facing >= 0 ? 100 : 100; // for x=0: (100 - 0)*facing -> +1 when facing=+1, -1 when facing=-1!
+  // Preserve exact scene sunSide: player (+1 at ~124) has sun at x=214 in front (+1), enemy (-1 at ~196) has sun behind (-1)
+  info.sunX = 100;
   drawFencer(sctx, 0, 0, info, costume);
   info.noShadow = prevNoShadow;
   info.tears = prevTears;
@@ -32291,19 +32298,36 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   const u32 = new Uint32Array(img.data.buffer);
   const n = w * h;
   if (!g8aOutlineMaskPool || g8aOutlineMaskPool.length < n) {
-    g8aOutlineMaskPool = new Uint8Array(Math.max(n, 400 * 400));
+    g8aOutlineMaskPool = new Uint8Array(Math.max(n, 540 * 420));
   }
   const mask = g8aOutlineMaskPool;
-  for (let i = 0; i < n; i++) mask[i] = u32[i] !== 0 ? 1 : 0;
+  let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+  for (let py = 0; py < h; py++) {
+    const ro = py * w;
+    for (let px = 0; px < w; px++) {
+      const m = u32[ro + px] !== 0 ? 1 : 0;
+      mask[ro + px] = m;
+      if (m) {
+        if (px < bx0) bx0 = px;
+        if (px > bx1) bx1 = px;
+        if (py < by0) by0 = py;
+        if (py > by1) by1 = py;
+      }
+    }
+  }
+  if (bx1 < bx0) { bx0 = 0; by0 = 0; bx1 = 1; by1 = 1; }
+  bx0 = Math.max(0, bx0 - 2);
+  by0 = Math.max(0, by0 - 2);
+  bx1 = Math.min(w - 1, bx1 + 2);
+  by1 = Math.min(h - 1, by1 + 2);
 
   const outU32 = GFX_PALETTE_U32[216];
-  for (let py = 1; py < h - 1; py++) {
+  for (let py = Math.max(1, by0); py <= Math.min(h - 2, by1); py++) {
     const ro = py * w;
     const bRow = (py & 3) << 2;
-    for (let px = 1; px < w - 1; px++) {
+    for (let px = Math.max(1, bx0); px <= Math.min(w - 2, bx1); px++) {
       const i = ro + px;
       if (mask[i]) {
-        // Optional subtle 4x4 Bayer step ONLY on soft interior shade boundaries (never inside flat fills or outlines)
         if (fine && ((px + py) & 1) === 0) {
           const c0 = u32[i];
           const cR = u32[i + 1];
@@ -32311,7 +32335,7 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
             const r0 = c0 & 255, g0 = (c0 >>> 8) & 255, b0 = (c0 >>> 16) & 255;
             const r1 = cR & 255, g1 = (cR >>> 8) & 255, b1 = (cR >>> 16) & 255;
             const d2 = (r0 - r1) * (r0 - r1) + (g0 - g1) * (g0 - g1) + (b0 - b1) * (b0 - b1);
-            if (d2 > 60 && d2 < 1800) u32[i] = cR; // soft ramp neighbour only!
+            if (d2 > 60 && d2 < 1800) u32[i] = cR;
           }
         }
         continue;
@@ -32321,9 +32345,16 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
       }
     }
   }
-  sctx.putImageData(img, 0, 0);
 
-  return { canvas, flashCanvas: null, w, h, ax, ay, vs };
+  // Crop tightly to non-empty pixel bounding box and store on a fast GPU-accelerated canvas!
+  const cw = bx1 - bx0 + 1;
+  const ch = by1 - by0 + 1;
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = cw;
+  outCanvas.height = ch;
+  outCanvas.getContext("2d").putImageData(img, -bx0, -by0, bx0, by0, cw, ch);
+
+  return { canvas: outCanvas, flashCanvas: null, w: cw, h: ch, ax: ax - bx0, ay: ay - by0, vs };
 }
 
 function getG8aFencerFlashCanvas(entry) {
@@ -32365,7 +32396,7 @@ function getG8aCachedFencer(fencer, info, costume, facing, fallen) {
     }
     if (!stepBin) {
       const qTime = (qPt / 12) * period - seed;
-      info.params = duelApplyFighter(fencer, duelIdleParams(fencer, qTime, h, {}));
+      info.params = duelApplyFighter(fencer, duelIdleParams(fencer, qTime, h, G8A_QUANT_IDLE_SCRATCH));
       usedQuantIdle = true;
     }
   }
@@ -32389,7 +32420,7 @@ function getG8aCachedFencer(fencer, info, costume, facing, fallen) {
   return entry;
 }
 
-function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
+function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen, rollAngle, shakeDx, shakeDy) {
   const info = poseInfo || DUEL_IDLE_POSE;
   const costume = getDuelFencerCostume(fencer, isPlayer);
   info.facing = facing;
@@ -32415,10 +32446,16 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen) {
     ctx.fill();
   }
 
-  // 2) Blit pixel-art fencer at exact integer pixel coordinates with smoothing disabled (zero sub-pixel blur!)
-  const m = ctx.getTransform();
-  const footPxX = Math.round(m.a * cx + m.c * feetY + m.e);
-  const footPxY = Math.round(m.b * cx + m.d * feetY + m.f);
+  // 2) Blit upright pixel-art fencer at exact integer pixel coordinates with smoothing disabled (zero sub-pixel blur & zero getTransform allocation!)
+  const r = rollAngle || 0;
+  const cosR = r ? Math.cos(r) : 1;
+  const sinR = r ? Math.sin(r) : 0;
+  const rx = cx - 160;
+  const ry = feetY - 148;
+  const wx = 160 + rx * cosR - ry * sinR + (shakeDx || 0);
+  const wy = 148 + rx * sinR + ry * cosR + (shakeDy || 0);
+  const footPxX = Math.round((VIEW_OFFSET_X + wx * VIEW_SCALE) * s);
+  const footPxY = Math.round((wy * VIEW_SCALE) * s);
   const dstX = footPxX - entry.ax;
   const dstY = footPxY - entry.ay;
 
@@ -33142,13 +33179,14 @@ function drawDuelScreen() {
   ctx.clip();
 
   // Screen shake on clash (2-3 px) or landed hit (4 px), respecting user shake toggle
+  let shakeSx = 0, shakeSy = 0;
   ctx.save();
   if (state.screenShake && duel.shakeTime > 0 && duel.shakeDur > 0) {
     const u = clampDuel(duel.shakeTime / duel.shakeDur, 0, 1);
     const magVu = ((duel.shakePx || 2.5) / VIEW_SCALE) * u;
-    const sx = Math.sin(state.animTime * 95) * magVu;
-    const sy = Math.cos(state.animTime * 118) * magVu * 0.75;
-    ctx.translate(sx, sy);
+    shakeSx = Math.sin(state.animTime * 95) * magVu;
+    shakeSy = Math.cos(state.animTime * 118) * magVu * 0.75;
+    ctx.translate(shakeSx, shakeSy);
   }
 
   // 1. Sunset sky, horizon and wave-crested sea
@@ -33193,8 +33231,8 @@ function drawDuelScreen() {
   }
   if (playerFall) drawDuelSplash(playerX + playerDX, CONFIG.DUEL_FENCER_FEET_Y, sinceEnd);
   if (enemyFall) drawDuelSplash(enemyX + enemyDX, CONFIG.DUEL_FENCER_FEET_Y, sinceEnd);
-  drawDuelFencer(duel.player, playerX + playerDX, playerY, 1, true, playerPose, playerFall);
-  drawDuelFencer(duel.enemy, enemyX + enemyDX, enemyY, -1, false, enemyPose, enemyFall);
+  drawDuelFencer(duel.player, playerX + playerDX, playerY, 1, true, playerPose, playerFall, roll, shakeSx, shakeSy);
+  drawDuelFencer(duel.enemy, enemyX + enemyDX, enemyY, -1, false, enemyPose, enemyFall, roll, shakeSx, shakeSy);
   drawDuelWhooshes(duel);
   drawDuelSparks(duel);
   drawDuelChips(duel);

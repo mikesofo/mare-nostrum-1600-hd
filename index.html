@@ -101,7 +101,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
    - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, drawTreasureFragment, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
-   - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, g8c1FillPoly, g8c1DrawTopHouse, buildG8c1FortCanvas, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleResultModal)
+   - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, G8C1_FORT_CACHE_VER, getBattleHudFreeRect, getBattleArenaSeaRect, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, makeG8c1FortOps, g8c1DrawTopHouse, buildG8c1FortDayScene, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, DUEL_DEBUG_COSTUME_LIST, cycleDebugDuelCostume, cycleDebugDuelStage, cycleDebugDuelBackdropVariant, handleDuelKey, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, resolveDuelPortraitRecipe, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, G8A_FENCER_CACHE, getG8bFallAngle, acquireG8aCanvas, releaseG8aEntry, releaseAllG8aFencerCache, stampG8aPortraitHeadPixels, buildG8aPixelFencerSprite, drawG8aWhiteFlashFromEntry, computeG8aQuantizedPoseParams, queueDuelFencerPrewarm, stepDuelFencerPrewarm, getG8aCachedFencer, drawDuelFencer, G8B_STAGE_CACHE_VER, G8B_STAGE_CACHE, getDuelPlayerDeckFamily, getDuelPlayerRailTopU, resolveDuelStageState, bakeG8bSkyAndSea, duelDrawSkyAndSea, bakeG8bEnemyShipBg, duelDrawEnemyShipBg, bakeG8bPlayerDeckLayer, bakeG8bWallStage, bakeG8bStreetStage, getG8bDuelStageEntry, duelDrawDeckAndMast, drawDuelScreen, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
    - TRADE      (initCargo, initMarkets, getPortMarketEntry, recoverMarketsDaily, clearPriceCache, getPrice, isVenetianGood, getLivornoTaxRate, getNationGoodSellMultiplier, getBuyPrice, getSellPrice, getCargoCapacity, getCargoUsed, getFreeCargoSpace, tradeGood, openMarketScreen)
@@ -28936,10 +28936,43 @@ function drawEncounterModal() {
 }
 
 const G5_BATTLE_SEA_CACHE = new Map();
+const G8C1_FORT_CACHE_VER = 6;
+
+function getBattleHudFreeRect() {
+  const hs = getHudScale();
+  const compact = hs < 0.75;
+  const fStat = getHudFontSize(5.8, hs);
+  const fHint = getHudFontSize(5.6, hs);
+  const padY = Math.max(1.4, 2.5 * hs);
+  const statH = Math.ceil(fStat + padY * 2);
+  const relY = 2 + statH + Math.max(1.5, 2.5 * hs);
+  const relH = Math.ceil(fHint + padY * 2);
+  const btmH = Math.ceil(fHint + padY * 2);
+  const btmY = 200 - 2 - btmH;
+  const dialR = 11.5 * hs;
+  const fTitleW = getHudFontSize(6.4, hs);
+  const fSubW = getHudFontSize(6.2, hs);
+  const wh = Math.ceil(Math.max(dialR * 2 + 6 * hs, (compact ? fTitleW + fSubW + 5 : 44 * hs)));
+  const topY = Math.ceil(Math.max(20, relY + relH + 1.5, 2 + wh + 1.5));
+  const botY = Math.min(176, Math.floor(btmY - 1.5));
+  return { x0: 6, y0: topY, x1: 314, y1: botY, w: 308, h: botY - topY };
+}
+
+function getBattleArenaSeaRect(fort) {
+  const free = getBattleHudFreeRect();
+  if (!fort) return { x0: 6, y0: 20, x1: 314, y1: 176 };
+  const sz = Math.max(1, Math.min(3, fort.size || 2));
+  const depthFrac = sz === 1 ? 0.22 : (sz === 2 ? 0.25 : 0.28);
+  const fortDepth = Math.round(free.h * depthFrac * 10) / 10;
+  if (fort.side === "right") {
+    return { x0: 6, y0: free.y0, x1: Math.round((free.x1 - fortDepth) * 10) / 10, y1: free.y1 };
+  }
+  return { x0: 6, y0: Math.round((free.y0 + fortDepth) * 10) / 10, x1: 314, y1: free.y1 };
+}
 
 // Pixel-art battle sea filling the full 1280x720 frame (zero dark sidebars) using the map's phased sea ramp,
-// with a smooth ~24 px 4x4 Bayer-dithered edge darkening outside the arena escape limit (x=6..314, y=20..176), no hard border.
-function drawBattleSeaBackdrop() {
+// with a smooth ~24 px 4x4 Bayer-dithered edge darkening outside the active arena sea rect, no hard border.
+function drawBattleSeaBackdrop(fort = null) {
   const s = gfxScale();
   const phase = GFX_ACTIVE_PHASE || "day";
   const stormSea = getWeatherState() === "storm";
@@ -28947,12 +28980,14 @@ function drawBattleSeaBackdrop() {
   const vh = Math.max(4, Math.round(SCREEN_H * s));
   const vs = VIEW_SCALE * s;
   const ox = VIEW_OFFSET_X * s;
-  const halfEdgePx = Math.max(4, Math.round(12 * s)); // ~24 px smooth Bayer transition centered on arena limit
-  const arL = ox + 6 * vs;
-  const arR = ox + 314 * vs;
-  const arT = 20 * vs;
-  const arB = 176 * vs;
-  const key = vw + "|" + vh + "|" + (stormSea ? 1 : 0) + "|" + phase;
+  const free = getBattleHudFreeRect();
+  const seaRect = getBattleArenaSeaRect(fort);
+  const halfEdgePx = Math.max(4, Math.round(12 * s)); // ~24 px smooth Bayer transition centered on outer arena frame
+  const arL = ox + (fort ? free.x0 : seaRect.x0) * vs;
+  const arR = ox + (fort ? free.x1 : seaRect.x1) * vs;
+  const arT = (fort ? free.y0 : seaRect.y0) * vs;
+  const arB = (fort ? free.y1 : seaRect.y1) * vs;
+  const key = vw + "|" + vh + "|" + (stormSea ? 1 : 0) + "|" + phase + "|" + Math.round(arL) + "," + Math.round(arT) + "," + Math.round(arR) + "," + Math.round(arB);
   let can = G5_BATTLE_SEA_CACHE.get(key);
   if (!can) {
     can = document.createElement("canvas");
@@ -29029,557 +29064,742 @@ function drawBattleSeaBackdrop() {
 
 const G8C1_FORT_CACHE = new Map();
 const G8C1_FORT_STYLE = {
-  venetian: { groundLit: 50, groundShd: 49, rockLit: 69, rockShd: 65, rockOut: 64, wallLit: 74, wallMid: 71, wallShd: 68, wallTop: 76, wallOut: 64, roofLit: 136, roofShd: 133, roofOut: 129, houseLit: 74, houseShd: 71 },
-  ottoman:  { groundLit: 48, groundShd: 30, rockLit: 68, rockShd: 65, rockOut: 64, wallLit: 73, wallMid: 70, wallShd: 67, wallTop: 75, wallOut: 64, roofLit: 136, roofShd: 133, roofOut: 129, domeLit: 232, domeShd: 228, domeOut: 223, houseLit: 75, houseShd: 72 },
-  barbary:  { groundLit: 56, groundShd: 54, rockLit: 55, rockShd: 66, rockOut: 64, wallLit: 76, wallMid: 74, wallShd: 70, wallTop: 14, wallOut: 65, roofLit: 75, roofShd: 72, roofOut: 67, houseLit: 75, houseShd: 72 },
-  northern: { groundLit: 86, groundShd: 83, rockLit: 67, rockShd: 65, rockOut: 64, wallLit: 122, wallMid: 119, wallShd: 115, wallTop: 88, wallOut: 113, roofLit: 224, roofShd: 221, roofOut: 218, houseLit: 122, houseShd: 118 },
-  iberian:  { groundLit: 50, groundShd: 27, rockLit: 77, rockShd: 66, rockOut: 64, wallLit: 78, wallMid: 77, wallShd: 50, wallTop: 79, wallOut: 64, roofLit: 123, roofShd: 119, roofOut: 115, houseLit: 58, houseShd: 55 },
-  maltese:  { groundLit: 57, groundShd: 54, rockLit: 56, rockShd: 66, rockOut: 64, wallLit: 58, wallMid: 56, wallShd: 54, wallTop: 60, wallOut: 64, roofLit: 59, roofShd: 56, roofOut: 65, houseLit: 59, houseShd: 55 },
-  greek:    { groundLit: 27, groundShd: 66, rockLit: 70, rockShd: 66, rockOut: 64, wallLit: 73, wallMid: 70, wallShd: 67, wallTop: 75, wallOut: 64, roofLit: 136, roofShd: 133, roofOut: 129, domeLit: 29, domeShd: 23, domeOut: 19, houseLit: 14, houseShd: 233 }
+  venetian: { groundLit: 50, groundMid: 27, groundShd: 49, rockLit: 70, rockMid: 68, rockShd: 65, rockOut: 64, wallTop: 75, wallLit: 73, wallMid: 71, wallShd: 68, wallScarp: 66, wallOut: 64, courtLit: 71, courtShd: 69, roofLit: 136, roofMid: 134, roofShd: 132, roofOut: 129, houseLit: 74, houseShd: 70 },
+  ottoman:  { groundLit: 48, groundMid: 30, groundShd: 32, rockLit: 70, rockMid: 68, rockShd: 65, rockOut: 64, wallTop: 75, wallLit: 73, wallMid: 70, wallShd: 67, wallScarp: 65, wallOut: 64, courtLit: 70, courtShd: 68, roofLit: 136, roofMid: 134, roofShd: 132, roofOut: 129, domeLit: 233, domeMid: 231, domeShd: 228, domeOut: 223, houseLit: 74, houseShd: 71 },
+  barbary:  { groundLit: 77, groundMid: 50, groundShd: 27, rockLit: 76, rockMid: 50, rockShd: 66, rockOut: 64, wallTop: 75, wallLit: 74, wallMid: 73, wallShd: 70, wallScarp: 68, wallOut: 65, courtLit: 72, courtShd: 70, roofLit: 75, roofMid: 73, roofShd: 71, roofOut: 67, domeLit: 75, domeMid: 73, domeShd: 70, domeOut: 66, houseLit: 75, houseShd: 71 },
+  northern: { groundLit: 87, groundMid: 86, groundShd: 84, rockLit: 69, rockMid: 67, rockShd: 65, rockOut: 64, wallTop: 88, wallLit: 123, wallMid: 121, wallShd: 118, wallScarp: 115, wallOut: 113, courtLit: 70, courtShd: 68, roofLit: 226, roofMid: 224, roofShd: 221, roofOut: 218, houseLit: 122, houseShd: 118 },
+  iberian:  { groundLit: 50, groundMid: 27, groundShd: 49, rockLit: 76, rockMid: 69, rockShd: 66, rockOut: 64, wallTop: 79, wallLit: 78, wallMid: 77, wallShd: 76, wallScarp: 54, wallOut: 64, courtLit: 77, courtShd: 69, roofLit: 123, roofMid: 121, roofShd: 118, roofOut: 115, houseLit: 78, houseShd: 76 },
+  maltese:  { groundLit: 77, groundMid: 50, groundShd: 27, rockLit: 76, rockMid: 69, rockShd: 66, rockOut: 64, wallTop: 79, wallLit: 78, wallMid: 77, wallShd: 76, wallScarp: 54, wallOut: 64, courtLit: 78, courtShd: 76, roofLit: 79, roofMid: 77, roofShd: 76, roofOut: 65, houseLit: 78, houseShd: 76 },
+  greek:    { groundLit: 27, groundMid: 49, groundShd: 66, rockLit: 71, rockMid: 68, rockShd: 65, rockOut: 64, wallTop: 74, wallLit: 72, wallMid: 70, wallShd: 67, wallScarp: 65, wallOut: 64, courtLit: 70, courtShd: 68, roofLit: 136, roofMid: 134, roofShd: 132, roofOut: 129, domeLit: 29, domeMid: 25, domeShd: 23, domeOut: 19, houseLit: 75, houseShd: 72 }
 };
 
-function g8c1FillPoly(g, pts, fillIdx, outIdx, px) {
-  if (!pts || pts.length < 3) return;
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-  g.closePath();
-  if (fillIdx !== null && fillIdx !== undefined) {
-    g.fillStyle = PALETTE[fillIdx];
-    g.fill();
-  }
-  if (outIdx !== null && outIdx !== undefined) {
-    g.strokeStyle = PALETTE[outIdx];
-    g.lineWidth = px;
-    g.stroke();
-  }
+function makeG8c1FortOps(u32, pw, ph) {
+  const setPx = (x, y, idx) => {
+    const ix = x | 0, iy = y | 0;
+    if (ix >= 0 && ix < pw && iy >= 0 && iy < ph) u32[iy * pw + ix] = GFX_PALETTE_U32[idx & 255];
+  };
+  const setBayerPx = (x, y, idxA, idxB, dens16) => {
+    const ix = x | 0, iy = y | 0;
+    if (ix < 0 || ix >= pw || iy < 0 || iy >= ph) return;
+    const c = BAYER_4X4[((iy & 3) << 2) | (ix & 3)] < dens16 ? idxB : idxA;
+    u32[iy * pw + ix] = GFX_PALETTE_U32[c & 255];
+  };
+  const fillRectPx = (x0, y0, w, h, idx) => {
+    const rx0 = Math.max(0, Math.round(x0)), ry0 = Math.max(0, Math.round(y0));
+    const rx1 = Math.min(pw, Math.round(x0 + w)), ry1 = Math.min(ph, Math.round(y0 + h));
+    if (rx1 <= rx0 || ry1 <= ry0) return;
+    const col = GFX_PALETTE_U32[idx & 255];
+    for (let y = ry0; y < ry1; y++) {
+      const ro = y * pw;
+      for (let x = rx0; x < rx1; x++) u32[ro + x] = col;
+    }
+  };
+  const strokeRect1Px = (x0, y0, w, h, idx) => {
+    const rx0 = Math.round(x0), ry0 = Math.round(y0);
+    const rx1 = Math.round(x0 + w) - 1, ry1 = Math.round(y0 + h) - 1;
+    if (rx1 < rx0 || ry1 < ry0) return;
+    for (let x = rx0; x <= rx1; x++) { setPx(x, ry0, idx); setPx(x, ry1, idx); }
+    for (let y = ry0; y <= ry1; y++) { setPx(rx0, y, idx); setPx(rx1, y, idx); }
+  };
+  const drawLine1Px = (x0, y0, x1, y1, idx) => {
+    let ix0 = Math.round(x0), iy0 = Math.round(y0);
+    const ix1 = Math.round(x1), iy1 = Math.round(y1);
+    const dx = Math.abs(ix1 - ix0), sx = ix0 < ix1 ? 1 : -1;
+    const dy = -Math.abs(iy1 - iy0), sy = iy0 < iy1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      setPx(ix0, iy0, idx);
+      if (ix0 === ix1 && iy0 === iy1) break;
+      const e2 = err * 2;
+      if (e2 >= dy) { err += dy; ix0 += sx; }
+      if (e2 <= dx) { err += dx; iy0 += sy; }
+    }
+  };
+  const xsScratch = new Float64Array(64);
+  const fillPolyPx = (pts, fillIdx, outIdx = -1, shadeFn = null) => {
+    if (!pts || pts.length < 3) return;
+    let minY = ph, maxY = -1;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i][1] < minY) minY = pts[i][1];
+      if (pts[i][1] > maxY) maxY = pts[i][1];
+    }
+    const y0 = Math.max(0, Math.floor(minY)), y1 = Math.min(ph - 1, Math.ceil(maxY));
+    const n = pts.length;
+    for (let y = y0; y <= y1; y++) {
+      const sy = y + 0.5;
+      let cnt = 0;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const ay = pts[j][1], by = pts[i][1];
+        if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
+          xsScratch[cnt++] = pts[j][0] + ((sy - ay) / (by - ay)) * (pts[i][0] - pts[j][0]);
+        }
+      }
+      for (let a = 1; a < cnt; a++) {
+        const v = xsScratch[a];
+        let b = a - 1;
+        while (b >= 0 && xsScratch[b] > v) { xsScratch[b + 1] = xsScratch[b]; b--; }
+        xsScratch[b + 1] = v;
+      }
+      const ro = y * pw;
+      for (let k = 0; k + 1 < cnt; k += 2) {
+        const xA = Math.max(0, Math.ceil(xsScratch[k] - 0.5));
+        const xB = Math.min(pw - 1, Math.floor(xsScratch[k + 1] - 0.5));
+        if (shadeFn) {
+          for (let x = xA; x <= xB; x++) u32[ro + x] = GFX_PALETTE_U32[shadeFn(x, y) & 255];
+        } else {
+          const col = GFX_PALETTE_U32[fillIdx & 255];
+          for (let x = xA; x <= xB; x++) u32[ro + x] = col;
+        }
+      }
+    }
+    if (outIdx >= 0) {
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        drawLine1Px(a[0], a[1], b[0], b[1], outIdx);
+      }
+    }
+  };
+  const drawDiscPx = (cx, cy, rPx, litIdx, midIdx, shdIdx, outIdx = -1, cone = false) => {
+    const icx = Math.round(cx), icy = Math.round(cy);
+    const ir = Math.max(2, Math.round(rPx));
+    const r2 = (ir + 0.35) * (ir + 0.35);
+    const in2 = Math.max(0, (ir - 0.85) * (ir - 0.85));
+    for (let dy = -ir; dy <= ir; dy++) {
+      const py = icy + dy;
+      if (py < 0 || py >= ph) continue;
+      const bRow = (py & 3) << 2;
+      for (let dx = -ir; dx <= ir; dx++) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        const px = icx + dx;
+        if (px < 0 || px >= pw) continue;
+        if (outIdx >= 0 && d2 >= in2) {
+          u32[py * pw + px] = GFX_PALETTE_U32[outIdx & 255];
+          continue;
+        }
+        const nw = (-dx - dy) / (ir * 1.414);
+        let c = nw > 0.24 ? litIdx : (nw < -0.22 ? shdIdx : midIdx);
+        if (cone && nw > -0.26 && nw < 0.30) {
+          const t = (0.30 - nw) / 0.56;
+          if (BAYER_4X4[bRow | (px & 3)] < Math.round(t * 14)) c = nw >= 0 ? midIdx : shdIdx;
+        }
+        u32[py * pw + px] = GFX_PALETTE_U32[c & 255];
+      }
+    }
+  };
+  return { setPx, setBayerPx, fillRectPx, strokeRect1Px, drawLine1Px, fillPolyPx, drawDiscPx };
 }
 
-function g8c1DrawTopHouse(g, st, culture, cx, cy, w, h, px, fine, seed) {
-  // Cast SE shadow
-  g.fillStyle = PALETTE[64];
-  g.fillRect(cx - w * 0.5 + px * 1.4, cy - h * 0.5 + px * 1.4, w, h);
-  g.fillStyle = PALETTE[st.houseLit];
-  g.fillRect(cx - w * 0.5, cy - h * 0.5, w, h);
+function g8c1DrawTopHouse(ops, st, culture, cx, cy, wPx, hPx, fine, seed, winOut) {
+  const x0 = Math.round(cx - wPx * 0.5);
+  const y0 = Math.round(cy - hPx * 0.5);
+  const w = Math.max(4, Math.round(wPx));
+  const h = Math.max(4, Math.round(hPx));
+  const shOff = fine ? 2 : 1;
+  ops.fillRectPx(x0 + shOff, y0 + shOff, w, h, 64);
   if (culture === "barbary" || culture === "maltese") {
-    // Flat terraced roof with parapet rim + occasional whitewashed dome
-    g.fillStyle = PALETTE[st.roofShd];
-    g.fillRect(cx - w * 0.5 + px, cy - h * 0.5 + px, w - px * 2, h - px * 2);
-    g.strokeStyle = PALETTE[st.roofOut];
-    g.lineWidth = px;
-    g.strokeRect(cx - w * 0.5, cy - h * 0.5, w, h);
-    g.fillStyle = PALETTE[st.roofLit];
-    g.fillRect(cx - w * 0.5 + px, cy - h * 0.5 + px, w - px * 2, px);
-    g.fillRect(cx - w * 0.5 + px, cy - h * 0.5 + px, px, h - px * 2);
-    if (culture === "barbary" && (seed & 1) === 0) {
-      g.beginPath();
-      g.arc(cx, cy, Math.min(w, h) * 0.30, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[14];
-      g.fill();
-      g.strokeStyle = PALETTE[66];
-      g.stroke();
+    ops.fillRectPx(x0, y0, w, h, st.roofShd);
+    ops.fillRectPx(x0 + 1, y0 + 1, Math.max(1, w - 2), 1, st.roofLit);
+    ops.fillRectPx(x0 + 1, y0 + 1, 1, Math.max(1, h - 2), st.roofLit);
+    ops.strokeRect1Px(x0, y0, w, h, st.roofOut);
+    if (culture === "barbary" && (seed & 1) === 0 && Math.min(w, h) >= 6) {
+      ops.drawDiscPx(cx, cy, Math.min(w, h) * 0.32, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
     }
-    return;
-  }
-  if (culture === "greek" && seed === 0) {
-    g.strokeStyle = PALETTE[225];
-    g.lineWidth = px;
-    g.strokeRect(cx - w * 0.5, cy - h * 0.5, w, h);
-    g.beginPath();
-    g.arc(cx, cy, Math.min(w, h) * 0.32, 0, Math.PI * 2);
-    g.fillStyle = PALETTE[st.domeLit];
-    g.fill();
-    g.strokeStyle = PALETTE[st.domeOut];
-    g.stroke();
-    return;
-  }
-  if (culture === "ottoman" && seed === 0) {
-    g.strokeStyle = PALETTE[st.wallOut];
-    g.lineWidth = px;
-    g.strokeRect(cx - w * 0.5, cy - h * 0.5, w, h);
-    g.beginPath();
-    g.arc(cx, cy, Math.min(w, h) * 0.36, 0, Math.PI * 2);
-    g.fillStyle = PALETTE[st.domeShd];
-    g.fill();
-    g.beginPath();
-    g.arc(cx - px * 0.8, cy - px * 0.8, Math.min(w, h) * 0.24, 0, Math.PI * 2);
-    g.fillStyle = PALETTE[st.domeLit];
-    g.fill();
-    g.strokeStyle = PALETTE[st.domeOut];
-    g.beginPath();
-    g.arc(cx, cy, Math.min(w, h) * 0.36, 0, Math.PI * 2);
-    g.stroke();
-    return;
-  }
-  // Pitched roof from above: NW slope lit, SE slope shaded, ridge line
-  const horiz = w >= h;
-  if (horiz) {
-    g.fillStyle = PALETTE[st.roofLit];
-    g.fillRect(cx - w * 0.5, cy - h * 0.5, w, h * 0.5);
-    g.fillStyle = PALETTE[st.roofShd];
-    g.fillRect(cx - w * 0.5, cy, w, h * 0.5);
-    if (fine) {
-      g.fillStyle = PALETTE[st.roofOut];
-      g.fillRect(cx - w * 0.5 + px, cy - px * 0.5, w - px * 2, px);
-    }
+  } else if ((culture === "greek" || culture === "ottoman") && seed === 0 && Math.min(w, h) >= 6) {
+    ops.fillRectPx(x0, y0, w, h, st.houseLit);
+    ops.strokeRect1Px(x0, y0, w, h, st.wallOut);
+    ops.drawDiscPx(cx, cy, Math.min(w, h) * 0.35, st.domeLit, st.domeMid || st.domeLit, st.domeShd, st.domeOut, true);
   } else {
-    g.fillStyle = PALETTE[st.roofLit];
-    g.fillRect(cx - w * 0.5, cy - h * 0.5, w * 0.5, h);
-    g.fillStyle = PALETTE[st.roofShd];
-    g.fillRect(cx, cy - h * 0.5, w * 0.5, h);
-    if (fine) {
-      g.fillStyle = PALETTE[st.roofOut];
-      g.fillRect(cx - px * 0.5, cy - h * 0.5 + px, px, h - px * 2);
+    const horiz = w >= h;
+    if (horiz) {
+      const midH = Math.max(2, Math.round(h * 0.5));
+      ops.fillRectPx(x0, y0, w, midH, st.roofLit);
+      ops.fillRectPx(x0, y0 + midH, w, h - midH, st.roofShd);
+      if (fine && h >= 6) {
+        for (let x = x0 + 1; x < x0 + w - 1; x++) ops.setBayerPx(x, y0 + midH - 1, st.roofLit, st.roofMid, 8);
+        ops.fillRectPx(x0 + 1, y0 + midH, Math.max(1, w - 2), 1, st.roofOut);
+      }
+    } else {
+      const midW = Math.max(2, Math.round(w * 0.5));
+      ops.fillRectPx(x0, y0, midW, h, st.roofLit);
+      ops.fillRectPx(x0 + midW, y0, w - midW, h, st.roofShd);
+      if (fine && w >= 6) {
+        for (let y = y0 + 1; y < y0 + h - 1; y++) ops.setBayerPx(x0 + midW - 1, y, st.roofLit, st.roofMid, 8);
+        ops.fillRectPx(x0 + midW, y0 + 1, 1, Math.max(1, h - 2), st.roofOut);
+      }
     }
+    ops.strokeRect1Px(x0, y0, w, h, st.roofOut);
   }
-  g.strokeStyle = PALETTE[st.roofOut];
-  g.lineWidth = px;
-  g.strokeRect(cx - w * 0.5, cy - h * 0.5, w, h);
+  if (winOut && (seed % 2 === 0)) {
+    winOut.push({ px: x0 + Math.max(1, Math.round(w * 0.35)), py: y0 + h - 2 });
+  }
 }
 
-function buildG8c1FortCanvas(culture, size, side, damage, modeName, phase) {
+function buildG8c1FortDayScene(culture, size, side, damage, modeName) {
   const s = modeName === "retro" ? 0.5 : 1;
   const fine = s >= 1;
   const vs = VIEW_SCALE * s;
-  const px = 1 / vs;
   const isTop = side !== "right";
-  // Top strip spans full 1280px width (vx -17.78..337.78), height 56v (y=0..56)
-  // Right strip spans vx 252..337.78 (width 85.78v), full 200v height (y=0..200)
-  const vx0 = isTop ? (-VIEW_OFFSET_X / VIEW_SCALE) : 252;
-  const vy0 = 0;
-  const vwL = isTop ? (SCREEN_W / VIEW_SCALE) : (320 + VIEW_OFFSET_X / VIEW_SCALE - 252);
-  const vhL = isTop ? 56 : 200;
+  const free = getBattleHudFreeRect();
+  const sz = Math.max(1, Math.min(3, size || 2));
+  const dmg = Math.max(0, Math.min(3, damage || 0));
+  const st = G8C1_FORT_STYLE[culture] || G8C1_FORT_STYLE.venetian;
+
+  const depthFrac = sz === 1 ? 0.22 : (sz === 2 ? 0.25 : 0.28);
+  const spanFrac = sz === 1 ? 0.30 : (sz === 2 ? 0.35 : 0.40);
+  const fortDepthV = free.h * depthFrac;
+  const edgeLenV = isTop ? free.w : free.h;
+  const fortSpanV = edgeLenV * spanFrac;
+  const halfSpan = fortSpanV * 0.5;
+  const padSeaV = 12;
+
+  const vx0 = isTop ? free.x0 : Math.floor(free.x1 - fortDepthV - padSeaV);
+  const vy0 = free.y0;
+  const vwL = isTop ? free.w : (free.x1 - vx0);
+  const vhL = isTop ? Math.ceil(fortDepthV + padSeaV) : free.h;
   const pw = Math.max(8, Math.round(vwL * vs));
   const ph = Math.max(8, Math.round(vhL * vs));
 
   const can = document.createElement("canvas");
   can.width = pw;
   can.height = ph;
-  const g = can.getContext("2d");
-  g.save();
-  g.scale(vs, vs);
-  g.translate(-vx0, -vy0);
-  g.lineJoin = "miter";
-  g.lineCap = "butt";
+  const g = can.getContext("2d", { willReadFrequently: true });
+  const img = g.createImageData(pw, ph);
+  const u32 = new Uint32Array(img.data.buffer);
+  const ops = makeG8c1FortOps(u32, pw, ph);
 
-  const st = G8C1_FORT_STYLE[culture] || G8C1_FORT_STYLE.venetian;
-  const sz = Math.max(1, Math.min(3, size || 2));
-  const dmg = Math.max(0, Math.min(3, damage || 0));
-  const halfSpan = sz === 1 ? 26 : (sz === 2 ? 40 : 54);
-  // On top edge, place fort center at x=214 (clear of top-left player/enemy HUD panels!)
-  const cAlong = isTop ? 214 : 98;
-
-  // Coordinate mapper: u = along shore, d = depth from screen edge into sea (top edge = y=0, right edge = x=337.78)
-  const rightScreenX = 320 + VIEW_OFFSET_X / VIEW_SCALE;
-  const toV = (u, d) => isTop ? [cAlong + u, d] : [rightScreenX - d, cAlong + u];
-
-  // Coastline profile dCoast(u): gentle headland bulge under the fort
-  const coastProf = (u) => {
-    const au = Math.abs(u);
-    const bulge = au < halfSpan + 22 ? Math.cos((au / (halfSpan + 22)) * Math.PI * 0.5) * (isTop ? 13.0 : 14.5) : 0;
-    const baseD = isTop ? 16.5 : 33.5;
-    const wave = Math.sin(u * 0.085 + 0.7) * 1.6 + Math.cos(u * 0.19 - 0.4) * 0.85;
-    return baseD + bulge + wave;
+  const cAlong = isTop ? (free.x0 + free.w * 0.5) : (free.y0 + free.h * 0.5);
+  const toV = (u, d) => isTop ? [cAlong + u, free.y0 + d] : [free.x1 - d, cAlong + u];
+  const toP = (u, d) => {
+    const v = toV(u, d);
+    return [(v[0] - vx0) * vs, (v[1] - vy0) * vs];
   };
 
-  const uMin = isTop ? (-cAlong + vx0 - 4) : -102;
-  const uMax = isTop ? (vx0 + vwL - cAlong + 4) : 106;
+  const baseShoreD = fortDepthV * 0.56;
+  const headlandBulge = fortDepthV * 0.42;
+  const coastProf = (u) => {
+    const au = Math.abs(u);
+    const wB = halfSpan + 16;
+    let bulge = 0;
+    if (au < wB) {
+      const t = Math.min(1, Math.max(0, (au - halfSpan * 0.88) / (wB - halfSpan * 0.88)));
+      const shoulder = 0.5 + 0.5 * Math.cos(t * Math.PI);
+      const centerDip = au < halfSpan * 0.65 ? Math.cos((au / (halfSpan * 0.65)) * Math.PI * 0.5) * 1.4 : 0;
+      bulge = shoulder * headlandBulge - centerDip;
+    }
+    const wave = Math.sin(u * 0.09 + 0.6) * 1.3 + Math.cos(u * 0.21 - 0.3) * 0.65;
+    return Math.max(4.5, baseShoreD + bulge + wave);
+  };
+
+  const uMin = isTop ? (free.x0 - cAlong) : (free.y0 - cAlong);
+  const uMax = isTop ? (free.x1 - cAlong) : (free.y1 - cAlong);
   const shorePts = [];
-  const stepU = 3;
-  for (let u = uMin; u <= uMax; u += stepU) {
-    const d = coastProf(u);
-    const p = toV(u, d);
-    shorePts.push({ u, d, x: p[0], y: p[1] });
+  for (let u = uMin; u <= uMax + 0.01; u += 2.0) {
+    const uu = Math.min(uMax, u);
+    const d = coastProf(uu);
+    const v = toV(uu, d);
+    shorePts.push({ u: uu, d, x: v[0], y: v[1], px: (v[0] - vx0) * vs, py: (v[1] - vy0) * vs });
+    if (uu >= uMax) break;
   }
 
-  // 1) Turquoise shallow-water shelf outside the surf line
-  const shelfPoly = [];
-  if (isTop) {
-    shelfPoly.push([vx0, 0], [vx0 + vwL, 0]);
-    for (let i = shorePts.length - 1; i >= 0; i--) shelfPoly.push([shorePts[i].x, shorePts[i].y + 4.8]);
-  } else {
-    shelfPoly.push([vx0 + vwL, 0], [vx0 + vwL, vhL]);
-    for (let i = shorePts.length - 1; i >= 0; i--) shelfPoly.push([shorePts[i].x - 4.8, shorePts[i].y]);
-  }
-  g8c1FillPoly(g, shelfPoly, 24, null, px);
+  const buildBandPoly = (offOut, offIn = -999) => {
+    const poly = [];
+    if (offIn <= -900) {
+      const pA = toP(uMin, 0), pB = toP(uMax, 0);
+      poly.push(pA, pB);
+    } else {
+      for (let i = 0; i < shorePts.length; i++) poly.push(toP(shorePts[i].u, Math.max(0, shorePts[i].d + offIn)));
+    }
+    for (let i = shorePts.length - 1; i >= 0; i--) {
+      poly.push(toP(shorePts[i].u, Math.max(0, shorePts[i].d + offOut)));
+    }
+    return poly;
+  };
 
-  const surfBeltPoly = [];
-  if (isTop) {
-    shelfPoly.length = 0;
-    surfBeltPoly.push([vx0, 0], [vx0 + vwL, 0]);
-    for (let i = shorePts.length - 1; i >= 0; i--) surfBeltPoly.push([shorePts[i].x, shorePts[i].y + 2.2]);
-  } else {
-    surfBeltPoly.push([vx0 + vwL, 0], [vx0 + vwL, vhL]);
-    for (let i = shorePts.length - 1; i >= 0; i--) surfBeltPoly.push([shorePts[i].x - 2.2, shorePts[i].y]);
-  }
-  g8c1FillPoly(g, surfBeltPoly, 26, null, px);
+  // 1) Shallow turquoise shelf + Bayer sea-transition + surf foam + wet-rock band at waterline
+  ops.fillPolyPx(buildBandPoly(5.2, 2.4), 24, -1, (x, y) => {
+    const b = BAYER_4X4[((y & 3) << 2) | (x & 3)];
+    return b < 6 ? 21 : 24;
+  });
+  ops.fillPolyPx(buildBandPoly(2.5, 0.7), 26, -1, (x, y) => {
+    const b = BAYER_4X4[((y & 3) << 2) | (x & 3)];
+    return b < 6 ? 24 : 26;
+  });
+  ops.fillPolyPx(buildBandPoly(0.9, -0.2), 46, -1);
 
-  // 2) Rocky / sandy foreshore + inland ground fill
-  const rockPoly = [];
-  const landPoly = [];
-  if (isTop) {
-    rockPoly.push([vx0, 0], [vx0 + vwL, 0]);
-    landPoly.push([vx0, 0], [vx0 + vwL, 0]);
-  } else {
-    rockPoly.push([vx0 + vwL, 0], [vx0 + vwL, vhL]);
-    landPoly.push([vx0 + vwL, 0], [vx0 + vwL, vhL]);
-  }
-  const foreshoreW = culture === "barbary" ? 3.8 : (culture === "greek" ? 5.2 : 3.2);
-  for (let i = shorePts.length - 1; i >= 0; i--) {
-    const sp = shorePts[i];
-    rockPoly.push([sp.x, sp.y]);
-    const lp = toV(sp.u, Math.max(2, sp.d - foreshoreW));
-    landPoly.push(lp);
-  }
-  g8c1FillPoly(g, rockPoly, culture === "barbary" ? 56 : st.rockShd, st.rockOut, px);
-  // Lit NW facet pebbles/ledges on rocky shore
-  for (let i = 1; i < shorePts.length - 1; i += 2) {
-    const sp = shorePts[i];
-    const rp = toV(sp.u - 0.8, sp.d - foreshoreW * 0.55);
-    g.fillStyle = PALETTE[culture === "barbary" ? 58 : st.rockLit];
-    g.fillRect(rp[0] - 1.6, rp[1] - 1.1, 3.0, 2.0);
-  }
-  g8c1FillPoly(g, landPoly, st.groundLit, st.rockOut, px);
+  const wetRockW = 1.6;
+  const foreW = culture === "greek" ? 5.6 : (culture === "barbary" ? 3.8 : 3.4);
+  ops.fillPolyPx(buildBandPoly(0, -wetRockW), 64, -1);
+  ops.fillPolyPx(buildBandPoly(-wetRockW * 0.75, -foreW), st.rockMid, st.rockOut, (x, y) => {
+    const h = ((x * 7 + y * 13) & 15);
+    return h < 5 ? st.rockLit : (h > 11 ? st.rockShd : st.rockMid);
+  });
 
-  // Subtle inland scrub / grass / sand patches behind the fort
-  for (let u = uMin + 8; u <= uMax - 8; u += 11) {
-    const dMax = Math.max(2, coastProf(u) - foreshoreW - 3);
-    const dPatch = 2.5 + ((Math.abs(u * 7) % 5) * 0.16) * dMax;
-    const pp = toV(u, Math.min(dMax, dPatch));
-    g.fillStyle = PALETTE[st.groundShd];
-    g.fillRect(pp[0] - 2.2, pp[1] - 1.4, 4.2, 2.6);
-    if (culture === "northern" || culture === "ottoman" || culture === "venetian") {
-      const bushP = toV(u + 3.5, Math.min(dMax, dPatch * 0.65 + 1.8));
-      g.fillStyle = PALETTE[culture === "northern" ? 84 : 39];
-      g.fillRect(bushP[0] - 1.2, bushP[1] - 1.2, 2.4, 2.2);
+  // 2) Textured coastal hinterland inside the arena band (3-shade ramp + organic ground noise, Bayer only on transitions)
+  ops.fillPolyPx(buildBandPoly(-foreW + 0.4), st.groundMid, st.rockOut, (x, y) => {
+    const nw = isTop ? (1 - y / Math.max(1, ph * 0.65)) : ((x / Math.max(1, pw)) * 0.8);
+    const gx = x >> 3, gy = y >> 3;
+    const fx = (x & 7) / 8, fy = (y & 7) / 8;
+    const h00 = (Math.imul(gx * 37 + gy * 101, 2654435761) >>> 24) / 255;
+    const h10 = (Math.imul((gx + 1) * 37 + gy * 101, 2654435761) >>> 24) / 255;
+    const h01 = (Math.imul(gx * 37 + (gy + 1) * 101, 2654435761) >>> 24) / 255;
+    const h11 = (Math.imul((gx + 1) * 37 + (gy + 1) * 101, 2654435761) >>> 24) / 255;
+    const n = (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+    const v = nw * 0.50 + n * 0.50;
+    const b = BAYER_4X4[((y & 3) << 2) | (x & 3)] / 16;
+    if (v > 0.68) return st.groundLit;
+    if (v > 0.56) return (v - 0.56) / 0.12 > b ? st.groundLit : st.groundMid;
+    if (v < 0.28) return st.groundShd;
+    if (v < 0.40) return (0.40 - v) / 0.12 > b ? st.groundShd : st.groundMid;
+    return st.groundMid;
+  });
+
+  // Coastal rock ledges & sparse scrub bushes along the flanking shore
+  for (let u = uMin + 9; u <= uMax - 9; u += 13.5) {
+    if (Math.abs(u) < halfSpan + 6) continue;
+    const h = Math.imul((u * 13) | 0, 2654435761) >>> 24;
+    const cD = coastProf(u);
+    if ((h & 1) === 0) {
+      const rp = toP(u + ((h & 6) - 3) * 0.5, cD - foreW * 0.62);
+      ops.fillRectPx(rp[0] - (fine ? 3 : 2), rp[1] - 1, fine ? 5 : 3, fine ? 3 : 2, st.rockLit);
+      ops.setPx(rp[0] + (fine ? 2 : 1), rp[1] + (fine ? 2 : 1), st.rockOut);
+    }
+    if (cD > 8.5 && (h % 3 !== 0)) {
+      const dFrac = 0.24 + ((h >> 3) & 7) * 0.065;
+      const bp = toP(u + ((h & 15) - 7) * 0.45, Math.max(2.5, cD * dFrac));
+      const bushLit = culture === "northern" ? 86 : (culture === "barbary" ? 49 : 48);
+      const bushShd = culture === "northern" ? 83 : (culture === "barbary" ? 39 : 32);
+      ops.drawDiscPx(bp[0], bp[1], fine ? (2.6 + (h & 1) * 0.8) : 2.0, bushLit, bushLit, bushShd, 64, false);
     }
   }
 
-  // Extra jagged crag terrace under Greek Kastro
+  // Stepped limestone/granite rock outcrop beneath Greek Kastro
   if (culture === "greek") {
-    const cragPts = [];
-    for (let u = -halfSpan - 7; u <= halfSpan + 7; u += 4) {
-      const jag = ((Math.abs(u) % 8) < 4 ? 1.8 : -0.8);
-      cragPts.push(toV(u, coastProf(u) - 1.0 + jag));
+    for (let tier = 0; tier < 2; tier++) {
+      const crag = [];
+      const spanC = halfSpan + (tier === 0 ? 7 : 3.5);
+      for (let u = -spanC; u <= spanC + 0.1; u += 3.5) {
+        const uu = Math.min(spanC, u);
+        const jag = (((Math.round(uu * 3 + tier * 5) & 3) - 1.5) * (tier === 0 ? 1.1 : 0.8));
+        crag.push(toP(uu, coastProf(uu) - (tier === 0 ? 1.4 : 3.4) + jag));
+      }
+      crag.push(toP(spanC, 1.2), toP(-spanC, 1.2));
+      const cLit = tier === 0 ? 69 : 71;
+      const cMid = tier === 0 ? 67 : 69;
+      const cShd = tier === 0 ? 65 : 66;
+      ops.fillPolyPx(crag, cMid, 64, (x, y) => (((x + y * 3) & 7) < 3 ? cLit : (((x * 3 + y) & 7) > 5 ? cShd : cMid)));
     }
-    cragPts.push(toV(halfSpan + 5, 2), toV(-halfSpan - 5, 2));
-    g8c1FillPoly(g, cragPts, 68, 64, px);
   }
 
-  // 3) Houses / roofs behind the fortress curtain by culture (reusing G4 roof colours)
-  const houseCount = sz === 1 ? 3 : (sz === 2 ? 5 : 7);
-  for (let hi = 0; hi < houseCount; hi++) {
-    const frac = houseCount === 1 ? 0 : (hi / (houseCount - 1)) - 0.5;
-    const hu = frac * (halfSpan * 1.55) + ((hi & 1) ? 2.2 : -2.0);
-    const hd = isTop ? (5.2 + (hi % 3) * 2.2) : (18.8 + (hi % 3) * 2.6);
-    const hp = toV(hu, hd);
-    const hw = isTop ? (6.4 + (hi % 3) * 1.4) : (4.8 + (hi % 2) * 1.2);
-    const hh = isTop ? (4.6 + (hi % 2) * 1.2) : (6.4 + (hi % 3) * 1.4);
-    g8c1DrawTopHouse(g, st, culture, hp[0], hp[1], hw, hh, px, fine, hi);
-  }
+  // 3) Fortress trace, scarp, crenels, bastions/towers, courtyard roofs, gate, embrasures & damage
+  const nightWins = [];
+  const meta = drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf, halfSpan, fortDepthV, vs, fine, nightWins);
 
-  // 4) Fortress trace geometry + embrasures + flagstaff + damage states
-  const meta = drawG8c1FortTrace(g, st, culture, sz, dmg, isTop, toV, coastProf, halfSpan, px, fine);
+  // Frame border along the landward outer arena cut (1 px crisp chart ink edge)
+  const edgeA = toP(uMin, 0), edgeB = toP(uMax, 0);
+  ops.drawLine1Px(edgeA[0], edgeA[1], edgeB[0], edgeB[1], 64);
 
-  g.restore();
-  pixelizeSprite(g, pw, ph, false, 0, 0, phase || "day");
-
+  g.putImageData(img, 0, 0);
   return {
-    can,
-    vx0,
-    vy0,
-    vwL,
-    vhL,
-    pw,
-    ph,
-    isTop,
+    dayCan: can,
+    vx0, vy0, vwL, vhL, pw, ph, vs, isTop,
     shorePts,
     guns: meta.guns,
     fires: meta.fires,
     smokes: meta.smokes,
-    flagPos: meta.flagPos
+    flagPos: meta.flagPos,
+    nightWins
   };
 }
 
-function drawG8c1FortTrace(g, st, culture, sz, dmg, isTop, toV, coastProf, halfSpan, px, fine) {
-  const gunCount = sz === 1 ? 3 : (sz === 2 ? 5 : 8);
+function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf, halfSpan, fortDepthV, vs, fine, nightWins) {
+  const gunCount = sz === 1 ? 4 : (sz === 2 ? 6 : 8);
   const seaOutAng = isTop ? (Math.PI * 0.5) : Math.PI;
-  const wallBaseD = isTop ? 16.5 : 32.5;
-  const frontD = wallBaseD + (isTop ? 6.8 : 7.4);
-  const backD = isTop ? 10.2 : 25.4;
+  const backD = Math.max(2.2, fortDepthV * 0.12);
+  const frontD = fortDepthV * (culture === "barbary" ? 0.66 : 0.72);
+  const salD = Math.min(fortDepthV * 0.90, frontD + fortDepthV * 0.16);
+  const curtD = frontD - fortDepthV * 0.05;
 
-  // Build trace polygon in (u, d) coordinates by culture
   const traceUD = [];
   if (culture === "barbary") {
-    // Low whitewashed semicircular sea battery
-    traceUD.push([-halfSpan * 0.92, backD]);
-    const steps = 12;
+    traceUD.push([-halfSpan * 0.94, backD]);
+    const steps = 14;
     for (let i = 0; i <= steps; i++) {
       const a = (i / steps) * Math.PI - Math.PI * 0.5;
-      const u = Math.sin(a) * halfSpan * 0.96;
-      const d = backD + Math.cos(a) * (frontD - backD + 3.2);
-      traceUD.push([u, d]);
+      traceUD.push([Math.sin(a) * halfSpan * 0.96, backD + (frontD - backD) * 0.42 + Math.cos(a) * (salD - backD) * 0.56]);
     }
-    traceUD.push([halfSpan * 0.92, backD]);
+    traceUD.push([halfSpan * 0.94, backD]);
   } else if (culture === "ottoman") {
-    // Straight crenellated curtain + 2 or 3 stout cylindrical Hisar towers (drawn over corners)
-    traceUD.push([-halfSpan, backD], [-halfSpan, frontD - 1.4], [halfSpan, frontD - 1.4], [halfSpan, backD]);
+    traceUD.push([-halfSpan * 0.95, backD], [-halfSpan * 0.95, frontD], [halfSpan * 0.95, frontD], [halfSpan * 0.95, backD]);
   } else if (culture === "greek") {
-    // Irregular stepped stone Kastro following the crag
     traceUD.push(
-      [-halfSpan * 0.92, backD],
-      [-halfSpan * 0.95, frontD - 2.2],
-      [-halfSpan * 0.35, frontD + 1.4],
-      [-halfSpan * 0.28, frontD - 0.8],
-      [halfSpan * 0.32, frontD + 1.8],
-      [halfSpan * 0.92, frontD - 1.8],
-      [halfSpan * 0.88, backD]
+      [-halfSpan * 0.92, backD + 0.8],
+      [-halfSpan * 0.96, curtD],
+      [-halfSpan * 0.44, salD - 1.2],
+      [-halfSpan * 0.18, curtD + 0.6],
+      [halfSpan * 0.34, salD],
+      [halfSpan * 0.94, curtD - 0.5],
+      [halfSpan * 0.88, backD + 0.8]
     );
   } else {
-    // Bastioned trace (venetian / iberian / maltese / northern): two flank bastions + central curtain (plus center ravelin/salient for size 3 or northern star-angle)
     const bW = halfSpan * 0.34;
-    const salD = frontD + 4.4;
-    const curtD = frontD - 1.8;
     traceUD.push(
-      [-halfSpan, backD],
-      [-halfSpan - 1.8, curtD + 1.2],
-      [-halfSpan + bW * 0.45, salD],
+      [-halfSpan * 0.96, backD],
+      [-halfSpan - 1.6, curtD + 1.8],
+      [-halfSpan + bW * 0.42, salD],
       [-halfSpan + bW, curtD],
       ...(sz >= 3 || culture === "northern"
-        ? [[-bW * 0.48, curtD], [0, salD + (culture === "northern" ? 1.4 : 0.4)], [bW * 0.48, curtD]]
+        ? [[-bW * 0.46, curtD], [0, salD + (culture === "northern" ? 1.8 : 0.6)], [bW * 0.46, curtD]]
         : []),
       [halfSpan - bW, curtD],
-      [halfSpan - bW * 0.45, salD],
-      [halfSpan + 1.8, curtD + 1.2],
-      [halfSpan, backD]
+      [halfSpan - bW * 0.42, salD],
+      [halfSpan + 1.6, curtD + 1.8],
+      [halfSpan * 0.96, backD]
     );
   }
 
-  const outerPts = traceUD.map((pt) => toV(pt[0], pt[1]));
-  // 1) Cast SE shadow on rock/ground (+1.8, +1.8 v)
-  const shdPts = outerPts.map((p) => [p[0] + px * 3.2, p[1] + px * 3.2]);
-  g8c1FillPoly(g, shdPts, 216, null, px);
-
-  // 2) Outer battered scarp / brick rampart
-  g8c1FillPoly(g, outerPts, culture === "northern" ? 119 : st.wallShd, st.wallOut, px);
-
-  // 3) Inset terreplein / parapet deck
-  const parapetThick = culture === "northern" ? 2.6 : 2.1;
-  const innerPts = traceUD.map((pt, idx) => {
-    const isBack = idx === 0 || idx === traceUD.length - 1;
-    const uIn = pt[0] * (1 - parapetThick / Math.max(18, halfSpan));
-    const dIn = isBack ? pt[1] + 1.2 : pt[1] - parapetThick;
-    return toV(uIn, dIn);
-  });
-  // Parapet wall ring lit vs northern grass rampart
-  g8c1FillPoly(g, outerPts, st.wallLit, st.wallOut, px);
+  // Northern star-fort water-filled ditch & counterscarp around the brick scarp
   if (culture === "northern") {
-    // Brick scarp edge + lush green earthen star-fort parapet + gravel courtyard
-    const grassPts = traceUD.map((pt, idx) => {
-      const isBack = idx === 0 || idx === traceUD.length - 1;
-      return toV(pt[0] * 0.96, isBack ? pt[1] + 0.6 : pt[1] - 0.9);
+    const ditchPts = traceUD.map((pt, i) => {
+      const isBack = i === 0 || i === traceUD.length - 1;
+      return toP(pt[0] * (isBack ? 1.03 : 1.06), isBack ? Math.max(0.8, pt[1] - 1.4) : pt[1] + 2.8);
     });
-    g8c1FillPoly(g, outerPts, 121, 113, px);
-    g8c1FillPoly(g, grassPts, 86, 82, px);
-    g8c1FillPoly(g, innerPts, 69, 82, px);
-  } else {
-    g8c1FillPoly(g, innerPts, st.wallMid, st.wallOut, px);
+    ops.fillPolyPx(ditchPts, 21, 64, (x, y) => (BAYER_4X4[((y & 3) << 2) | (x & 3)] < 6 ? 17 : 21));
   }
 
-  // Ottoman round corner & central towers with conical lead caps (seen from above as shaded circles)
+  const scarpDropPx = fine ? 4 : 2;
+  const wallThickV = culture === "barbary" ? 3.2 : (culture === "northern" ? 3.6 : 2.9);
+  const topPts = traceUD.map((pt) => toP(pt[0], pt[1]));
+  const seaDirX = isTop ? 0 : -1;
+  const seaDirY = isTop ? 1 : 0;
+  const basePts = topPts.map((p, i) => {
+    const isBack = i === 0 || i === topPts.length - 1;
+    return isBack ? [p[0], p[1]] : [p[0] + seaDirX * scarpDropPx, p[1] + seaDirY * scarpDropPx];
+  });
+
+  // 1) Cast SE shadow onto rock/water (+3..4 px SE)
+  const shOff = fine ? 4 : 2;
+  ops.fillPolyPx(basePts.map((p) => [p[0] + shOff, p[1] + shOff]), 216, -1);
+
+  // 2) Outer battered scarp face visible on the sea side (2-4 px darker band per facet)
+  for (let i = 0; i < topPts.length - 1; i++) {
+    const a0 = topPts[i], a1 = topPts[i + 1];
+    const b0 = basePts[i], b1 = basePts[i + 1];
+    if (Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) < 1.5) continue;
+    const nx = -(a1[1] - a0[1]), ny = (a1[0] - a0[0]);
+    const nl = Math.hypot(nx, ny) || 1;
+    const nwDot = (-nx - ny) / (nl * 1.414);
+    const faceCol = nwDot > 0.15 ? st.wallMid : (nwDot < -0.15 ? st.wallScarp : st.wallShd);
+    ops.fillPolyPx([a0, a1, b1, b0], faceCol, st.wallOut);
+  }
+
+  // 3) Lit wall-walk top ring + recessed courtyard interior
+  ops.fillPolyPx(topPts, culture === "northern" ? 122 : st.wallLit, st.wallOut);
+  if (culture === "northern") {
+    const grassPts = traceUD.map((pt, i) => {
+      const isBack = i === 0 || i === traceUD.length - 1;
+      return toP(pt[0] * 0.96, isBack ? pt[1] + 0.8 : pt[1] - 1.0);
+    });
+    let gMinX = 1e9, gMaxX = -1e9, gMinY = 1e9, gMaxY = -1e9;
+    for (let i = 0; i < grassPts.length; i++) {
+      if (grassPts[i][0] < gMinX) gMinX = grassPts[i][0];
+      if (grassPts[i][0] > gMaxX) gMaxX = grassPts[i][0];
+      if (grassPts[i][1] < gMinY) gMinY = grassPts[i][1];
+      if (grassPts[i][1] > gMaxY) gMaxY = grassPts[i][1];
+    }
+    ops.fillPolyPx(grassPts, 87, 83, (x, y) => {
+      const nw = ((x - gMinX) / Math.max(1, gMaxX - gMinX)) * 0.5 + ((y - gMinY) / Math.max(1, gMaxY - gMinY)) * 0.5;
+      if (nw < 0.42) return 87;
+      if (nw > 0.62) return 85;
+      return BAYER_4X4[((y & 3) << 2) | (x & 3)] < Math.round(((nw - 0.42) / 0.20) * 16) ? 85 : 87;
+    });
+  }
+  const courtPts = traceUD.map((pt, i) => {
+    const isBack = i === 0 || i === traceUD.length - 1;
+    const uIn = pt[0] * Math.max(0.55, 1 - wallThickV / Math.max(16, halfSpan));
+    const dIn = isBack ? pt[1] + 1.8 : pt[1] - wallThickV;
+    return toP(uIn, dIn);
+  });
+  let cMinX = 1e9, cMaxX = -1e9, cMinY = 1e9, cMaxY = -1e9;
+  for (let i = 0; i < courtPts.length; i++) {
+    if (courtPts[i][0] < cMinX) cMinX = courtPts[i][0];
+    if (courtPts[i][0] > cMaxX) cMaxX = courtPts[i][0];
+    if (courtPts[i][1] < cMinY) cMinY = courtPts[i][1];
+    if (courtPts[i][1] > cMaxY) cMaxY = courtPts[i][1];
+  }
+  ops.fillPolyPx(courtPts, st.courtLit, st.wallOut, (x, y) => {
+    const tx = (x - cMinX) / Math.max(1, cMaxX - cMinX);
+    const ty = (y - cMinY) / Math.max(1, cMaxY - cMinY);
+    const g = tx * 0.55 + ty * 0.45;
+    const cob = (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 24) & 31;
+    if (g < 0.38) return cob === 0 ? st.courtShd : st.courtLit;
+    if (g > 0.66) return cob === 0 ? st.courtLit : st.courtShd;
+    return BAYER_4X4[((y & 3) << 2) | (x & 3)] < Math.round(((g - 0.38) / 0.28) * 16) ? st.courtShd : st.courtLit;
+  });
+  // Courtyard inner shadow cast by NW ramparts
+  for (let i = 0; i < courtPts.length; i++) {
+    const a = courtPts[i], b = courtPts[(i + 1) % courtPts.length];
+    if (b[0] >= a[0] - 1 && b[1] <= a[1] + 4) ops.drawLine1Px(a[0] + 1, a[1] + 1, b[0] + 1, b[1] + 1, 64);
+  }
+
+  // 4) Courtyard buildings / roofs + arched gatehouse + Cavalier keep for flagstaff
+  const hCount = sz === 1 ? 2 : (sz === 2 ? 3 : 4);
+  const midCourtD = (backD + curtD - wallThickV) * 0.5;
+  const keepU = -halfSpan * 0.26;
+  const keepD = backD + (midCourtD - backD) * 0.72;
+  for (let hi = 0; hi < hCount; hi++) {
+    const t = hCount === 1 ? 0.35 : (hi / (hCount - 1)) - 0.5;
+    const hu = t * halfSpan * 1.18 + (hi % 2 === 0 ? 2.2 : -2.2);
+    if (Math.abs(hu) < 5.2 || Math.abs(hu - keepU) < 9.5) continue; // keep gate lane & cavalier tower clear
+    const hd = midCourtD + ((hi & 1) ? 1.4 : -1.2);
+    const hp = toP(hu, hd);
+    const hw = (isTop ? (6.2 + (hi % 2) * 1.8) : (4.6 + (hi % 2) * 1.2)) * vs;
+    const hh = (isTop ? (4.4 + (hi % 2) * 1.2) : (6.2 + (hi % 2) * 1.8)) * vs;
+    g8c1DrawTopHouse(ops, st, culture, hp[0], hp[1], hw, hh, fine, hi, nightWins);
+  }
+
+  // Landward gatehouse + dark gate portal + cobbled road into courtyard
+  const gateP = toP(0, backD + 1.1);
+  const gwPx = Math.max(4, Math.round(4.6 * vs)), ghPx = Math.max(4, Math.round(3.4 * vs));
+  ops.fillRectPx(gateP[0] - gwPx * 0.5, gateP[1] - ghPx * 0.5, gwPx, ghPx, st.wallTop);
+  ops.strokeRect1Px(gateP[0] - gwPx * 0.5, gateP[1] - ghPx * 0.5, gwPx, ghPx, st.wallOut);
+  const portP = toP(0, backD + 0.2);
+  ops.fillRectPx(portP[0] - (fine ? 2 : 1), portP[1] - (fine ? 2 : 1), fine ? 4 : 2, fine ? 4 : 2, 216);
+
+  // Cavalier / Keep tower inside courtyard (partially collapsed at dmg === 3)
+  const keepP = toP(keepU, keepD);
+  const keepV = toV(keepU, keepD);
+  const kw = Math.max(5, Math.round(6.6 * vs));
+  ops.fillRectPx(keepP[0] - kw * 0.5 + (fine ? 3 : 1), keepP[1] - kw * 0.5 + (fine ? 3 : 1), kw, kw, 216);
+  ops.fillRectPx(keepP[0] - kw * 0.5, keepP[1] - kw * 0.5, kw, kw, dmg >= 3 ? st.wallShd : st.wallLit);
+  ops.strokeRect1Px(keepP[0] - kw * 0.5, keepP[1] - kw * 0.5, kw, kw, st.wallOut);
+  if (dmg < 3) {
+    ops.fillRectPx(keepP[0] - kw * 0.5 + 1, keepP[1] - kw * 0.5 + 1, kw - 2, 1, st.wallTop);
+    ops.fillRectPx(keepP[0] - kw * 0.5 + 1, keepP[1] - kw * 0.5 + 1, 1, kw - 2, st.wallTop);
+    if (nightWins) nightWins.push({ px: Math.round(keepP[0]), py: Math.round(keepP[1] + 1) });
+  } else {
+    // Collapsed keep corner rubble
+    for (let rk = 0; rk < 6; rk++) {
+      ops.fillRectPx(keepP[0] - 2 + (rk % 3) * 3, keepP[1] - 2 + ((rk / 3) | 0) * 3, 2, 2, (rk & 1) ? 65 : 216);
+    }
+  }
+
+  const ottomanTowersU = culture === "ottoman"
+    ? (sz >= 3 ? [-halfSpan * 0.92, 0, halfSpan * 0.92] : [-halfSpan * 0.90, halfSpan * 0.90])
+    : [];
+  const isNearOttomanTower = (u) => {
+    for (let k = 0; k < ottomanTowersU.length; k++) {
+      if (Math.abs(u - ottomanTowersU[k]) < 5.6) return true;
+    }
+    return false;
+  };
+
+  // 5) Culture-specific round towers / sentry garitas / corner bastions
   if (culture === "ottoman") {
-    const tUs = sz >= 3 ? [-halfSpan * 0.92, 0, halfSpan * 0.92] : [-halfSpan * 0.90, halfSpan * 0.90];
-    for (let ti = 0; ti < tUs.length; ti++) {
-      const tc = toV(tUs[ti], frontD - 0.6);
-      const tr = sz >= 3 && ti === 1 ? 4.2 : 5.0;
-      g.beginPath();
-      g.arc(tc[0] + px * 2, tc[1] + px * 2, tr, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[216];
-      g.fill();
-      g.beginPath();
-      g.arc(tc[0], tc[1], tr, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[st.wallLit];
-      g.fill();
-      g.strokeStyle = PALETTE[st.wallOut];
-      g.lineWidth = px;
-      g.stroke();
-      // Conical lead roof cap on flank towers
-      if (ti !== 1 || sz < 3) {
-        g.beginPath();
-        g.arc(tc[0], tc[1], tr * 0.66, 0, Math.PI * 2);
-        g.fillStyle = PALETTE[st.domeShd];
-        g.fill();
-        g.beginPath();
-        g.arc(tc[0] - px * 1.1, tc[1] - px * 1.1, tr * 0.42, 0, Math.PI * 2);
-        g.fillStyle = PALETTE[st.domeLit];
-        g.fill();
-        g.fillStyle = PALETTE[151];
-        g.fillRect(tc[0] - px * 0.5, tc[1] - px * 0.5, px, px);
+    for (let ti = 0; ti < ottomanTowersU.length; ti++) {
+      const tc = toP(ottomanTowersU[ti], frontD - 0.5);
+      const trPx = Math.max(4, Math.round((sz >= 3 && ti === 1 ? 4.8 : 5.8) * vs));
+      ops.drawDiscPx(tc[0] + shOff, tc[1] + shOff, trPx, 216, 216, 216, -1, false);
+      ops.drawDiscPx(tc[0], tc[1], trPx, st.wallTop, st.wallLit, st.wallShd, st.wallOut, true);
+      const collapsed = dmg >= 3 && ti === ottomanTowersU.length - 1;
+      if (!collapsed) {
+        const capR = Math.max(3, Math.round(trPx * 0.68));
+        ops.drawDiscPx(tc[0], tc[1], capR, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+        ops.setPx(tc[0] - (fine ? 1 : 0), tc[1] - (fine ? 1 : 0), 151);
+      } else {
+        ops.drawDiscPx(tc[0], tc[1], Math.max(3, Math.round(trPx * 0.66)), 65, 64, 216, 216, false);
+        for (let rk = 0; rk < 7; rk++) {
+          ops.fillRectPx(tc[0] - 4 + (rk % 3) * 3, tc[1] - 3 + ((rk / 3) | 0) * 3, 2, 2, (rk & 1) ? st.wallMid : 64);
+        }
       }
     }
-  }
-
-  // Iberian / Maltese cantilevered round corner garitas (sentry turrets)
-  if (culture === "iberian" || culture === "maltese") {
-    const gUs = [-halfSpan + halfSpan * 0.34 * 0.45, halfSpan - halfSpan * 0.34 * 0.45];
+  } else if (culture === "iberian" || culture === "maltese") {
+    const bOff = halfSpan * 0.34 * 0.42;
+    const gUs = [-halfSpan + bOff, halfSpan - bOff];
     for (let gi = 0; gi < gUs.length; gi++) {
-      const gp = toV(gUs[gi], frontD + 4.4);
-      g.beginPath();
-      g.arc(gp[0], gp[1], 1.9, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[st.wallTop];
-      g.fill();
-      g.strokeStyle = PALETTE[st.wallOut];
-      g.lineWidth = px;
-      g.stroke();
+      const gp = toP(gUs[gi], salD);
+      const gr = Math.max(2, Math.round(2.1 * vs));
+      const collapsed = dmg >= 3 && gi === 1;
+      if (!collapsed) {
+        ops.drawDiscPx(gp[0], gp[1], gr, st.wallTop, st.wallLit, st.wallShd, st.wallOut, false);
+      } else {
+        ops.fillRectPx(gp[0] - 2, gp[1] - 2, 4, 4, 65);
+        ops.setPx(gp[0], gp[1], 216);
+      }
+    }
+  } else if (culture === "greek") {
+    const kt = toP(halfSpan * 0.88, curtD - 0.6);
+    const kr = Math.max(3, Math.round(3.8 * vs));
+    if (dmg < 3) {
+      ops.drawDiscPx(kt[0], kt[1], kr, st.wallTop, st.wallLit, st.wallShd, st.wallOut, false);
+      ops.drawDiscPx(kt[0], kt[1], Math.max(2, Math.round(kr * 0.6)), st.roofLit, st.roofMid, st.roofShd, st.roofOut, true);
+    } else {
+      ops.drawDiscPx(kt[0], kt[1], kr, 66, 64, 216, st.wallOut, false);
     }
   }
 
-  // 4) NW 1 px light top edge along parapet & crenels (merlons) along sea-facing trace
-  for (let i = 1; i < outerPts.length - 2; i++) {
-    const p0 = outerPts[i], p1 = outerPts[i + 1];
-    const segLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-    if (segLen < 2) continue;
-    const dx = (p1[0] - p0[0]) / segLen;
-    const dy = (p1[1] - p0[1]) / segLen;
-    // NW light test: normal or top-left edge gets bright 1px highlight
-    g.strokeStyle = PALETTE[st.wallTop];
-    g.lineWidth = px;
-    g.beginPath();
-    g.moveTo(p0[0] - px * 0.5, p0[1] - px * 0.5);
-    g.lineTo(p1[0] - px * 0.5, p1[1] - px * 0.5);
-    g.stroke();
+  //Breach helper along u
+  const brCenters = dmg >= 3 ? [0, halfSpan * 0.48] : (dmg === 2 ? [0, -halfSpan * 0.44] : []);
+  const brRadiiU = dmg >= 3 ? [10.5, 6.2] : (dmg === 2 ? [6.4, 4.4] : []);
+  const isUInBreach = (u) => {
+    for (let bi = 0; bi < brCenters.length; bi++) {
+      if (Math.abs(u - brCenters[bi]) < brRadiiU[bi]) return true;
+    }
+    return false;
+  };
 
-    const merlonStep = fine ? 3.2 : 4.2;
-    const mCount = Math.floor(segLen / merlonStep);
-    for (let m = 0; m < mCount; m++) {
-      const mt = (m + 0.35) / Math.max(1, mCount);
-      const mx = p0[0] + (p1[0] - p0[0]) * mt;
-      const my = p0[1] + (p1[1] - p0[1]) * mt;
-      // Skip merlons inside central breach at damage >= 2
-      if (dmg >= 2 && Math.hypot(mx - toV(0, frontD)[0], my - toV(0, frontD)[1]) < (dmg >= 3 ? 11 : 7)) continue;
-      g.fillStyle = PALETTE[64];
-      g.fillRect(mx - px * 0.8 + px, my - px * 0.8 + px, px * 2.2, px * 2.2);
-      g.fillStyle = PALETTE[culture === "northern" ? 122 : st.wallTop];
-      g.fillRect(mx - px, my - px, px * 2.0, px * 2.0);
+  // 6) Lit NW parapet rim + regular 1-2 px crenel/merlon pattern along sea-facing trace
+  const merlonCol = culture === "northern" ? 123 : st.wallTop;
+  const merlonSz = fine ? 2 : 1;
+  const merlonPeriodPx = fine ? 5 : 3;
+  for (let i = 0; i < topPts.length - 1; i++) {
+    const p0 = topPts[i], p1 = topPts[i + 1];
+    const u0 = traceUD[i][0], u1 = traceUD[i + 1][0];
+    const segPx = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    if (segPx < 3) continue;
+    if (culture !== "ottoman" && (p1[0] >= p0[0] - 2 || p1[1] <= p0[1] + 2)) {
+      ops.drawLine1Px(p0[0] - seaDirX, p0[1] - seaDirY, p1[0] - seaDirX, p1[1] - seaDirY, st.wallTop);
+    }
+    const steps = Math.floor(segPx / merlonPeriodPx);
+    for (let m = 0; m < steps; m++) {
+      const t = (m + 0.5) / Math.max(1, steps);
+      const mu = u0 + (u1 - u0) * t;
+      if (isUInBreach(mu) || isNearOttomanTower(mu)) continue;
+      if (dmg >= 1 && ((m * 5 + i * 3) % (dmg === 1 ? 6 : 4) === 0)) continue; // missing merlons when damaged
+      const mx = p0[0] + (p1[0] - p0[0]) * t;
+      const my = p0[1] + (p1[1] - p0[1]) * t;
+      ops.fillRectPx(mx - merlonSz * 0.5 + 1, my - merlonSz * 0.5 + 1, merlonSz, merlonSz, 64);
+      ops.fillRectPx(mx - merlonSz * 0.5, my - merlonSz * 0.5, merlonSz, merlonSz, merlonCol);
     }
   }
 
-  // Helper to sample sea-facing wall front depth at coordinate u
   const wallFrontAtU = (u) => {
     let bestD = frontD;
-    for (let i = 1; i < traceUD.length - 2; i++) {
+    for (let i = 0; i < traceUD.length - 1; i++) {
       const a = traceUD[i], b = traceUD[i + 1];
       const minU = Math.min(a[0], b[0]), maxU = Math.max(a[0], b[0]);
       if (u >= minU - 0.01 && u <= maxU + 0.01) {
         const t = Math.abs(b[0] - a[0]) < 0.01 ? 0.5 : (u - a[0]) / (b[0] - a[0]);
         const d = a[1] + (b[1] - a[1]) * t;
-        if (d > bestD - 6) bestD = d;
+        if (d > bestD - 8) bestD = d;
       }
     }
     return bestD;
   };
 
-  // 5) 3-8 gun embrasures + iron/bronze cannon barrels facing the sea (gone when dmg === 3)
+  // 7) Gun embrasures as dark notches with 1-2 px cannon barrels pointing out (empty at dmg === 3)
   const guns = [];
   for (let gi = 0; gi < gunCount; gi++) {
     const gt = gunCount === 1 ? 0 : (gi / (gunCount - 1)) - 0.5;
-    const gu = gt * (halfSpan * 1.48);
-    const gd = wallFrontAtU(gu) - 0.6;
-    const gp = toV(gu, gd);
-    const inBreach = (dmg >= 2 && Math.abs(gu) < (dmg >= 3 ? 12 : 7.5));
-    // Embrasure splay cut into parapet
-    g.fillStyle = PALETTE[217];
-    g.fillRect(gp[0] - px * 1.6, gp[1] - px * 1.6, px * 3.2, px * 3.2);
-    if (dmg < 3 && !inBreach) {
-      // Wooden gun carriage behind + dark iron barrel pointing to sea
-      const carrP = toV(gu, gd - 1.8);
-      g.fillStyle = PALETTE[116];
-      g.fillRect(carrP[0] - px * 1.5, carrP[1] - px * 1.5, px * 3.0, px * 3.0);
-      const muzP = toV(gu, gd + 1.5);
-      g.strokeStyle = PALETTE[216];
-      g.lineWidth = fine ? px * 1.8 : px * 1.4;
-      g.beginPath();
-      g.moveTo(carrP[0], carrP[1]);
-      g.lineTo(muzP[0], muzP[1]);
-      g.stroke();
+    let gu = gt * (halfSpan * 1.52);
+    if (isNearOttomanTower(gu)) gu += (gu >= 0 ? -4.2 : 4.2);
+    if (isUInBreach(gu) || isNearOttomanTower(gu)) continue;
+    const gd = wallFrontAtU(gu) - 0.35;
+    const gp = toP(gu, gd);
+    const notchW = fine ? 3 : 2;
+    ops.fillRectPx(gp[0] - notchW * 0.5, gp[1] - notchW * 0.5, notchW, notchW, 216);
+    if (dmg < 3) {
+      const carrP = toP(gu, gd - 1.5);
+      const muzP = toP(gu, gd + 1.55);
+      const muzV = toV(gu, gd + 1.55);
+      ops.fillRectPx(carrP[0] - (fine ? 1.5 : 1), carrP[1] - (fine ? 1.5 : 1), fine ? 3 : 2, fine ? 3 : 2, 116);
+      ops.drawLine1Px(carrP[0], carrP[1], muzP[0], muzP[1], 216);
       if (fine) {
-        g.fillStyle = PALETTE[151]; // bronze/iron glint
-        g.fillRect(gp[0] - px * 0.5, gp[1] - px * 0.5, px, px);
+        ops.drawLine1Px(carrP[0] + (isTop ? 1 : 0), carrP[1] + (isTop ? 0 : 1), muzP[0] + (isTop ? 1 : 0), muzP[1] + (isTop ? 0 : 1), 220);
+        ops.setPx(gp[0], gp[1], 151);
       }
-      guns.push({ vx: muzP[0], vy: muzP[1], outAng: seaOutAng });
+      guns.push({ vx: muzV[0], vy: muzV[1], outAng: seaOutAng });
     }
   }
 
-  // Keep / cavalier bastion & flagstaff base inside fort
-  const keepP = toV(-halfSpan * 0.22, backD + 2.2);
-  g.fillStyle = PALETTE[216];
-  g.fillRect(keepP[0] - 3.2 + px * 2, keepP[1] - 3.2 + px * 2, 6.4, 6.4);
-  g.fillStyle = PALETTE[st.wallLit];
-  g.fillRect(keepP[0] - 3.2, keepP[1] - 3.2, 6.4, 6.4);
-  g.strokeStyle = PALETTE[st.wallOut];
-  g.lineWidth = px;
-  g.strokeRect(keepP[0] - 3.2, keepP[1] - 3.2, 6.4, 6.4);
-  g.fillStyle = PALETTE[st.wallTop];
-  g.fillRect(keepP[0] - 3.2 + px, keepP[1] - 3.2 + px, 6.4 - px * 2, px);
-
-  // 6) Damage states 1-3: cracks, scorch marks, breaches, fallen stones in water
+  // 8) Readable damage states 1..3 (NO grey circles/balls — pixel fissures, jagged breaches, stone rubble & surf blocks)
   const fires = [];
   const smokes = [];
   if (dmg >= 1) {
-    const crackUs = [-halfSpan * 0.48, -halfSpan * 0.08, halfSpan * 0.36];
+    const crackUs = [-halfSpan * 0.52, -halfSpan * 0.14, halfSpan * 0.32];
     for (let ci = 0; ci < crackUs.length; ci++) {
-      const cp = toV(crackUs[ci], wallFrontAtU(crackUs[ci]) - 0.8);
-      // Slight powder scorch + jagged dark masonry fissure
-      g.beginPath();
-      g.arc(cp[0], cp[1], 2.1, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[65];
-      g.fill();
-      g.fillStyle = PALETTE[216];
-      g.fillRect(cp[0] - px * 1.5, cp[1] - px * 2.5, px * 3, px * 5);
-      g.fillRect(cp[0] + px, cp[1] - px, px * 2.5, px * 3.5);
-      smokes.push({ vx: cp[0], vy: cp[1] });
+      const cu = crackUs[ci];
+      if (isUInBreach(cu)) continue;
+      const cd = wallFrontAtU(cu) - 0.3;
+      const cp = toP(cu, cd);
+      let cx = Math.round(cp[0]), cy = Math.round(cp[1]);
+      const steps = fine ? 7 : 4;
+      for (let s = 0; s < steps; s++) {
+        ops.setPx(cx, cy, 216);
+        ops.setPx(cx + 1, cy, 65);
+        cx += isTop ? (((s + ci) & 1) ? 1 : -1) : -1;
+        cy += isTop ? 1 : (((s + ci) & 1) ? 1 : -1);
+      }
+    }
+    if (dmg === 1) {
+      const smGun = guns.length ? guns[guns.length >> 1] : null;
+      const smV = smGun ? [smGun.vx, smGun.vy] : toV(0, wallFrontAtU(0));
+      smokes.push({ vx: smV[0], vy: smV[1], light: true });
     }
   }
-  if (dmg >= 2) {
-    const brR = dmg >= 3 ? 6.2 : 4.0;
-    const brUs = dmg >= 3 ? [0, halfSpan * 0.52] : [0];
-    for (let bi = 0; bi < brUs.length; bi++) {
-      const bu = brUs[bi];
-      const r = bi === 0 ? brR : brR * 0.68;
-      const bp = toV(bu, wallFrontAtU(bu) - 0.8);
-      // Dark scorch apron
-      g.beginPath();
-      g.arc(bp[0], bp[1], r * 1.28, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[237];
-      g.fill();
-      // Rubble-filled jagged breach
-      g.beginPath();
-      g.arc(bp[0], bp[1], r, 0, Math.PI * 2);
-      g.fillStyle = PALETTE[65];
-      g.fill();
-      for (let ri = 0; ri < 7; ri++) {
-        const ra = ri * 0.95;
-        const rx = bp[0] + Math.cos(ra) * r * 0.55;
-        const ry = bp[1] + Math.sin(ra) * r * 0.55;
-        g.fillStyle = PALETTE[(ri & 1) ? st.wallShd : 217];
-        g.fillRect(rx - px, ry - px, px * 2.2, px * 2.0);
-      }
-      if (dmg === 2) fires.push({ vx: bp[0], vy: bp[1] });
-      smokes.push({ vx: bp[0] - 1.5, vy: bp[1] - 1.0 });
 
-      // Fallen masonry blocks splashed into the shallow water outside the shore
-      const cD = coastProf(bu);
-      for (let si = -2; si <= 2; si++) {
-        const sp = toV(bu + si * 2.8, cD + 1.6 + (Math.abs(si) % 2) * 1.5);
-        g.fillStyle = PALETTE[46]; // foam ring around fallen block
-        g.fillRect(sp[0] - px * 2, sp[1] - px * 1.5, px * 4, px * 3);
-        g.fillStyle = PALETTE[(si & 1) ? st.wallLit : st.rockShd];
-        g.fillRect(sp[0] - px * 1.3, sp[1] - px, px * 2.6, px * 2.0);
+  if (dmg >= 2) {
+    for (let bi = 0; bi < brCenters.length; bi++) {
+      const bu = brCenters[bi];
+      const radU = brRadiiU[bi];
+      const fD = wallFrontAtU(bu);
+      // Irregular jagged breach polygon cutting through wall + scarp (never a smooth circle!)
+      const bPoly = [];
+      const segs = 8;
+      for (let k = 0; k <= segs; k++) {
+        const uOff = ((k / segs) * 2 - 1) * radU;
+        const jag = ((k * 5 + bi * 3) % 3 - 1) * 1.1;
+        bPoly.push(toP(bu + uOff, fD + 1.4 + jag));
       }
+      for (let k = segs; k >= 0; k--) {
+        const uOff = ((k / segs) * 2 - 1) * radU * 0.85;
+        const jag = ((k * 7 + bi) % 3) * 1.15;
+        bPoly.push(toP(bu + uOff, fD - wallThickV - 1.5 - jag));
+      }
+      ops.fillPolyPx(bPoly, 65, 216, (x, y) => {
+        const h = ((x * 11 + y * 17) & 15);
+        return h < 4 ? 216 : (h < 8 ? 64 : (h < 13 ? st.wallShd : st.wallMid));
+      });
+
+      // Irregular scorch pixels on masonry flanking the breach (dithered, no round grey blob)
+      for (let sk = -6; sk <= 6; sk++) {
+        const su = bu + (sk / 6) * (radU + 2.2);
+        const sp = toP(su, fD - 0.5 + ((sk * 3) & 1));
+        if (((sk * 7 + bi) & 3) !== 0) ops.setPx(sp[0], sp[1], 216);
+        if (fine && ((sk + bi) & 1) === 0) ops.setPx(sp[0] + 1, sp[1] + 1, 64);
+      }
+
+      // Fallen stone pixels scattered down the scarp and splashing in the surf
+      const cD = coastProf(bu);
+      const stoneCount = dmg >= 3 ? 9 : 6;
+      for (let si = 0; si < stoneCount; si++) {
+        const su = bu + ((si / (stoneCount - 1)) - 0.5) * radU * 1.9;
+        const inSurf = (si % 2 === 0);
+        const sd = inSurf ? (cD + 0.8 + (si % 3) * 0.85) : (fD + 1.6 + (si % 3) * 0.9);
+        const sp = toP(su, sd);
+        const bw = fine ? (2 + (si & 1)) : 1;
+        const bh = fine ? 2 : 1;
+        if (inSurf) {
+          ops.fillRectPx(sp[0] - 1, sp[1] - 1, bw + 2, bh + 1, 46);
+        }
+        ops.fillRectPx(sp[0], sp[1], bw, bh, (si & 1) ? st.wallLit : st.wallShd);
+        ops.setPx(sp[0] + bw, sp[1] + bh - 1, 64);
+      }
+
+      const bv = toV(bu, fD - 1.1);
+      if (dmg === 2) fires.push({ vx: bv[0], vy: bv[1] });
+      smokes.push({ vx: bv[0], vy: bv[1], light: false });
     }
     if (dmg === 2) {
-      const fp2 = toV(-halfSpan * 0.35, backD + 2.8);
-      fires.push({ vx: fp2[0], vy: fp2[1] });
+      const cfV = toV(halfSpan * 0.28, midCourtD);
+      fires.push({ vx: cfV[0], vy: cfV[1] });
+      smokes.push({ vx: cfV[0], vy: cfV[1], light: false });
+    } else if (dmg >= 3) {
+      // Extra powder-magazine scorch streak inside courtyard at damage 3
+      const scP = toP(halfSpan * 0.22, midCourtD);
+      for (let k = 0; k < (fine ? 12 : 6); k++) {
+        ops.fillRectPx(scP[0] - 3 + ((k * 5) % 7), scP[1] - 2 + ((k * 3) % 5), fine ? 2 : 1, 1, (k & 1) ? 216 : 64);
+      }
     }
   }
 
@@ -29587,7 +29807,7 @@ function drawG8c1FortTrace(g, st, culture, sz, dmg, isTop, toV, coastProf, halfS
     guns,
     fires,
     smokes,
-    flagPos: { vx: keepP[0], vy: keepP[1] }
+    flagPos: { vx: keepV[0], vy: keepV[1] }
   };
 }
 
@@ -29599,12 +29819,49 @@ function getG8c1BattleFortEntry(fort) {
   const damage = Math.max(0, Math.min(3, fort.damage || 0));
   const modeName = settings.gfxMode === "retro" ? "retro" : "fine";
   const phase = GFX_ACTIVE_PHASE || "day";
-  const key = culture + "|" + size + "|" + side + "|" + damage + "|" + modeName + "|" + phase;
+  const free = getBattleHudFreeRect();
+  const baseKey = "v" + G8C1_FORT_CACHE_VER + "|" + culture + "|" + size + "|" + side + "|" + damage + "|" + modeName + "|" + free.y0 + "," + free.y1;
+  const key = baseKey + "|" + phase;
   let entry = G8C1_FORT_CACHE.get(key);
-  if (!entry) {
-    entry = buildG8c1FortCanvas(culture, size, side, damage, modeName, phase);
-    G8C1_FORT_CACHE.set(key, entry);
+  if (entry) return entry;
+
+  let dayEntry = G8C1_FORT_CACHE.get(baseKey + "|day");
+  if (!dayEntry) {
+    const built = buildG8c1FortDayScene(culture, size, side, damage, modeName);
+    dayEntry = Object.assign({ can: built.dayCan }, built);
+    G8C1_FORT_CACHE.set(baseKey + "|day", dayEntry);
   }
+  if (phase === "day") return dayEntry;
+
+  // Bake dawn/dusk/night with the exact battle phase remap (remapPixelizedCanvasToPhase), then stamp warm night windows AFTER remap
+  const remapped = remapPixelizedCanvasToPhase(dayEntry.dayCan, phase);
+  if (phase === "night" && dayEntry.nightWins && dayEntry.nightWins.length && damage < 3) {
+    const rc = remapped.getContext("2d");
+    const rImg = rc.getImageData(0, 0, remapped.width, remapped.height);
+    const rU32 = new Uint32Array(rImg.data.buffer);
+    const rOps = makeG8c1FortOps(rU32, remapped.width, remapped.height);
+    const fine = modeName !== "retro";
+    for (let wi = 0; wi < dayEntry.nightWins.length; wi++) {
+      const w = dayEntry.nightWins[wi];
+      const wx = w.px | 0, wy = w.py | 0;
+      const rHalo = fine ? 5 : 3;
+      for (let dy = -rHalo; dy <= rHalo; dy++) {
+        for (let dx = -rHalo; dx <= rHalo; dx++) {
+          const dist = Math.hypot(dx, dy) / rHalo;
+          if (dist > 1) continue;
+          const px = wx + dx, py = wy + dy;
+          if (px < 0 || px >= remapped.width || py < 0 || py >= remapped.height || rU32[py * remapped.width + px] === 0) continue;
+          if (BAYER_4X4[((py & 3) << 2) | (px & 3)] < Math.round((1 - dist) * 11)) {
+            rOps.setPx(px, py, dist < 0.55 ? 198 : 195);
+          }
+        }
+      }
+      rOps.fillRectPx(wx, wy, fine ? 2 : 1, fine ? 2 : 1, (wi & 1) ? 155 : 153);
+    }
+    rc.putImageData(rImg, 0, 0);
+  }
+  entry = Object.assign({}, dayEntry, { can: remapped });
+  G8C1_FORT_CACHE.set(key, entry);
   return entry;
 }
 
@@ -29623,7 +29880,7 @@ function drawG8c1BattleFort(fort) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // 1) Static baked coast + fortress canvas
+  // 1) Static baked coast + fortress canvas (inside HUD-free arena rect, phase-remapped)
   ctx.drawImage(entry.can, entry.vx0, entry.vy0, entry.vwL, entry.vhL);
 
   // 2) Animated 2-frame surf foam line along shorePts
@@ -29634,31 +29891,68 @@ function drawG8c1BattleFort(fort) {
   for (let i = 0; i < pts.length - 1; i++) {
     const p = pts[i];
     const active = ((i + foamFrame) & 1) === 0;
-    const shift = foamFrame ? 0.85 : 1.45;
+    const shift = foamFrame ? 0.65 : 1.25;
     const fx = entry.isTop ? p.x : (p.x - shift);
     const fy = entry.isTop ? (p.y + shift) : p.y;
     ctx.fillStyle = active ? foamBright : foamMid;
     if (entry.isTop) {
-      ctx.fillRect(snap(fx - 1.2), snap(fy), pxV * (active ? 6 : 4), pxV * (fine ? 2 : 1));
+      ctx.fillRect(snap(fx - 0.9), snap(fy), pxV * (active ? 5 : 3), pxV * (fine ? 2 : 1));
     } else {
-      ctx.fillRect(snap(fx), snap(fy - 1.2), pxV * (fine ? 2 : 1), pxV * (active ? 6 : 4));
+      ctx.fillRect(snap(fx), snap(fy - 0.9), pxV * (fine ? 2 : 1), pxV * (active ? 5 : 3));
     }
   }
 
-  // 3) Animated damage smoke wisps (dmg >= 1) and 3-frame fires (dmg === 2)
+  // 3) Animated 3-frame fires + warm night fire glow (drawn un-dimmed after remap) + G5b smoke rising
+  if (dmg === 2 && entry.fires.length) {
+    const firePrev = GFX_ACTIVE_PHASE;
+    GFX_ACTIVE_PHASE = "day";
+    const fFrame = Math.floor(now * 8.5) % 3;
+    for (let fi = 0; fi < entry.fires.length; fi++) {
+      const fp = entry.fires[fi];
+      const fr = (fFrame + fi) % 3;
+      const fx = snap(fp.vx);
+      const fy = snap(fp.vy);
+      if (ph === "night") {
+        // Warm Bayer-dithered fire glow on night ramparts (drawn after remap, zero solid rectangle!)
+        const rGlow = fine ? 8 : 4;
+        for (let gy = -rGlow; gy <= rGlow; gy++) {
+          const pyIdx = Math.round(fy * vs) + gy;
+          const bRow = (pyIdx & 3) << 2;
+          for (let gx = -rGlow; gx <= rGlow; gx++) {
+            const dist = Math.hypot(gx, gy * 1.25) / rGlow;
+            if (dist > 1) continue;
+            const pxIdx = Math.round(fx * vs) + gx;
+            if (BAYER_4X4[bRow | (pxIdx & 3)] < Math.round((1 - dist) * (12 + fr))) {
+              ctx.fillStyle = PALETTE[dist < 0.45 ? 198 : 195];
+              ctx.fillRect(pxIdx * pxV, pyIdx * pxV, pxV, pxV);
+            }
+          }
+        }
+      }
+      ctx.fillStyle = PALETTE[194]; // orange outer flame
+      ctx.fillRect(fx - pxV * 2, fy - pxV * (2 + fr), pxV * 4, pxV * (3 + fr));
+      ctx.fillStyle = PALETTE[153]; // warm yellow mid
+      ctx.fillRect(fx - pxV, fy - pxV * (1 + (fr & 1)), pxV * 2, pxV * 2);
+      ctx.fillStyle = PALETTE[159]; // yellow-white core
+      ctx.fillRect(fx, fy - pxV, pxV, pxV);
+    }
+    GFX_ACTIVE_PHASE = firePrev;
+  }
+
   if (dmg >= 1 && entry.smokes.length) {
     const wCos = Math.cos(state.wind.angle);
     const wSin = Math.sin(state.wind.angle);
     for (let si = 0; si < entry.smokes.length; si++) {
       const sm = entry.smokes[si];
-      for (let pIdx = 0; pIdx < 2; pIdx++) {
-        const cyc = ((now * 0.65 + si * 0.37 + pIdx * 0.5) % 1);
-        const drift = cyc * 9.5;
+      const puffCount = sm.light ? 1 : 2;
+      for (let pIdx = 0; pIdx < puffCount; pIdx++) {
+        const cyc = ((now * (sm.light ? 0.52 : 0.68) + si * 0.37 + pIdx * 0.5) % 1);
+        const drift = cyc * (sm.light ? 6.8 : 9.8);
         const sx = sm.vx + wCos * drift;
-        const sy = sm.vy + wSin * drift - cyc * 1.8;
-        G5_SMOKE_PARAM_SCRATCH.st = Math.min(6, 1 + Math.floor(cyc * 5.2));
+        const sy = sm.vy + wSin * drift - cyc * 2.2;
+        G5_SMOKE_PARAM_SCRATCH.st = sm.light ? Math.min(7, 3 + Math.floor(cyc * 4.5)) : Math.min(6, 1 + Math.floor(cyc * 5.2));
         G5_SMOKE_PARAM_SCRATCH.sd = (si * 3 + pIdx) & 7;
-        G5_SMOKE_PARAM_SCRATCH.mk = 0;
+        G5_SMOKE_PARAM_SCRATCH.mk = sm.light ? 1 : 0;
         const spr = getSprite("g5b_smoke", G5_SMOKE_PARAM_SCRATCH, vs);
         if (spr) {
           const lw = spr.width / vs;
@@ -29669,30 +29963,12 @@ function drawG8c1BattleFort(fort) {
     }
   }
 
-  if (dmg === 2 && entry.fires.length) {
-    const firePrev = GFX_ACTIVE_PHASE;
-    GFX_ACTIVE_PHASE = "day"; // fires glow un-dimmed even at night
-    const fFrame = Math.floor(now * 8.5) % 3;
-    for (let fi = 0; fi < entry.fires.length; fi++) {
-      const fp = entry.fires[fi];
-      const fr = (fFrame + fi) % 3;
-      const fx = snap(fp.vx);
-      const fy = snap(fp.vy);
-      ctx.fillStyle = PALETTE[194]; // orange outer flame
-      ctx.fillRect(fx - pxV * 2, fy - pxV * (2 + fr), pxV * 4, pxV * (3 + fr));
-      ctx.fillStyle = PALETTE[153]; // warm yellow mid
-      ctx.fillRect(fx - pxV, fy - pxV * (1 + (fr & 1)), pxV * 2, pxV * 2);
-      ctx.fillStyle = PALETTE[159]; // white-yellow core
-      ctx.fillRect(fx, fy - pxV, pxV, pxV);
-    }
-    GFX_ACTIVE_PHASE = firePrev;
-  }
-
-  // 4) Flagstaff + animated owner period flag (or white flag when silenced at damage 3)
+  // 4) Flagstaff + animated owner period flag (or bigger clearly visible 2-frame WHITE flag at damage 3)
   if (entry.flagPos) {
     const bx = entry.flagPos.vx;
     const by = entry.flagPos.vy;
-    const topY = by - 5.2;
+    const poleH = dmg >= 3 ? 7.2 : 5.6;
+    const topY = by - poleH;
     ctx.strokeStyle = remapPaletteHexForPhase(112, ph);
     ctx.lineWidth = Math.max(pxV, 0.55);
     ctx.beginPath();
@@ -29706,10 +29982,12 @@ function drawG8c1BattleFort(fort) {
     const ownerId = fort.owner || ownerMap[fort.culture] || "venice";
     const wCos = Math.cos(state.wind.angle);
     const flipLeft = wCos < 0;
-    const flagW = 16;
-    const flagH = 11;
+    const flagW = dmg >= 3 ? 24 : 16;
+    const flagH = dmg >= 3 ? 16 : 11;
     const flagLogicalW = flagW / VIEW_SCALE;
-    drawPeriodFlag(flipLeft ? bx - flagLogicalW : bx, topY - 0.6, {
+    const prevFlagPh = GFX_ACTIVE_PHASE;
+    if (dmg >= 3 && ph !== "day") GFX_ACTIVE_PHASE = "day"; // keep white surrender flag crisp & bright
+    drawPeriodFlag(flipLeft ? bx - flagLogicalW : bx, topY - 0.4, {
       id: dmg >= 3 ? "white" : undefined,
       factionId: dmg >= 3 ? null : ownerId,
       nationId: dmg >= 3 ? null : ownerId,
@@ -29719,13 +29997,14 @@ function drawG8c1BattleFort(fort) {
       flipX: flipLeft,
       outline: true
     });
+    GFX_ACTIVE_PHASE = prevFlagPh;
   }
 
   ctx.restore();
 }
 
-// Small old-map corner ornaments in the parchment palette marking the four corners of the arena limit (x=6..314, y=20..176)
-function drawBattleArenaCornerOrnaments(enterHighlight = false) {
+// Small old-map corner ornaments in the parchment palette marking the four corners of the active arena sea rect
+function drawBattleArenaCornerOrnaments(enterHighlight = false, fort = null) {
   const s = gfxScale();
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
@@ -29735,11 +30014,12 @@ function drawBattleArenaCornerOrnaments(enterHighlight = false) {
   const papCol = remapPaletteHexForPhase(249, ph);                                    // PARCHMENT
   const ageCol = remapPaletteHexForPhase(250, ph);                                    // AGED_PAPER
   const arm = 7.5; // ~27 px subtle old-chart L-bracket arm
+  const sr = getBattleArenaSeaRect(fort);
   const corners = [
-    [6,   20,  1,  1],
-    [314, 20, -1,  1],
-    [6,   176, 1, -1],
-    [314, 176,-1, -1]
+    [sr.x0, sr.y0,  1,  1],
+    [sr.x1, sr.y0, -1,  1],
+    [sr.x0, sr.y1,  1, -1],
+    [sr.x1, sr.y1, -1, -1]
   ];
   ctx.save();
   ctx.lineCap = "square";
@@ -30537,10 +30817,10 @@ function drawBattleScreen() {
   }
 
   // 1. Pixel-art Bayer-depth battle sea across full 1280x720 + wind-driven whitecaps + optional G8c1 shore fortress + corner ornaments
-  drawBattleSeaBackdrop();
+  drawBattleSeaBackdrop(b.fort);
   drawWindWaves(-VIEW_OFFSET_X / VIEW_SCALE, 0, SCREEN_W / VIEW_SCALE, SCREEN_H / VIEW_SCALE);
   if (b.fort) drawG8c1BattleFort(b.fort);
-  drawBattleArenaCornerOrnaments(state.battleEnterAnimUntil - nowMs > 0);
+  drawBattleArenaCornerOrnaments(state.battleEnterAnimUntil - nowMs > 0, b.fort);
 
   // 2. Draw Player Ship & Enemy Ship + Grappling / Boarding clash if alongside
   const bScale = CONFIG.BATTLE_SHIP_SCALE;

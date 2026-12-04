@@ -4031,6 +4031,8 @@ function clearSpriteCache() {
   if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
   if (typeof G8A_FENCER_CACHE !== "undefined") releaseAllG8aFencerCache();
   if (typeof G8C1_FORT_CACHE !== "undefined") G8C1_FORT_CACHE.clear();
+  if (typeof G8C2_TOWN_CACHE !== "undefined") G8C2_TOWN_CACHE.clear();
+  if (typeof G8C2_SPRITE_CACHE !== "undefined") G8C2_SPRITE_CACHE.clear();
   if (typeof G4_WAVE_IDLE_QUEUE !== "undefined") G4_WAVE_IDLE_QUEUE.length = 0;
 }
 
@@ -39430,6 +39432,1177 @@ function drawG7PortraitGallery() {
     ctx.restore();
   }
   ctx.restore();
+}
+
+// === G8c2: SNEAK-IN NIGHT TOWN ART & DEBUG VIEWER (Step 7H graphics) ===
+const G8C2_TOWN_CACHE = new Map();
+const G8C2_SPRITE_CACHE = new Map();
+const G8C2_BAKE_STATS = { village: 0, town: 0, city: 0, lastMs: 0, lastTier: "town" };
+
+const G8C2_VIEWER_STATE = {
+  open: false,
+  portId: "venezia",
+  port: null,
+  camX: 0,
+  camY: 0,
+  capX: 0,
+  capY: 0,
+  capDir: 0, // 0=N, 1=E, 2=S, 3=W
+  capAnim: 0,
+  capMoving: false,
+  capCreep: false,
+  gender: "m",
+  meter: 0.35, // 0..1 debug detection meter (keys 0-9)
+  hoursLeft: 3, // 0..3 debug night candle icons
+  animTime: 0,
+  guards: []
+};
+
+// Culture town palettes extending G4_CULTURE_STYLE & G8C1_FORT_STYLE (256-entry PALETTE indices only)
+const G8C2_TOWN_STYLE = {
+  venetian: {
+    cobbleLit: 71, cobbleMid: 69, cobbleShd: 67, alleyBase: 65, alleyShd: 64,
+    wallTop: 75, wallLit: 74, wallMid: 71, wallShd: 68, wallOut: 64,
+    roofLit: 136, roofMid: 134, roofShd: 132, roofOut: 129,
+    govRoofLit: 137, govRoofMid: 135, govRoofShd: 133,
+    quayLit: 73, quayMid: 70, quayShd: 67, sandLit: 58, sandShd: 55,
+    treeLit: 87, treeMid: 85, treeShd: 82, treeOut: 80
+  },
+  ottoman: {
+    cobbleLit: 71, cobbleMid: 69, cobbleShd: 66, alleyBase: 65, alleyShd: 64,
+    wallTop: 75, wallLit: 74, wallMid: 71, wallShd: 67, wallOut: 64,
+    roofLit: 136, roofMid: 134, roofShd: 132, roofOut: 129,
+    domeLit: 234, domeMid: 231, domeShd: 228, domeOut: 223,
+    govRoofLit: 235, govRoofMid: 232, govRoofShd: 229,
+    quayLit: 73, quayMid: 70, quayShd: 67, sandLit: 58, sandShd: 55,
+    treeLit: 43, treeMid: 84, treeShd: 81, treeOut: 80
+  },
+  barbary: {
+    cobbleLit: 76, cobbleMid: 69, cobbleShd: 66, alleyBase: 65, alleyShd: 64,
+    wallTop: 75, wallLit: 75, wallMid: 72, wallShd: 69, wallOut: 65,
+    roofLit: 75, roofMid: 73, roofShd: 71, roofOut: 66,
+    domeLit: 75, domeMid: 73, domeShd: 70, domeOut: 66,
+    govRoofLit: 79, govRoofMid: 75, govRoofShd: 72,
+    quayLit: 77, quayMid: 70, quayShd: 67, sandLit: 59, sandShd: 56,
+    treeLit: 88, treeMid: 85, treeShd: 82, treeOut: 80
+  },
+  northern: {
+    cobbleLit: 69, cobbleMid: 67, cobbleShd: 65, alleyBase: 221, alleyShd: 219,
+    wallTop: 123, wallLit: 122, wallMid: 119, wallShd: 116, wallOut: 113,
+    roofLit: 227, roofMid: 224, roofShd: 221, roofOut: 218,
+    altRoofLit: 135, altRoofMid: 133, altRoofShd: 130, altRoofOut: 128,
+    govRoofLit: 89, govRoofMid: 86, govRoofShd: 83,
+    quayLit: 121, quayMid: 118, quayShd: 115, sandLit: 56, sandShd: 53,
+    treeLit: 87, treeMid: 84, treeShd: 82, treeOut: 80
+  },
+  french: {
+    cobbleLit: 70, cobbleMid: 68, cobbleShd: 65, alleyBase: 221, alleyShd: 219,
+    wallTop: 74, wallLit: 73, wallMid: 70, wallShd: 67, wallOut: 64,
+    roofLit: 228, roofMid: 225, roofShd: 222, roofOut: 219,
+    altRoofLit: 135, altRoofMid: 133, altRoofShd: 131, altRoofOut: 128,
+    govRoofLit: 230, govRoofMid: 227, govRoofShd: 223,
+    quayLit: 72, quayMid: 69, quayShd: 66, sandLit: 57, sandShd: 54,
+    treeLit: 87, treeMid: 85, treeShd: 82, treeOut: 80
+  },
+  iberian: {
+    cobbleLit: 77, cobbleMid: 69, cobbleShd: 66, alleyBase: 65, alleyShd: 64,
+    wallTop: 79, wallLit: 78, wallMid: 76, wallShd: 69, wallOut: 64,
+    roofLit: 123, roofMid: 121, roofShd: 118, roofOut: 115,
+    govRoofLit: 125, govRoofMid: 122, govRoofShd: 119,
+    quayLit: 77, quayMid: 70, quayShd: 67, sandLit: 58, sandShd: 55,
+    treeLit: 87, treeMid: 85, treeShd: 82, treeOut: 80
+  },
+  maltese: {
+    cobbleLit: 77, cobbleMid: 70, cobbleShd: 67, alleyBase: 66, alleyShd: 64,
+    wallTop: 79, wallLit: 78, wallMid: 77, wallShd: 70, wallOut: 64,
+    roofLit: 79, roofMid: 77, roofShd: 76, roofOut: 65,
+    govRoofLit: 79, govRoofMid: 78, govRoofShd: 76,
+    quayLit: 78, quayMid: 71, quayShd: 68, sandLit: 58, sandShd: 55,
+    treeLit: 87, treeMid: 85, treeShd: 82, treeOut: 80
+  },
+  greek: {
+    cobbleLit: 72, cobbleMid: 70, cobbleShd: 67, alleyBase: 65, alleyShd: 64,
+    wallTop: 14, wallLit: 75, wallMid: 73, wallShd: 70, wallOut: 223,
+    roofLit: 14, roofMid: 75, roofShd: 233, roofOut: 224,
+    domeLit: 29, domeMid: 25, domeShd: 23, domeOut: 19,
+    govRoofLit: 136, govRoofMid: 134, govRoofShd: 132,
+    quayLit: 73, quayMid: 70, quayShd: 67, sandLit: 58, sandShd: 55,
+    treeLit: 40, treeMid: 39, treeShd: 83, treeOut: 80
+  }
+};
+
+function resolveG8c2PortCulture(port) {
+  if (!port) return "venetian";
+  const fac = getPortFaction(port);
+  if (fac === "malta") return "maltese";
+  const base = getPortCulture(port) || "venetian";
+  if (fac === "france" && base === "northern") return "french";
+  return G8C2_TOWN_STYLE[base] ? base : "venetian";
+}
+
+function getG8c2PortTierInfo(port) {
+  const pop = getPortPop1600(port);
+  // Population tier (<15 village, 15-99 town, >=100 city); fallback to port.size if unindexed large port
+  const effPop = pop > 0 ? pop : ((port && port.size >= 3) ? 110 : ((port && port.size === 2) ? 28 : 6));
+  if (effPop >= 100) {
+    return { tier: "city", pop: effPop, tw: 240, th: 96, screens: 4.0, guardCount: 6, squares: 2 };
+  }
+  if (effPop >= 15) {
+    return { tier: "town", pop: effPop, tw: 180, th: 78, screens: 3.0, guardCount: 6, squares: 2 };
+  }
+  return { tier: "village", pop: effPop, tw: 128, th: 60, screens: 2.1, guardCount: 6, squares: 1 };
+}
+
+// Tile codes for top-down sneak town grid
+const G8C2_T_STREET = 0;
+const G8C2_T_ALLEY  = 1;
+const G8C2_T_SQUARE = 2;
+const G8C2_T_QUAY   = 3;
+const G8C2_T_BEACH  = 4;
+const G8C2_T_SEA    = 5;
+const G8C2_T_OUT    = 6;
+const G8C2_T_GARDEN = 7;
+const G8C2_T_HOUSE  = 8; // >= 8 is solid obstacle
+const G8C2_T_WALL   = 9;
+const G8C2_T_GATE   = 10; // solid closed land gate arch / post
+const G8C2_T_WELL   = 11; // solid well/fountain in square
+
+function buildG8c2TownLayout(port) {
+  const portId = (port && port.id) || "venezia";
+  const culture = resolveG8c2PortCulture(port);
+  const tierInfo = getG8c2PortTierInfo(port);
+  const tw = tierInfo.tw, th = tierInfo.th;
+  const rng = g7MakeRng(g7HashStr("g8c2|" + portId));
+  const grid = new Uint8Array(tw * th);
+  const setTile = (x, y, t) => {
+    if (x >= 0 && x < tw && y >= 0 && y < th) grid[y * tw + x] = t;
+  };
+  const fillTiles = (x0, y0, w, h, t) => {
+    const x1 = Math.min(tw, x0 + w), y1 = Math.min(th, y0 + h);
+    for (let y = Math.max(0, y0); y < y1; y++) {
+      const ro = y * tw;
+      for (let x = Math.max(0, x0); x < x1; x++) grid[ro + x] = t;
+    }
+  };
+
+  // 1) Outer land margin (N/W/E), town wall with towers & land gate, sea/beach/quay on south
+  const wallN = 6, wallW = 5, wallE = tw - 6;
+  const seaY = th - 6, beachY = th - 10, quayY = th - 14;
+  fillTiles(0, 0, tw, th, G8C2_T_HOUSE);
+  fillTiles(0, 0, tw, wallN, G8C2_T_OUT);
+  fillTiles(0, 0, wallW, th, G8C2_T_OUT);
+  fillTiles(wallE + 1, 0, tw - wallE - 1, th, G8C2_T_OUT);
+
+  // Town wall perimeter (land side + flanks down to quay)
+  fillTiles(wallW, wallN, wallE - wallW + 1, 3, G8C2_T_WALL);
+  fillTiles(wallW, wallN, 3, quayY - wallN, G8C2_T_WALL);
+  fillTiles(wallE - 2, wallN, 3, quayY - wallN, G8C2_T_WALL);
+
+  // Sea, sandy landing beach (exit), and stone/timber quay strip
+  fillTiles(0, quayY, tw, 4, G8C2_T_QUAY);
+  fillTiles(0, beachY, tw, 4, G8C2_T_BEACH);
+  fillTiles(0, seaY, tw, th - seaY, G8C2_T_SEA);
+  // Subtle shoreline curve along beach/sea
+  for (let x = 0; x < tw; x++) {
+    const wave = Math.round(Math.sin(x * 0.09 + rng() * 0.3) * 1.1);
+    if (wave < 0) setTile(x, seaY - 1, G8C2_T_SEA);
+    else if (wave > 0) setTile(x, seaY, G8C2_T_BEACH);
+  }
+
+  // 2) Grid of main streets (width 4) and dark narrow alleys (width 2)
+  const inX0 = wallW + 3, inX1 = wallE - 2;
+  const inY0 = wallN + 3, inY1 = quayY;
+  const mainCols = [];
+  const mainRows = [];
+  const gateX = Math.round(tw * 0.5) - 2 + Math.floor((rng() - 0.5) * 8);
+
+  // Main N-S avenues including gate avenue
+  const nAvenues = tierInfo.tier === "city" ? 5 : (tierInfo.tier === "town" ? 4 : 3);
+  for (let i = 0; i < nAvenues; i++) {
+    const frac = (i + 0.7) / (nAvenues + 0.4);
+    let cx = i === Math.floor(nAvenues * 0.5) ? gateX : Math.round(inX0 + 8 + frac * (inX1 - inX0 - 20));
+    cx = Math.max(inX0 + 5, Math.min(inX1 - 9, cx));
+    mainCols.push(cx);
+    fillTiles(cx, inY0, 4, inY1 - inY0, G8C2_T_STREET);
+  }
+  mainCols.sort((a, b) => a - b);
+
+  // Land gate in north wall aligned with central avenue
+  fillTiles(gateX - 2, wallN - 1, 8, 5, G8C2_T_WALL); // gatehouse bastions
+  fillTiles(gateX, wallN + 1, 4, 2, G8C2_T_GATE);     // barred portcullis gate
+  fillTiles(gateX, 0, 4, wallN + 1, G8C2_T_OUT);      // road outside gate
+  fillTiles(gateX, wallN + 3, 4, inY1 - (wallN + 3), G8C2_T_STREET);
+
+  // Main E-W streets (width 4) + perimeter wall-walk lane (width 2)
+  fillTiles(inX0, inY0, inX1 - inX0, 2, G8C2_T_ALLEY);
+  const nStreets = tierInfo.tier === "city" ? 4 : (tierInfo.tier === "town" ? 3 : 2);
+  for (let j = 0; j < nStreets; j++) {
+    const frac = (j + 0.85) / (nStreets + 0.7);
+    const ry = Math.max(inY0 + 6, Math.min(inY1 - 8, Math.round(inY0 + frac * (inY1 - inY0 - 4))));
+    mainRows.push(ry);
+    fillTiles(inX0, ry, inX1 - inX0, 4, G8C2_T_STREET);
+  }
+  mainRows.sort((a, b) => a - b);
+
+  // Carve narrow dark alleys (width 2) subdividing large blocks — key stealth hiding bands!
+  const xStops = [inX0].concat(mainCols, [inX1]);
+  const yStops = [inY0 + 2].concat(mainRows, [inY1]);
+  const alleyCols = [];
+  const alleyRows = [];
+  for (let ix = 0; ix < xStops.length - 1; ix++) {
+    const xA = xStops[ix] + (ix === 0 ? 0 : 4);
+    const xB = xStops[ix + 1];
+    const span = xB - xA;
+    if (span >= 15) {
+      const ax = xA + Math.floor(span * (0.42 + rng() * 0.16));
+      fillTiles(ax, inY0, 2, inY1 - inY0, G8C2_T_ALLEY);
+      alleyCols.push(ax);
+      if (span >= 28) {
+        const ax2 = xA + Math.floor(span * 0.74);
+        if (ax2 - ax >= 6 && xB - ax2 >= 6) {
+          fillTiles(ax2, inY0, 2, inY1 - inY0, G8C2_T_ALLEY);
+          alleyCols.push(ax2);
+        }
+      }
+    }
+  }
+  for (let iy = 0; iy < yStops.length - 1; iy++) {
+    const yA = yStops[iy] + (iy === 0 ? 0 : 4);
+    const yB = yStops[iy + 1];
+    const span = yB - yA;
+    if (span >= 13) {
+      const ay = yA + Math.floor(span * (0.44 + rng() * 0.14));
+      for (let x = inX0; x < inX1; x++) {
+        if (grid[ay * tw + x] === G8C2_T_HOUSE) grid[ay * tw + x] = G8C2_T_ALLEY;
+        if (grid[(ay + 1) * tw + x] === G8C2_T_HOUSE) grid[(ay + 1) * tw + x] = G8C2_T_ALLEY;
+      }
+      alleyRows.push(ay);
+    }
+  }
+  // Restore main streets where alleys crossed so intersections read cleanly as streets
+  for (let i = 0; i < mainCols.length; i++) fillTiles(mainCols[i], inY0, 4, inY1 - inY0, G8C2_T_STREET);
+  fillTiles(gateX, wallN + 3, 4, inY1 - (wallN + 3), G8C2_T_STREET);
+  for (let j = 0; j < mainRows.length; j++) fillTiles(inX0, mainRows[j], inX1 - inX0, 4, G8C2_T_STREET);
+
+  // 3) Carve 1-2 paved squares with central fountain or well
+  const squares = [];
+  const sqRow0 = mainRows[Math.floor(mainRows.length * 0.5)] || (inY0 + 10);
+  const sqW0 = tierInfo.tier === "village" ? 12 : 16;
+  const sqH0 = tierInfo.tier === "village" ? 10 : 12;
+  const sqX0 = Math.max(inX0 + 4, Math.min(inX1 - sqW0 - 4, gateX + 2 - Math.floor(sqW0 * 0.5)));
+  const sqY0 = Math.max(inY0 + 3, Math.min(inY1 - sqH0 - 3, sqRow0 + 2 - Math.floor(sqH0 * 0.5)));
+  fillTiles(sqX0, sqY0, sqW0, sqH0, G8C2_T_SQUARE);
+  fillTiles(sqX0 + Math.floor(sqW0 * 0.5) - 1, sqY0 + Math.floor(sqH0 * 0.5) - 1, 2, 2, G8C2_T_WELL);
+  squares.push({ x: sqX0, y: sqY0, w: sqW0, h: sqH0, kind: tierInfo.tier === "village" ? "well" : "fountain" });
+
+  if (tierInfo.squares >= 2 && mainCols.length >= 3) {
+    const sideCol = mainCols[rng() < 0.5 ? 0 : mainCols.length - 1];
+    const sqRow1 = mainRows[mainRows.length - 1] || sqRow0;
+    const sqW1 = 12, sqH1 = 10;
+    const sqX1 = Math.max(inX0 + 3, Math.min(inX1 - sqW1 - 3, sideCol + 2 - Math.floor(sqW1 * 0.5)));
+    const sqY1 = Math.max(inY0 + 4, Math.min(inY1 - sqH1 - 2, sqRow1 + 2 - Math.floor(sqH1 * 0.5)));
+    if (Math.abs(sqX1 - sqX0) >= sqW0 + 4) {
+      fillTiles(sqX1, sqY1, sqW1, sqH1, G8C2_T_SQUARE);
+      fillTiles(sqX1 + 5, sqY1 + 4, 2, 2, G8C2_T_WELL);
+      squares.push({ x: sqX1, y: sqY1, w: sqW1, h: sqH1, kind: "well" });
+    }
+  }
+
+  return {
+    portId, culture, tierInfo, tw, th, grid, rng,
+    wallN, wallW, wallE, quayY, beachY, seaY, gateX,
+    inX0, inX1, inY0, inY1, mainCols, mainRows, alleyCols, alleyRows, squares
+  };
+}
+
+function populateG8c2TownFeatures(lay) {
+  const { tw, th, grid, rng, culture, tierInfo, squares, inX0, inX1, inY0, inY1, quayY, beachY, gateX, wallN, wallW, wallE } = lay;
+  const visited = new Uint8Array(tw * th);
+  const blocks = [];
+
+  // Extract maximal contiguous G8C2_T_HOUSE rectangles and subdivide into individual buildings + courtyard gardens
+  for (let y = inY0; y < inY1; y++) {
+    for (let x = inX0; x < inX1; x++) {
+      if (grid[y * tw + x] !== G8C2_T_HOUSE || visited[y * tw + x]) continue;
+      let w = 0;
+      while (x + w < inX1 && grid[y * tw + (x + w)] === G8C2_T_HOUSE && !visited[y * tw + (x + w)]) w++;
+      let h = 0;
+      outer: while (y + h < inY1) {
+        for (let dx = 0; dx < w; dx++) {
+          if (grid[(y + h) * tw + (x + dx)] !== G8C2_T_HOUSE || visited[(y + h) * tw + (x + dx)]) break outer;
+        }
+        h++;
+      }
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) visited[(y + dy) * tw + (x + dx)] = 1;
+      }
+      if (w >= 3 && h >= 3) blocks.push({ x, y, w, h });
+    }
+  }
+
+  // Pick Governor's Mansion block (largest block adjacent to main square or northern avenue)
+  const sq0 = squares[0];
+  let govIdx = -1, bestGovScore = -1e9;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.w < 6 || b.h < 5) continue;
+    const distSq = Math.hypot((b.x + b.w * 0.5) - (sq0.x + sq0.w * 0.5), (b.y + b.h * 0.5) - (sq0.y + sq0.h * 0.5));
+    const score = Math.min(14, b.w) * Math.min(11, b.h) * 2.2 - distSq * 1.8 - (b.y > sq0.y + sq0.h ? 18 : 0);
+    if (score > bestGovScore) { bestGovScore = score; govIdx = i; }
+  }
+
+  // Pick Tavern block (near harbour quay or secondary square) and Smuggler block (tucked on an alley)
+  let tavIdx = -1, bestTavScore = -1e9;
+  for (let i = 0; i < blocks.length; i++) {
+    if (i === govIdx) continue;
+    const b = blocks[i];
+    if (b.w < 5 || b.h < 4) continue;
+    const nearQuay = Math.abs((b.y + b.h) - quayY) <= 8 ? 35 : 0;
+    const score = nearQuay - Math.abs((b.x + b.w * 0.5) - tw * 0.34) + rng() * 8;
+    if (score > bestTavScore) { bestTavScore = score; tavIdx = i; }
+  }
+
+  let smugIdx = -1, bestSmugScore = -1e9;
+  for (let i = 0; i < blocks.length; i++) {
+    if (i === govIdx || i === tavIdx) continue;
+    const b = blocks[i];
+    if (b.w < 4 || b.h < 4) continue;
+    // Check if an alley borders S or E or W
+    const hasAlleyS = b.y + b.h < th && grid[(b.y + b.h) * tw + (b.x + 1)] === G8C2_T_ALLEY;
+    const hasAlleyN = b.y - 1 >= 0 && grid[(b.y - 1) * tw + (b.x + 1)] === G8C2_T_ALLEY;
+    const score = (hasAlleyS ? 45 : (hasAlleyN ? 25 : 0)) + Math.abs((b.x + b.w * 0.5) - tw * 0.68) * -0.6 + rng() * 10;
+    if (score > bestSmugScore) { bestSmugScore = score; smugIdx = i; }
+  }
+
+  const houses = [];
+  const trees = [];
+  const doors = [];
+  const lanterns = [];
+
+  // Helper to place a marked door on a walkable edge of a building
+  const makeDoorFor = (b, role) => {
+    // Prefer south edge (front facade), else east/west/north walkable tile
+    const cx = b.x + Math.floor(b.w * 0.5);
+    const cy = b.y + Math.floor(b.h * 0.5);
+    if (b.y + b.h < th && grid[(b.y + b.h) * tw + cx] < G8C2_T_HOUSE) {
+      return { role, tx: cx, ty: b.y + b.h - 1, outX: cx, outY: b.y + b.h, side: "S", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+    }
+    if (b.x + b.w < tw && grid[cy * tw + (b.x + b.w)] < G8C2_T_HOUSE) {
+      return { role, tx: b.x + b.w - 1, ty: cy, outX: b.x + b.w, outY: cy, side: "E", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+    }
+    if (b.x - 1 >= 0 && grid[cy * tw + (b.x - 1)] < G8C2_T_HOUSE) {
+      return { role, tx: b.x, ty: cy, outX: b.x - 1, outY: cy, side: "W", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+    }
+    return { role, tx: cx, ty: b.y, outX: cx, outY: Math.max(0, b.y - 1), side: "N", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+  };
+
+  let mosquePlaced = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (i === govIdx) {
+      const gw = Math.min(14, b.w), gh = Math.min(10, b.h);
+      const gx = b.x + Math.floor((b.w - gw) * 0.5);
+      const gy = b.y + (b.h - gh);
+      // Turn any leftover strip behind Governor palace into walled palace garden with trees
+      for (let yy = b.y; yy < b.y + b.h; yy++) {
+        for (let xx = b.x; xx < b.x + b.w; xx++) {
+          if (xx < gx || xx >= gx + gw || yy < gy || yy >= gy + gh) {
+            grid[yy * tw + xx] = G8C2_T_GARDEN;
+            if (((xx + yy) % 3 === 0) && rng() < 0.45) trees.push({ tx: xx + 0.5, ty: yy + 0.5, r: 1.05 });
+          }
+        }
+      }
+      const gHouse = { x: gx, y: gy, w: gw, h: gh, kind: "governor", seed: i * 17 + 3 };
+      houses.push(gHouse);
+      const d = makeDoorFor(gHouse, "governor");
+      doors.push(d);
+      lanterns.push({ tx: d.outX - 0.8, ty: d.outY + 0.3, rTiles: 4.8, kind: "door" });
+      lanterns.push({ tx: d.outX + 1.8, ty: d.outY + 0.3, rTiles: 4.8, kind: "door" });
+      continue;
+    }
+    if (i === tavIdx || i === smugIdx) {
+      const role = i === tavIdx ? "tavern" : "smuggler";
+      const hw = Math.min(role === "tavern" ? 9 : 7, b.w);
+      const hh = Math.min(role === "tavern" ? 7 : 6, b.h);
+      const hx = b.x, hy = b.y + (b.h - hh);
+      // Subdivide remainder of block into ordinary houses
+      if (b.w - hw >= 4) houses.push({ x: hx + hw, y: b.y, w: b.w - hw, h: b.h, kind: "house", seed: i * 31 + 9 });
+      else if (b.w > hw) {
+        for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = hx + hw; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
+      }
+      if (b.h - hh >= 4) houses.push({ x: hx, y: b.y, w: hw, h: b.h - hh, kind: "house", seed: i * 31 + 5 });
+      else if (b.h > hh) {
+        for (let yy = b.y; yy < hy; yy++) for (let xx = hx; xx < hx + hw; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
+      }
+      const spHouse = { x: hx, y: hy, w: hw, h: hh, kind: role, seed: i * 19 + 7 };
+      houses.push(spHouse);
+      const d = makeDoorFor(spHouse, role);
+      doors.push(d);
+      lanterns.push({
+        tx: d.outX + (d.side === "E" ? 0.4 : (d.side === "W" ? -0.4 : 0.5)),
+        ty: d.outY + (d.side === "S" ? 0.35 : 0.5),
+        rTiles: role === "tavern" ? 4.5 : 3.2,
+        kind: "door"
+      });
+      continue;
+    }
+
+    // Ottoman lead-domed mosque + minaret on a prominent block
+    if (culture === "ottoman" && !mosquePlaced && b.w >= 7 && b.h >= 6) {
+      mosquePlaced = true;
+      const mw = Math.min(10, b.w), mh = Math.min(8, b.h);
+      houses.push({ x: b.x, y: b.y, w: mw, h: mh, kind: "mosque", seed: i * 13 + 1 });
+      if (b.w - mw >= 3) houses.push({ x: b.x + mw, y: b.y, w: b.w - mw, h: b.h, kind: "house", seed: i * 13 + 2 });
+      else for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x + mw; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
+      if (b.h - mh >= 3) houses.push({ x: b.x, y: b.y + mh, w: mw, h: b.h - mh, kind: "house", seed: i * 13 + 4 });
+      else for (let yy = b.y + mh; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + mw; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
+      continue;
+    }
+
+    // Occasional walled garden plot (12% of smaller inner blocks)
+    if (b.w <= 8 && b.h <= 7 && rng() < 0.14) {
+      for (let yy = b.y; yy < b.y + b.h; yy++) {
+        for (let xx = b.x; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
+      }
+      const nTr = 1 + Math.floor(rng() * 3);
+      for (let t = 0; t < nTr; t++) {
+        trees.push({
+          tx: b.x + 1.2 + rng() * Math.max(1, b.w - 2.4),
+          ty: b.y + 1.2 + rng() * Math.max(1, b.h - 2.4),
+          r: 0.95 + rng() * 0.45
+        });
+      }
+      continue;
+    }
+
+    // Subdivide block into realistic 4..8-tile roofed town houses
+    let cy = b.y;
+    let subSeed = i * 29 + 1;
+    while (cy < b.y + b.h) {
+      const remH = (b.y + b.h) - cy;
+      const rh = remH <= 7 ? remH : Math.min(remH - 3, 4 + Math.floor(rng() * 3));
+      let cx = b.x;
+      while (cx < b.x + b.w) {
+        const remW = (b.x + b.w) - cx;
+        const rw = remW <= 8 ? remW : Math.min(remW - 3, 4 + Math.floor(rng() * 4));
+        houses.push({ x: cx, y: cy, w: rw, h: rh, kind: "house", seed: subSeed++ });
+        cx += rw;
+      }
+      cy += rh;
+    }
+  }
+
+  // Trees outside town walls and near squares
+  for (let t = 0; t < 10; t++) {
+    const ox = t < 5 ? (1.5 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
+    const oy = wallN + 2 + rng() * (quayY - wallN - 6);
+    trees.push({ tx: ox, ty: oy, r: 1.1 + rng() * 0.4 });
+  }
+  for (let s = 0; s < squares.length; s++) {
+    const sq = squares[s];
+    trees.push({ tx: sq.x + 1.5, ty: sq.y + 1.5, r: 1.0 });
+    trees.push({ tx: sq.x + sq.w - 1.5, ty: sq.y + 1.5, r: 1.0 });
+    // Corner lanterns lighting the square
+    lanterns.push({ tx: sq.x + 1.2, ty: sq.y + 1.2, rTiles: 5.2, kind: "post" });
+    lanterns.push({ tx: sq.x + sq.w - 1.2, ty: sq.y + 1.2, rTiles: 5.2, kind: "post" });
+    lanterns.push({ tx: sq.x + 1.2, ty: sq.y + sq.h - 1.2, rTiles: 5.2, kind: "post" });
+    lanterns.push({ tx: sq.x + sq.w - 1.2, ty: sq.y + sq.h - 1.2, rTiles: 5.2, kind: "post" });
+  }
+
+  // Gate lanterns + street-corner & quay lanterns (keeping narrow alleys unlit in deep shadow!)
+  lanterns.push({ tx: gateX - 0.5, ty: wallN + 3.4, rTiles: 4.6, kind: "wall" });
+  lanterns.push({ tx: gateX + 4.5, ty: wallN + 3.4, rTiles: 4.6, kind: "wall" });
+  for (let i = 0; i < lay.mainCols.length; i++) {
+    const cx = lay.mainCols[i];
+    lanterns.push({ tx: cx + 0.5, ty: quayY + 0.8, rTiles: 4.4, kind: "post" });
+    for (let j = 0; j < lay.mainRows.length; j++) {
+      if (((i + j) & 1) === 0) {
+        lanterns.push({ tx: cx - 0.3, ty: lay.mainRows[j] - 0.3, rTiles: 4.3, kind: "corner" });
+      }
+    }
+  }
+
+  // Build demo guard patrol loops along main streets, squares & quay
+  const patrols = buildG8c2GuardPatrols(lay);
+
+  lay.houses = houses;
+  lay.trees = trees;
+  lay.doors = doors;
+  lay.lanterns = lanterns;
+  lay.patrols = patrols;
+  lay.spawnX = gateX + 2.0;
+  lay.spawnY = beachY + 1.8; // Captain starts on the sandy landing beach on the sea side
+  return lay;
+}
+
+function buildG8c2GuardPatrols(lay) {
+  const { mainCols, mainRows, quayY, inY0, squares } = lay;
+  const loops = [];
+  const yTop = (mainRows[0] || (inY0 + 6)) + 2.0;
+  const yBot = (mainRows[mainRows.length - 1] || (quayY - 6)) + 2.0;
+  const yQuay = quayY + 1.8;
+  // Loop 0: Main square perimeter
+  if (squares.length > 0) {
+    const sq = squares[0];
+    loops.push([
+      { x: sq.x + 2.0, y: sq.y + 2.0 },
+      { x: sq.x + sq.w - 2.0, y: sq.y + 2.0 },
+      { x: sq.x + sq.w - 2.0, y: sq.y + sq.h - 2.0 },
+      { x: sq.x + 2.0, y: sq.y + sq.h - 2.0 }
+    ]);
+  }
+  // Loops 1..3: Street rectangles connecting main avenues & E-W streets
+  for (let i = 0; i < mainCols.length - 1 && loops.length < 5; i++) {
+    const xA = mainCols[i] + 2.0;
+    const xB = mainCols[i + 1] + 2.0;
+    const yR = (i & 1) ? yBot : yQuay;
+    loops.push([
+      { x: xA, y: yTop },
+      { x: xB, y: yTop },
+      { x: xB, y: yR },
+      { x: xA, y: yR }
+    ]);
+  }
+  // Quay waterfront patrol
+  const qx0 = (mainCols[0] || 12) + 1.5;
+  const qx1 = (mainCols[mainCols.length - 1] || (lay.tw - 16)) + 2.5;
+  loops.push([
+    { x: qx0, y: yQuay },
+    { x: qx1, y: yQuay }
+  ]);
+  // Ensure 6 patrol routes for the 6 guards
+  while (loops.length < 6) {
+    const src = loops[loops.length % Math.max(1, loops.length)];
+    loops.push(src.slice().reverse());
+  }
+  return loops.slice(0, 6);
+}
+
+// Bake static day pixel art -> exact night palette remap -> moonlight NW roof edges, deep alley shadow bands,
+// lit windows, and 3-ring Bayer-dithered warm lantern pools. Cached under portId|mode.
+function getG8c2BakedTown(port, modeName) {
+  const portObj = port || PORTS[0] || { id: "venezia", size: 3 };
+  const portId = portObj.id || "venezia";
+  const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
+  const cacheKey = portId + "|" + mode;
+  const hit = G8C2_TOWN_CACHE.get(cacheKey);
+  if (hit) return hit;
+
+  const t0 = performance.now();
+  const fine = mode !== "retro";
+  const ts = fine ? 16 : 8; // Tile size: Fine 16 px, Retro 8 px
+  const lay = populateG8c2TownFeatures(buildG8c2TownLayout(portObj));
+  const { tw, th, grid, culture, tierInfo, houses, trees, doors, lanterns, squares, wallN, wallW, wallE, quayY, beachY, seaY, gateX } = lay;
+  const st = G8C2_TOWN_STYLE[culture] || G8C2_TOWN_STYLE.venetian;
+
+  const pw = tw * ts;
+  const ph = th * ts;
+  const dayCan = document.createElement("canvas");
+  dayCan.width = pw;
+  dayCan.height = ph;
+  const dc = dayCan.getContext("2d");
+  const dImg = dc.createImageData(pw, ph);
+  const u32 = new Uint32Array(dImg.data.buffer);
+  const ops = makeG8c1FortOps(u32, pw, ph);
+
+  // 1) Ground tiles: cobblestones, dark narrow alleys, paved squares, gardens, quay, sandy beach, sea
+  for (let ty = 0; ty < th; ty++) {
+    const py0 = ty * ts;
+    for (let tx = 0; tx < tw; tx++) {
+      const t = grid[ty * tw + tx];
+      const px0 = tx * ts;
+      const thash = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+      if (t === G8C2_T_SEA) {
+        for (let dy = 0; dy < ts; dy++) {
+          const py = py0 + dy;
+          const distShore = (ty - seaY) * ts + dy;
+          const baseIdx = distShore < ts * 0.8 ? 24 : (distShore < ts * 2.2 ? 21 : 17);
+          const altIdx = distShore < ts * 0.8 ? 26 : (distShore < ts * 2.2 ? 22 : 16);
+          for (let dx = 0; dx < ts; dx++) {
+            ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, distShore < 3 ? 11 : 5);
+          }
+        }
+        if (ty === seaY && (tx & 1) === 0) {
+          ops.fillRectPx(px0 + 1, py0, Math.max(2, ts - 3), 1, 46);
+        }
+      } else if (t === G8C2_T_BEACH) {
+        const wet = ty >= seaY - 1;
+        for (let dy = 0; dy < ts; dy++) {
+          for (let dx = 0; dx < ts; dx++) {
+            ops.setBayerPx(px0 + dx, py0 + dy, wet ? st.sandShd : st.sandLit, st.sandShd, wet ? 10 : 4);
+          }
+        }
+        if ((thash & 7) === 0 && fine) ops.setPx(px0 + (thash & 11) + 2, py0 + ((thash >> 4) & 11) + 2, 70);
+      } else if (t === G8C2_T_QUAY) {
+        ops.fillRectPx(px0, py0, ts, ts, st.quayMid);
+        ops.strokeRect1Px(px0, py0, ts, ts, st.quayShd);
+        if (fine) ops.fillRectPx(px0 + 1, py0 + 1, ts - 2, 1, st.quayLit);
+        if (ty === beachY - 1) {
+          ops.fillRectPx(px0, py0 + ts - (fine ? 2 : 1), ts, fine ? 2 : 1, 64);
+          if (tx % 6 === 2) ops.fillRectPx(px0 + Math.floor(ts * 0.4), py0 + ts - (fine ? 5 : 3), fine ? 3 : 2, fine ? 3 : 2, 115); // mooring bollard
+        }
+      } else if (t === G8C2_T_SQUARE || t === G8C2_T_WELL) {
+        const checker = ((tx + ty) & 1) === 0;
+        ops.fillRectPx(px0, py0, ts, ts, checker ? st.wallLit : st.cobbleLit);
+        ops.strokeRect1Px(px0, py0, ts, ts, st.cobbleMid);
+      } else if (t === G8C2_T_ALLEY) {
+        ops.fillRectPx(px0, py0, ts, ts, st.alleyBase);
+        if (fine && (thash & 3) === 0) ops.setPx(px0 + (thash & 7) + 3, py0 + ((thash >> 3) & 7) + 3, st.alleyShd);
+      } else if (t === G8C2_T_GARDEN) {
+        for (let dy = 0; dy < ts; dy++) {
+          for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, 84, 82, 7);
+        }
+      } else if (t === G8C2_T_OUT) {
+        const isRoad = tx >= gateX && tx < gateX + 4 && ty <= wallN;
+        for (let dy = 0; dy < ts; dy++) {
+          for (let dx = 0; dx < ts; dx++) {
+            ops.setBayerPx(px0 + dx, py0 + dy, isRoad ? 69 : 83, isRoad ? 67 : 81, 6);
+          }
+        }
+      } else {
+        // Cobblestone street
+        ops.fillRectPx(px0, py0, ts, ts, st.cobbleMid);
+        if (fine) {
+          for (let sy = 1; sy < ts; sy += 4) {
+            const off = ((sy >> 2) & 1) ? 2 : 0;
+            for (let sx = off; sx < ts; sx += 4) {
+              ops.setPx(px0 + sx, py0 + sy, st.cobbleLit);
+              ops.setPx(px0 + ((sx + 2) & (ts - 1)), py0 + sy + 2, st.cobbleShd);
+            }
+          }
+        } else {
+          ops.setPx(px0 + 1, py0 + 1, st.cobbleLit);
+          ops.setPx(px0 + 5, py0 + 5, st.cobbleShd);
+        }
+      }
+    }
+  }
+
+  // Wooden landing jetty on the beach/sea below spawn so the exit reads unmistakably
+  const jetX = Math.round((lay.spawnX - 0.8) * ts);
+  const jetY = Math.round((beachY + 1.2) * ts);
+  const jetW = Math.round(1.8 * ts), jetH = Math.round(4.6 * ts);
+  ops.fillRectPx(jetX + (fine ? 2 : 1), jetY + (fine ? 2 : 1), jetW, jetH, 16);
+  ops.fillRectPx(jetX, jetY, jetW, jetH, 118);
+  ops.strokeRect1Px(jetX, jetY, jetW, jetH, 113);
+  for (let py = jetY + (fine ? 3 : 2); py < jetY + jetH - 1; py += (fine ? 4 : 2)) {
+    ops.fillRectPx(jetX + 1, py, jetW - 2, 1, 121);
+  }
+  // Small waiting rowboat tied to jetty
+  const bx = jetX + jetW + (fine ? 3 : 2), by = jetY + Math.round(jetH * 0.55);
+  ops.drawDiscPx(bx + (fine ? 7 : 4), by + (fine ? 4 : 2), fine ? 6 : 3, 121, 118, 115, 112, false);
+
+  // 2) Squares: central stone well or tiered fountain
+  for (let i = 0; i < squares.length; i++) {
+    const sq = squares[i];
+    const cx = (sq.x + sq.w * 0.5) * ts;
+    const cy = (sq.y + sq.h * 0.5) * ts;
+    ops.strokeRect1Px(sq.x * ts, sq.y * ts, sq.w * ts, sq.h * ts, st.wallOut);
+    if (sq.kind === "fountain") {
+      ops.drawDiscPx(cx, cy, ts * 1.15, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+      ops.drawDiscPx(cx, cy, ts * 0.82, 26, 24, 21, st.wallShd, false);
+      ops.drawDiscPx(cx, cy, ts * 0.30, st.wallTop, st.wallLit, st.wallOut, -1, false);
+    } else {
+      ops.drawDiscPx(cx, cy, ts * 0.80, st.wallLit, st.wallMid, st.wallShd, st.wallOut, true);
+      ops.drawDiscPx(cx, cy, ts * 0.44, 216, 216, 216, st.wallOut, false);
+      ops.fillRectPx(cx - ts * 0.65, cy - (fine ? 2 : 1), ts * 1.3, fine ? 3 : 2, 118);
+    }
+  }
+
+  // 3) Town walls, battlements, corner towers & land gate
+  drawG8c2WallsAndHouses(ops, lay, st, ts, fine);
+
+  dc.putImageData(dImg, 0, 0);
+
+  // 4) Night lighting bake: night palette remap + moonlight NW roof edges + deep alley shadows + lit windows + 3-ring Bayer lantern pools
+  const nightCan = bakeG8c2NightLighting(dayCan, lay, st, ts, fine);
+
+  const ms = performance.now() - t0;
+  G8C2_BAKE_STATS[tierInfo.tier] = ms;
+  G8C2_BAKE_STATS.lastMs = ms;
+  G8C2_BAKE_STATS.lastTier = tierInfo.tier;
+
+  const entry = { portId, culture, mode, ts, pw, ph, lay, can: nightCan, coldBakeMs: ms };
+  G8C2_TOWN_CACHE.set(cacheKey, entry);
+  return entry;
+}
+
+function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
+  const { culture, houses, trees, doors, wallN, wallW, wallE, quayY, gateX } = lay;
+  const winList = [];
+  lay.nightWins = winList;
+  const shOff = fine ? 4 : 2;
+
+  // Town wall ramparts (N, W, E) + merlons + corner round/bastion towers + barred land gate
+  const drawWallRect = (tx, ty, twL, thL) => {
+    const x0 = tx * ts, y0 = ty * ts, w = twL * ts, h = thL * ts;
+    ops.fillRectPx(x0 + shOff, y0 + shOff, w, h, 217);
+    ops.fillRectPx(x0, y0, w, h, st.wallMid);
+    ops.fillRectPx(x0 + 1, y0 + 1, w - 2, Math.max(2, Math.round(ts * 0.45)), st.wallLit);
+    ops.fillRectPx(x0 + 1, y0 + h - Math.max(2, Math.round(ts * 0.4)), w - 2, Math.max(2, Math.round(ts * 0.35)), st.wallShd);
+    ops.strokeRect1Px(x0, y0, w, h, st.wallOut);
+    const mStep = fine ? 8 : 4, mW = fine ? 5 : 2;
+    if (w >= h) {
+      for (let mx = x0 + 2; mx < x0 + w - mW; mx += mStep) {
+        ops.fillRectPx(mx, y0 + 1, mW, fine ? 4 : 2, st.wallTop);
+        ops.strokeRect1Px(mx, y0 + 1, mW, fine ? 4 : 2, st.wallOut);
+      }
+    } else {
+      for (let my = y0 + 2; my < y0 + h - mW; my += mStep) {
+        ops.fillRectPx(x0 + 1, my, fine ? 4 : 2, mW, st.wallTop);
+        ops.strokeRect1Px(x0 + 1, my, fine ? 4 : 2, mW, st.wallOut);
+      }
+    }
+  };
+  drawWallRect(wallW, wallN, gateX - wallW, 3);
+  drawWallRect(gateX + 4, wallN, (wallE + 1) - (gateX + 4), 3);
+  drawWallRect(wallW, wallN, 3, quayY - wallN);
+  drawWallRect(wallE - 2, wallN, 3, quayY - wallN);
+
+  // Corner & gatehouse towers
+  const towR = ts * 1.85;
+  ops.drawDiscPx((wallW + 1.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((wallE - 0.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((wallW + 1.5) * ts, (quayY - 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((wallE - 0.5) * ts, (quayY - 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  // Gatehouse twin flanking towers + iron-barred oak gate
+  ops.drawDiscPx((gateX - 0.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((gateX + 4.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  const gx0 = gateX * ts, gy0 = (wallN + 0.5) * ts, gw0 = 4 * ts, gh0 = Math.round(2.5 * ts);
+  ops.fillRectPx(gx0, gy0, gw0, gh0, 115);
+  ops.strokeRect1Px(gx0, gy0, gw0, gh0, 216);
+  for (let bx = gx0 + (fine ? 4 : 2); bx < gx0 + gw0 - 2; bx += (fine ? 6 : 3)) {
+    ops.fillRectPx(bx, gy0 + 1, fine ? 2 : 1, gh0 - 2, 222);
+  }
+  ops.fillRectPx(gx0, gy0, gw0, fine ? 5 : 3, st.wallLit);
+  ops.strokeRect1Px(gx0, gy0, gw0, fine ? 5 : 3, st.wallOut);
+
+  // Trees & walled gardens
+  for (let i = 0; i < trees.length; i++) {
+    const tr = trees[i];
+    const cx = tr.tx * ts, cy = tr.ty * ts, r = tr.r * ts;
+    ops.drawDiscPx(cx + (fine ? 3 : 1), cy + (fine ? 3 : 1), r * 0.92, 217, 217, 217, -1, false);
+    ops.drawDiscPx(cx, cy, r, st.treeLit, st.treeMid, st.treeShd, st.treeOut, true);
+    if (fine && r >= 10) ops.drawDiscPx(cx - r * 0.25, cy - r * 0.25, r * 0.42, st.treeLit, st.treeLit, st.treeMid, -1, false);
+  }
+
+  // Houses & landmarks by culture
+  lay.moonEdges = [];
+  for (let i = 0; i < houses.length; i++) {
+    const h = houses[i];
+    const x0 = h.x * ts, y0 = h.y * ts, w = h.w * ts, hh = h.h * ts;
+    // SE building drop shadow into street/alley
+    ops.fillRectPx(x0 + shOff, y0 + shOff, w, hh, 217);
+    // Record NW edges for crisp moonlight rim highlight after night remap
+    lay.moonEdges.push({ x0, y0, w, h: hh, kind: h.kind });
+
+    if (h.kind === "mosque") {
+      // Ottoman courtyard + lead-domed prayer hall + slender pencil minaret with balcony
+      ops.fillRectPx(x0, y0, w, hh, st.wallLit);
+      ops.strokeRect1Px(x0, y0, w, hh, st.wallOut);
+      const rMain = Math.min(w, hh) * 0.36;
+      const dcx = x0 + w * 0.46, dcy = y0 + hh * 0.54;
+      ops.drawDiscPx(dcx + (fine ? 2 : 1), dcy + (fine ? 2 : 1), rMain, 218, 218, 218, -1, false);
+      ops.drawDiscPx(dcx, dcy, rMain, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      ops.drawDiscPx(dcx - rMain * 0.92, dcy, rMain * 0.45, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      ops.drawDiscPx(dcx + rMain * 0.92, dcy, rMain * 0.45, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      ops.setPx(dcx, dcy - 1, 152); // gold finial
+      // Tall top-down minaret in NE corner casting a long diagonal shadow
+      const mx = x0 + w - Math.round(ts * 0.95), my = y0 + Math.round(ts * 0.95);
+      ops.drawLine1Px(mx, my, mx + ts * 0.7, my + ts * 0.7, 216);
+      ops.drawDiscPx(mx, my, ts * 0.58, st.wallTop, st.wallLit, st.wallShd, st.wallOut, false);
+      ops.drawDiscPx(mx, my, ts * 0.36, st.domeLit, st.domeMid, st.domeOut, 216, false);
+      ops.setPx(mx, my, 153);
+      continue;
+    }
+
+    if (culture === "barbary" || culture === "greek" || culture === "maltese") {
+      // Flat whitewashed/limestone terrace roofs with raised parapet walls & occasional courtyard/cupola
+      ops.fillRectPx(x0, y0, w, hh, st.roofMid);
+      const pTh = fine ? 3 : 2;
+      ops.fillRectPx(x0, y0, w, pTh, st.roofLit);
+      ops.fillRectPx(x0, y0, pTh, hh, st.roofLit);
+      ops.fillRectPx(x0, y0 + hh - pTh, w, pTh, st.roofShd);
+      ops.fillRectPx(x0 + w - pTh, y0, pTh, hh, st.roofShd);
+      ops.strokeRect1Px(x0, y0, w, hh, st.roofOut);
+      ops.strokeRect1Px(x0 + pTh, y0 + pTh, w - pTh * 2, hh - pTh * 2, st.wallShd);
+      if (h.kind === "governor") {
+        // Inner colonnaded courtyard + dome
+        ops.fillRectPx(x0 + ts * 1.5, y0 + ts * 1.4, w - ts * 3, hh - ts * 2.8, 65);
+        ops.strokeRect1Px(x0 + ts * 1.5, y0 + ts * 1.4, w - ts * 3, hh - ts * 2.8, st.roofOut);
+        if (st.domeLit) ops.drawDiscPx(x0 + w * 0.5, y0 + ts * 0.9, ts * 0.65, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      } else if (st.domeLit && (h.seed % 7 === 0) && Math.min(w, hh) >= ts * 4) {
+        ops.drawDiscPx(x0 + w * 0.5, y0 + hh * 0.5, ts * 0.85, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      }
+    } else {
+      // Pitched tiled / steep slate-or-brick roofs (NW lit slope, SE shaded slope, ridge crest)
+      const useAlt = st.altRoofLit && (h.seed % 3 === 1) && h.kind === "house";
+      const rLit = h.kind === "governor" ? st.govRoofLit : (useAlt ? st.altRoofLit : st.roofLit);
+      const rMid = h.kind === "governor" ? st.govRoofMid : (useAlt ? st.altRoofMid : st.roofMid);
+      const rShd = h.kind === "governor" ? st.govRoofShd : (useAlt ? st.altRoofShd : st.roofShd);
+      const rOut = useAlt ? st.altRoofOut : st.roofOut;
+      const horiz = w >= hh;
+      const hip = Math.min(Math.floor(Math.min(w, hh) * 0.36), ts * 2);
+      ops.fillRectPx(x0, y0, w, hh, rShd);
+      if (horiz) {
+        const midY = y0 + Math.floor(hh * 0.5);
+        ops.fillPolyPx([[x0, y0], [x0 + w, y0], [x0 + w - hip, midY], [x0 + hip, midY]], rLit, -1);
+        ops.fillPolyPx([[x0, y0], [x0 + hip, midY], [x0, y0 + hh]], rMid, -1);
+        // Steep roof tile/slate course lines in Fine
+        if (fine) {
+          const stepY = (culture === "northern" || culture === "french") ? 3 : 4;
+          for (let ry = y0 + stepY; ry < y0 + hh - 2; ry += stepY) {
+            for (let rx = x0 + 2; rx < x0 + w - 2; rx += 2) {
+              ops.setPx(rx, ry, ry < midY ? rMid : rOut);
+            }
+          }
+        }
+        ops.drawLine1Px(x0 + hip, midY, x0 + w - hip, midY, rOut);
+        ops.drawLine1Px(x0 + hip, midY - 1, x0 + w - hip, midY - 1, rLit);
+      } else {
+        const midX = x0 + Math.floor(w * 0.5);
+        ops.fillPolyPx([[x0, y0], [midX, y0 + hip], [midX, y0 + hh - hip], [x0, y0 + hh]], rLit, -1);
+        ops.fillPolyPx([[x0, y0], [x0 + w, y0], [midX, y0 + hip]], rMid, -1);
+        if (fine) {
+          const stepX = (culture === "northern" || culture === "french") ? 3 : 4;
+          for (let rx = x0 + stepX; rx < x0 + w - 2; rx += stepX) {
+            for (let ry = y0 + 2; ry < y0 + hh - 2; ry += 2) {
+              ops.setPx(rx, ry, rx < midX ? rMid : rOut);
+            }
+          }
+        }
+        ops.drawLine1Px(midX, y0 + hip, midX, y0 + hh - hip, rOut);
+        ops.drawLine1Px(midX - 1, y0 + hip, midX - 1, y0 + hh - hip, rLit);
+      }
+      // South eave wall strip (1-2 px) so facades & windows read clearly in top-down view
+      const eaveH = fine ? 3 : 2;
+      ops.fillRectPx(x0 + 1, y0 + hh - eaveH, w - 2, eaveH - 1, st.wallMid);
+      ops.strokeRect1Px(x0, y0, w, hh, rOut);
+      // Northern/French stepped gable or chimney stack
+      if ((culture === "northern" || culture === "french") && (h.seed & 1) === 0) {
+        const chx = x0 + Math.round(w * 0.28), chy = y0 + Math.round(hh * 0.28);
+        ops.fillRectPx(chx, chy, fine ? 4 : 2, fine ? 4 : 2, 131);
+        ops.strokeRect1Px(chx, chy, fine ? 4 : 2, fine ? 4 : 2, 216);
+      }
+      // Ottoman smaller neighbourhood dome accent on governor palace
+      if (culture === "ottoman" && h.kind === "governor") {
+        ops.drawDiscPx(x0 + w * 0.5, y0 + hh * 0.5, Math.min(w, hh) * 0.28, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      }
+      if (h.kind === "governor" && culture !== "ottoman") {
+        // Ornate courtyard / skylight ridge on Governor's Mansion
+        const cw = Math.round(w * 0.42), ch = Math.round(hh * 0.36);
+        ops.fillRectPx(x0 + Math.floor((w - cw) * 0.5), y0 + Math.floor((hh - ch) * 0.5), cw, ch, 65);
+        ops.strokeRect1Px(x0 + Math.floor((w - cw) * 0.5), y0 + Math.floor((hh - ch) * 0.5), cw, ch, st.wallLit);
+      }
+    }
+
+    // Collect warm night window positions along south/east eaves (governor & tavern get extra lit windows)
+    const nWin = h.kind === "governor" ? 4 : (h.kind === "tavern" ? 3 : ((h.seed % 3 === 0) ? 2 : ((h.seed % 3 === 1) ? 1 : 0)));
+    for (let wi = 0; wi < nWin; wi++) {
+      const wx = x0 + Math.round(((wi + 0.7) / (nWin + 0.4)) * (w - ts * 0.6)) + Math.round(ts * 0.2);
+      const wy = y0 + hh - (fine ? 3 : 2);
+      winList.push({ px: wx, py: wy, bright: h.kind !== "house" || (wi === 0) });
+    }
+  }
+
+  // 4) Three marked doors + iconic hanging signs (TAVERN tankard, SMUGGLER barrel, GOVERNOR coat of arms)
+  for (let i = 0; i < doors.length; i++) {
+    drawG8c2DoorAndSign(ops, doors[i], ts, fine);
+  }
+}
+
+function drawG8c2DoorAndSign(ops, d, ts, fine) {
+  const dx = d.tx * ts, dy = d.ty * ts;
+  const dw = Math.round(ts * (d.role === "governor" ? 1.25 : 0.9));
+  const dh = fine ? 6 : 3;
+  const px0 = Math.round(dx + (ts - dw) * 0.5);
+  const py0 = d.side === "S" ? (dy + ts - dh) : (d.side === "N" ? dy : (dy + Math.round((ts - dw) * 0.5)));
+
+  // Arched wooden door leaf + stone threshold step in street
+  if (d.side === "S" || d.side === "N") {
+    ops.fillRectPx(px0 - 1, py0 + (d.side === "S" ? dh : -2), dw + 2, fine ? 3 : 2, 74); // threshold step
+    ops.fillRectPx(px0, py0, dw, dh, d.role === "governor" ? 117 : 115);
+    ops.strokeRect1Px(px0, py0, dw, dh, 216);
+    if (d.role === "governor") {
+      ops.fillRectPx(px0 + Math.floor(dw * 0.5), py0 + 1, 1, dh - 2, 216); // double door seam
+      ops.setPx(px0 + Math.floor(dw * 0.5) - 2, py0 + Math.floor(dh * 0.5), 152);
+      ops.setPx(px0 + Math.floor(dw * 0.5) + 2, py0 + Math.floor(dh * 0.5), 152);
+    }
+  } else {
+    const ex = d.side === "E" ? (dx + ts - dh) : dx;
+    ops.fillRectPx(ex + (d.side === "E" ? dh : -2), py0 - 1, fine ? 3 : 2, dw + 2, 74);
+    ops.fillRectPx(ex, py0, dh, dw, 115);
+    ops.strokeRect1Px(ex, py0, dh, dw, 216);
+  }
+
+  // Hanging iron bracket + wooden/parchment icon board (icons only, zero text!)
+  const sw = fine ? 14 : 8;
+  const sh = fine ? 14 : 8;
+  const sx = Math.round(d.outX * ts + (ts - sw) * 0.5);
+  const sy = Math.round(d.outY * ts + (ts - sh) * 0.3);
+  // Bracket arm from building wall
+  ops.fillRectPx(sx + Math.floor(sw * 0.5) - 1, sy - (fine ? 3 : 2), fine ? 2 : 1, fine ? 3 : 2, 218);
+  // Sign board with 1 px dark outline & warm wood/parchment face
+  ops.fillRectPx(sx + 1, sy + 1, sw, sh, 216);
+  ops.fillRectPx(sx, sy, sw, sh, d.role === "governor" ? 164 : 249);
+  ops.strokeRect1Px(sx, sy, sw, sh, d.role === "governor" ? 151 : 114);
+  d.signPx = { x: sx, y: sy, w: sw, h: sh };
+
+  if (d.role === "tavern") {
+    // Foaming pewter/wood tankard icon
+    if (fine) {
+      ops.fillRectPx(sx + 3, sy + 5, 6, 7, 149);  // mug body
+      ops.fillRectPx(sx + 4, sy + 6, 2, 5, 153);  // gold highlight
+      ops.strokeRect1Px(sx + 3, sy + 5, 6, 7, 112);
+      ops.fillRectPx(sx + 9, sy + 6, 2, 4, 114);  // handle
+      ops.fillRectPx(sx + 3, sy + 3, 6, 2, 14);   // white foam head
+      ops.setPx(sx + 8, sy + 5, 14);
+    } else {
+      ops.fillRectPx(sx + 2, sy + 3, 3, 4, 151);
+      ops.setPx(sx + 5, sy + 4, 114);
+      ops.fillRectPx(sx + 2, sy + 2, 3, 1, 14);
+    }
+  } else if (d.role === "smuggler") {
+    // Banded wooden smuggler's cask/barrel icon
+    if (fine) {
+      ops.fillRectPx(sx + 4, sy + 3, 6, 8, 120);
+      ops.fillRectPx(sx + 3, sy + 4, 8, 6, 121);
+      ops.fillRectPx(sx + 4, sy + 4, 2, 6, 124); // NW wood highlight
+      ops.fillRectPx(sx + 3, sy + 5, 8, 1, 221); // top iron hoop
+      ops.fillRectPx(sx + 3, sy + 8, 8, 1, 221); // bottom iron hoop
+      ops.setPx(sx + 7, sy + 6, 216);            // bung hole
+    } else {
+      ops.fillRectPx(sx + 2, sy + 2, 4, 4, 120);
+      ops.fillRectPx(sx + 2, sy + 3, 4, 1, 221);
+      ops.setPx(sx + 3, sy + 2, 124);
+    }
+  } else {
+    // Governor's coat-of-arms escutcheon shield (quartered crimson/gold + crown crest)
+    if (fine) {
+      ops.fillRectPx(sx + 3, sy + 2, 8, 2, 153); // gold crown
+      ops.setPx(sx + 3, sy + 1, 154); ops.setPx(sx + 7, sy + 1, 154); ops.setPx(sx + 10, sy + 1, 154);
+      ops.fillRectPx(sx + 3, sy + 4, 8, 6, 165); // shield field
+      ops.fillRectPx(sx + 3, sy + 4, 4, 3, 152); // quartered gold canton
+      ops.fillRectPx(sx + 7, sy + 7, 4, 3, 152); // quartered gold base
+      ops.fillRectPx(sx + 5, sy + 10, 4, 2, 164); // shield point
+      ops.strokeRect1Px(sx + 3, sy + 4, 8, 6, 216);
+    } else {
+      ops.fillRectPx(sx + 2, sy + 1, 4, 1, 153);
+      ops.fillRectPx(sx + 2, sy + 2, 4, 4, 165);
+      ops.fillRectPx(sx + 2, sy + 2, 2, 2, 152);
+      ops.fillRectPx(sx + 4, sy + 4, 2, 2, 152);
+    }
+  }
+}
+
+// Lookup table for 1-shade-lighter cool moonlight NW edge per PALETTE entry
+let G8C2_MOON_LIGHTER_U32 = null;
+let G8C2_DEEP_SHADOW_U32 = null;
+let G8C2_WARM_RING_U32 = null; // 3 warm lantern rings [inner, mid, outer] * 256
+
+function ensureG8c2NightLuts() {
+  if (G8C2_MOON_LIGHTER_U32) return;
+  G8C2_MOON_LIGHTER_U32 = new Uint32Array(256);
+  G8C2_DEEP_SHADOW_U32 = new Uint32Array(256);
+  G8C2_WARM_RING_U32 = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+  for (let i = 0; i < 256; i++) {
+    const rgb = GFX_PALETTE_RGB[i];
+    // Moonlight NW edge: +1 cool silver-blue shade brighter than night-remapped colour
+    const mr = Math.min(255, Math.round(rgb[0] * 1.26 + 18));
+    const mg = Math.min(255, Math.round(rgb[1] * 1.30 + 22));
+    const mb = Math.min(255, Math.round(rgb[2] * 1.38 + 32));
+    G8C2_MOON_LIGHTER_U32[i] = GFX_PALETTE_U32[nearestPaletteIndex(mr, mg, mb)];
+
+    // Deep alley hiding shadow: distinctly darker indigo-slate band so alleys read immediately as safe stealth cover
+    const sr = Math.max(6, Math.round(rgb[0] * 0.48));
+    const sg = Math.max(8, Math.round(rgb[1] * 0.50));
+    const sb = Math.max(14, Math.round(rgb[2] * 0.58));
+    G8C2_DEEP_SHADOW_U32[i] = GFX_PALETTE_U32[nearestPaletteIndex(sr, sg, sb)];
+
+    // 3 warm lantern light rings lifting night pixels back toward golden candle-lit stone/wood
+    const gains = [
+      [2.15, 1.75, 1.15, 68, 42, 10], // Ring 0 (inner warm golden pool)
+      [1.68, 1.44, 1.08, 38, 22, 4],  // Ring 1 (mid amber glow)
+      [1.32, 1.20, 1.04, 18, 10, 2]   // Ring 2 (outer warm rim)
+    ];
+    for (let ring = 0; ring < 3; ring++) {
+      const g = gains[ring];
+      const wr = Math.min(255, Math.round(rgb[0] * g[0] + g[3]));
+      const wg = Math.min(255, Math.round(rgb[1] * g[1] + g[4]));
+      const wb = Math.min(255, Math.round(rgb[2] * g[2] + g[5]));
+      G8C2_WARM_RING_U32[ring][i] = GFX_PALETTE_U32[nearestPaletteIndex(wr, wg, wb)];
+    }
+  }
+}
+
+function bakeG8c2NightLighting(dayCan, lay, st, ts, fine) {
+  ensureG8c2NightLuts();
+  // Base night palette remap reusing exact game helper
+  const nightCan = remapPixelizedCanvasToPhase(dayCan, "night");
+  const pw = nightCan.width, ph = nightCan.height;
+  const nc = nightCan.getContext("2d");
+  const nImg = nc.getImageData(0, 0, pw, ph);
+  const nU32 = new Uint32Array(nImg.data.buffer);
+  const ops = makeG8c1FortOps(nU32, pw, ph);
+  const { tw, th, grid, moonEdges, nightWins, lanterns, doors } = lay;
+
+  // 1) Deep shadow band in narrow alleys (G8C2_T_ALLEY) with Bayer feathered transition at alley mouths
+  for (let ty = 0; ty < th; ty++) {
+    for (let tx = 0; tx < tw; tx++) {
+      if (grid[ty * tw + tx] !== G8C2_T_ALLEY) continue;
+      const nearStreet =
+        (tx > 0 && grid[ty * tw + tx - 1] === G8C2_T_STREET) ||
+        (tx + 1 < tw && grid[ty * tw + tx + 1] === G8C2_T_STREET) ||
+        (ty > 0 && grid[(ty - 1) * tw + tx] === G8C2_T_STREET) ||
+        (ty + 1 < th && grid[(ty + 1) * tw + tx] === G8C2_T_STREET);
+      const px0 = tx * ts, py0 = ty * ts;
+      for (let dy = 0; dy < ts; dy++) {
+        const py = py0 + dy;
+        const bRow = (py & 3) << 2;
+        for (let dx = 0; dx < ts; dx++) {
+          const px = px0 + dx;
+          if (nearStreet && BAYER_4X4[bRow | (px & 3)] >= 10) continue;
+          const curIdx = GFX_U32_TO_IDX.get(nU32[py * pw + px]);
+          if (curIdx !== undefined) nU32[py * pw + px] = G8C2_DEEP_SHADOW_U32[curIdx];
+        }
+      }
+    }
+  }
+
+  // 2) Crisp 1-shade-lighter NW moonlight rim on roofs
+  for (let i = 0; i < moonEdges.length; i++) {
+    const m = moonEdges[i];
+    const thick = fine ? 2 : 1;
+    for (let t = 1; t <= thick; t++) {
+      const yTop = m.y0 + t;
+      if (yTop >= 0 && yTop < ph) {
+        for (let x = m.x0 + 1; x < m.x0 + m.w - 1; x++) {
+          if (t === 2 && ((x & 1) === 1)) continue;
+          const idx = GFX_U32_TO_IDX.get(nU32[yTop * pw + x]);
+          if (idx !== undefined) nU32[yTop * pw + x] = G8C2_MOON_LIGHTER_U32[idx];
+        }
+      }
+      const xLeft = m.x0 + t;
+      if (xLeft >= 0 && xLeft < pw) {
+        for (let y = m.y0 + 1; y < m.y0 + m.h - 1; y++) {
+          if (t === 2 && ((y & 1) === 1)) continue;
+          const idx = GFX_U32_TO_IDX.get(nU32[y * pw + xLeft]);
+          if (idx !== undefined) nU32[y * pw + xLeft] = G8C2_MOON_LIGHTER_U32[idx];
+        }
+      }
+    }
+  }
+
+  // 3) Re-stamp crisp brightly-lit door signs so icons pop against the night street
+  for (let i = 0; i < doors.length; i++) {
+    drawG8c2DoorAndSign(ops, doors[i], ts, fine);
+  }
+
+  // 4) Static lantern light pools at corners, squares & doors: 3 concentric warm rings with 4x4 Bayer dithered edges
+  // (Alley tiles resist lantern spill unless within 1.5 tiles of a door lantern, preserving alley shadow bands)
+  for (let li = 0; li < lanterns.length; li++) {
+    const lt = lanterns[li];
+    const cx = Math.round(lt.tx * ts), cy = Math.round(lt.ty * ts);
+    const rPx = Math.round(lt.rTiles * ts);
+    const x0 = Math.max(0, cx - rPx), x1 = Math.min(pw - 1, cx + rPx);
+    const y0 = Math.max(0, cy - rPx), y1 = Math.min(ph - 1, cy + rPx);
+    for (let py = y0; py <= y1; py++) {
+      const bRow = (py & 3) << 2;
+      const ty = (py / ts) | 0;
+      for (let px = x0; px <= x1; px++) {
+        const tx = (px / ts) | 0;
+        const tileT = grid[ty * tw + tx];
+        // Do not flood roofs or deep alleys from street-corner posts
+        if (tileT === G8C2_T_HOUSE && Math.hypot(px - cx, py - cy) > ts * 1.1) continue;
+        if (tileT === G8C2_T_ALLEY && lt.kind !== "door") continue;
+        const u = Math.hypot(px - cx, py - cy) / rPx;
+        if (u > 1.0) continue;
+        const bVal = BAYER_4X4[bRow | (px & 3)];
+        let ring = -1;
+        if (u < 0.30) {
+          ring = 0;
+        } else if (u < 0.44) {
+          ring = bVal < Math.round(((0.44 - u) / 0.14) * 16) ? 0 : 1;
+        } else if (u < 0.66) {
+          ring = 1;
+        } else if (u < 0.80) {
+          ring = bVal < Math.round(((0.80 - u) / 0.14) * 16) ? 1 : 2;
+        } else {
+          if (bVal < Math.round(((1.0 - u) / 0.20) * 14)) ring = 2;
+        }
+        if (ring >= 0) {
+          const curIdx = GFX_U32_TO_IDX.get(nU32[py * pw + px]);
+          if (curIdx !== undefined) nU32[py * pw + px] = G8C2_WARM_RING_U32[ring][curIdx];
+        }
+      }
+    }
+    // Iron lantern bracket / post base pixel
+    ops.fillRectPx(cx - (fine ? 2 : 1), cy - (fine ? 2 : 1), fine ? 4 : 2, fine ? 4 : 2, 216);
+    ops.fillRectPx(cx - 1, cy - 1, fine ? 2 : 1, fine ? 2 : 1, 153);
+  }
+
+  // 5) Warm lit house windows + subtle Bayer warm sill halo
+  for (let wi = 0; wi < nightWins.length; wi++) {
+    const w = nightWins[wi];
+    const rH = fine ? (w.bright ? 6 : 4) : 2;
+    for (let dy = -rH; dy <= rH; dy++) {
+      const py = w.py + dy;
+      if (py < 0 || py >= ph) continue;
+      const bRow = (py & 3) << 2;
+      for (let dx = -rH; dx <= rH; dx++) {
+        const px = w.px + dx;
+        if (px < 0 || px >= pw) continue;
+        const u = Math.hypot(dx, dy) / rH;
+        if (u <= 1 && BAYER_4X4[bRow | (px & 3)] < Math.round((1 - u) * 10)) {
+          const curIdx = GFX_U32_TO_IDX.get(nU32[py * pw + px]);
+          if (curIdx !== undefined) nU32[py * pw + px] = G8C2_WARM_RING_U32[u < 0.5 ? 1 : 2][curIdx];
+        }
+      }
+    }
+    ops.fillRectPx(w.px, w.py, fine ? 3 : 2, fine ? 2 : 1, w.bright ? 155 : 152);
+    if (fine) ops.setPx(w.px + 1, w.py, 216); // mullion bar
+  }
+
+  nc.putImageData(nImg, 0, 0);
+  return nightCan;
+}
+
+// 3-frame animated lantern flicker sprite (pre-snapped, zero per-frame ImageData work)
+function getG8c2LanternFlickerSprite(frameIdx, modeName) {
+  const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
+  const f = (frameIdx | 0) % 3;
+  const key = "flicker|" + mode + "|" + f;
+  const hit = G8C2_SPRITE_CACHE.get(key);
+  if (hit) return hit;
+
+  const fine = mode !== "retro";
+  const sz = fine ? 20 : 10;
+  const can = document.createElement("canvas");
+  can.width = sz;
+  can.height = sz;
+  const c = can.getContext("2d");
+  const img = c.createImageData(sz, sz);
+  const u32 = new Uint32Array(img.data.buffer);
+  const cx = sz * 0.5, cy = sz * 0.5;
+  const rOuter = (fine ? 8.0 : 4.0) + (f === 1 ? (fine ? 1.2 : 0.6) : (f === 2 ? (fine ? -0.6 : -0.3) : 0));
+  for (let y = 0; y < sz; y++) {
+    const bRow = ((y + f) & 3) << 2;
+    for (let x = 0; x < sz; x++) {
+      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      if (d > rOuter) continue;
+      if (d < (fine ? 2.1 : 1.2)) {
+        u32[y * sz + x] = GFX_PALETTE_U32[f === 1 ? 157 : 155];
+      } else if (d < (fine ? 4.4 : 2.3)) {
+        if (BAYER_4X4[bRow | ((x + f) & 3)] < 10) u32[y * sz + x] = GFX_PALETTE_U32[153];
+      } else {
+        const dens = Math.round((1 - d / rOuter) * 7);
+        if (BAYER_4X4[bRow | (x & 3)] < dens) u32[y * sz + x] = GFX_PALETTE_U32[194];
+      }
+    }
+  }
+  c.putImageData(img, 0, 0);
+  G8C2_SPRITE_CACHE.set(key, can);
+  return can;
 }
 
 function isModalScreen() {

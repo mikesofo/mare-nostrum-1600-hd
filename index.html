@@ -8244,25 +8244,40 @@ function getDuelFencerCostume(fencer, isPlayer) {
     }
     raw.headRec = rec;
     raw.gender = rec.gender || gKey;
-    // Sync main coat/sash ramps for famous captains or female player sea-captains
-    if ((rec.famousId || rec.gender === "f") && rec.mainCol && G7_CLOTH_RAMPS[rec.mainCol]) {
+    // Sync garment & collar colours directly from the G7 portrait recipe so the fencer matches their portrait!
+    if (rec.coat === "doublet_collar" || rec.coat === "fem_jerkin") raw.collarStyle = "collar";
+    else if (rec.coat === "northern_ruff" || rec.coat === "iberian_ruff" || rec.coat === "merchant_fur_ruff" || rec.coat === "fem_iberian_doublet") raw.collarStyle = "ruff";
+    if (rec.mainCol && G7_CLOTH_RAMPS[rec.mainCol]) {
       const mR = G7_CLOTH_RAMPS[rec.mainCol];
-      raw.coatLight = PALETTE[mR[0]];
-      raw.coat = PALETTE[mR[1]];
-      raw.coatMid = PALETTE[mR[2]];
-      raw.coatDark = PALETTE[mR[3]];
-      raw.coatFold = PALETTE[mR[3]];
-      if (raw.kind !== "maniots" && raw.kind !== "corsair" && raw.kind !== "greek") {
-        raw.sleeveLight = raw.coatLight;
-        raw.sleeve = raw.coat;
-        raw.sleeveDark = raw.coatDark;
+      if (raw.kind === "maniots") {
+        raw.vestLight = PALETTE[mR[0]];
+        raw.vest = PALETTE[mR[1]];
+        raw.vestDark = PALETTE[mR[3]];
+      } else if (raw.kind === "corsair") {
+        raw.vestLight = PALETTE[mR[0]];
+        raw.vest = PALETTE[mR[1]];
+        raw.vestDark = PALETTE[mR[3]];
+      } else {
+        raw.coatLight = PALETTE[mR[0]];
+        raw.coat = PALETTE[mR[1]];
+        raw.coatMid = PALETTE[mR[2]];
+        raw.coatDark = PALETTE[mR[3]];
+        raw.coatFold = PALETTE[mR[3]];
+        raw.capeLight = PALETTE[mR[1]];
+        raw.cape = PALETTE[mR[2]];
+        raw.capeDark = PALETTE[mR[3]];
+        if (raw.kind !== "malta") {
+          raw.sleeveLight = raw.coatLight;
+          raw.sleeve = raw.coat;
+          raw.sleeveDark = raw.coatDark;
+        }
       }
-      if (rec.sashCol && G7_CLOTH_RAMPS[rec.sashCol]) {
-        const saR = G7_CLOTH_RAMPS[rec.sashCol];
-        raw.sashLight = PALETTE[saR[0]];
-        raw.sash = PALETTE[saR[1]];
-        raw.sashDark = PALETTE[saR[3]];
-      }
+    }
+    if (rec.sashCol && G7_CLOTH_RAMPS[rec.sashCol]) {
+      const saR = G7_CLOTH_RAMPS[rec.sashCol];
+      raw.sashLight = PALETTE[saR[0]];
+      raw.sash = PALETTE[saR[1]];
+      raw.sashDark = PALETTE[saR[3]];
     }
   }
   raw.id = key;
@@ -31323,8 +31338,27 @@ function drawFencer(ctx, x, y, pose, costume) {
     }
   }
 
-  // 8. Portrait-matched ~1/7 head (~11.8 vu = ~42 px tall): face shape, 4-shade skin ramp, hair/beard, scars, eye patch & c.1600 headwear from G7 recipe
-  {
+  // 8. Portrait-matched ~1/7 head (G8a pixel-art 3/4 portrait head renderer when isPixelPass, legacy fallback otherwise)
+  if (isPixelPass && c.headRec) {
+    // Draw a realistic short neck (seated at head.y + 4.8 -> collar at neck.y) on the vector pass;
+    // the pixel-art 3/4 portrait head + headwear is stamped directly on the native pixel grid in buildG8aPixelFencerSprite!
+    const isFemN = c.headRec.gender === "f" || c.gender === "f";
+    ctx.save();
+    ctx.translate(head.x, head.y + 4.8);
+    ctx.rotate(headTilt);
+    ctx.fillStyle = c.skinShade;
+    ctx.beginPath();
+    ctx.moveTo(isFemN ? -1.8 : -2.3, 1.8);
+    ctx.lineTo(isFemN ? -2.0 : -2.6, 5.2);
+    ctx.quadraticCurveTo(0.2, 5.8, isFemN ? 1.9 : 2.3, 5.0);
+    ctx.lineTo(isFemN ? 1.6 : 1.9, 2.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    info._g8aHeadX = head.x - 0.3;
+    info._g8aHeadY = head.y + 4.8;
+    info._g8aHeadTilt = headTilt;
+  } else {
     const rec = c.headRec || null;
     const isFemH = (rec && rec.gender === "f") || c.gender === "f";
     const faceShape = rec ? (rec.face & 3) : 1;
@@ -32241,6 +32275,331 @@ const G8A_QUANT_IDLE_SCRATCH = {};
 let duelFlashCanvas = null;
 const DUEL_IDLE_POSE = { pose: "idle", t: 0, dur: 1, height: 1 };
 
+// Dedicated pixel-art 3/4-view portrait head renderer (~1/7 body height: ~23-26 px tall in Fine, ~12-13 px in Retro)
+// built directly from the fencer's G7 portrait recipe (face shape, skin ramp, age, hair+beard style & ramp, headwear, scar, patch, female coiffure).
+function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, fine, openMouth) {
+  if (!rec || typeof G7_SKIN_RAMPS === "undefined") return;
+  const sc = fine ? 1.0 : 0.5;
+  const dir = facing >= 0 ? 1 : -1;
+  const cosA = rotRad ? Math.cos(rotRad) : 1;
+  const sinA = rotRad ? Math.sin(rotRad) : 0;
+
+  const sR = G7_SKIN_RAMPS[rec.skin] || G7_SKIN_RAMPS[2];
+  const hR = G7_HAIR_RAMPS[rec.hairCol] || G7_HAIR_RAMPS.darkBrn;
+  const blk = G7_CLOTH_RAMPS.black;
+  const red = G7_CLOTH_RAMPS.crimson;
+  const linen = G7_CLOTH_RAMPS.linen;
+  const cream = G7_CLOTH_RAMPS.cream;
+  const gold = G7_CLOTH_RAMPS.gold;
+  const steel = G7_CLOTH_RAMPS.steel;
+  const fur = G7_CLOTH_RAMPS.furBrn;
+  const mainR = G7_CLOTH_RAMPS[rec.mainCol] || G7_CLOTH_RAMPS.indigo;
+
+  const isFem = rec.gender === "f";
+  const fShape = rec.face & 3; // 0=oval, 1=angular, 2=narrow, 3=broad/square
+  const nShape = rec.nose & 3;
+  const beard = isFem ? 0 : (rec.beard || 0);
+  const hair = rec.hair != null ? rec.hair : 1;
+  const hat = rec.hat || "bare";
+  const hideCrown = hat === "hood" || hat === "burnous_hood" || hat === "ferace_veil" || hat === "malta_mantle";
+
+  // Stamp a pixel at local Fine-scale coordinates (dx = forward toward opponent, dy = down from eye-line)
+  const put = (lx, ly, palIdx) => {
+    let wx = lx * sc * dir;
+    let wy = ly * sc;
+    if (rotRad) {
+      const rx = wx * cosA - wy * sinA;
+      const ry = wx * sinA + wy * cosA;
+      wx = rx; wy = ry;
+    }
+    const px = Math.round(cxPx + wx);
+    const py = Math.round(cyPx + wy);
+    if (px >= 1 && px < w - 1 && py >= 1 && py < h - 1) {
+      u32[py * w + px] = GFX_PALETTE_U32[palIdx];
+    }
+  };
+
+  const step = fine ? 0.55 : 0.95;
+  const fillBox = (x0, y0, x1, y1, ramp, shBias) => {
+    for (let ly = y0; ly <= y1 + 0.01; ly += step) {
+      for (let lx = x0; lx <= x1 + 0.01; lx += step) {
+        // NW/sunset light: player (dir=+1) lit on front/top, shaded on back/bottom; enemy (dir=-1) lit on left/top!
+        const lit = dir > 0 ? lx : -lx;
+        const sh = 0.42 - lit * 0.032 + (ly - y0) / Math.max(2, y1 - y0) * 0.28 + (shBias || 0);
+        const idx = sh < 0.24 ? ramp[0] : (sh < 0.52 ? ramp[1] : (sh < 0.78 ? ramp[2] : ramp[3]));
+        put(lx, ly, idx);
+      }
+    }
+  };
+
+  const fillOval = (ox, oy, rx, ry, ramp, shBias) => {
+    for (let ly = oy - ry; ly <= oy + ry + 0.01; ly += step) {
+      const ny = (ly - oy) / Math.max(0.5, ry);
+      const maxDx = rx * Math.sqrt(Math.max(0, 1 - ny * ny));
+      for (let lx = ox - maxDx; lx <= ox + maxDx + 0.01; lx += step) {
+        const nx = (lx - ox) / Math.max(0.5, rx);
+        const lit = dir > 0 ? nx : -nx;
+        const sh = 0.40 - lit * 0.28 + ny * 0.24 + (shBias || 0);
+        const idx = sh < 0.22 ? ramp[0] : (sh < 0.52 ? ramp[1] : (sh < 0.80 ? ramp[2] : ramp[3]));
+        put(lx, ly, idx);
+      }
+    }
+  };
+
+  const drawSeg = (x0, y0, x1, y1, palIdx) => {
+    const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      put(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, palIdx);
+    }
+  };
+
+  // 1) Back-of-neck / shoulder hair locks for long styles (2=wavy, 5=braid/knot, 7=flowing female waves)
+  if (!hideCrown && (isFem || hair === 2 || hair === 7)) {
+    const lockBot = (isFem && hair === 7) ? 14.5 : (isFem ? 11.5 : 9.5);
+    fillOval(-6.8, 4.5, 3.2, lockBot * 0.55, hR, 0.16);
+    if (hair === 5) fillOval(-8.6, 2.5, 2.6, 2.8, hR, 0.08); // tied-back bun/knot
+  }
+
+  // 2) Realistic 3/4 cranium & face (~23 px tall in Fine: y = -11..+11.5, ~17 px wide: x = -8..+8.5)
+  const jawBot = isFem ? 10.2 : (fShape === 2 ? 11.4 : (fShape === 3 ? 10.6 : 11.0));
+  const cheekF = isFem ? 6.8 : (fShape === 3 ? 7.7 : (fShape === 2 ? 6.7 : 7.2));
+  const cheekB = fShape === 3 ? 8.2 : (fShape === 2 ? 7.0 : 7.6);
+
+  for (let ly = -10.5; ly <= jawBot + 0.01; ly += step) {
+    const v = (ly + 10.5) / (jawBot + 10.5); // 0 top of skull .. 1 chin tip
+    let backW, frontW;
+    if (v < 0.48) {
+      const u = (0.48 - v) / 0.48;
+      const dome = Math.sqrt(Math.max(0, 1 - u * u * 0.88));
+      backW = cheekB * dome;
+      frontW = cheekF * dome;
+    } else {
+      const u = (v - 0.48) / 0.52; // 0 cheekbone -> 1 chin
+      const p = fShape === 3 ? 1.85 : (fShape === 1 ? 1.25 : (fShape === 2 ? 1.15 : 1.45));
+      const jawTap = Math.pow(Math.max(0, 1 - u), 1 / p);
+      backW = 2.2 + (cheekB - 2.2) * Math.pow(Math.max(0, 1 - u * 1.12), 0.72);
+      frontW = (isFem ? 2.2 : (fShape === 3 ? 3.4 : 2.6)) + (cheekF - 2.6) * jawTap;
+    }
+    for (let lx = -backW; lx <= frontW + 0.01; lx += step) {
+      const nx = lx < 0 ? lx / Math.max(1, backW) : lx / Math.max(1, frontW);
+      const lit = dir > 0 ? nx : -nx;
+      let sh = 0.40 - lit * 0.28 + (v - 0.35) * 0.24;
+      // Subtle eye-socket hollow
+      if (ly >= -2.2 && ly <= 0.8 && lx >= 0.5) sh += 0.14;
+      const idx = sh < 0.23 ? sR[0] : (sh < 0.52 ? sR[1] : (sh < 0.80 ? sR[2] : sR[3]));
+      put(lx, ly, idx);
+    }
+  }
+
+  // Subtle realistic 3/4 nose (only 2-2.5 px projection at bridge/tip, NEVER a huge cartoon beak!)
+  const nProj = isFem ? 8.2 : (nShape === 1 ? 9.0 : (nShape === 2 ? 8.8 : 8.5));
+  const nTipY = nShape === 1 ? 2.8 : (nShape === 3 ? 1.8 : 2.3);
+  drawSeg(6.4, -1.2, nProj - 0.5, nTipY, dir > 0 ? sR[0] : sR[1]);
+  fillOval(nProj - 1.1, nTipY + 0.2, 1.5, 1.3, sR, -0.08);
+  put(nProj - 1.4, nTipY + 1.3, sR[3]); // subtle nostril shadow
+
+  // Ear on side of head (-3.6, +1.5) + earring if in recipe
+  fillOval(-3.8, 1.6, 1.4, 2.3, sR, 0.16);
+  if (rec.earring && rec.earring !== "none") {
+    const eCol = rec.earring === "pearl" ? 75 : 152;
+    put(-3.8, 4.3, eCol);
+    if (fine) put(-3.8, 5.1, eCol);
+  }
+
+  // Age furrow & facial scar from recipe
+  if (rec.age >= 2 && fine) {
+    drawSeg(1.5, -4.5, 6.0, -4.5, sR[2]);
+    drawSeg(1.8, 3.0, 0.4, 5.8, sR[2]);
+  }
+  if (rec.scar === 1) drawSeg(1.2, -3.2, 2.8, 3.8, 136);
+  else if (rec.scar === 2) drawSeg(4.5, -2.8, 5.8, 3.6, 136);
+
+  // 3) Realistic 1-2 px 3/4 eyes + brows (near eye around x=2.5, far eye around x=6.2, y=-0.8)
+  if (fine) {
+    // Near eye: 3 px wide x 2 px tall (white sclera + dark pupil)
+    put(1.4, -0.8, 75); put(2.4, -0.8, 216); put(3.3, -0.8, 216);
+    put(1.5, -0.1, 74); put(2.4, -0.1, 216); put(3.2, -0.1, 75);
+    // Far eye: 2 px wide near nose bridge
+    put(5.5, -0.8, 75); put(6.4, -0.8, 216);
+    put(5.6, -0.1, 74); put(6.4, -0.1, 216);
+    // Brows (1-2 px clear skin gap above eyes!)
+    const browY = rec.mood === "fierce" ? -2.5 : -2.9;
+    drawSeg(0.8, browY - 0.3, 3.8, browY + (rec.mood === "fierce" ? 0.5 : 0), hR[3]);
+    drawSeg(5.0, browY + (rec.mood === "fierce" ? 0.4 : 0), 7.0, browY - 0.3, hR[3]);
+  } else {
+    put(2.0, -0.8, 75); put(3.6, -0.8, 216);
+    put(6.0, -0.8, 216);
+    put(1.8, -2.8, hR[3]); put(3.6, -2.8, hR[3]);
+  }
+
+  // Eye-patch from recipe (Algiers Reis, Wolf of Liguria, or rolled pirate captain)
+  if (rec.patch) {
+    drawSeg(-5.8, -3.6, 7.0, 0.2, 216);
+    fillOval(2.5, -0.6, 2.1, 1.7, blk, 0.2);
+  }
+
+  // 4) Hair styles from G7 recipe (0=short, 1=medium, 2=wavy, 3=Cossack oseledets, 4=receding, 5=braid, 6=Venetian raised coiffure, 7=female locks)
+  const darkLockR = rec.hairCol === "white" || rec.hairCol === "grey" ? G7_HAIR_RAMPS.darkBrn : hR;
+  if (!hideCrown) {
+    if (hair === 3) {
+      // Cossack shaved skull (clean smooth pate, NO bald-old-man fringe!) + bold sweeping oseledets forelock curl over brow & side!
+      drawSeg(-0.5, -10.6, 5.2, -9.2, darkLockR[1]);
+      fillOval(1.5, -9.8, 3.8, 1.9, hR, -0.08);
+      // Sweeping oseledets chub lock curling forward then drooping down past the temple/ear
+      fillOval(-1.8, -6.4, 2.4, 2.8, hR, 0.02);
+      fillOval(-3.4, -2.0, 1.9, 3.6, hR, 0.12);
+      drawSeg(2.8, -9.8, -2.2, -5.2, hR[3]);
+      drawSeg(-2.2, -5.2, -3.6, 1.8, hR[3]);
+    } else if (hair === 4) {
+      // Receding temples + back hair
+      fillOval(-5.8, -2.5, 2.6, 5.2, hR, 0.12);
+      fillOval(-3.5, -7.2, 3.8, 2.5, hR, 0.06);
+    } else if (hair === 6) {
+      // Venetian raised twin-horn female coiffure
+      fillOval(-2.2, -10.2, 4.2, 3.0, hR, -0.06);
+      fillOval(3.8, -10.0, 3.6, 2.8, hR, 0.04);
+      fillOval(-5.6, -2.5, 2.8, 6.2, hR, 0.10);
+    } else {
+      // Full natural crown & temple hair (0, 1, 2, 5, 7)
+      fillOval(-1.2, -8.6, 6.8, 3.2, hR, -0.04);
+      fillOval(3.2, -7.8, 3.8, 2.2, hR, -0.02);
+      const sideLen = (hair === 0) ? 4.2 : ((hair === 2 || isFem) ? 7.8 : 5.8);
+      fillOval(-5.8, -2.8 + sideLen * 0.25, 2.8, sideLen * 0.65, hR, 0.12);
+      if (isFem && hair === 7) {
+        // Wavy golden/auburn side tendril framing cheek
+        fillOval(-3.8, 4.2, 2.2, 4.5, hR, 0.04);
+      }
+    }
+  }
+
+  // 5) Proportional c.1600 facial hair matching G7 beard (0=clean, 1=spade, 2=pointed Van Dyke, 3=full rounded, 4=Cossack/Uskok moustache, 5=short jaw)
+  const jawDrop = openMouth ? 1.4 : 0;
+  if (beard === 1) {
+    // Spade beard + neat moustache
+    drawSeg(-2.2, 2.5, 0.5, 7.5 + jawDrop, hR[2]);
+    fillBox(0.2, 6.2 + jawDrop * 0.5, 7.2, 12.0 + jawDrop, hR, 0.06);
+    fillOval(3.8, 11.6 + jawDrop, 3.6, 1.9, hR, 0.12);
+    drawSeg(1.5, 4.6, 7.6, 4.8, hR[1]);
+  } else if (beard === 2) {
+    // Pointed Van Dyke chin tuft + neat upturned moustache
+    fillOval(5.0, 10.4 + jawDrop, 2.2, 2.4, hR, 0.08);
+    put(5.6, 12.6 + jawDrop, hR[2]);
+    drawSeg(1.8, 4.6, 5.2, 4.4, hR[1]);
+    drawSeg(5.2, 4.4, 7.8, 3.9, hR[1]);
+  } else if (beard === 3) {
+    // Full rounded c.1600 reis/patriarch beard following jaw
+    fillOval(-0.8, 6.8, 2.6, 4.2, hR, 0.14);
+    fillOval(3.4, 9.6 + jawDrop * 0.6, 4.8, 4.0, hR, 0.08);
+    drawSeg(1.0, 4.6, 7.8, 5.0, hR[1]);
+  } else if (beard === 4) {
+    // Cossack / Uskok / Maniot long sweeping warrior moustache wings (2 px thick with crisp dark lower edge, clean strong chin!)
+    fillOval(2.6, 4.9, 2.4, 1.1, hR, 0.02);
+    fillOval(6.6, 4.9, 2.1, 1.0, hR, 0.06);
+    drawSeg(1.2, 5.2, -1.6, 8.2, hR[1]);
+    drawSeg(1.8, 5.6, -1.0, 8.4, hR[3]);
+    drawSeg(7.6, 5.0, 9.2, 7.6, hR[2]);
+    drawSeg(7.2, 5.5, 8.8, 7.8, hR[3]);
+  } else if (beard === 5) {
+    // Short cropped jaw-hugging beard + neat moustache
+    drawSeg(-2.2, 3.8, 1.5, 9.8 + jawDrop, hR[2]);
+    fillOval(4.2, 9.8 + jawDrop, 3.4, 2.0, hR, 0.10);
+    drawSeg(2.0, 4.6, 7.5, 4.7, hR[1]);
+  }
+
+  // Mouth (subtle 1 px neutral lip line — soft warm rose on women, dark on men; 2 px open dark mouth when attacking!)
+  if (openMouth) {
+    put(4.2, 5.6, 216); put(5.2, 5.6, 216); put(6.2, 5.6, 216);
+    put(4.2, 6.5, 216); put(5.2, 6.5, 216); put(6.2, 6.5, 216);
+    if (fine) { put(4.8, 5.4, 75); put(5.8, 5.4, 75); }
+    drawSeg(3.8, 7.5, 6.2, 7.5, 135);
+  } else if (isFem) {
+    drawSeg(4.0, 5.8, 6.0, 5.8, 135);
+  } else {
+    drawSeg(3.6, 5.7, 6.5, 5.7, beard > 0 ? 216 : sR[3]);
+  }
+
+  // 6) Exact portrait headwear from rec.hat (beretta, cappello, kavuk/turban, burnous, greek_cap/kerchief, morion, tall_hat[_plume/_iberian], kalpak, hair_net, head_scarf_east, irish_kerchief, bare)
+  if (hat === "bare") {
+    return;
+  } else if (hat === "beretta_red" || hat === "beretta_black") {
+    const r = hat === "beretta_red" ? red : blk;
+    fillBox(-8.5, -10.5, 7.8, -6.2, r, 0.04);
+    fillBox(-10.2, -13.2, 9.2, -9.5, r, -0.06);
+    drawSeg(-8.2, -6.0, 7.8, -6.0, r[3]);
+  } else if (hat === "cappello_dark" || hat === "cappello_red") {
+    // Plain Venetian/Italian felt cappello matching G7 drawG7Headwear (NO feather unless tall_hat_plume!)
+    const r = hat === "cappello_red" ? red : blk;
+    fillOval(-0.4, -10.5, 7.6, 3.8, r, -0.04);
+    fillOval(0.2, -6.8, 11.8, 1.9, r, 0.05);
+  } else if (hat === "kavuk_white" || hat === "kavuk_striped" || hat === "turban_barbary") {
+    const innerR = hat === "turban_barbary" ? gold : red;
+    fillOval(-0.5, -13.5, 4.2, 3.5, innerR, -0.04);
+    fillOval(-3.8, -10.2, 6.2, 4.6, linen, -0.06);
+    fillOval(3.2, -10.0, 5.8, 4.4, linen, 0.06);
+    fillOval(-0.2, -8.8, 9.2, 3.8, cream, -0.02);
+    const stC = hat === "kavuk_striped" ? G7_CLOTH_RAMPS.teal[1] : linen[2];
+    drawSeg(-6.5, -11.5, 2.5, -6.5, stC);
+    drawSeg(5.5, -11.5, -2.0, -6.5, stC);
+    if (rec.role === "famous" || rec.role === "governor") {
+      fillOval(4.5, -9.5, 1.4, 1.6, gold, -0.1);
+      put(4.5, -9.5, red[1]);
+      if (fine) drawSeg(4.5, -11.0, 3.2, -16.0, 75);
+    }
+  } else if (hat === "burnous_hood" || hat === "hood") {
+    const r = hat === "burnous_hood" ? G7_CLOTH_RAMPS.haik : mainR;
+    fillOval(-1.8, -8.5, 8.8, 5.2, r, 0.02);
+    fillBox(-9.8, -8.0, -3.6, 11.0, r, 0.12);
+    drawSeg(-3.5, -5.5, 6.8, -5.8, r[3]);
+  } else if (hat === "greek_cap") {
+    fillOval(-0.6, -10.6, 7.2, 3.8, red, -0.05);
+    fillBox(-7.8, -8.2, 7.4, -5.6, blk, 0.06);
+  } else if (hat === "irish_kerchief") {
+    // Linen band across crown/brow leaving wavy hair visible at temples and sides (matches Grace O'Malley portrait!)
+    fillOval(-0.5, -10.4, 7.2, 2.8, linen, -0.04);
+    fillBox(-7.4, -8.8, 7.0, -6.2, linen, 0.02);
+    drawSeg(-7.2, -6.2, 6.8, -6.2, gold[1]);
+  } else if (hat === "greek_kerchief") {
+    const r = (rec.role === "pirate_chief" || rec.famousId) ? red : mainR;
+    fillOval(-0.5, -9.6, 7.6, 3.0, r, -0.04);
+    fillBox(-7.8, -8.4, 7.4, -5.8, r, 0.02);
+    // Knot & trailing tail at back of skull
+    fillOval(-9.2, -6.0, 2.2, 1.6, r, 0.10);
+    drawSeg(-9.2, -5.2, -12.8, -2.0, r[1]);
+  } else if (hat === "morion") {
+    fillBox(-2.8, -17.2, 2.2, -11.5, steel, -0.08);
+    fillOval(-0.2, -10.2, 7.8, 4.5, steel, -0.04);
+    drawSeg(-11.2, -7.8, -2.0, -5.6, steel[1]);
+    drawSeg(-2.0, -5.6, 10.8, -7.6, steel[0]);
+    drawSeg(-10.8, -6.8, 10.4, -6.6, steel[2]);
+  } else if (hat === "tall_hat" || hat === "tall_hat_plume" || hat === "tall_hat_iberian") {
+    const r = hat === "tall_hat_iberian" ? blk : (rec.mainCol === "black" ? blk : G7_CLOTH_RAMPS.leather);
+    fillBox(-6.6, -17.5, 6.2, -6.8, r, -0.04);
+    fillOval(0.0, -6.4, 12.2, 1.9, r, 0.04);
+    fillBox(-6.8, -8.6, 6.4, -6.8, gold, -0.05);
+    if (hat === "tall_hat_plume") {
+      // Prominent sweeping ostrich plume tucked into the hatband and rising above the brim (matches drawG7Headwear!)
+      const plR = rec.subNation === "dutch" ? G7_CLOTH_RAMPS.ochre : cream;
+      fillOval(-7.6, -13.2, 4.8, 2.6, plR, -0.12);
+      fillOval(-11.2, -11.0, 3.2, 2.0, plR, -0.06);
+      drawSeg(-3.5, -8.2, -12.8, -13.2, plR[0]);
+    }
+  } else if (hat === "kalpak" || hat === "kalpak_cossack") {
+    const crownR = hat === "kalpak_cossack" ? red : mainR;
+    fillOval(-1.5, -12.8, 6.8, 3.8, crownR, -0.05);
+    fillBox(-8.4, -9.6, 8.0, -5.2, fur, 0.04);
+  } else if (hat === "hair_net") {
+    drawSeg(-6.8, -7.8, 0.5, -10.2, gold[0]);
+    drawSeg(0.5, -10.2, 6.4, -7.8, gold[0]);
+    put(-3.5, -8.8, 75); put(0.5, -10.0, 75); put(4.2, -8.8, 75);
+  } else if (hat === "head_scarf_east") {
+    fillOval(-0.5, -10.5, 8.2, 3.8, mainR, -0.04);
+    fillBox(-8.0, -8.8, 7.6, -5.6, cream, -0.02);
+    drawSeg(-7.8, -6.0, 7.4, -6.0, gold[0]);
+    fillBox(-9.6, -6.2, -6.2, 3.5, mainR, 0.12);
+  }
+}
+
 // Snap small offscreen fencer canvas to PALETTE (no interior dither, optional 4x4 Bayer ONLY along narrow soft transitions)
 // and stamp a crisp 1 px dark silhouette outline (PALETTE[216]). Also caches the white hit-flash silhouette lazily.
 function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
@@ -32293,9 +32652,27 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   // 1) Snap to 256-entry PALETTE with pixelizeSprite (dither = false inside flat material ramps)
   pixelizeSprite(sctx, w, h, false, 0, 0, "day");
 
-  // 2) Add crisp 1 px dark silhouette outline (PALETTE[216]) + selective Bayer transition along interior shade seams
+  // 2) Stamp pixel-art 3/4 portrait head + headwear directly onto native pixel grid, then add 1 px dark silhouette outline (PALETTE[216])
   const img = sctx.getImageData(0, 0, w, h);
   const u32 = new Uint32Array(img.data.buffer);
+  if (costume.headRec) {
+    const dir = facing >= 0 ? 1 : -1;
+    const hvx = info._g8aHeadX != null ? info._g8aHeadX : 4.5;
+    const hvy = info._g8aHeadY != null ? info._g8aHeadY : -68.8;
+    const htilt = info._g8aHeadTilt || 0;
+    let lx = hvx, ly = hvy;
+    if (fallen) {
+      const ca = Math.cos(-1.15), sa = Math.sin(-1.15);
+      lx = hvx * ca - hvy * sa;
+      ly = hvx * sa + hvy * ca;
+    }
+    const headPxX = ax + lx * dir * vs;
+    const headPxY = ay + ly * vs;
+    const headRot = dir * (htilt + (fallen ? -1.15 : 0));
+    const pName = info.pose || "idle";
+    const openMouth = pName === "strike" || pName === "strikeHold" || pName === "attack" || pName === "win";
+    stampG8aPortraitHeadPixels(u32, w, h, headPxX, headPxY, facing, headRot, costume.headRec, fine, openMouth);
+  }
   const n = w * h;
   if (!g8aOutlineMaskPool || g8aOutlineMaskPool.length < n) {
     g8aOutlineMaskPool = new Uint8Array(Math.max(n, 540 * 420));
@@ -33922,13 +34299,16 @@ function buildG7PortraitRecipe(params) {
     age = 0;
   } else {
     const rAge = faceRng();
-    age = rAge < 0.25 ? 0 : (rAge < 0.80 ? 1 : 2);
+    // Active sea-raider cossacks/uskoks are mostly prime-age warriors so their oseledets & moustache read dark/rich
+    age = (culture === "cossack" || culture === "uskok")
+      ? (rAge < 0.35 ? 0 : (rAge < 0.94 ? 1 : 2))
+      : (rAge < 0.25 ? 0 : (rAge < 0.80 ? 1 : 2));
   }
 
   const hairPools = {
     northern: ["sandy", "auburn", "chestnut", "darkBrn"],
     uskok:    ["darkBrn", "chestnut", "black"],
-    cossack:  ["darkBrn", "black", "chestnut", "sandy"],
+    cossack:  ["darkBrn", "black", "chestnut"],
     venetian: gender === "f" ? ["sandy", "auburn", "chestnut", "darkBrn"] : ["darkBrn", "chestnut", "black", "auburn"], // Venetian biondo veneziano common on women!
     iberian:  ["black", "darkBrn", "chestnut"],
     greek:    ["black", "darkBrn", "chestnut"],
@@ -33937,7 +34317,7 @@ function buildG7PortraitRecipe(params) {
     barbary:  ["black", "darkBrn"]
   };
   let hairCol = pickF(hairPools[culture] || hairPools.venetian);
-  if (age === 2) hairCol = roleRng() < 0.55 ? "grey" : "white";
+  if (age === 2 && culture !== "cossack") hairCol = roleRng() < 0.55 ? "grey" : "white";
 
   // Hair: 0=short crop, 1=medium ear-length, 2=wavy shoulder, 3=cossack oseledets, 4=receding, 5=tied-back braid/knot, 6=raised Venetian/formal coiffure, 7=long wavy female locks
   let hair;

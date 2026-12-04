@@ -7249,6 +7249,10 @@ function startDuel(enemyRef) {
     const refCrew = Number(battleEnemy ? battleEnemy.crew : enemyRef && enemyRef.crew);
     enemyCrew = Number.isFinite(refCrew) && refCrew > 0 ? refCrew : Math.max(1, playerCrew);
   }
+  if (practice && !enemyShipType) {
+    const facList = SHIPYARD_LISTS[enemyFaction];
+    enemyShipType = (facList && facList[0]) || "galley";
+  }
   const totalCrew = playerCrew + enemyCrew;
   const crewShare = totalCrew > 0 ? playerCrew / totalCrew : 0.5;
   let enemyMax = 100;
@@ -7268,6 +7272,8 @@ function startDuel(enemyRef) {
     enemyShipType,
     enemyShipId: enemyRef && enemyRef.id ? enemyRef.id : 1,
     enemyIsMerchant: !!(enemyRef && enemyRef.isMerchant),
+    stage: "deck",
+    stageCulture: null,
     debugLabel: "",
     phase: "FIGHT",
     elapsed: 0,
@@ -30250,7 +30256,8 @@ function drawFencer(ctx, x, y, pose, costume) {
   const height = clampDuel(Math.round(info.height == null ? 1 : info.height), 0, 2);
   const pt = clampDuel(info.dur > 0 ? info.t / info.dur : 0, 0, 1);
   const facing = info.facing != null ? (info.facing >= 0 ? 1 : -1) : 1;
-  const fallen = !!info.fallen;
+  const fallStage = typeof info.fallen === "number" ? info.fallen : (info.fallen ? 2 : 0);
+  const fallAngle = fallStage === 1 ? -0.72 : (fallStage === 2 ? -1.32 : (fallStage === 3 ? -1.82 : (fallStage === 4 ? -1.54 : 0)));
   const isPixelPass = !!info.pixelPass;
   const isRetroPass = !!info.retroPass;
   const sunX = info.sunX != null ? info.sunX : 214;
@@ -30398,7 +30405,7 @@ function drawFencer(ctx, x, y, pose, costume) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(facing, 1);
-  if (fallen) ctx.rotate(-1.15);
+  if (fallAngle) ctx.rotate(fallAngle);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
@@ -31264,105 +31271,105 @@ function drawFencer(ctx, x, y, pose, costume) {
       ctx.fillRect(buckX + 0.8, buckY + 0.7, 1.4, 1.5);
     }
 
-    // 7. Collar: pleated Renaissance ruff, Northern/female falling linen collar, Maltese gorget, or Corsair/Maniot open collar
+    // 7. Collar: compact Renaissance collar/ruff, falling linen collar, Maltese gorget, or Corsair/Maniot open collar
     if (hasRuff) {
       const rx = neck.x + 0.2;
-      const ry = neck.y - 0.2;
+      const ry = neck.y + 0.35;
       ctx.fillStyle = c.shirt;
       ctx.strokeStyle = outline;
-      ctx.lineWidth = ow * 0.85;
+      ctx.lineWidth = thinOw;
       ctx.beginPath();
-      ctx.ellipse(rx, ry, 5.8, 2.3, 0.08, 0, Math.PI * 2);
+      ctx.ellipse(rx, ry, 3.35, 1.32, 0.06, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.save();
       ctx.beginPath();
-      ctx.ellipse(rx, ry, 5.5, 2.0, 0.08, 0, Math.PI * 2);
+      ctx.ellipse(rx, ry, 3.1, 1.1, 0.06, 0, Math.PI * 2);
       ctx.clip();
       ctx.fillStyle = c.shirtDark;
-      ctx.fillRect(sunSide > 0 ? rx - 6.5 : rx + 0.5, ry - 3, 6.0, 6);
+      ctx.fillRect(sunSide > 0 ? rx - 3.8 : rx + 0.3, ry - 2, 3.6, 4);
       ctx.strokeStyle = outline;
-      ctx.lineWidth = 0.38;
-      for (let i = -2; i <= 2; i++) {
+      ctx.lineWidth = 0.34;
+      for (let i = -1; i <= 1; i++) {
         ctx.beginPath();
-        ctx.arc(rx + i * 2.0, ry + 0.2, 0.95, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.arc(rx + i * 1.45, ry + 0.15, 0.65, Math.PI * 1.05, Math.PI * 1.95);
         ctx.stroke();
       }
       ctx.restore();
     } else if (hasFallingCollar) {
-      // Crisp c.1600 white linen falling collar over doublet shoulders
+      // Compact c.1600 white linen collar tucked cleanly at neck base
       ctx.fillStyle = c.shirt;
       ctx.strokeStyle = outline;
       ctx.lineWidth = thinOw;
       ctx.beginPath();
-      ctx.moveTo(neck.x - 4.6, neck.y + 0.4);
-      ctx.lineTo(neck.x + 0.4, neck.y + 2.4);
-      ctx.lineTo(neck.x - 1.2, neck.y + 4.0);
-      ctx.lineTo(neck.x - 5.2, neck.y + 2.0);
+      ctx.moveTo(neck.x - 2.8, neck.y + 0.3);
+      ctx.lineTo(neck.x + 0.2, neck.y + 1.6);
+      ctx.lineTo(neck.x - 0.8, neck.y + 2.6);
+      ctx.lineTo(neck.x - 3.2, neck.y + 1.4);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(neck.x + 2.0, neck.y + 0.2);
-      ctx.lineTo(neck.x + 5.8, neck.y + 1.8);
-      ctx.lineTo(neck.x + 4.4, neck.y + 3.8);
-      ctx.lineTo(neck.x + 1.6, neck.y + 2.2);
+      ctx.moveTo(neck.x + 1.5, neck.y + 0.2);
+      ctx.lineTo(neck.x + 3.5, neck.y + 1.2);
+      ctx.lineTo(neck.x + 2.6, neck.y + 2.4);
+      ctx.lineTo(neck.x + 1.2, neck.y + 1.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else if (isMalta) {
-      // Steel gorget rim at neck
+      // Compact steel gorget rim at neck
       ctx.fillStyle = c.armorLight;
       ctx.strokeStyle = outline;
       ctx.lineWidth = thinOw;
       ctx.beginPath();
-      ctx.ellipse(neck.x + 0.3, neck.y + 0.6, 4.5, 1.5, 0.06, 0, Math.PI * 2);
+      ctx.ellipse(neck.x + 0.2, neck.y + 0.55, 3.4, 1.2, 0.06, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else if (isCorsair || isManiot) {
-      // Open folded white shirt collar flaps
+      // Compact open white shirt collar flaps
       ctx.fillStyle = c.shirt;
       ctx.strokeStyle = outline;
       ctx.lineWidth = thinOw;
       ctx.beginPath();
-      ctx.moveTo(neck.x - 3.6, neck.y + 0.2);
-      ctx.lineTo(neck.x + 0.6, neck.y + 1.8);
-      ctx.lineTo(neck.x - 1.4, neck.y + 3.2);
-      ctx.lineTo(neck.x - 4.4, neck.y + 1.6);
+      ctx.moveTo(neck.x - 2.5, neck.y + 0.2);
+      ctx.lineTo(neck.x + 0.4, neck.y + 1.4);
+      ctx.lineTo(neck.x - 0.9, neck.y + 2.3);
+      ctx.lineTo(neck.x - 3.0, neck.y + 1.2);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(neck.x + 2.8, neck.y - 0.1);
-      ctx.lineTo(neck.x + 5.2, neck.y + 1.4);
-      ctx.lineTo(neck.x + 4.0, neck.y + 2.9);
-      ctx.lineTo(neck.x + 2.4, neck.y + 1.4);
+      ctx.moveTo(neck.x + 1.9, neck.y + 0.0);
+      ctx.lineTo(neck.x + 3.4, neck.y + 1.0);
+      ctx.lineTo(neck.x + 2.6, neck.y + 2.1);
+      ctx.lineTo(neck.x + 1.6, neck.y + 1.1);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
   }
 
-  // 8. Portrait-matched ~1/7 head (G8a pixel-art 3/4 portrait head renderer when isPixelPass, legacy fallback otherwise)
+  // 8. Portrait-matched ~1/5.5 head (G8b enlarged pixel-art 3/4 portrait head renderer when isPixelPass, legacy fallback otherwise)
   if (isPixelPass && c.headRec) {
     // Draw a realistic short neck (seated at head.y + 4.8 -> collar at neck.y) on the vector pass;
-    // the pixel-art 3/4 portrait head + headwear is stamped directly on the native pixel grid in buildG8aPixelFencerSprite!
+    // the ~33 px (Fine) / ~16.5 px (Retro) pixel-art 3/4 portrait head + headwear sits naturally on the neck!
     const isFemN = c.headRec.gender === "f" || c.gender === "f";
     ctx.save();
     ctx.translate(head.x, head.y + 4.8);
     ctx.rotate(headTilt);
     ctx.fillStyle = c.skinShade;
     ctx.beginPath();
-    ctx.moveTo(isFemN ? -1.8 : -2.3, 1.8);
-    ctx.lineTo(isFemN ? -2.0 : -2.6, 5.2);
-    ctx.quadraticCurveTo(0.2, 5.8, isFemN ? 1.9 : 2.3, 5.0);
-    ctx.lineTo(isFemN ? 1.6 : 1.9, 2.0);
+    ctx.moveTo(isFemN ? -1.9 : -2.4, 0.8);
+    ctx.lineTo(isFemN ? -2.1 : -2.7, 5.2);
+    ctx.quadraticCurveTo(0.2, 5.8, isFemN ? 2.0 : 2.4, 5.0);
+    ctx.lineTo(isFemN ? 1.7 : 2.0, 1.0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    info._g8aHeadX = head.x - 0.3;
-    info._g8aHeadY = head.y + 4.8;
+    info._g8aHeadX = head.x - 0.2;
+    info._g8aHeadY = head.y + 3.35;
     info._g8aHeadTilt = headTilt;
   } else {
     const rec = c.headRec || null;
@@ -32273,7 +32280,12 @@ function drawFencer(ctx, x, y, pose, costume) {
 
 // G8a pixel-art duel fencer sprite cache (LRU capped at 460 entries so all 446 duel pose keys stay 100% resident with pooled 2D canvases)
 const G8A_FENCER_CACHE = new Map();
-const G8A_FENCER_CACHE_MAX = 460;
+const G8A_FENCER_CACHE_MAX = 480;
+const G8A_CACHE_VER = "g8b1";
+function getG8bFallAngle(fallen) {
+  const st = typeof fallen === "number" ? fallen : (fallen ? 2 : 0);
+  return st === 1 ? -0.72 : (st === 2 ? -1.32 : (st === 3 ? -1.82 : (st === 4 ? -1.54 : 0)));
+}
 const G8A_CANVAS_POOL = [];
 let g8aScratchCanvas = null;
 let g8aScratchCtx = null;
@@ -32304,7 +32316,7 @@ function releaseAllG8aFencerCache() {
   G8A_FENCER_CACHE.clear();
 }
 
-// Dedicated pixel-art 3/4-view portrait head renderer (~1/7 body height: ~23-26 px tall in Fine, ~12-13 px in Retro)
+// Dedicated pixel-art 3/4-view portrait head renderer (~1/5.5 body height: ~32-34 px tall in Fine, ~16-17 px in Retro)
 // built directly from the fencer's G7 portrait recipe (face shape, skin ramp, age, hair+beard style & ramp, headwear, scar, patch, female coiffure).
 function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, fine, openMouth) {
   if (!rec || typeof G7_SKIN_RAMPS === "undefined") return;
@@ -32348,13 +32360,12 @@ function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, 
     }
   };
 
-  const step = fine ? 0.55 : 0.95;
+  const step = fine ? 0.52 : 0.92;
   const fillBox = (x0, y0, x1, y1, ramp, shBias) => {
     for (let ly = y0; ly <= y1 + 0.01; ly += step) {
       for (let lx = x0; lx <= x1 + 0.01; lx += step) {
-        // NW/sunset light: player (dir=+1) lit on front/top, shaded on back/bottom; enemy (dir=-1) lit on left/top!
         const lit = dir > 0 ? lx : -lx;
-        const sh = 0.42 - lit * 0.032 + (ly - y0) / Math.max(2, y1 - y0) * 0.28 + (shBias || 0);
+        const sh = 0.42 - lit * 0.024 + (ly - y0) / Math.max(2, y1 - y0) * 0.28 + (shBias || 0);
         const idx = sh < 0.24 ? ramp[0] : (sh < 0.52 ? ramp[1] : (sh < 0.78 ? ramp[2] : ramp[3]));
         put(lx, ly, idx);
       }
@@ -32385,18 +32396,23 @@ function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, 
 
   // 1) Back-of-neck / shoulder hair locks for long styles (2=wavy, 5=braid/knot, 7=flowing female waves)
   if (!hideCrown && (isFem || hair === 2 || hair === 7)) {
-    const lockBot = (isFem && hair === 7) ? 14.5 : (isFem ? 11.5 : 9.5);
-    fillOval(-6.8, 4.5, 3.2, lockBot * 0.55, hR, 0.16);
-    if (hair === 5) fillOval(-8.6, 2.5, 2.6, 2.8, hR, 0.08); // tied-back bun/knot
+    const lockBot = (isFem && hair === 7) ? 20.5 : (isFem ? 16.5 : 13.8);
+    fillOval(-9.8, 6.2, 4.6, lockBot * 0.55, hR, 0.16);
+    if (fine) {
+      drawSeg(-10.8, 1.5, -11.4, lockBot * 0.65, hR[3]);
+      drawSeg(-8.4, 2.0, -9.2, lockBot * 0.60, hR[0]);
+    }
+    if (hair === 5) fillOval(-12.2, 3.6, 3.6, 3.9, hR, 0.08);
   }
 
-  // 2) Realistic 3/4 cranium & face (~23 px tall in Fine: y = -11..+11.5, ~17 px wide: x = -8..+8.5)
-  const jawBot = isFem ? 10.2 : (fShape === 2 ? 11.4 : (fShape === 3 ? 10.6 : 11.0));
-  const cheekF = isFem ? 6.8 : (fShape === 3 ? 7.7 : (fShape === 2 ? 6.7 : 7.2));
-  const cheekB = fShape === 3 ? 8.2 : (fShape === 2 ? 7.0 : 7.6);
+  // 2) Enlarged ~1/5.5 3/4 cranium & face (~32-34 px tall in Fine: y = -15.4..+16.2, ~16-17 px in Retro)
+  const skullTop = -15.4;
+  const jawBot = isFem ? 14.8 : (fShape === 2 ? 16.4 : (fShape === 3 ? 15.4 : 15.9));
+  const cheekF = isFem ? 9.8 : (fShape === 3 ? 11.1 : (fShape === 2 ? 9.6 : 10.4));
+  const cheekB = fShape === 3 ? 11.8 : (fShape === 2 ? 10.1 : 10.9);
 
-  for (let ly = -10.5; ly <= jawBot + 0.01; ly += step) {
-    const v = (ly + 10.5) / (jawBot + 10.5); // 0 top of skull .. 1 chin tip
+  for (let ly = skullTop; ly <= jawBot + 0.01; ly += step) {
+    const v = (ly - skullTop) / (jawBot - skullTop); // 0 top of skull .. 1 chin tip
     let backW, frontW;
     if (v < 0.48) {
       const u = (0.48 - v) / 0.48;
@@ -32404,228 +32420,267 @@ function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, 
       backW = cheekB * dome;
       frontW = cheekF * dome;
     } else {
-      const u = (v - 0.48) / 0.52; // 0 cheekbone -> 1 chin
+      const u = (v - 0.48) / 0.52;
       const p = fShape === 3 ? 1.85 : (fShape === 1 ? 1.25 : (fShape === 2 ? 1.15 : 1.45));
       const jawTap = Math.pow(Math.max(0, 1 - u), 1 / p);
-      backW = 2.2 + (cheekB - 2.2) * Math.pow(Math.max(0, 1 - u * 1.12), 0.72);
-      frontW = (isFem ? 2.2 : (fShape === 3 ? 3.4 : 2.6)) + (cheekF - 2.6) * jawTap;
+      backW = 3.2 + (cheekB - 3.2) * Math.pow(Math.max(0, 1 - u * 1.12), 0.72);
+      frontW = (isFem ? 3.2 : (fShape === 3 ? 4.9 : 3.8)) + (cheekF - 3.8) * jawTap;
     }
     for (let lx = -backW; lx <= frontW + 0.01; lx += step) {
       const nx = lx < 0 ? lx / Math.max(1, backW) : lx / Math.max(1, frontW);
       const lit = dir > 0 ? nx : -nx;
       let sh = 0.40 - lit * 0.28 + (v - 0.35) * 0.24;
-      // Subtle eye-socket hollow
-      if (ly >= -2.2 && ly <= 0.8 && lx >= 0.5) sh += 0.14;
+      if (ly >= -3.2 && ly <= 1.2 && lx >= 0.8) sh += 0.14;
       const idx = sh < 0.23 ? sR[0] : (sh < 0.52 ? sR[1] : (sh < 0.80 ? sR[2] : sR[3]));
       put(lx, ly, idx);
     }
   }
 
-  // Subtle realistic 3/4 nose (only 2-2.5 px projection at bridge/tip, NEVER a huge cartoon beak!)
-  const nProj = isFem ? 8.2 : (nShape === 1 ? 9.0 : (nShape === 2 ? 8.8 : 8.5));
-  const nTipY = nShape === 1 ? 2.8 : (nShape === 3 ? 1.8 : 2.3);
-  drawSeg(6.4, -1.2, nProj - 0.5, nTipY, dir > 0 ? sR[0] : sR[1]);
-  fillOval(nProj - 1.1, nTipY + 0.2, 1.5, 1.3, sR, -0.08);
-  put(nProj - 1.4, nTipY + 1.3, sR[3]); // subtle nostril shadow
+  // Clearer 3/4 nose: bridge highlight, sculpted tip, alar wing & nostril crease
+  const nProj = isFem ? 11.8 : (nShape === 1 ? 13.0 : (nShape === 2 ? 12.7 : 12.3));
+  const nTipY = nShape === 1 ? 4.0 : (nShape === 3 ? 2.6 : 3.3);
+  drawSeg(9.0, -2.0, nProj - 0.6, nTipY, dir > 0 ? sR[0] : sR[1]);
+  if (fine) drawSeg(8.4, -1.6, nProj - 1.3, nTipY, sR[1]);
+  fillOval(nProj - 1.5, nTipY + 0.3, 2.1, 1.8, sR, -0.08);
+  if (fine) {
+    fillOval(nProj - 3.0, nTipY + 1.0, 1.4, 1.2, sR, 0.12); // alar wing
+    put(nProj - 1.2, nTipY - 0.2, sR[0]); // nose tip glint
+  }
+  put(nProj - 2.2, nTipY + 1.9, sR[3]);
+  if (fine) put(nProj - 1.4, nTipY + 1.8, sR[3]);
 
-  // Ear on side of head (-3.6, +1.5) + earring if in recipe
-  fillOval(-3.8, 1.6, 1.4, 2.3, sR, 0.16);
+  // Ear on side of head + earring if in recipe
+  fillOval(-5.5, 2.2, 2.0, 3.3, sR, 0.15);
+  if (fine) drawSeg(-5.5, 0.8, -5.5, 3.6, sR[3]);
   if (rec.earring && rec.earring !== "none") {
     const eCol = rec.earring === "pearl" ? 75 : 152;
-    put(-3.8, 4.3, eCol);
-    if (fine) put(-3.8, 5.1, eCol);
+    put(-5.5, 6.2, eCol);
+    if (fine) { put(-5.5, 7.2, eCol); put(-4.8, 6.8, eCol); }
   }
 
-  // Age furrow & facial scar from recipe
+  // Age furrows & facial scar
   if (rec.age >= 2 && fine) {
-    drawSeg(1.5, -4.5, 6.0, -4.5, sR[2]);
-    drawSeg(1.8, 3.0, 0.4, 5.8, sR[2]);
+    drawSeg(2.0, -6.6, 8.6, -6.6, sR[2]);
+    drawSeg(2.6, 4.4, 0.6, 8.4, sR[2]);
   }
-  if (rec.scar === 1) drawSeg(1.2, -3.2, 2.8, 3.8, 136);
-  else if (rec.scar === 2) drawSeg(4.5, -2.8, 5.8, 3.6, 136);
+  if (rec.scar === 1) drawSeg(1.8, -4.6, 4.0, 5.5, 136);
+  else if (rec.scar === 2) drawSeg(6.4, -4.0, 8.3, 5.2, 136);
 
-  // 3) Realistic 1-2 px 3/4 eyes + brows (near eye around x=2.5, far eye around x=6.2, y=-0.8)
+  // 3) Clearer 3/4 eyes + sculpted brows (2 px clear skin gap above upper lid!)
   if (fine) {
-    // Near eye: 3 px wide x 2 px tall (white sclera + dark pupil)
-    put(1.4, -0.8, 75); put(2.4, -0.8, 216); put(3.3, -0.8, 216);
-    put(1.5, -0.1, 74); put(2.4, -0.1, 216); put(3.2, -0.1, 75);
-    // Far eye: 2 px wide near nose bridge
-    put(5.5, -0.8, 75); put(6.4, -0.8, 216);
-    put(5.6, -0.1, 74); put(6.4, -0.1, 216);
-    // Brows (1-2 px clear skin gap above eyes!)
-    const browY = rec.mood === "fierce" ? -2.5 : -2.9;
-    drawSeg(0.8, browY - 0.3, 3.8, browY + (rec.mood === "fierce" ? 0.5 : 0), hR[3]);
-    drawSeg(5.0, browY + (rec.mood === "fierce" ? 0.4 : 0), 7.0, browY - 0.3, hR[3]);
+    // Near eye (~4x2.5 px: dark upper lash/lid, white sclera corners, 2x2 pupil/iris)
+    drawSeg(1.5, -2.0, 5.0, -1.9, 216);
+    put(1.5, -1.1, 75); put(2.4, -1.1, 75); put(3.4, -1.1, 216); put(4.3, -1.1, 216); put(5.1, -1.1, 74);
+    put(1.7, -0.2, 74); put(2.5, -0.2, 74); put(3.4, -0.2, 216); put(4.3, -0.2, 216); put(5.0, -0.2, sR[2]);
+    drawSeg(1.9, 0.6, 4.6, 0.6, sR[2]);
+    // Far eye (~3x2 px near nose bridge)
+    drawSeg(7.6, -1.9, 9.8, -1.8, 216);
+    put(7.6, -1.1, 75); put(8.5, -1.1, 216); put(9.4, -1.1, 216);
+    put(7.8, -0.2, 74); put(8.6, -0.2, 216); put(9.4, -0.2, sR[2]);
+    // Expressive 2-row eyebrows
+    const browY = rec.mood === "fierce" ? -3.8 : -4.4;
+    const tiltB = rec.mood === "fierce" ? 0.8 : 0.1;
+    drawSeg(0.9, browY - 0.4, 5.5, browY + tiltB, hR[3]);
+    drawSeg(1.2, browY - 1.1, 4.8, browY - 0.6 + tiltB, hR[2]);
+    drawSeg(7.2, browY + tiltB * 0.8, 10.2, browY - 0.4, hR[3]);
+    drawSeg(7.5, browY - 0.6 + tiltB * 0.8, 9.8, browY - 1.0, hR[2]);
   } else {
-    put(2.0, -0.8, 75); put(3.6, -0.8, 216);
-    put(6.0, -0.8, 216);
-    put(1.8, -2.8, hR[3]); put(3.6, -2.8, hR[3]);
+    put(2.2, -1.1, 75); put(3.9, -1.1, 216); put(4.9, -1.1, 216);
+    put(2.4, -0.1, 74); put(4.0, -0.1, 216);
+    put(7.8, -1.1, 75); put(9.0, -1.1, 216);
+    drawSeg(1.5, -4.0, 5.2, -3.8, hR[3]);
+    drawSeg(7.4, -3.8, 9.8, -4.0, hR[3]);
   }
 
-  // Eye-patch from recipe (Algiers Reis, Wolf of Liguria, or rolled pirate captain)
   if (rec.patch) {
-    drawSeg(-5.8, -3.6, 7.0, 0.2, 216);
-    fillOval(2.5, -0.6, 2.1, 1.7, blk, 0.2);
+    drawSeg(-8.4, -5.2, 10.1, 0.3, 216);
+    fillOval(3.5, -0.9, 3.0, 2.4, blk, 0.2);
   }
 
-  // 4) Hair styles from G7 recipe (0=short, 1=medium, 2=wavy, 3=Cossack oseledets, 4=receding, 5=braid, 6=Venetian raised coiffure, 7=female locks)
+  // 4) Hair styles from G7 recipe with strand highlights
   const darkLockR = rec.hairCol === "white" || rec.hairCol === "grey" ? G7_HAIR_RAMPS.darkBrn : hR;
   if (!hideCrown) {
     if (hair === 3) {
-      // Cossack shaved skull (clean smooth pate, NO bald-old-man fringe!) + bold sweeping oseledets forelock curl over brow & side!
-      drawSeg(-0.5, -10.6, 5.2, -9.2, darkLockR[1]);
-      fillOval(1.5, -9.8, 3.8, 1.9, hR, -0.08);
-      // Sweeping oseledets chub lock curling forward then drooping down past the temple/ear
-      fillOval(-1.8, -6.4, 2.4, 2.8, hR, 0.02);
-      fillOval(-3.4, -2.0, 1.9, 3.6, hR, 0.12);
-      drawSeg(2.8, -9.8, -2.2, -5.2, hR[3]);
-      drawSeg(-2.2, -5.2, -3.6, 1.8, hR[3]);
+      drawSeg(-0.8, -15.4, 7.5, -13.3, darkLockR[1]);
+      fillOval(2.2, -14.2, 5.4, 2.7, hR, -0.08);
+      fillOval(-2.6, -9.2, 3.4, 4.0, hR, 0.02);
+      fillOval(-4.9, -2.8, 2.7, 5.2, hR, 0.12);
+      drawSeg(4.0, -14.2, -3.2, -7.5, hR[3]);
+      drawSeg(-3.2, -7.5, -5.2, 2.6, hR[3]);
+      if (fine) drawSeg(2.8, -14.5, -2.4, -7.8, hR[0]);
     } else if (hair === 4) {
-      // Receding temples + back hair
-      fillOval(-5.8, -2.5, 2.6, 5.2, hR, 0.12);
-      fillOval(-3.5, -7.2, 3.8, 2.5, hR, 0.06);
+      fillOval(-8.4, -3.6, 3.8, 7.5, hR, 0.12);
+      fillOval(-5.0, -10.4, 5.5, 3.6, hR, 0.06);
     } else if (hair === 6) {
-      // Venetian raised twin-horn female coiffure
-      fillOval(-2.2, -10.2, 4.2, 3.0, hR, -0.06);
-      fillOval(3.8, -10.0, 3.6, 2.8, hR, 0.04);
-      fillOval(-5.6, -2.5, 2.8, 6.2, hR, 0.10);
+      fillOval(-3.2, -14.8, 6.0, 4.3, hR, -0.06);
+      fillOval(5.5, -14.5, 5.2, 4.0, hR, 0.04);
+      fillOval(-8.1, -3.6, 4.0, 9.0, hR, 0.10);
     } else {
-      // Full natural crown & temple hair (0, 1, 2, 5, 7)
-      fillOval(-1.2, -8.6, 6.8, 3.2, hR, -0.04);
-      fillOval(3.2, -7.8, 3.8, 2.2, hR, -0.02);
-      const sideLen = (hair === 0) ? 4.2 : ((hair === 2 || isFem) ? 7.8 : 5.8);
-      fillOval(-5.8, -2.8 + sideLen * 0.25, 2.8, sideLen * 0.65, hR, 0.12);
+      fillOval(-1.7, -12.5, 9.8, 4.6, hR, -0.04);
+      fillOval(4.6, -11.3, 5.5, 3.2, hR, -0.02);
+      const sideLen = (hair === 0) ? 6.0 : ((hair === 2 || isFem) ? 11.2 : 8.4);
+      fillOval(-8.4, -4.0 + sideLen * 0.25, 4.0, sideLen * 0.65, hR, 0.12);
+      if (fine) {
+        drawSeg(-6.5, -13.5, 2.0, -11.8, hR[0]);
+        drawSeg(-8.8, -5.0, -8.2, 2.2, hR[3]);
+      }
       if (isFem && hair === 7) {
-        // Wavy golden/auburn side tendril framing cheek
-        fillOval(-3.8, 4.2, 2.2, 4.5, hR, 0.04);
+        fillOval(-5.5, 6.0, 3.2, 6.5, hR, 0.04);
+        if (fine) drawSeg(-5.2, 2.5, -5.8, 10.5, hR[0]);
       }
     }
   }
 
-  // 5) Proportional c.1600 facial hair matching G7 beard (0=clean, 1=spade, 2=pointed Van Dyke, 3=full rounded, 4=Cossack/Uskok moustache, 5=short jaw)
-  const jawDrop = openMouth ? 1.4 : 0;
+  // 5) Proportional c.1600 facial hair with distinct strand texture (0=clean, 1=spade, 2=pointed Van Dyke, 3=full rounded, 4=Cossack/Uskok moustache, 5=short jaw)
+  const jawDrop = openMouth ? 2.0 : 0;
   if (beard === 1) {
-    // Spade beard + neat moustache
-    drawSeg(-2.2, 2.5, 0.5, 7.5 + jawDrop, hR[2]);
-    fillBox(0.2, 6.2 + jawDrop * 0.5, 7.2, 12.0 + jawDrop, hR, 0.06);
-    fillOval(3.8, 11.6 + jawDrop, 3.6, 1.9, hR, 0.12);
-    drawSeg(1.5, 4.6, 7.6, 4.8, hR[1]);
+    // Spade beard + neat moustache + vertical hair strands
+    drawSeg(-3.2, 3.6, 0.8, 10.8 + jawDrop, hR[2]);
+    fillBox(0.3, 9.0 + jawDrop * 0.5, 10.4, 17.2 + jawDrop, hR, 0.06);
+    fillOval(5.5, 16.8 + jawDrop, 5.2, 2.7, hR, 0.12);
+    drawSeg(2.2, 6.6, 11.0, 6.9, hR[1]);
+    drawSeg(2.0, 7.3, 10.8, 7.6, hR[2]);
+    if (fine) {
+      drawSeg(2.4, 10.0, 2.8, 17.6 + jawDrop, hR[3]);
+      drawSeg(4.8, 9.8, 5.2, 18.2 + jawDrop, hR[0]);
+      drawSeg(7.2, 9.8, 7.5, 18.0 + jawDrop, hR[3]);
+      drawSeg(8.8, 10.2, 9.0, 17.2 + jawDrop, hR[1]);
+    }
   } else if (beard === 2) {
-    // Pointed Van Dyke chin tuft + neat upturned moustache
-    fillOval(5.0, 10.4 + jawDrop, 2.2, 2.4, hR, 0.08);
-    put(5.6, 12.6 + jawDrop, hR[2]);
-    drawSeg(1.8, 4.6, 5.2, 4.4, hR[1]);
-    drawSeg(5.2, 4.4, 7.8, 3.9, hR[1]);
+    // Pointed Van Dyke chin tuft + upturned moustache + strand highlight
+    fillOval(7.2, 15.0 + jawDrop, 3.2, 3.5, hR, 0.08);
+    put(8.0, 18.2 + jawDrop, hR[2]);
+    drawSeg(2.6, 6.7, 7.5, 6.4, hR[1]);
+    drawSeg(7.5, 6.4, 11.2, 5.6, hR[1]);
+    if (fine) {
+      drawSeg(2.8, 7.3, 10.8, 6.4, hR[3]);
+      drawSeg(6.6, 12.6 + jawDrop, 7.4, 17.5 + jawDrop, hR[0]);
+      drawSeg(8.2, 12.8 + jawDrop, 8.4, 17.6 + jawDrop, hR[3]);
+    }
   } else if (beard === 3) {
-    // Full rounded c.1600 reis/patriarch beard following jaw
-    fillOval(-0.8, 6.8, 2.6, 4.2, hR, 0.14);
-    fillOval(3.4, 9.6 + jawDrop * 0.6, 4.8, 4.0, hR, 0.08);
-    drawSeg(1.0, 4.6, 7.8, 5.0, hR[1]);
+    // Full rounded c.1600 reis/patriarch beard with flowing strand lines
+    fillOval(-1.2, 9.8, 3.8, 6.0, hR, 0.14);
+    fillOval(4.9, 13.8 + jawDrop * 0.6, 6.9, 5.8, hR, 0.08);
+    drawSeg(1.5, 6.6, 11.2, 7.2, hR[1]);
+    drawSeg(1.5, 7.4, 11.0, 8.0, hR[2]);
+    if (fine) {
+      drawSeg(0.5, 9.8, 1.8, 17.5 + jawDrop * 0.6, hR[3]);
+      drawSeg(3.2, 10.2, 4.0, 18.6 + jawDrop * 0.6, hR[0]);
+      drawSeg(5.8, 10.2, 6.4, 18.8 + jawDrop * 0.6, hR[3]);
+      drawSeg(8.2, 10.4, 8.8, 18.2 + jawDrop * 0.6, hR[0]);
+      drawSeg(10.0, 11.0, 10.2, 16.8 + jawDrop * 0.6, hR[3]);
+    }
   } else if (beard === 4) {
-    // Cossack / Uskok / Maniot long sweeping warrior moustache wings (2 px thick with crisp dark lower edge, clean strong chin!)
-    fillOval(2.6, 4.9, 2.4, 1.1, hR, 0.02);
-    fillOval(6.6, 4.9, 2.1, 1.0, hR, 0.06);
-    drawSeg(1.2, 5.2, -1.6, 8.2, hR[1]);
-    drawSeg(1.8, 5.6, -1.0, 8.4, hR[3]);
-    drawSeg(7.6, 5.0, 9.2, 7.6, hR[2]);
-    drawSeg(7.2, 5.5, 8.8, 7.8, hR[3]);
+    // Cossack / Uskok / Maniot sweeping warrior moustache wings with strand highlights
+    fillOval(3.8, 7.1, 3.5, 1.5, hR, 0.02);
+    fillOval(9.5, 7.1, 3.0, 1.4, hR, 0.06);
+    drawSeg(1.7, 7.5, -2.3, 11.8, hR[1]);
+    drawSeg(2.6, 8.1, -1.4, 12.1, hR[3]);
+    drawSeg(10.9, 7.2, 13.2, 11.0, hR[2]);
+    drawSeg(10.4, 7.9, 12.7, 11.3, hR[3]);
+    if (fine) drawSeg(2.8, 6.8, 0.2, 9.8, hR[0]);
   } else if (beard === 5) {
-    // Short cropped jaw-hugging beard + neat moustache
-    drawSeg(-2.2, 3.8, 1.5, 9.8 + jawDrop, hR[2]);
-    fillOval(4.2, 9.8 + jawDrop, 3.4, 2.0, hR, 0.10);
-    drawSeg(2.0, 4.6, 7.5, 4.7, hR[1]);
+    // Short cropped jaw-hugging beard + neat moustache + short strands
+    drawSeg(-3.2, 5.5, 2.2, 14.2 + jawDrop, hR[2]);
+    fillOval(6.0, 14.2 + jawDrop, 4.9, 2.9, hR, 0.10);
+    drawSeg(2.9, 6.7, 10.8, 6.8, hR[1]);
+    if (fine) {
+      drawSeg(3.8, 12.4 + jawDrop, 4.2, 16.4 + jawDrop, hR[3]);
+      drawSeg(6.2, 12.2 + jawDrop, 6.5, 16.6 + jawDrop, hR[0]);
+      drawSeg(8.4, 12.4 + jawDrop, 8.6, 16.2 + jawDrop, hR[3]);
+    }
   }
 
-  // Mouth (subtle 1 px neutral lip line — soft warm rose on women, dark on men; 2 px open dark mouth when attacking!)
+  // Mouth (clear 2-row sculpted lips; open shouting mouth with upper teeth glint when attacking!)
   if (openMouth) {
-    put(4.2, 5.6, 216); put(5.2, 5.6, 216); put(6.2, 5.6, 216);
-    put(4.2, 6.5, 216); put(5.2, 6.5, 216); put(6.2, 6.5, 216);
-    if (fine) { put(4.8, 5.4, 75); put(5.8, 5.4, 75); }
-    drawSeg(3.8, 7.5, 6.2, 7.5, 135);
+    fillBox(5.6, 8.0, 9.2, 9.9, blk, 0.35);
+    if (fine) {
+      drawSeg(6.0, 7.9, 8.8, 7.9, 75); // upper teeth glint
+      drawSeg(5.4, 10.4, 9.0, 10.4, 135);
+    }
   } else if (isFem) {
-    drawSeg(4.0, 5.8, 6.0, 5.8, 135);
+    drawSeg(5.4, 8.3, 8.8, 8.3, 135);
+    if (fine) drawSeg(5.8, 9.1, 8.4, 9.1, 138);
   } else {
-    drawSeg(3.6, 5.7, 6.5, 5.7, beard > 0 ? 216 : sR[3]);
+    drawSeg(5.0, 8.2, 9.4, 8.2, beard > 0 ? 216 : sR[3]);
+    if (fine && beard === 0) drawSeg(5.6, 9.2, 8.6, 9.2, sR[2]);
   }
 
-  // 6) Exact portrait headwear from rec.hat (beretta, cappello, kavuk/turban, burnous, greek_cap/kerchief, morion, tall_hat[_plume/_iberian], kalpak, hair_net, head_scarf_east, irish_kerchief, bare)
+  // 6) Exact portrait headwear scaled proportionately to the ~33 px head
   if (hat === "bare") {
     return;
   } else if (hat === "beretta_red" || hat === "beretta_black") {
     const r = hat === "beretta_red" ? red : blk;
-    fillBox(-8.5, -10.5, 7.8, -6.2, r, 0.04);
-    fillBox(-10.2, -13.2, 9.2, -9.5, r, -0.06);
-    drawSeg(-8.2, -6.0, 7.8, -6.0, r[3]);
+    fillBox(-12.2, -15.2, 11.2, -8.9, r, 0.04);
+    fillBox(-14.6, -19.0, 13.2, -13.6, r, -0.06);
+    drawSeg(-11.8, -8.6, 11.2, -8.6, r[3]);
   } else if (hat === "cappello_dark" || hat === "cappello_red") {
-    // Plain Venetian/Italian felt cappello matching G7 drawG7Headwear (NO feather unless tall_hat_plume!)
     const r = hat === "cappello_red" ? red : blk;
-    fillOval(-0.4, -10.5, 7.6, 3.8, r, -0.04);
-    fillOval(0.2, -6.8, 11.8, 1.9, r, 0.05);
+    fillOval(-0.6, -15.2, 10.9, 5.5, r, -0.04);
+    fillOval(0.3, -9.8, 16.8, 2.7, r, 0.05);
   } else if (hat === "kavuk_white" || hat === "kavuk_striped" || hat === "turban_barbary") {
     const innerR = hat === "turban_barbary" ? gold : red;
-    fillOval(-0.5, -13.5, 4.2, 3.5, innerR, -0.04);
-    fillOval(-3.8, -10.2, 6.2, 4.6, linen, -0.06);
-    fillOval(3.2, -10.0, 5.8, 4.4, linen, 0.06);
-    fillOval(-0.2, -8.8, 9.2, 3.8, cream, -0.02);
+    fillOval(-0.7, -19.4, 6.0, 5.0, innerR, -0.04);
+    fillOval(-5.4, -14.6, 8.9, 6.6, linen, -0.06);
+    fillOval(4.6, -14.4, 8.3, 6.3, linen, 0.06);
+    fillOval(-0.3, -12.6, 13.2, 5.5, cream, -0.02);
     const stC = hat === "kavuk_striped" ? G7_CLOTH_RAMPS.teal[1] : linen[2];
-    drawSeg(-6.5, -11.5, 2.5, -6.5, stC);
-    drawSeg(5.5, -11.5, -2.0, -6.5, stC);
+    drawSeg(-9.4, -16.6, 3.6, -9.4, stC);
+    drawSeg(7.9, -16.6, -2.9, -9.4, stC);
+    if (fine) drawSeg(-5.0, -17.2, 5.5, -10.8, cream[0]);
     if (rec.role === "famous" || rec.role === "governor") {
-      fillOval(4.5, -9.5, 1.4, 1.6, gold, -0.1);
-      put(4.5, -9.5, red[1]);
-      if (fine) drawSeg(4.5, -11.0, 3.2, -16.0, 75);
+      fillOval(6.4, -13.6, 2.0, 2.3, gold, -0.1);
+      put(6.4, -13.6, red[1]);
+      if (fine) drawSeg(6.4, -15.8, 4.6, -22.8, 75);
     }
   } else if (hat === "burnous_hood" || hat === "hood") {
     const r = hat === "burnous_hood" ? G7_CLOTH_RAMPS.haik : mainR;
-    fillOval(-1.8, -8.5, 8.8, 5.2, r, 0.02);
-    fillBox(-9.8, -8.0, -3.6, 11.0, r, 0.12);
-    drawSeg(-3.5, -5.5, 6.8, -5.8, r[3]);
+    fillOval(-2.6, -12.2, 12.6, 7.5, r, 0.02);
+    fillBox(-14.0, -11.5, -5.2, 15.8, r, 0.12);
+    drawSeg(-5.0, -7.9, 9.8, -8.3, r[3]);
   } else if (hat === "greek_cap") {
-    fillOval(-0.6, -10.6, 7.2, 3.8, red, -0.05);
-    fillBox(-7.8, -8.2, 7.4, -5.6, blk, 0.06);
+    fillOval(-0.9, -15.2, 10.4, 5.5, red, -0.05);
+    fillBox(-11.2, -11.8, 10.6, -8.0, blk, 0.06);
   } else if (hat === "irish_kerchief") {
-    // Linen band across crown/brow leaving wavy hair visible at temples and sides (matches Grace O'Malley portrait!)
-    fillOval(-0.5, -10.4, 7.2, 2.8, linen, -0.04);
-    fillBox(-7.4, -8.8, 7.0, -6.2, linen, 0.02);
-    drawSeg(-7.2, -6.2, 6.8, -6.2, gold[1]);
+    fillOval(-0.7, -15.0, 10.4, 4.0, linen, -0.04);
+    fillBox(-10.6, -12.6, 10.1, -8.9, linen, 0.02);
+    drawSeg(-10.4, -8.9, 9.8, -8.9, gold[1]);
   } else if (hat === "greek_kerchief") {
     const r = (rec.role === "pirate_chief" || rec.famousId) ? red : mainR;
-    fillOval(-0.5, -9.6, 7.6, 3.0, r, -0.04);
-    fillBox(-7.8, -8.4, 7.4, -5.8, r, 0.02);
-    // Knot & trailing tail at back of skull
-    fillOval(-9.2, -6.0, 2.2, 1.6, r, 0.10);
-    drawSeg(-9.2, -5.2, -12.8, -2.0, r[1]);
+    fillOval(-0.7, -13.8, 10.9, 4.3, r, -0.04);
+    fillBox(-11.2, -12.1, 10.6, -8.3, r, 0.02);
+    fillOval(-13.2, -8.6, 3.2, 2.3, r, 0.10);
+    drawSeg(-13.2, -7.5, -18.2, -2.8, r[1]);
   } else if (hat === "morion") {
-    fillBox(-2.8, -17.2, 2.2, -11.5, steel, -0.08);
-    fillOval(-0.2, -10.2, 7.8, 4.5, steel, -0.04);
-    drawSeg(-11.2, -7.8, -2.0, -5.6, steel[1]);
-    drawSeg(-2.0, -5.6, 10.8, -7.6, steel[0]);
-    drawSeg(-10.8, -6.8, 10.4, -6.6, steel[2]);
+    fillBox(-4.0, -24.4, 3.2, -16.5, steel, -0.08);
+    fillOval(-0.3, -14.6, 11.2, 6.5, steel, -0.04);
+    drawSeg(-16.0, -11.2, -2.9, -8.0, steel[1]);
+    drawSeg(-2.9, -8.0, 15.5, -10.9, steel[0]);
+    drawSeg(-15.5, -9.8, 14.9, -9.5, steel[2]);
   } else if (hat === "tall_hat" || hat === "tall_hat_plume" || hat === "tall_hat_iberian") {
     const r = hat === "tall_hat_iberian" ? blk : (rec.mainCol === "black" ? blk : G7_CLOTH_RAMPS.leather);
-    fillBox(-6.6, -17.5, 6.2, -6.8, r, -0.04);
-    fillOval(0.0, -6.4, 12.2, 1.9, r, 0.04);
-    fillBox(-6.8, -8.6, 6.4, -6.8, gold, -0.05);
+    fillBox(-9.5, -24.8, 8.9, -9.8, r, -0.04);
+    fillOval(0.0, -9.2, 17.4, 2.7, r, 0.04);
+    fillBox(-9.8, -12.4, 9.2, -9.8, gold, -0.05);
     if (hat === "tall_hat_plume") {
-      // Prominent sweeping ostrich plume tucked into the hatband and rising above the brim (matches drawG7Headwear!)
       const plR = rec.subNation === "dutch" ? G7_CLOTH_RAMPS.ochre : cream;
-      fillOval(-7.6, -13.2, 4.8, 2.6, plR, -0.12);
-      fillOval(-11.2, -11.0, 3.2, 2.0, plR, -0.06);
-      drawSeg(-3.5, -8.2, -12.8, -13.2, plR[0]);
+      fillOval(-10.9, -19.0, 6.9, 3.7, plR, -0.12);
+      fillOval(-16.0, -15.8, 4.6, 2.9, plR, -0.06);
+      drawSeg(-5.0, -11.8, -18.2, -19.0, plR[0]);
     }
   } else if (hat === "kalpak" || hat === "kalpak_cossack") {
     const crownR = hat === "kalpak_cossack" ? red : mainR;
-    fillOval(-1.5, -12.8, 6.8, 3.8, crownR, -0.05);
-    fillBox(-8.4, -9.6, 8.0, -5.2, fur, 0.04);
+    fillOval(-2.2, -18.4, 9.8, 5.5, crownR, -0.05);
+    fillBox(-12.1, -13.8, 11.5, -7.5, fur, 0.04);
   } else if (hat === "hair_net") {
-    drawSeg(-6.8, -7.8, 0.5, -10.2, gold[0]);
-    drawSeg(0.5, -10.2, 6.4, -7.8, gold[0]);
-    put(-3.5, -8.8, 75); put(0.5, -10.0, 75); put(4.2, -8.8, 75);
+    drawSeg(-9.8, -11.2, 0.7, -14.6, gold[0]);
+    drawSeg(0.7, -14.6, 9.2, -11.2, gold[0]);
+    put(-5.0, -12.6, 75); put(0.7, -14.4, 75); put(6.0, -12.6, 75);
   } else if (hat === "head_scarf_east") {
-    fillOval(-0.5, -10.5, 8.2, 3.8, mainR, -0.04);
-    fillBox(-8.0, -8.8, 7.6, -5.6, cream, -0.02);
-    drawSeg(-7.8, -6.0, 7.4, -6.0, gold[0]);
-    fillBox(-9.6, -6.2, -6.2, 3.5, mainR, 0.12);
+    fillOval(-0.7, -15.1, 11.8, 5.5, mainR, -0.04);
+    fillBox(-11.5, -12.6, 10.9, -8.0, cream, -0.02);
+    drawSeg(-11.2, -8.6, 10.6, -8.6, gold[0]);
+    fillBox(-13.8, -8.9, -8.9, 5.0, mainR, 0.12);
   }
 }
 
@@ -32634,11 +32689,12 @@ function stampG8aPortraitHeadPixels(u32, w, h, cxPx, cyPx, facing, rotRad, rec, 
 function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   const s = fine ? 1.0 : 0.5;
   const vs = VIEW_SCALE * s;
-  // Local logical bounds around feet (0, 0): standing [-42..72] x [-96..6]; fallen rotated -1.15 rad [-98..46] x [-72..42]
-  const lx0 = fallen ? -98 : -42;
-  const lx1 = fallen ? 46 : 72;
-  const ly0 = fallen ? -72 : -96;
-  const ly1 = fallen ? 42 : 6;
+  const fallAng = getG8bFallAngle(fallen);
+  // Local logical bounds around feet (0, 0) with full headroom for ~33 px G8b heads, tall hats/plumes, and all 4 backward fall angles
+  const lx0 = fallAng ? -108 : -46;
+  const lx1 = fallAng ? 54 : 74;
+  const ly0 = fallAng ? -86 : -104;
+  const ly1 = fallAng ? 56 : 6;
   const w = Math.max(16, Math.ceil((lx1 - lx0) * vs) + 6);
   const h = Math.max(16, Math.ceil((ly1 - ly0) * vs) + 6);
   const ax = Math.round((facing >= 0 ? -lx0 : lx1) * vs) + 3;
@@ -32647,8 +32703,8 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   // Rasterize & read back on a shared willReadFrequently scratch surface, then store into a pure GPU-backed sprite canvas!
   if (!g8aScratchCanvas || g8aScratchCanvas.width < w || g8aScratchCanvas.height < h) {
     g8aScratchCanvas = document.createElement("canvas");
-    g8aScratchCanvas.width = Math.max(w, 540);
-    g8aScratchCanvas.height = Math.max(h, 420);
+    g8aScratchCanvas.width = Math.max(w, 600);
+    g8aScratchCanvas.height = Math.max(h, 520);
     g8aScratchCtx = g8aScratchCanvas.getContext("2d", { willReadFrequently: true });
   }
   const sctx = g8aScratchCtx;
@@ -32697,17 +32753,17 @@ function buildG8aPixelFencerSprite(info, costume, facing, fallen, fine) {
   if (costume.headRec) {
     const dir = facing >= 0 ? 1 : -1;
     const hvx = info._g8aHeadX != null ? info._g8aHeadX : 4.5;
-    const hvy = info._g8aHeadY != null ? info._g8aHeadY : -68.8;
+    const hvy = info._g8aHeadY != null ? info._g8aHeadY : -67.25;
     const htilt = info._g8aHeadTilt || 0;
     let lx = hvx, ly = hvy;
-    if (fallen) {
-      const ca = Math.cos(-1.15), sa = Math.sin(-1.15);
+    if (fallAng) {
+      const ca = Math.cos(fallAng), sa = Math.sin(fallAng);
       lx = hvx * ca - hvy * sa;
       ly = hvx * sa + hvy * ca;
     }
     const headPxX = ax + lx * dir * vs;
     const headPxY = ay + ly * vs;
-    const headRot = dir * (htilt + (fallen ? -1.15 : 0));
+    const headRot = dir * (htilt + fallAng);
     const pName = info.pose || "idle";
     const openMouth = pName === "strike" || pName === "strikeHold" || pName === "attack" || pName === "win";
     stampG8aPortraitHeadPixels(u32, w, h, headPxX, headPxY, facing, headRot, costume.headRec, fine, openMouth);
@@ -32873,8 +32929,9 @@ function queueDuelFencerPrewarm(duel) {
   ];
   const pushJob = (fg, pName, h, qPt, fallen) => {
     const cid = fg.cost.id || fg.cost.kind;
-    const key = `${cid}|${fg.facing}|${pName}|${h}|${qPt}|${fallen ? 1 : 0}|${mode}`;
-    G8A_PREWARM_QUEUE.push({ f: fg.f, cost: fg.cost, facing: fg.facing, pName, h, qPt, fallen, key, fine });
+    const fBit = typeof fallen === "number" ? fallen : (fallen ? 2 : 0);
+    const key = `${G8A_CACHE_VER}|${cid}|${fg.facing}|${pName}|${h}|${qPt}|${fBit}|${mode}`;
+    G8A_PREWARM_QUEUE.push({ f: fg.f, cost: fg.cost, facing: fg.facing, pName, h, qPt, fallen: fBit, key, fine });
   };
 
   // Priority 1: Anchor idle qPt=0 at mid/high/low guard so frame 1 has an immediate cached sprite!
@@ -32903,19 +32960,23 @@ function queueDuelFencerPrewarm(duel) {
       for (const p of clipsEnemy)  pushJob(fighters[1], p, h, q, false);
     }
   }
-  // Priority 5: End-of-duel outcomes (win, kneel, fall upright recoil + fallen rotated)
+  // Priority 5: End-of-duel outcomes (win, kneel, fall upright + 4 backward rotation stages for rail & ground)
   for (const fg of fighters) {
-    pushJob(fg, "win", 1, 0, false);
+    pushJob(fg, "win", 1, 0, 0);
     for (let h = 0; h < 3; h++) {
-      pushJob(fg, "kneel", h, 0, false);
-      pushJob(fg, "fall", h, 0, false);
-      pushJob(fg, "fall", h, 0, true);
+      pushJob(fg, "kneel", h, 0, 0);
+      pushJob(fg, "fall", h, 0, 0);
+      pushJob(fg, "fall", h, 0, 2);
+    }
+    for (const fb of [1, 3, 4]) {
+      pushJob(fg, "fall", 1, 0, fb);
     }
   }
 
   const perFencer = Math.round(G8A_PREWARM_QUEUE.length / 2);
   g8aPrewarmStats = { keysPerFencer: perFencer, totalKeys: G8A_PREWARM_QUEUE.length, builtKeys: 0, totalMs: 0, frames: 0, done: false };
-  // Build the 2 initial mid-guard idle sprites immediately so frame 0 renders from cache
+  // Build the 2 initial mid-guard idle sprites + stage backdrop immediately so frame 0 renders from cache
+  if (typeof getG8bDuelStageEntry === "function") getG8bDuelStageEntry(duel);
   stepDuelFencerPrewarm(6.0, 2);
 }
 
@@ -32961,7 +33022,8 @@ function getG8aCachedFencer(fencer, info, costume, facing, fallen, allowSyncBuil
   const h = clampDuel(Math.round(info.height == null ? 1 : info.height), 0, 2);
   const fDir = facing >= 0 ? 1 : -1;
   const cid = costume.id || costume.kind;
-  const fallBit = fallen ? 1 : 0;
+  const fallBit = typeof fallen === "number" ? fallen : (fallen ? 2 : 0);
+  const effH = (fallBit === 1 || fallBit === 3 || fallBit === 4) ? 1 : h;
   let qPt = Math.round(clampDuel(info.dur > 0 ? info.t / info.dur : 0, 0, 1) * 12);
 
   let origParams = info.params;
@@ -32980,7 +33042,7 @@ function getG8aCachedFencer(fencer, info, costume, facing, fallen, allowSyncBuil
     qPt = Math.round(clampDuel(info.dur > 0 ? info.t / info.dur : 0, 0, 1) * 6) * 2;
   }
 
-  const key = `${cid}|${fDir}|${pName}|${h}|${qPt}|${fallBit}|${mode}`;
+  const key = `${G8A_CACHE_VER}|${cid}|${fDir}|${pName}|${effH}|${qPt}|${fallBit}|${mode}`;
   let entry = G8A_FENCER_CACHE.get(key);
   if (entry) {
     G8A_FENCER_CACHE.delete(key);
@@ -32992,16 +33054,15 @@ function getG8aCachedFencer(fencer, info, costume, facing, fallen, allowSyncBuil
   if (!allowSyncBuild && G8A_PREWARM_QUEUE.length > 0 && g8aPrewarmIdx < G8A_PREWARM_QUEUE.length) {
     for (let d = 1; d <= 14; d++) {
       if (qPt - d >= 0) {
-        const nearL = G8A_FENCER_CACHE.get(`${cid}|${fDir}|${pName}|${h}|${qPt - d}|${fallBit}|${mode}`);
+        const nearL = G8A_FENCER_CACHE.get(`${G8A_CACHE_VER}|${cid}|${fDir}|${pName}|${effH}|${qPt - d}|${fallBit}|${mode}`);
         if (nearL) return nearL;
       }
       if (qPt + d <= 14) {
-        const nearR = G8A_FENCER_CACHE.get(`${cid}|${fDir}|${pName}|${h}|${qPt + d}|${fallBit}|${mode}`);
+        const nearR = G8A_FENCER_CACHE.get(`${G8A_CACHE_VER}|${cid}|${fDir}|${pName}|${effH}|${qPt + d}|${fallBit}|${mode}`);
         if (nearR) return nearR;
       }
     }
-    // Fallback to same-height or mid-height idle qPt=0 if pose hasn't reached any pt step yet
-    const idleSame = G8A_FENCER_CACHE.get(`${cid}|${fDir}|idle|${h}|0|0|${mode}`) || G8A_FENCER_CACHE.get(`${cid}|${fDir}|idle|1|0|0|${mode}`);
+    const idleSame = G8A_FENCER_CACHE.get(`${G8A_CACHE_VER}|${cid}|${fDir}|idle|${h}|0|0|${mode}`) || G8A_FENCER_CACHE.get(`${G8A_CACHE_VER}|${cid}|${fDir}|idle|1|0|0|${mode}`);
     if (idleSame) return idleSame;
   }
 
@@ -33098,712 +33159,970 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen, r
   ctx.restore();
 }
 
-// Static duel-backdrop data and per-context gradients, rebuilt only when needed.
-let duelGradientCache = { ctx: null, horizonY: -1, seaBottomY: -1, sky: null, sea: null };
-const DUEL_SKY_CLOUDS = [
-  { x: 92, y: 55, w: 56, h: 5.2 },
-  { x: 256, y: 50, w: 52, h: 4.8 },
-  { x: 154, y: 67, w: 44, h: 4.0 }
-];
-const DUEL_SEA_WAVE_ROWS = [92, 98, 106, 116, 127];
+// G8b pixel-art duel stage offscreen caches (key: stage|shipLook|phase|weather|mode + playerDeck/culture)
+const G8B_STAGE_CACHE = new Map();
+const G8B_CANVASES = new Map();
+const G8B_STORM_REMAP_U32 = Object.create(null);
 
-// Sunset sky, horizon and animated wave-crested sea in the upper ~55-60% of the view.
-function duelDrawSkyAndSea(horizonY, seaBottomY) {
-  const now = state.animTime;
-
-  // Sunset sky gradient (deep evening blue at zenith -> dusk plum -> coral -> warm gold horizon)
-  const grad = duelGradientCache;
-  if (grad.ctx !== ctx || grad.horizonY !== horizonY || grad.seaBottomY !== seaBottomY) {
-    grad.ctx = ctx;
-    grad.horizonY = horizonY;
-    grad.seaBottomY = seaBottomY;
-    grad.sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-    grad.sky.addColorStop(0.00, PALETTE[202]);
-    grad.sky.addColorStop(0.28, PALETTE[204]);
-    grad.sky.addColorStop(0.50, PALETTE[178]);
-    grad.sky.addColorStop(0.72, PALETTE[138]);
-    grad.sky.addColorStop(0.88, PALETTE[197]);
-    grad.sky.addColorStop(1.00, PALETTE[59]);
-    grad.sea = ctx.createLinearGradient(0, horizonY, 0, seaBottomY);
-    grad.sea.addColorStop(0.00, PALETTE[22]);
-    grad.sea.addColorStop(0.30, PALETTE[21]);
-    grad.sea.addColorStop(0.72, PALETTE[17]);
-    grad.sea.addColorStop(1.00, PALETTE[16]);
+function getG8bRemapLut(phase, isStorm) {
+  const base = GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day;
+  if (!isStorm) return base;
+  if (G8B_STORM_REMAP_U32[phase]) return G8B_STORM_REMAP_U32[phase];
+  const lut = new Uint32Array(256);
+  const stormTint = phase === "night" ? [14, 22, 38] : [58, 72, 92];
+  const mix = phase === "night" ? 0.34 : 0.40;
+  for (let i = 0; i < 256; i++) {
+    const u = base[i];
+    const r = u & 255, g = (u >>> 8) & 255, b = (u >>> 16) & 255;
+    const idx = nearestPaletteIndex(
+      Math.round(r * (1 - mix) + stormTint[0] * mix),
+      Math.round(g * (1 - mix) + stormTint[1] * mix),
+      Math.round(b * (1 - mix) + stormTint[2] * mix)
+    );
+    lut[i] = GFX_PALETTE_U32[idx];
   }
-  ctx.fillStyle = grad.sky;
-  ctx.fillRect(-16, -12, 352, horizonY + 13);
+  lut[216] = GFX_PALETTE_U32[216];
+  lut[112] = GFX_PALETTE_U32[phase === "night" ? 216 : 112];
+  G8B_STORM_REMAP_U32[phase] = lut;
+  return lut;
+}
 
-  // Low setting sun clipped at the horizon
-  const sunX = 214;
-  const sunY = horizonY - 8;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(-16, 0, 352, horizonY);
-  ctx.clip();
-  ctx.globalAlpha = 0.24;
-  ctx.fillStyle = PALETTE[197];
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 0.45;
-  ctx.fillStyle = PALETTE[58];
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = PALETTE[61];
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 9.2, 0, Math.PI * 2);
-  ctx.fill();
+function acquireG8bCanvas(key, pw, ph) {
+  let c = G8B_CANVASES.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = pw; c.height = ph;
+    G8B_CANVASES.set(key, c);
+  } else if (c.width !== pw || c.height !== ph) {
+    c.width = pw; c.height = ph;
+  }
+  return c;
+}
 
-  // Stylized sunset cloud bands
-  const clouds = DUEL_SKY_CLOUDS;
-  for (let i = 0; i < clouds.length; i++) {
-    const c = clouds[i];
-    const drift = Math.sin(now * 0.18 + i * 2.1) * 2.5;
-    const cx = c.x + drift;
-    ctx.fillStyle = PALETTE[204];
-    ctx.beginPath();
-    ctx.ellipse(cx, c.y + 1.3, c.w * 0.5, c.h * 0.52, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE[198];
-    ctx.beginPath();
-    ctx.ellipse(cx - c.w * 0.12, c.y - 0.5, c.w * 0.34, c.h * 0.56, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + c.w * 0.14, c.y - 0.2, c.w * 0.28, c.h * 0.48, 0, 0, Math.PI * 2);
-    ctx.fill();
+function putG8bU32ToCanvas(can, srcU32, pw, ph, lut) {
+  const g = can.getContext("2d");
+  const img = g.createImageData(pw, ph);
+  const dst = new Uint32Array(img.data.buffer);
+  if (!lut) {
+    dst.set(srcU32);
+  } else {
+    for (let i = 0; i < srcU32.length; i++) {
+      const v = srcU32[i];
+      if (v === 0) continue;
+      const idx = GFX_U32_TO_IDX.get(v);
+      dst[i] = idx !== undefined ? lut[idx] : v;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return can;
+}
+
+function getDuelPlayerDeckFamily(lookId) {
+  if (lookId === "galley" || lookId === "galleass" || lookId === "galliot") return "galley";
+  if (lookId === "chaika" || lookId === "bracera" || lookId === "buss") return "small";
+  return "round";
+}
+
+function resolveDuelStageState(duel) {
+  const stage = (duel && duel.stage) || "deck";
+  const tod = getTimeOfDayInfo();
+  let phase = (duel && duel.debugPhase) || (tod && tod.phase) || "day";
+  if (stage === "street" && !state.debugTimeOverride && !(duel && duel.debugPhase)) phase = "night";
+  const weatherRaw = getWeatherState();
+  const isStorm = weatherRaw === "storm";
+  const weatherKey = isStorm ? "storm" : (weatherRaw === "strong" ? "strong" : "clear");
+  const pFac = (duel && duel.player && duel.player.faction) || getPlayerFactionId();
+  const eFac = (duel && duel.enemy && duel.enemy.faction) || (duel && duel.enemyFaction) || "ottoman";
+  const pShipType = (duel && duel.debugPlayerShipType) || (state.ship && state.ship.type) || "galley_start";
+  const eShipType = (duel && duel.debugEnemyShipType) || (duel && duel.enemyShipType) || "galley";
+  const playerLook = (duel && duel.debugPlayerLook) || getShipLook(pShipType, pFac, null);
+  const enemyLook = (duel && duel.debugEnemyLook) || getShipLook(eShipType, eFac, duel && duel.enemyFamousId);
+  const playerDeckFam = getDuelPlayerDeckFamily(playerLook);
+  const port = (duel && duel.stagePort) || state.currentPort || state.nearPort || getPlayerHomePort();
+  let culture = (duel && duel.stageCulture) || (port ? getG6BannerStyleId(port, getPortCulture(port)) : "venetian");
+  const isMalta = culture === "malta" || (!duel?.stageCulture && port && (getPortFaction(port) === "malta" || port.id === "malta"));
+  if (isMalta) culture = "malta";
+  const sunSide = phase === "dawn" ? 1 : -1; // East/right at dawn, NW/left in day/dusk/night
+  return { stage, phase, weatherRaw, weatherKey, isStorm, pFac, eFac, playerLook, playerDeckFam, enemyLook, port, culture, sunSide };
+}
+
+function bakeG8bSkyAndSea(u32, pw, skyH, sc, fine, st) {
+  const ops = makeG6PixelOps(u32, pw, skyH, sc, fine);
+  const { setPx, fillRectPx, fillBayerRectPx, drawLine1Px } = ops;
+  const unitW = pw / sc;
+  const horU = Math.round(CONFIG.DUEL_HORIZON_Y * 1.8); // 158 u (= y=88 vu)
+  const horPx = Math.min(skyH, Math.round(horU * sc));
+  const dH = Math.max(3, sc * 4);
+
+  // 1) 5-band pixel-art sky with 4x4 Bayer transitions ONLY on band seams (no smooth gradients!)
+  let bands;
+  if (st.isStorm) {
+    bands = st.phase === "night" ? [216, 217, 218, 219, 221] : [217, 219, 221, 223, 226];
+  } else if (st.phase === "dawn") {
+    bands = [207, 209, 211, 234, 59];
+  } else if (st.phase === "dusk") {
+    bands = [202, 226, 229, 140, 201];
+  } else if (st.phase === "night") {
+    bands = [217, 219, 202, 203, 204];
+  } else {
+    const north = st.culture === "northern" || st.culture === "french";
+    bands = north ? [208, 210, 211, 213, 215] : [207, 209, 211, 212, 215];
+  }
+  const cuts = [0, Math.round(horPx * 0.22), Math.round(horPx * 0.46), Math.round(horPx * 0.70), Math.round(horPx * 0.87), horPx];
+  for (let bi = 0; bi < 5; bi++) fillRectPx(0, cuts[bi], pw, cuts[bi + 1] - cuts[bi], bands[bi]);
+  for (let bi = 1; bi < 5; bi++) fillBayerRectPx(0, cuts[bi] - (dH >> 1), pw, dH, bands[bi - 1], bands[bi], 8);
+
+  // 2) Celestial body (rising East sun at dawn, setting West/right-gap sun at dusk, crescent/full moon + stars at night)
+  const fillDiscU = (cxU, cyU, rU, idx, maxYU, bayerDens = 16, baseIdx = -1) => {
+    const rPx = Math.round(rU * sc), cx = Math.round(cxU * sc), cy = Math.round(cyU * sc), limY = Math.round(maxYU * sc);
+    for (let dy = -rPx; dy <= rPx; dy++) {
+      const py = cy + dy;
+      if (py < 0 || py >= limY) continue;
+      const hw = Math.round(Math.sqrt(Math.max(0, rPx * rPx - dy * dy)));
+      const bRow = (py & 3) << 2;
+      for (let dx = -hw; dx <= hw; dx++) {
+        const px = cx + dx;
+        if (px < 0 || px >= pw) continue;
+        if (bayerDens >= 16 || BAYER_4X4[bRow | (px & 3)] < bayerDens) setPx(px, py, idx);
+        else if (baseIdx >= 0) setPx(px, py, baseIdx);
+      }
+    }
+  };
+
+  if (!st.isStorm && (st.phase === "dawn" || st.phase === "dusk")) {
+    const sunUX = st.phase === "dawn" ? 446 : 142; // dawn East (vx~248), dusk West (vx~79)
+    const sunUY = horU - 11;
+    fillDiscU(sunUX, sunUY, 34, st.phase === "dawn" ? 142 : 197, horU, 6);
+    fillDiscU(sunUX, sunUY, 21, 58, horU, 12);
+    fillDiscU(sunUX, sunUY, 13.5, 61, horU, 16);
+  } else if (st.phase === "night" && !st.isStorm) {
+    let sSeed = 0x51f3a91d;
+    for (let si = 0; si < 34; si++) {
+      sSeed = (Math.imul(sSeed, 1664525) + 1013904223) >>> 0;
+      const sx = 12 + (sSeed & 0xffff) / 65536 * (unitW - 24);
+      sSeed = (Math.imul(sSeed, 1664525) + 1013904223) >>> 0;
+      const sy = 6 + (sSeed & 0xffff) / 65536 * (horU - 24);
+      const col = [14, 212, 234, 60, 233][si % 5];
+      setPx(Math.round(sx * sc), Math.round(sy * sc), col);
+      if (fine && (si % 7 === 0)) {
+        setPx(Math.round(sx * sc) + 1, Math.round(sy * sc), 210);
+        setPx(Math.round(sx * sc), Math.round(sy * sc) + 1, 210);
+      }
+    }
+    const mUX = 418, mUY = 48;
+    fillDiscU(mUX, mUY, 16, 211, horU, 5);
+    fillDiscU(mUX, mUY, 10.5, 61, horU, 16);
+    fillDiscU(mUX + 3.2, mUY - 2.0, 8.2, 219, horU, 16); // crisp crescent shadow bite!
   }
 
-  // Distant island headland silhouette on the horizon
-  ctx.fillStyle = PALETTE[203];
-  ctx.beginPath();
-  ctx.moveTo(74, horizonY);
-  ctx.quadraticCurveTo(92, horizonY - 5.2, 110, horizonY - 3.0);
-  ctx.quadraticCurveTo(126, horizonY - 6.4, 145, horizonY - 2.2);
-  ctx.lineTo(158, horizonY);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // Sea gradient below the horizon (cached with the sky gradient)
-  ctx.fillStyle = grad.sea;
-  ctx.fillRect(-16, horizonY, 352, seaBottomY - horizonY + 12);
-
-  // Horizon glint line
-  ctx.strokeStyle = PALETTE[58];
-  ctx.lineWidth = 0.65;
-  ctx.beginPath();
-  ctx.moveTo(-16, horizonY + 0.3);
-  ctx.lineTo(336, horizonY + 0.3);
-  ctx.stroke();
-
-  // Sunset shimmer path on the water below the sun
-  for (let r = 0; r < 7; r++) {
-    const tFrac = r / 6;
-    const sy = horizonY + 2.2 + tFrac * 26;
-    const sw = 10 + tFrac * 18 + Math.sin(now * 2.6 + r * 1.3) * 2.2;
-    const sx = sunX + Math.sin(now * 1.9 + r * 0.9) * (1.2 + tFrac * 2.0);
-    ctx.fillStyle = r < 3 ? PALETTE[59] : PALETTE[195];
-    ctx.globalAlpha = 0.55 - tFrac * 0.32;
-    traceRoundedRect(sx - sw * 0.5, sy, sw, 1.0 + tFrac * 0.7, 0.5);
-    ctx.fill();
+  // 3) Crisp flat-bottomed pixel clouds (heavy dark storm banks in storm; sunlit puffs in day/dawn/dusk)
+  if (st.phase !== "night" || st.isStorm) {
+    const cTop = st.isStorm ? (st.phase === "night" ? 218 : 224) : (st.phase === "day" ? 14 : (st.phase === "dawn" ? 60 : 198));
+    const cShd = st.isStorm ? (st.phase === "night" ? 216 : 219) : (st.phase === "day" ? 233 : (st.phase === "dawn" ? 232 : 204));
+    const cloudSpecs = st.isStorm
+      ? [[20, 32, 170], [165, 24, 210], [340, 30, 195], [85, 58, 160], [290, 62, 185]]
+      : [[68, 86, 84], [254, 98, 72], [430, 80, 90]];
+    for (let ci = 0; ci < cloudSpecs.length; ci++) {
+      const [cuX, cuY, cuW] = cloudSpecs[ci];
+      if (cuY >= horU - 6) continue;
+      fillRectPx((cuX + cuW * 0.14) * sc, (cuY - 4.2) * sc, (cuW * 0.54) * sc, 4.4 * sc, cTop);
+      fillRectPx((cuX + cuW * 0.28) * sc, (cuY - 7.4) * sc, (cuW * 0.30) * sc, 3.6 * sc, cTop);
+      fillRectPx(cuX * sc, cuY * sc, cuW * sc, 3.2 * sc, cTop);
+      fillRectPx((cuX + 2) * sc, (cuY + 2.8) * sc, (cuW - 4) * sc, Math.max(2, 2.4 * sc), cShd);
+    }
   }
-  ctx.globalAlpha = 1;
 
-  // Moving bowed wave crests (same two-lobed crest language as the sea map, scaled with depth)
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  const rows = DUEL_SEA_WAVE_ROWS;
-  for (let ri = 0; ri < rows.length; ri++) {
-    const wy = rows[ri];
-    const depth = (wy - horizonY) / Math.max(1, seaBottomY - horizonY);
-    const stepX = 24 + ri * 6;
-    const halfLen = 2.8 + depth * 4.8;
-    const amp = 0.65 + depth * 1.1;
-    const drift = (now * (5.5 + ri * 2.1)) % stepX;
-    for (let base = -stepX; base < 340 + stepX; base += stepX) {
-      const idx = Math.round(base / stepX) + ri * 17;
-      const hash = ((idx * 73856093) ^ (ri * 19349663)) & 0xffff;
-      const cx = base + drift + ((hash & 7) - 3.5) * 0.9;
-      const cy = wy + Math.sin(now * 2.3 + (hash % 13)) * (0.35 + depth * 0.45);
+  if (st.stage !== "deck") return;
 
-      ctx.strokeStyle = PALETTE[18];
-      ctx.lineWidth = 0.65 + depth * 0.55;
-      ctx.beginPath();
-      ctx.moveTo(cx - halfLen, cy + 0.5);
-      ctx.quadraticCurveTo(cx - halfLen * 0.5, cy - amp + 0.5, cx, cy + 0.3);
-      ctx.quadraticCurveTo(cx + halfLen * 0.5, cy - amp + 0.5, cx + halfLen, cy + 0.5);
-      ctx.stroke();
+  // 4) Distant horizon island headland silhouette + 5-band dithered sea
+  const hCol = st.isStorm ? 218 : (st.phase === "night" ? 218 : (st.phase === "dusk" ? 203 : (st.phase === "dawn" ? 228 : 230)));
+  for (let ux = 112; ux <= 258; ux += 0.5) {
+    const t = (ux - 112) / 146;
+    const h = Math.sin(t * Math.PI) * (5.2 + Math.sin(t * 9.2) * 2.4 + Math.cos(t * 4.5) * 1.8);
+    if (h > 0.5) fillRectPx(ux * sc, (horU - h) * sc, Math.max(1, sc), h * sc, hCol);
+  }
 
-      ctx.strokeStyle = ri < 2 ? PALETTE[24] : PALETTE[26];
-      ctx.lineWidth = 0.5 + depth * 0.45;
-      ctx.beginPath();
-      ctx.moveTo(cx - halfLen, cy);
-      ctx.quadraticCurveTo(cx - halfLen * 0.5, cy - amp, cx, cy - 0.15);
-      ctx.quadraticCurveTo(cx + halfLen * 0.5, cy - amp, cx + halfLen, cy);
-      ctx.stroke();
+  const seaH = skyH - horPx;
+  const sBands = st.isStorm
+    ? (st.phase === "night" ? [218, 217, 18, 217, 216] : [222, 220, 16, 18, 217])
+    : (st.phase === "night" ? [203, 19, 18, 219, 217]
+      : (st.phase === "dusk" ? [228, 22, 17, 16, 18]
+        : (st.phase === "dawn" ? [51, 22, 21, 17, 19] : [24, 22, 21, 17, 16])));
+  const sCuts = [horPx, horPx + Math.round(seaH * 0.16), horPx + Math.round(seaH * 0.38), horPx + Math.round(seaH * 0.64), horPx + Math.round(seaH * 0.84), skyH];
+  for (let si = 0; si < 5; si++) fillRectPx(0, sCuts[si], pw, sCuts[si + 1] - sCuts[si], sBands[si]);
+  const sdH = Math.max(2, sc * 3);
+  for (let si = 1; si < 5; si++) fillBayerRectPx(0, sCuts[si] - (sdH >> 1), pw, sdH, sBands[si - 1], sBands[si], 8);
+  const glintIdx = st.isStorm ? 225 : (st.phase === "night" ? 204 : (st.phase === "dusk" || st.phase === "dawn" ? 58 : 26));
+  drawLine1Px(0, horPx, pw - 1, horPx, glintIdx);
+}
+
+function duelDrawSkyAndSea(duel, entry, ox, oy, now) {
+  ctx.drawImage(entry.skySeaCan, ox, oy);
+  const st = entry.st;
+  if (st.stage !== "deck") return;
+  const sc = entry.sc;
+  const horPx = oy + Math.round(CONFIG.DUEL_HORIZON_Y * 1.8 * sc);
+  const seaBotPx = oy + entry.skySeaCan.height;
+
+  // Integer-pixel sun/moon water shimmer bars
+  if (!st.isStorm) {
+    const shUX = st.phase === "dawn" ? 446 : (st.phase === "dusk" ? 142 : (st.phase === "night" ? 418 : 310));
+    const shColA = st.phase === "night" ? PALETTE[212] : (st.phase === "day" ? PALETTE[44] : PALETTE[60]);
+    const shColB = st.phase === "night" ? PALETTE[205] : (st.phase === "day" ? PALETTE[26] : PALETTE[197]);
+    for (let r = 0; r < 6; r++) {
+      const tf = r / 5;
+      const py = horPx + Math.round((3 + tf * 38) * sc);
+      const wPx = Math.round((12 + tf * 22 + Math.sin(now * 2.5 + r * 1.3) * 3.5) * sc);
+      const xPx = ox + Math.round((shUX + Math.sin(now * 1.8 + r * 0.9) * (2 + tf * 3.5)) * sc - wPx * 0.5);
+      ctx.fillStyle = r < 3 ? shColA : shColB;
+      ctx.fillRect(xPx, py, wPx, sc);
+    }
+  }
+
+  // Integer-pixel drifting wave crests (choppy whitecaps in strong/storm weather!)
+  const rough = st.isStorm ? 1.8 : (st.weatherKey === "strong" ? 1.3 : 1.0);
+  const crestLit = st.isStorm ? PALETTE[74] : (st.phase === "night" ? PALETTE[205] : (st.phase === "dusk" ? PALETTE[229] : PALETTE[26]));
+  const crestShd = st.isStorm ? PALETTE[216] : PALETTE[18];
+  const waveRowsU = [164, 175, 189, 206, 226];
+  for (let ri = 0; ri < waveRowsU.length; ri++) {
+    const depth = ri / 4;
+    const stepU = 42 + ri * 11;
+    const driftU = (now * (7.5 + ri * 3.2) * rough) % stepU;
+    const lenPx = Math.round((7 + depth * 11) * rough * sc);
+    for (let bu = -stepU; bu < 580 + stepU; bu += stepU) {
+      const idx = Math.round(bu / stepU) + ri * 19;
+      const hsh = ((idx * 73856093) ^ (ri * 19349663)) & 0xffff;
+      const cxPx = ox + Math.round((bu + driftU + ((hsh & 7) - 3.5) * 1.8) * sc);
+      const cyPx = oy + Math.round((waveRowsU[ri] + Math.sin(now * 2.4 * rough + (hsh % 13)) * (0.8 + depth * 1.2) * rough) * sc);
+      if (cyPx <= horPx || cyPx >= seaBotPx - sc) continue;
+      ctx.fillStyle = crestShd;
+      ctx.fillRect(cxPx - (lenPx >> 1), cyPx + sc, lenPx, sc);
+      ctx.fillStyle = crestLit;
+      ctx.fillRect(cxPx - (lenPx >> 1) + sc, cyPx, Math.max(sc, lenPx - sc * 2), sc);
+      if (st.isStorm && (hsh & 3) === 0) {
+        ctx.fillStyle = PALETTE[14];
+        ctx.fillRect(cxPx - sc, cyPx - sc, sc * 3, sc);
+      }
     }
   }
 }
 
-// Enemy ship grappled in the background: hull, gunports, rail, distant mast and crew silhouettes.
-function duelDrawEnemyShipBg(duel) {
-  const now = state.animTime;
-  const outline = PALETTE[216];
-  const enemyFaction = FACTIONS[duel.enemy.faction] || FACTIONS.corsairs;
-  const cheer = (duel.player.flash > 0 || duel.enemy.flash > 0) ? 1 : 0;
-  const bob = Math.sin(now * 1.4 + 0.8) * 0.8;
+function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
+  const ops = makeG6PixelOps(u32, pw, bgH, sc, fine);
+  const { setPx, fillRectPx, strokeRect1Px, drawLine1Px, drawBoxU } = ops;
+  const look = st.enemyLook || "galleon";
+  const wlU = 206; // vy = 114.4 vu, leaving clear water gap (vy = 115..134) above foreground deck!
+  const wlPx = Math.round(wlU * sc);
+  const litLeft = st.sunSide <= 0;
+  const flagPair = getG6PortShipFlagIndices(st.eFac);
+  const stripeCol = flagPair[0] || 164;
 
-  ctx.save();
-  ctx.translate(0, bob);
+  const isOared = look === "galley" || look === "galleass" || look === "galliot" || look === "bracera" || look === "chaika";
+  const isSmall = look === "bracera" || look === "chaika" || look === "buss" || look === "sayka" || look === "pinnace";
+  const xBow = isSmall ? 142 : (isOared ? 102 : 114);
+  const xStn = isSmall ? 486 : (isOared ? 532 : 522);
+  const hullH = look === "chaika" || look === "bracera" ? 11 : (isOared && look !== "galleass" ? 14 : (look === "pinnace" || look === "sayka" || look === "buss" ? 19 : 25));
+  const wDark = look === "hulk" || look === "chaika";
+  const cLit = wDark ? 120 : 122, cMid = wDark ? 117 : 119, cShd = wDark ? 114 : 115, cDeep = 113, out = 112;
 
-  // Enemy background mast, slanted yard, furled sail and faction pennant (right-rear)
-  const emX = 266;
-  ctx.strokeStyle = PALETTE[218];
-  ctx.lineWidth = 0.5;
-  ctx.beginPath();
-  ctx.moveTo(emX, 40);
-  ctx.lineTo(242, 95);
-  ctx.moveTo(emX, 40);
-  ctx.lineTo(292, 95);
-  ctx.moveTo(emX, 42);
-  ctx.lineTo(226, 102);
-  ctx.stroke();
+  const spanHullRow = (yU, x0U, x1U, litC, midC, shdC) => {
+    const py = Math.round(yU * sc);
+    if (py < 0 || py >= bgH) return;
+    const px0 = Math.max(0, Math.round(x0U * sc)), px1 = Math.min(pw - 1, Math.round(x1U * sc));
+    const w = px1 - px0;
+    if (w < 1) return;
+    for (let x = px0; x <= px1; x++) {
+      if (x === px0 || x === px1) { setPx(x, py, out); continue; }
+      const f = litLeft ? (x - px0) / w : (px1 - x) / w;
+      setPx(x, py, f < 0.32 ? litC : (f < 0.72 ? midC : shdC));
+    }
+  };
 
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 3.2;
-  ctx.beginPath();
-  ctx.moveTo(emX, 106);
-  ctx.lineTo(emX, 36);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[116];
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
+  // 1) Rigging helpers (drawn BEFORE hull/castles so hull cleanly occludes mast heels!)
+  const drawShroudsU = (mxU, topU, botU, spreadU) => {
+    for (let si = -2; si <= 2; si++) {
+      if (si === 0) continue;
+      drawLine1Px(mxU * sc, topU * sc, (mxU + si * spreadU * 0.5) * sc, botU * sc, 114);
+    }
+    if (fine) {
+      for (let ry = topU + 8; ry < botU - 3; ry += 7) {
+        const t = (ry - topU) / Math.max(1, botU - topU);
+        drawLine1Px((mxU - spreadU * t) * sc, ry * sc, (mxU + spreadU * t) * sc, ry * sc, 115);
+      }
+    }
+  };
+  const drawSquareMastU = (mxU, topU, botU, yardUs, yardHWs) => {
+    drawShroudsU(mxU, topU + 14, botU, 13);
+    fillRectPx((mxU - 1.5) * sc, topU * sc, 3 * sc, (botU - topU) * sc, litLeft ? cLit : cMid);
+    fillRectPx((mxU + (litLeft ? 0.5 : -1.5)) * sc, topU * sc, 1 * sc, (botU - topU) * sc, cShd);
+    strokeRect1Px((mxU - 1.5) * sc, topU * sc, 3 * sc, (botU - topU) * sc, out);
+    // Fighting top basket
+    drawBoxU(mxU - 5.5, topU + 11, 11, 3.2, cLit, cShd, out, false, false);
+    for (let i = 0; i < yardUs.length; i++) {
+      const yy = yardUs[i], hw = yardHWs[i];
+      fillRectPx((mxU - hw) * sc, yy * sc, hw * 2 * sc, 2.0 * sc, cMid);
+      strokeRect1Px((mxU - hw) * sc, yy * sc, hw * 2 * sc, 2.0 * sc, out);
+      // Furled canvas sail bundle with robands
+      fillRectPx((mxU - hw + 2) * sc, (yy + 1.8) * sc, (hw * 2 - 4) * sc, 3.2 * sc, 74);
+      fillRectPx((mxU - hw + 2) * sc, (yy + 3.8) * sc, (hw * 2 - 4) * sc, 1.4 * sc, 70);
+      strokeRect1Px((mxU - hw + 2) * sc, (yy + 1.8) * sc, (hw * 2 - 4) * sc, 3.2 * sc, out);
+    }
+  };
+  const drawLateenMastU = (mxU, topU, botU, xLoU, yLoU, xHiU, yHiU) => {
+    drawShroudsU(mxU, topU + 8, botU, 9);
+    fillRectPx((mxU - 1.3) * sc, topU * sc, 2.6 * sc, (botU - topU) * sc, cMid);
+    strokeRect1Px((mxU - 1.3) * sc, topU * sc, 2.6 * sc, (botU - topU) * sc, out);
+    const steps = Math.max(8, Math.round(Math.hypot(xHiU - xLoU, yHiU - yLoU) * sc));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ux = xLoU + (xHiU - xLoU) * t, uy = yLoU + (yHiU - yLoU) * t;
+      fillRectPx(ux * sc, uy * sc, 1.8 * sc, 1.8 * sc, out);
+      setPx(Math.round(ux * sc), Math.round((uy + 0.5) * sc), cLit);
+      if (i > 2 && i < steps - 2) {
+        fillRectPx(ux * sc, (uy + 1.8) * sc, 1.6 * sc, (2.4 + Math.sin(t * Math.PI) * 1.6) * sc, t < 0.55 ? 74 : 71);
+        setPx(Math.round(ux * sc), Math.round((uy + 4.2) * sc), out);
+      }
+    }
+  };
 
-  // Period ensign at enemy masthead
-  drawPeriodFlag(emX + 0.8, 36.2, {
-    factionId: duel.enemy.faction,
-    famousId: duel.enemy.famousId,
-    w: 24,
-    h: 16,
-    wave: (Math.floor(now * 4.8) & 1) + 1,
-    outline: true
-  });
+  let flagVx = 258, flagVy = 40, flagW = 24, flagH = 16;
+  const crewSpots = [];
+  const lanterns = [];
 
-  // Enemy yardarm and furled sail
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 2.1;
-  ctx.beginPath();
-  ctx.moveTo(238, 56);
-  ctx.lineTo(294, 45);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[117];
-  ctx.lineWidth = 1.1;
-  ctx.stroke();
+  if (isOared) {
+    if (look === "galley" || look === "galleass") {
+      drawLateenMastU(236, 78, wlU - hullH, 178, 132, 294, 72);
+      drawLateenMastU(416, 86, wlU - hullH, 368, 134, 468, 80);
+      if (look === "galleass") drawLateenMastU(144, 96, wlU - hullH - 8, 110, 136, 182, 92);
+      flagVx = 416 / 1.8; flagVy = 84 / 1.8;
+    } else {
+      drawLateenMastU(276, 82, wlU - hullH, 212, 136, 344, 76);
+      if (look === "galliot") drawLateenMastU(430, 102, wlU - hullH, 394, 140, 466, 98);
+      flagVx = (look === "galliot" ? 430 : 276) / 1.8;
+      flagVy = (look === "galliot" ? 100 : 80) / 1.8;
+      flagW = 20; flagH = 13;
+    }
+  } else if (look === "polacca") {
+    drawSquareMastU(186, 82, wlU - hullH, [98, 122], [24, 31]);
+    drawLateenMastU(334, 70, wlU - hullH, 272, 128, 396, 66);
+    drawLateenMastU(462, 88, wlU - hullH - 8, 420, 132, 504, 84);
+    flagVx = 334 / 1.8; flagVy = 68 / 1.8;
+  } else if (look === "karamursel" || look === "sayka") {
+    drawLateenMastU(284, 68, wlU - hullH, 206, 132, 364, 64);
+    if (look === "karamursel") drawLateenMastU(438, 84, wlU - hullH - 14, 392, 128, 486, 80);
+    flagVx = (look === "karamursel" ? 438 : 284) / 1.8;
+    flagVy = (look === "karamursel" ? 82 : 66) / 1.8;
+  } else if (look === "buss") {
+    drawSquareMastU(248, 92, wlU - hullH, [112, 136], [22, 28]);
+    drawSquareMastU(396, 104, wlU - hullH, [124], [20]);
+    flagVx = 248 / 1.8; flagVy = 90 / 1.8; flagW = 20; flagH = 13;
+  } else {
+    const tall = look === "fluyt" ? -4 : (look === "pinnace" ? 12 : 0);
+    const narrow = look === "fluyt" ? 0.78 : (look === "hulk" ? 1.12 : (look === "pinnace" ? 0.80 : 1.0));
+    drawSquareMastU(188, 78 + tall, wlU - hullH, [96 + tall, 122 + tall], [26 * narrow, 34 * narrow]);
+    drawSquareMastU(336, 68 + tall, wlU - hullH, [86 + tall, 114 + tall], [30 * narrow, 40 * narrow]);
+    if (look === "bertone") drawSquareMastU(462, 84, wlU - hullH - 8, [102, 124], [22, 28]);
+    else drawLateenMastU(466, 84 + tall * 0.5, wlU - hullH - 10, 424, 128, 508, 80);
+    flagVx = 466 / 1.8; flagVy = 82 / 1.8;
+  }
 
-  ctx.fillStyle = PALETTE[73];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.65;
-  ctx.beginPath();
-  ctx.moveTo(240, 56.5);
-  ctx.lineTo(292, 46.2);
-  ctx.quadraticCurveTo(290, 50.2, 266, 54.6);
-  ctx.quadraticCurveTo(246, 59.2, 240, 56.5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Bowsprit at the enemy bow (left side of enemy hull)
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 2.3;
-  ctx.beginPath();
-  ctx.moveTo(74, 103);
-  ctx.lineTo(44, 94);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[117];
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  // Cheering crew silhouettes on enemy forecastle and sterncastle (kept away from center blades)
-  const crewSpots = [78, 88, 97, 244, 255, 276, 287];
-  for (let i = 0; i < crewSpots.length; i++) {
-    const cx = crewSpots[i];
-    const deckY = cx < 110 ? 101 : 95.5;
-    const jump = cheer ? Math.abs(Math.sin(now * 14 + i)) * 1.8 : Math.sin(now * 3.2 + i * 1.4) * 0.4;
-    ctx.fillStyle = PALETTE[218];
-    ctx.beginPath();
-    ctx.ellipse(cx, deckY - 3.2 - jump, 2.2, 3.2, 0, 0, Math.PI * 2);
-    ctx.arc(cx, deckY - 7.0 - jump, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    if (cheer || (i % 2 === 0)) {
-      const armLift = cheer ? -4.2 : -2.2 + Math.sin(now * 5 + i) * 0.8;
-      ctx.strokeStyle = PALETTE[218];
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(cx - 1.2, deckY - 4.8 - jump);
-      ctx.lineTo(cx - 2.6, deckY - 5.2 + armLift - jump);
-      ctx.stroke();
+  // 2) Bowsprit or galley bow spur (sperone)
+  if (isOared && (look === "galley" || look === "galleass" || look === "galliot")) {
+    const spL = look === "galley" ? 36 : (look === "galleass" ? 26 : 24);
+    for (let r = 0; r < 3; r++) {
+      drawLine1Px((xBow - spL + r * 4) * sc, (wlU - hullH - 2 + r) * sc, (xBow + 6) * sc, (wlU - hullH + r) * sc, r === 0 ? cLit : out);
+    }
+  } else if (!isOared && look !== "buss") {
+    const bspL = look === "karamursel" || look === "sayka" ? 22 : 42;
+    for (let r = -1; r <= 1; r++) {
+      drawLine1Px((xBow + 8) * sc, (wlU - hullH - 2 + r) * sc, (xBow - bspL) * sc, (wlU - hullH - 16 + r) * sc, r === 0 ? cLit : out);
     }
   }
-  // Musket barrel and drifting smoke puff on enemy forecastle
-  ctx.strokeStyle = PALETTE[217];
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(88, 96);
-  ctx.lineTo(82, 91.5);
-  ctx.stroke();
-  const puffPhase = (now * 0.55) % 1;
-  ctx.globalAlpha = (1 - puffPhase) * 0.55;
-  ctx.fillStyle = PALETTE[74];
-  ctx.beginPath();
-  ctx.arc(80.5 - puffPhase * 4.5, 90.5 - puffPhase * 5.5, 1.6 + puffPhase * 2.4, 0, Math.PI * 2);
-  ctx.arc(82.2 - puffPhase * 3.2, 89.2 - puffPhase * 4.2, 1.2 + puffPhase * 1.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
 
-  // Enemy ship hull silhouette (forecastle on left, low waist in middle, high sterncastle on right)
-  const traceEnemyHull = () => {
-    ctx.beginPath();
-    ctx.moveTo(64, 99);
-    ctx.lineTo(102, 101);
-    ctx.lineTo(106, 106.5);
-    ctx.lineTo(234, 106.5);
-    ctx.lineTo(240, 95);
-    ctx.lineTo(302, 93.5);
-    ctx.quadraticCurveTo(306, 109, 298, 128);
-    ctx.lineTo(74, 128);
-    ctx.quadraticCurveTo(67, 116, 64, 99);
-    ctx.closePath();
+  // 3) Main hull body with plank seams, sheer wale & faction stripe
+  for (let dy = 0; dy <= hullH; dy++) {
+    const t = dy / hullH; // 0 = waist rail, 1 = waterline
+    const bowRake = isOared ? t * 18 : (look === "fluyt" || look === "buss" ? t * 9 : t * 15);
+    const stnRake = look === "chaika" ? t * 16 : (look === "fluyt" ? t * 10 : t * 8);
+    spanHullRow(wlU - hullH + dy, xBow + bowRake, xStn - stnRake, dy > hullH * 0.68 ? cMid : cLit, dy > hullH * 0.68 ? cShd : cMid, cDeep);
+  }
+  drawLine1Px(xBow * sc, (wlU - hullH) * sc, xStn * sc, (wlU - hullH) * sc, out);
+  // Faction sheer stripe & golden wale
+  spanHullRow(wlU - hullH + 3, xBow + 3, xStn - 2, stripeCol, stripeCol, out);
+  spanHullRow(wlU - hullH + 4, xBow + 3, xStn - 2, 151, 149, 114);
+  if (fine) {
+    for (let pyU = wlU - hullH + 8; pyU <= wlU - 3; pyU += 5) {
+      drawLine1Px((xBow + 10) * sc, pyU * sc, (xStn - 8) * sc, pyU * sc, 112);
+    }
+  }
+
+  // Cossack Chaika golden straw reed bundle wale strapped along gunwale!
+  if (look === "chaika") {
+    for (let dy = -2; dy <= 2; dy++) spanHullRow(wlU - hullH + 2 + dy, xBow + 6, xStn - 6, 59, 57, 54);
+    for (let sxU = xBow + 16; sxU <= xStn - 16; sxU += 18) {
+      fillRectPx(sxU * sc, (wlU - hullH - 1) * sc, 2 * sc, 6 * sc, 112);
+    }
+  }
+
+  // 4) Castles, Dutch fluyt pear-poop, Ottoman high poop, or Galley crimson stern awning (tenda)
+  const waistTop = wlU - hullH;
+  if (isOared) {
+    if (look === "galley" || look === "galleass" || look === "galliot") {
+      const awCol = look === "galliot" ? [138, 135, 130] : [165, 162, 160];
+      const awX0 = xStn - (look === "galliot" ? 74 : 92), awX1 = xStn - 4;
+      for (let r = 0; r < 11; r++) {
+        spanHullRow(waistTop - 11 + r, awX0 + (11 - r) * 0.6, awX1 - (11 - r) * 0.4, awCol[0], awCol[1], awCol[2]);
+      }
+      if (fine) {
+        for (let sxU = awX0 + 10; sxU < awX1 - 6; sxU += 12) drawLine1Px(sxU * sc, (waistTop - 11) * sc, sxU * sc, waistTop * sc, 152);
+      }
+      lanterns.push({ ux: awX1 + 2, uy: waistTop - 13 });
+    }
+    if (look === "galleass") {
+      drawBoxU(xBow - 2, waistTop - 12, 62, 12, cLit, cShd, out, fine, false);
+      drawBoxU(xStn - 98, waistTop - 16, 94, 6, cLit, cShd, out, fine, false);
+    }
+    // Oar bank angling into water with foam glints!
+    const oarN = look === "galley" ? 11 : (look === "galleass" ? 10 : (look === "galliot" ? 9 : (look === "chaika" ? 8 : 6)));
+    const ox0 = xBow + (look === "galleass" ? 72 : 38), ox1 = xStn - (look === "bracera" || look === "chaika" ? 36 : 98);
+    for (let oi = 0; oi < oarN; oi++) {
+      const ou = ox0 + (oi / Math.max(1, oarN - 1)) * (ox1 - ox0);
+      drawLine1Px(ou * sc, (waistTop + 2) * sc, (ou - 10) * sc, (wlU + 5) * sc, out);
+      drawLine1Px((ou - 0.8) * sc, (waistTop + 2) * sc, (ou - 10.8) * sc, (wlU + 4) * sc, 122);
+      fillRectPx((ou - 13) * sc, (wlU + 3) * sc, 4 * sc, 2 * sc, 44);
+    }
+    crewSpots.push({ vx: (xBow + 20) / 1.8, vy: waistTop / 1.8 }, { vx: (xBow + 38) / 1.8, vy: waistTop / 1.8 }, { vx: (xStn - 36) / 1.8, vy: (waistTop - (look === "bracera" || look === "chaika" ? 0 : 11)) / 1.8 });
+  } else {
+    // Forecastle (absent on fluyt, karamursel, sayka, buss!)
+    const hasFore = look === "galleon" || look === "carrack" || look === "bertone" || look === "hulk" || look === "pinnace" || look === "polacca";
+    if (hasFore) {
+      const fW = look === "carrack" ? 84 : (look === "galleon" ? 72 : 56);
+      const fH = look === "carrack" ? 16 : (look === "galleon" || look === "hulk" ? 12 : 8);
+      const fX = look === "carrack" ? xBow - 10 : (look === "galleon" ? xBow + 10 : xBow + 4);
+      drawBoxU(fX, waistTop - fH, fW, fH, cLit, cShd, out, fine, false);
+      if (look === "galleon") {
+        // Sloping galleon beakhead with golden rails
+        for (let r = 0; r < 6; r++) spanHullRow(waistTop - 6 + r, xBow - 14 + r * 2, fX + 2, 151, cMid, out);
+      }
+      crewSpots.push({ vx: (fX + 16) / 1.8, vy: (waistTop - fH) / 1.8 }, { vx: (fX + 36) / 1.8, vy: (waistTop - fH) / 1.8 });
+    } else {
+      crewSpots.push({ vx: (xBow + 26) / 1.8, vy: waistTop / 1.8 }, { vx: (xBow + 44) / 1.8, vy: waistTop / 1.8 });
+    }
+
+    // Sterncastle / Fluyt narrow pear-toren / Karamursel overhanging poop
+    if (look === "fluyt") {
+      for (let r = 0; r < 22; r++) {
+        const t = r / 21;
+        const hw = 18 + Math.sin(t * Math.PI * 0.9) * 14;
+        spanHullRow(waistTop - 22 + r, xStn - 32 - hw, xStn - 26 + hw * 0.85, cLit, cMid, cShd);
+      }
+      drawBoxU(xBow + 118, waistTop - 4, 62, 4, 123, 117, out, false, false); // flush cargo hatch coaming
+      lanterns.push({ ux: xStn - 10, uy: waistTop - 25 });
+      crewSpots.push({ vx: (xStn - 34) / 1.8, vy: (waistTop - 22) / 1.8 });
+    } else {
+      const sW = look === "carrack" || look === "galleon" ? 106 : (look === "karamursel" ? 96 : (look === "buss" ? 58 : 78));
+      const sH = look === "carrack" || look === "karamursel" ? 22 : (look === "galleon" ? 18 : (look === "hulk" ? 15 : 10));
+      const over = look === "karamursel" ? 12 : 4;
+      drawBoxU(xStn - sW, waistTop - sH * 0.58, sW + over * 0.5, sH * 0.58, cLit, cShd, out, fine, false);
+      if (sH >= 14) {
+        drawBoxU(xStn - sW * 0.68, waistTop - sH, sW * 0.68 + over, sH * 0.44, cLit, cShd, out, fine, false);
+        fillRectPx((xStn - sW * 0.66) * sc, (waistTop - sH + 2) * sc, (sW * 0.66) * sc, sc, 151); // carved stern gallery rail
+      }
+      // Stern cabin windows (warm amber at night/dusk)
+      const winCol = (st.phase === "night" || st.phase === "dusk") ? 60 : 219;
+      for (let wi = 0; wi < 3; wi++) {
+        fillRectPx((xStn - 38 + wi * 11) * sc, (waistTop - sH * 0.45) * sc, 5 * sc, 5 * sc, winCol);
+        strokeRect1Px((xStn - 38 + wi * 11) * sc, (waistTop - sH * 0.45) * sc, 5 * sc, 5 * sc, out);
+      }
+      lanterns.push({ ux: xStn + over - 2, uy: waistTop - sH - 4 });
+      crewSpots.push({ vx: (xStn - sW + 16) / 1.8, vy: (waistTop - sH * 0.58) / 1.8 }, { vx: (xStn - 24) / 1.8, vy: (waistTop - sH) / 1.8 });
+    }
+
+    // Gunports along waist
+    const gpN = look === "galleon" ? 7 : (look === "carrack" || look === "bertone" ? 5 : (look === "pinnace" ? 4 : (look === "fluyt" || look === "sayka" ? 2 : (look === "buss" ? 0 : 3))));
+    const gx0 = xBow + 74, gx1 = xStn - 96;
+    for (let gi = 0; gi < gpN; gi++) {
+      const gxU = gpN === 1 ? (gx0 + gx1) * 0.5 : gx0 + (gi / (gpN - 1)) * (gx1 - gx0);
+      const gyU = waistTop + 9;
+      fillRectPx((gxU - 3.5) * sc, gyU * sc, 7 * sc, 6 * sc, 216);
+      fillRectPx((gxU - 4.0) * sc, (gyU - 2.2) * sc, 8 * sc, 2.2 * sc, 164); // raised red gunport lid!
+      strokeRect1Px((gxU - 3.5) * sc, gyU * sc, 7 * sc, 6 * sc, out);
+    }
+  }
+
+  // Waterline dark shadow + crisp broken foam pixels
+  for (let x = Math.round(xBow * sc); x <= Math.round(xStn * sc); x++) {
+    if (u32[(wlPx - 1) * pw + x] !== 0) {
+      setPx(x, wlPx, 112);
+      if (((x >> 1) & 1) === 0 && wlPx + sc < bgH) fillRectPx(x, wlPx + 1, sc, sc, 44);
+    }
+  }
+
+  return {
+    flagVx, flagVy, flagW, flagH,
+    crewSpots,
+    lanterns,
+    smokeVx: (xBow + 34) / 1.8,
+    smokeVy: (waistTop - 6) / 1.8,
+    grapnels: [
+      { ex: (xBow + 48) / 1.8, ey: (waistTop + 3) / 1.8, px: 56, py: CONFIG.DUEL_RAIL_TOP_Y + 1 },
+      { ex: 158, ey: (waistTop + 4) / 1.8, px: 150, py: CONFIG.DUEL_RAIL_TOP_Y + 1 },
+      { ex: (xStn - 56) / 1.8, ey: (waistTop + 3) / 1.8, px: 266, py: CONFIG.DUEL_RAIL_TOP_Y + 1 }
+    ]
   };
-  traceEnemyHull();
-  ctx.fillStyle = PALETTE[114];
-  ctx.fill();
-
-  ctx.save();
-  traceEnemyHull();
-  ctx.clip();
-  // Lower hull shadow + upper timber wale + faction sheer stripe
-  ctx.fillStyle = PALETTE[113];
-  ctx.fillRect(58, 118, 252, 14);
-  ctx.fillStyle = PALETTE[116];
-  ctx.fillRect(58, 106, 252, 4.5);
-  ctx.fillStyle = enemyFaction.color;
-  ctx.globalAlpha = 0.72;
-  ctx.fillRect(58, 108.2, 252, 1.8);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = PALETTE[112];
-  ctx.lineWidth = 0.55;
-  for (let py = 112.5; py <= 125; py += 4.2) {
-    ctx.beginPath();
-    ctx.moveTo(58, py);
-    ctx.lineTo(310, py);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  traceEnemyHull();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  // Gunports along the enemy hull waist
-  for (let gx = 114; gx <= 222; gx += 27) {
-    ctx.fillStyle = PALETTE[216];
-    ctx.fillRect(gx - 2.1, 113.2, 4.2, 3.6);
-    ctx.fillStyle = PALETTE[148];
-    ctx.fillRect(gx - 2.3, 112.0, 4.6, 1.2);
-  }
-
-  // Enemy ship top rail and balusters along waist and sterncastle
-  ctx.fillStyle = PALETTE[116];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.55;
-  for (let rx = 110; rx <= 230; rx += 8) {
-    ctx.fillRect(rx - 0.6, 102.2, 1.2, 4.3);
-    ctx.strokeRect(rx - 0.6, 102.2, 1.2, 4.3);
-  }
-  for (let rx = 244; rx <= 296; rx += 8) {
-    ctx.fillRect(rx - 0.6, 89.8, 1.2, 4.2);
-    ctx.strokeRect(rx - 0.6, 89.8, 1.2, 4.2);
-  }
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 2.0;
-  ctx.beginPath();
-  ctx.moveTo(105, 102.0);
-  ctx.lineTo(235, 102.0);
-  ctx.moveTo(239, 89.6);
-  ctx.lineTo(301, 89.6);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[120];
-  ctx.lineWidth = 0.9;
-  ctx.stroke();
-
-  // Waterline foam along the enemy hull
-  ctx.strokeStyle = PALETTE[44];
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  for (let fx = 72; fx <= 298; fx += 12) {
-    const fy = 128 + Math.sin(now * 3.5 + fx * 0.2) * 0.45;
-    if (fx === 72) ctx.moveTo(fx, fy);
-    else ctx.lineTo(fx, fy);
-  }
-  ctx.stroke();
-
-  ctx.restore();
 }
 
-// Foreground ship rail with balusters, perspective deck floor strip, and left-side mast & rigging.
-function duelDrawDeckAndMast(duel) {
-  const outline = PALETTE[216];
-  const deckTop = CONFIG.DUEL_DECK_TOP;
-  const deckBottom = CONFIG.DUEL_DECK_BOTTOM;
-  const railTop = CONFIG.DUEL_RAIL_TOP_Y;
-  const topL = CONFIG.DUEL_DECK_INSET_TOP;
-  const topR = 320 - CONFIG.DUEL_DECK_INSET_TOP;
-  const botL = CONFIG.DUEL_DECK_INSET_BOTTOM;
-  const botR = 320 - CONFIG.DUEL_DECK_INSET_BOTTOM;
-  const vpX = 160;
-  const vpY = CONFIG.DUEL_HORIZON_Y - 2;
+function duelDrawEnemyShipBg(duel, entry, ox, oy, shakePxX, shakePxY, enemyBobPx, deckBobPx, now) {
+  const st = entry.st;
+  const sc = entry.sc;
+  const bx = ox + shakePxX;
+  const by = oy + shakePxY + enemyBobPx;
+  ctx.drawImage(entry.bgCan, bx, by);
+
+  const meta = entry.bgMeta;
+  if (!meta) return;
   const cheer = (duel.player.flash > 0 || duel.enemy.flash > 0) ? 1 : 0;
 
-  // Left-side standing rigging behind the rail (shrouds + ratlines + stays)
-  const mastX = 34;
-  ctx.strokeStyle = PALETTE[114];
-  ctx.lineWidth = 0.7;
-  for (let i = 0; i < 4; i++) {
-    const sx = 14 + i * 4.5;
-    ctx.beginPath();
-    ctx.moveTo(mastX - 1.5, 34);
-    ctx.lineTo(sx, railTop + 13);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = PALETTE[115];
-  ctx.lineWidth = 0.45;
-  for (let ry = 44; ry <= railTop + 10; ry += 6.5) {
-    const t = (ry - 34) / (railTop + 13 - 34);
-    const x0 = mastX - 1.5 + (14 - (mastX - 1.5)) * t;
-    const x1 = mastX - 1.5 + (27.5 - (mastX - 1.5)) * t;
-    ctx.beginPath();
-    ctx.moveTo(x0, ry);
-    ctx.lineTo(x1, ry);
-    ctx.stroke();
-  }
-  // Forestay & halyard lines angled to the left side
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  ctx.moveTo(mastX + 2, 28);
-  ctx.lineTo(84, railTop);
-  ctx.moveTo(mastX - 2, 18);
-  ctx.lineTo(4, railTop + 4);
-  ctx.stroke();
-
-  // Cheering crew silhouettes at the far left/right end rails
-  const sideCrew = [5, 315];
-  for (let i = 0; i < sideCrew.length; i++) {
-    const cx = sideCrew[i];
-    const dir = cx < 160 ? 1 : -1;
-    const jump = cheer ? Math.abs(Math.sin(state.animTime * 13 + i)) * 2.2 : Math.sin(state.animTime * 2.8 + i) * 0.5;
-    ctx.fillStyle = PALETTE[217];
-    ctx.beginPath();
-    ctx.ellipse(cx, deckTop - 2 - jump, 3.8, 6.2, 0, 0, Math.PI * 2);
-    ctx.arc(cx, deckTop - 10.2 - jump, 2.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = PALETTE[217];
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx, deckTop - 6.5 - jump);
-    ctx.lineTo(cx + dir * 4.5, deckTop - (cheer ? 14.5 : 11.0) - jump);
-    ctx.stroke();
-  }
-
-  // Back rail behind the fighters: open turned balusters between waterway sill and top handrail
-  for (let x = topL + 8; x <= topR - 8; x += 12) {
-    const bx = x;
-    ctx.fillStyle = outline;
-    traceRoundedRect(bx - 2.1, railTop + 1.8, 4.2, deckTop - railTop - 2.6, 1.1);
-    ctx.fill();
-    ctx.fillStyle = PALETTE[116];
-    traceRoundedRect(bx - 1.35, railTop + 2.3, 2.7, deckTop - railTop - 3.6, 0.8);
-    ctx.fill();
-    // Turned spindle bulb + sunlit highlight on skyward/left face
-    ctx.fillStyle = outline;
-    ctx.beginPath();
-    ctx.ellipse(bx, (railTop + deckTop) * 0.5 + 0.4, 2.5, 2.7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE[119];
-    ctx.beginPath();
-    ctx.ellipse(bx, (railTop + deckTop) * 0.5 + 0.4, 1.8, 2.0, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE[122];
-    ctx.fillRect(bx - 1.1, railTop + 2.6, 1.0, deckTop - railTop - 4.2);
-  }
-
-  // Heavy corner bitt posts at both ends of the back rail
-  const posts = [topL, topR];
-  for (let i = 0; i < posts.length; i++) {
-    const px = posts[i];
-    ctx.fillStyle = PALETTE[116];
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1.1;
-    traceRoundedRect(px - 3.2, railTop - 3.2, 6.4, deckTop - railTop + 5.2, 1.4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = PALETTE[122];
-    traceRoundedRect(px - 2.4, railTop - 2.4, 2.2, deckTop - railTop + 3.2, 0.8);
-    ctx.fill();
-  }
-
-  // Continuous wooden top handrail across the back
-  ctx.fillStyle = PALETTE[117];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.2;
-  traceRoundedRect(topL - 2, railTop - 0.6, topR - topL + 4, 3.6, 1.4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = PALETTE[123];
-  ctx.fillRect(topL - 0.5, railTop - 0.1, topR - topL + 1, 1.2);
-
-  // Perspective deck floor strip in the lower ~30% (planks running toward the viewer!)
-  const traceDeck = () => {
-    ctx.beginPath();
-    ctx.moveTo(topL, deckTop);
-    ctx.lineTo(topR, deckTop);
-    ctx.lineTo(botR, deckBottom);
-    ctx.lineTo(botL, deckBottom);
-    ctx.closePath();
-  };
-  traceDeck();
-  ctx.fillStyle = PALETTE[120];
-  ctx.fill();
-
-  ctx.save();
-  traceDeck();
-  ctx.clip();
-
-  // Converging planks running from the back rail toward the viewer
-  const scaleBot = (deckBottom - vpY) / Math.max(1, deckTop - vpY);
-  const plankTopW = 12.5;
-  const plankColors = [PALETTE[120], PALETTE[121], PALETTE[119], PALETTE[121]];
-  for (let i = -14; i < 14; i++) {
-    const xt0 = vpX + i * plankTopW;
-    const xt1 = xt0 + plankTopW;
-    const xb0 = vpX + (xt0 - vpX) * scaleBot;
-    const xb1 = vpX + (xt1 - vpX) * scaleBot;
-
-    ctx.fillStyle = plankColors[((i % 4) + 4) % 4];
-    ctx.beginPath();
-    ctx.moveTo(xt0, deckTop);
-    ctx.lineTo(xt1, deckTop);
-    ctx.lineTo(xb1, deckBottom);
-    ctx.lineTo(xb0, deckBottom);
-    ctx.closePath();
-    ctx.fill();
-
-    // Dark caulked seam running toward the viewer
-    ctx.strokeStyle = PALETTE[114];
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(xt0, deckTop);
-    ctx.lineTo(xb0, deckBottom);
-    ctx.stroke();
-
-    // Sunlit bevel edge along one side of each plank
-    ctx.strokeStyle = PALETTE[122];
-    ctx.lineWidth = 0.4;
-    ctx.beginPath();
-    ctx.moveTo(xt0 + 0.6, deckTop);
-    ctx.lineTo(xb0 + 1.0, deckBottom);
-    ctx.stroke();
-
-    // Foreshortened cross butt-joint with twin treenail pegs
-    const buttT = [0.22, 0.58, 0.38, 0.78][((i % 4) + 4) % 4];
-    const by = deckTop + (deckBottom - deckTop) * (buttT * buttT * 0.45 + buttT * 0.55);
-    const sAtY = (by - vpY) / Math.max(1, deckTop - vpY);
-    const jx0 = vpX + (xt0 - vpX) * sAtY;
-    const jx1 = vpX + (xt1 - vpX) * sAtY;
-    ctx.strokeStyle = PALETTE[114];
-    ctx.lineWidth = 0.65;
-    ctx.beginPath();
-    ctx.moveTo(jx0, by);
-    ctx.lineTo(jx1, by);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE[113];
-    ctx.fillRect(jx0 + (jx1 - jx0) * 0.28, by - 1.3, 0.8, 0.8);
-    ctx.fillRect(jx0 + (jx1 - jx0) * 0.72, by - 1.3, 0.8, 0.8);
-    ctx.fillRect(jx0 + (jx1 - jx0) * 0.28, by + 0.6, 0.8, 0.8);
-    ctx.fillRect(jx0 + (jx1 - jx0) * 0.72, by + 0.6, 0.8, 0.8);
-  }
-
-  // Subtle shadow strip right under the back rail waterway
-  ctx.fillStyle = PALETTE[115];
-  ctx.globalAlpha = 0.35;
-  ctx.fillRect(-16, deckTop, 352, 4.2);
-  ctx.globalAlpha = 1;
-  ctx.restore();
-
-  // Waterway sill along the back edge of the deck
-  ctx.fillStyle = PALETTE[116];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.1;
-  traceRoundedRect(topL - 1, deckTop - 2.2, topR - topL + 2, 3.4, 1.0);
-  ctx.fill();
-  ctx.stroke();
-
-  // Side end-rails angling forward in perspective at left and right edges
-  const drawEndRail = (xTop, xBot) => {
-    for (let s = 1; s <= 3; s++) {
-      const f = s / 4;
-      const rx = xTop + (xBot - xTop) * f;
-      const ry = deckTop + (deckBottom - deckTop) * f;
-      ctx.fillStyle = PALETTE[116];
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 0.9;
-      traceRoundedRect(rx - 1.8, ry - 16, 3.6, 16, 1.0);
-      ctx.fill();
-      ctx.stroke();
+  // Crew / defender silhouettes bobbing on the background ship rail or rampart
+  if (meta.crewSpots) {
+    for (let i = 0; i < meta.crewSpots.length; i++) {
+      const sp = meta.crewSpots[i];
+      const jumpU = cheer ? Math.abs(Math.sin(now * 14 + i)) * 3.2 : Math.sin(now * 3.1 + i * 1.5) * 0.9;
+      const cxPx = bx + Math.round(sp.vx * 1.8 * sc);
+      const cyPx = by + Math.round((sp.vy * 1.8 - jumpU) * sc);
+      const silCol = st.phase === "night" ? PALETTE[216] : PALETTE[218];
+      ctx.fillStyle = silCol;
+      ctx.fillRect(cxPx - 3 * sc, cyPx - 9 * sc, 6 * sc, 9 * sc);
+      ctx.fillRect(cxPx - 2 * sc, cyPx - 13 * sc, 4 * sc, 4 * sc);
+      if (sp.hat === "morion") ctx.fillRect(cxPx - 3 * sc, cyPx - 14 * sc, 6 * sc, 2 * sc);
+      if (sp.pike) {
+        ctx.fillRect(cxPx + 3 * sc, cyPx - 22 * sc, sc, 20 * sc);
+        ctx.fillStyle = PALETTE[233];
+        ctx.fillRect(cxPx + 3 * sc, cyPx - 25 * sc, sc, 3 * sc);
+      } else if (cheer || (i & 1) === 0) {
+        const armH = cheer ? 6 : 4;
+        ctx.fillRect(cxPx - 5 * sc, cyPx - (8 + armH) * sc, 2 * sc, armH * sc);
+      }
     }
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 4.4;
-    ctx.beginPath();
-    ctx.moveTo(xTop, railTop + 1);
-    ctx.lineTo(xBot, deckBottom - 16);
-    ctx.stroke();
-    ctx.strokeStyle = PALETTE[121];
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
+  }
+
+  // Drifting pixel cannon / musket smoke puffs
+  if (meta.smokeVx != null) {
+    const pPh = (now * 0.55) % 1;
+    const sxPx = bx + Math.round((meta.smokeVx * 1.8 - pPh * 9) * sc);
+    const syPx = by + Math.round((meta.smokeVy * 1.8 - pPh * 11) * sc);
+    const sz = Math.max(sc * 2, Math.round((3 + pPh * 4) * sc));
+    if (pPh < 0.85) {
+      ctx.fillStyle = PALETTE[st.phase === "night" ? 223 : (pPh < 0.4 ? 74 : 231)];
+      ctx.fillRect(sxPx, syPx, sz, sz - sc);
+      ctx.fillRect(sxPx + sc * 2, syPx - sc * 2, sz - sc, sz - sc);
+    }
+  }
+
+  // Animated period flag on enemy masthead or fortress gatehouse
+  if (meta.flagVx != null) {
+    const s = gfxScale();
+    const prevPh = GFX_ACTIVE_PHASE;
+    GFX_ACTIVE_PHASE = st.phase;
+    try {
+      ctx.save();
+      ctx.translate((VIEW_OFFSET_X * s) + shakePxX, shakePxY + enemyBobPx);
+      ctx.scale(VIEW_SCALE * s, VIEW_SCALE * s);
+      if (st.stage === "wall") {
+        drawPeriodFlag(meta.flagVx, meta.flagVy, {
+          port: st.port,
+          factionId: st.eFac,
+          w: meta.flagW || 30,
+          h: meta.flagH || 20,
+          wave: (Math.floor(now * 4.5) & 1) + 1,
+          outline: true
+        });
+      } else {
+        drawPeriodFlag(meta.flagVx, meta.flagVy, {
+          factionId: st.eFac,
+          famousId: duel.enemy && duel.enemy.famousId,
+          w: meta.flagW || 24,
+          h: meta.flagH || 16,
+          wave: (Math.floor(now * 4.8) & 1) + 1,
+          outline: true
+        });
+      }
+      ctx.restore();
+    } finally {
+      GFX_ACTIVE_PHASE = prevPh;
+    }
+  }
+
+  // Pixel-art grapnel boarding lines + iron 3-prong hooks slung between enemy ship and player rail!
+  if (st.stage === "deck" && meta.grapnels) {
+    const ropeDark = PALETTE[216];
+    const ropeLit = PALETTE[st.phase === "night" ? 114 : 54];
+    const ironCol = PALETTE[223];
+    for (let gi = 0; gi < meta.grapnels.length; gi++) {
+      const g = meta.grapnels[gi];
+      const x0 = bx + Math.round(g.ex * 1.8 * sc);
+      const y0 = by + Math.round(g.ey * 1.8 * sc);
+      const x1 = ox + shakePxX + Math.round(g.px * 1.8 * sc);
+      const y1 = oy + shakePxY + deckBobPx + Math.round(g.py * 1.8 * sc);
+      const steps = Math.max(10, Math.round(Math.hypot(x1 - x0, y1 - y0) / sc));
+      for (let sIdx = 0; sIdx <= steps; sIdx++) {
+        const t = sIdx / steps;
+        const sag = Math.sin(t * Math.PI) * 5.5 * sc;
+        const rx = Math.round(x0 + (x1 - x0) * t);
+        const ry = Math.round(y0 + (y1 - y0) * t + sag);
+        ctx.fillStyle = ropeDark;
+        ctx.fillRect(rx, ry + sc, sc, sc);
+        ctx.fillStyle = ropeLit;
+        ctx.fillRect(rx, ry, sc, sc);
+      }
+      // 3-prong iron grapnel hook gripping enemy rail
+      ctx.fillStyle = ironCol;
+      ctx.fillRect(x0 - 2 * sc, y0 - sc, 5 * sc, sc);
+      ctx.fillRect(x0 - 2 * sc, y0 - 3 * sc, sc, 2 * sc);
+      ctx.fillRect(x0 + 2 * sc, y0 - 3 * sc, sc, 2 * sc);
+    }
+  }
+}
+
+function bakeG8bPlayerDeckLayer(u32, pw, ph, sc, fine, st) {
+  const ops = makeG6PixelOps(u32, pw, ph, sc, fine);
+  const { setPx, fillRectPx, fillBayerRectPx, strokeRect1Px, drawLine1Px, drawBoxU } = ops;
+  const fam = st.playerDeckFam; // "galley" | "round" | "small"
+  const out = 216;
+  const deckTopU = Math.round(CONFIG.DUEL_DECK_TOP * 1.8);    // 241 u
+  const deckBotU = Math.round(CONFIG.DUEL_DECK_BOTTOM * 1.8); // 322 u
+  const railTopU = fam === "small" ? 222 : (fam === "galley" ? 218 : Math.round(CONFIG.DUEL_RAIL_TOP_Y * 1.8));
+  const topLU = 22, topRU = 554, botLU = -10, botRU = 586, vpU = 288, vpYU = 154;
+
+  // 1) Left-side standing mast & rigging (heavy mainmast on round, slanted lateen mast on galley, light pole on small)
+  const mastU = fam === "small" ? 44 : (fam === "galley" ? 52 : 60);
+  const mastW = fam === "small" ? 5 : (fam === "galley" ? 8 : 13);
+  if (fam === "round") {
+    for (let i = 0; i < 4; i++) drawLine1Px((mastU - 2) * sc, 56 * sc, (24 + i * 8) * sc, (railTopU + 22) * sc, 114);
+    for (let ry = 72; ry <= railTopU + 16; ry += 11) {
+      const t = (ry - 56) / (railTopU + 22 - 56);
+      drawLine1Px((mastU - 2 + (24 - (mastU - 2)) * t) * sc, ry * sc, (mastU - 2 + (48 - (mastU - 2)) * t) * sc, ry * sc, 115);
+    }
+  } else if (fam === "galley") {
+    drawLine1Px(mastU * sc, 38 * sc, 18 * sc, railTopU * sc, 114);
+    drawLine1Px((mastU + 3) * sc, 46 * sc, 132 * sc, railTopU * sc, 114);
+  } else {
+    drawLine1Px(mastU * sc, 72 * sc, 18 * sc, railTopU * sc, 114);
+  }
+
+  // 2) Back rail / gunwale (transparent gaps between balusters on round/galley so behind-rail fall & sea show through!)
+  if (fam === "round") {
+    for (let bx = topLU + 14; bx <= topRU - 14; bx += 21) {
+      drawBoxU(bx - 3.2, railTopU + 4, 6.4, deckTopU - railTopU - 5, 121, 116, out, false, false);
+      drawBoxU(bx - 4.2, (railTopU + deckTopU) * 0.5 - 2, 8.4, 5, 122, 117, out, false, false);
+    }
+    drawBoxU(topLU - 5, railTopU - 5, 11, deckTopU - railTopU + 8, 122, 116, out, false, false);
+    drawBoxU(topRU - 6, railTopU - 5, 11, deckTopU - railTopU + 8, 122, 116, out, false, false);
+    drawBoxU(topLU - 3, railTopU - 1, topRU - topLU + 6, 6.2, 123, 117, out, false, false);
+  } else if (fam === "galley") {
+    // Galley apostis outrigger rail + tholepins + angled side oars extending over the sea!
+    for (let bx = topLU + 18; bx <= topRU - 18; bx += 28) {
+      drawBoxU(bx - 2.2, railTopU + 4, 4.4, deckTopU - railTopU - 4, 120, 115, out, false, false);
+    }
+    drawBoxU(topLU - 3, railTopU, topRU - topLU + 6, 5.5, 164, 160, out, false, false); // crimson apostis wale!
+    fillRectPx(topLU * sc, (railTopU + 1) * sc, (topRU - topLU) * sc, sc, 152);
+    const oarXs = [48, 80, 112, 144, 176, 400, 432, 464, 496, 528];
+    for (let oi = 0; oi < oarXs.length; oi++) {
+      const oxU = oarXs[oi];
+      const outDx = oxU < 288 ? -16 : 16;
+      drawBoxU(oxU - 2.5, railTopU - 3, 5, 4, 122, 116, out, false, false); // tholepin block
+      for (let r = -1; r <= 1; r++) {
+        drawLine1Px((oxU + r) * sc, (railTopU + 9) * sc, (oxU + outDx + r) * sc, (railTopU - 12) * sc, r === 0 ? 123 : out);
+      }
+    }
+  } else {
+    // Small open boat low planked gunwale + exposed ribs (+ golden reed bundle on Chaika!)
+    drawBoxU(topLU - 2, railTopU + 4, topRU - topLU + 4, deckTopU - railTopU - 3, 119, 114, out, fine, false);
+    if (st.playerLook === "chaika") {
+      drawBoxU(topLU - 3, railTopU - 2, topRU - topLU + 6, 7.5, 59, 56, out, fine, false);
+      for (let sxU = topLU + 16; sxU <= topRU - 16; sxU += 26) fillRectPx(sxU * sc, (railTopU - 2) * sc, 2.5 * sc, 8 * sc, out);
+    } else {
+      drawBoxU(topLU - 3, railTopU + 1, topRU - topLU + 6, 4.8, 122, 116, out, false, false);
+    }
+    for (let rxU = topLU + 18; rxU <= topRU - 18; rxU += 32) {
+      drawBoxU(rxU - 2, railTopU + 6, 4, deckTopU - railTopU - 4, 116, 113, out, false, false);
+    }
+  }
+
+  // 3) Perspective deck floor (y = deckTopU .. deckBotU)
+  const plankN = fam === "small" ? 7 : 13;
+  const plankTopWU = fam === "small" ? 42 : 22.5;
+  const scaleBot = (deckBotU - vpYU) / Math.max(1, deckTopU - vpYU);
+  for (let py = Math.round(deckTopU * sc); py <= Math.round(deckBotU * sc); py++) {
+    const uy = py / sc;
+    const tf = (uy - deckTopU) / Math.max(1, deckBotU - deckTopU);
+    const rowL = Math.round((topLU + (botLU - topLU) * tf) * sc);
+    const rowR = Math.round((topRU + (botRU - topRU) * tf) * sc);
+    const sAtY = (uy - vpYU) / Math.max(1, deckTopU - vpYU);
+    for (let px = Math.max(0, rowL); px <= Math.min(pw - 1, rowR); px++) {
+      const ux = px / sc;
+      const topUX = vpU + (ux - vpU) / Math.max(0.2, sAtY);
+      const pIdx = Math.floor((topUX - vpU) / plankTopWU);
+      const frac = ((topUX - vpU) / plankTopWU) - pIdx;
+      const seamW = fam === "small" ? 0.085 : 0.045;
+      let col;
+      if (fam === "galley" && (uy < deckTopU + 22 || uy > deckBotU - 14)) {
+        col = frac < seamW ? 112 : 115; // recessed dark side bench well!
+      } else if (frac < seamW) {
+        col = fam === "small" ? 112 : 114; // dark bilge gap or caulked seam!
+      } else if (frac < seamW + 0.05) {
+        col = 123; // sunlit plank bevel
+      } else {
+        const tones = fam === "small" ? [119, 117, 120, 116] : [120, 121, 119, 121];
+        col = tones[((pIdx % 4) + 4) % 4];
+      }
+      if (uy < deckTopU + 5 && col > 115) col = 116; // rail sill shadow
+      setPx(px, py, col);
+    }
+  }
+  drawLine1Px(topLU * sc, deckTopU * sc, topRU * sc, deckTopU * sc, out);
+
+  // Family-specific deck structures
+  if (fam === "galley") {
+    // Rowing benches (banchi) along the back well & flanks + raised central corsia gangway!
+    for (let bx = 46; bx <= 530; bx += 34) {
+      drawBoxU(bx - 10, deckTopU + 3, 20, 16, 121, 117, out, false, false);
+    }
+    // Raised central corsia fighting walkway (yU = 262..310) with stepped side kerbs & cleats
+    drawBoxU(12, deckTopU + 21, 552, 48, 122, 120, out, fine, false);
+    fillRectPx(14 * sc, (deckTopU + 22) * sc, 548 * sc, 2 * sc, 124);
+    fillRectPx(14 * sc, (deckTopU + 66) * sc, 548 * sc, 3 * sc, 115);
+    for (let cxU = 40; cxU <= 536; cxU += 36) {
+      drawLine1Px(cxU * sc, (deckTopU + 22) * sc, cxU * sc, (deckTopU + 68) * sc, 115);
+      fillRectPx((cxU - 4) * sc, (deckTopU + 24) * sc, 8 * sc, 2 * sc, 116);
+    }
+  } else if (fam === "round") {
+    // Recessed oak cargo hatch grating in center-back + wooden capstan on right!
+    drawBoxU(234, deckTopU + 6, 108, 22, 116, 113, out, false, false);
+    for (let gx = 242; gx <= 334; gx += 9) fillRectPx(gx * sc, (deckTopU + 8) * sc, 4 * sc, 18 * sc, 120);
+    for (let gy = deckTopU + 10; gy <= deckTopU + 24; gy += 6) fillRectPx(238 * sc, gy * sc, 100 * sc, 2 * sc, 118);
+    // Capstan at right-back (vx ~ 274)
+    drawBoxU(482, deckTopU + 22, 26, 5, 115, 113, out, false, false);
+    drawBoxU(486, deckTopU + 7, 18, 16, 121, 116, out, false, false);
+    drawBoxU(481, deckTopU + 2, 28, 6, 123, 118, out, false, false);
+    for (let hx = 484; hx <= 504; hx += 6) fillRectPx(hx * sc, (deckTopU + 4) * sc, 3 * sc, 2.5 * sc, out);
+  } else {
+    // Small open boat: side rowing thwarts, curved side knees & stowed spare oar!
+    drawBoxU(6, deckTopU + 10, 66, 14, 122, 117, out, false, false);
+    drawBoxU(504, deckTopU + 10, 66, 14, 122, 117, out, false, false);
+    for (let kx = 36; kx <= 540; kx += 72) {
+      fillRectPx(kx * sc, (deckTopU + 1) * sc, 5 * sc, 8 * sc, 115);
+      strokeRect1Px(kx * sc, (deckTopU + 1) * sc, 5 * sc, 8 * sc, out);
+    }
+    drawBoxU(180, deckTopU + 5, 175, 4, 122, 117, out, false, false); // stowed oar shaft along bilge
+  }
+
+  // Side perspective end-rails
+  drawLine1Px(topLU * sc, railTopU * sc, botLU * sc, (deckBotU - 24) * sc, out);
+  drawLine1Px((topLU + 2) * sc, railTopU * sc, (botLU + 2) * sc, (deckBotU - 24) * sc, 121);
+  drawLine1Px(topRU * sc, railTopU * sc, botRU * sc, (deckBotU - 24) * sc, out);
+  drawLine1Px((topRU - 2) * sc, railTopU * sc, (botRU - 2) * sc, (deckBotU - 24) * sc, 121);
+
+  // Foreground mast trunk (drawn over deck at left side) + coiled rope
+  const mastTopU = fam === "small" ? 54 : 0;
+  const mastFootU = deckTopU + 13;
+  drawBoxU(mastU - mastW * 0.5 - 3, mastFootU - 3, mastW + 6, 6, 117, 114, out, false, false);
+  drawBoxU(mastU - mastW * 0.5, mastTopU, mastW, mastFootU - mastTopU, 122, 116, out, fine, false);
+  if (fam !== "small") {
+    for (let wy = 104; wy <= 224; wy += 38) drawBoxU(mastU - mastW * 0.5 - 1, wy, mastW + 2, 4, 149, 146, out, false, false);
+    const yY = 80;
+    if (fam === "round") {
+      drawBoxU(14, yY, 116, 4.5, 121, 116, out, false, false);
+      drawBoxU(18, yY + 4, 108, 9, 74, 70, out, fine, false);
+    } else {
+      for (let r = 0; r < 4; r++) drawLine1Px(14 * sc, (yY + 18 + r) * sc, 126 * sc, (yY - 10 + r) * sc, r === 1 ? 122 : out);
+    }
+  }
+  drawBoxU(mastU + mastW * 0.5 + 6, mastFootU - 1, 15, 6, 56, 53, out, false, false); // coiled halyard
+
+  // Bottom foreground ship beam apron
+  fillRectPx(0, (deckBotU - 2) * sc, pw, ph - (deckBotU - 2) * sc, 113);
+  drawBoxU(0, deckBotU - 5, 576, 8, 118, 114, out, false, false);
+  fillRectPx(0, (deckBotU - 4) * sc, pw, 2 * sc, 121);
+
+  return {
+    lanterns: [
+      { ux: topLU + 2, uy: railTopU - 9, rU: 38 },
+      { ux: topRU - 2, uy: railTopU - 9, rU: 38 }
+    ]
   };
-  drawEndRail(topL, botL);
-  drawEndRail(topR, botR);
+}
 
-  // Mainmast and rigging at the left side (x = 34)
-  const mastFootY = deckTop + 7.5;
-  // Wooden mast partner collar on the deck
-  ctx.fillStyle = PALETTE[115];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.ellipse(mastX, mastFootY, 6.4, 2.4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+function stampG8bWarmLanterns(can, lanterns, sc, fine, phase) {
+  if (!lanterns || !lanterns.length) return;
+  const g = can.getContext("2d");
+  const pw = can.width, ph = can.height;
+  const lit = phase === "night" || phase === "dusk";
+  if (lit) {
+    const img = g.getImageData(0, 0, pw, ph);
+    const u32 = new Uint32Array(img.data.buffer);
+    for (let li = 0; li < lanterns.length; li++) {
+      const L = lanterns[li];
+      const cx = Math.round(L.ux * sc), cy = Math.round(L.uy * sc);
+      const rPx = Math.round((L.rU || 32) * sc * (phase === "night" ? 1.0 : 0.65));
+      for (let dy = -rPx; dy <= rPx * 1.35; dy++) {
+        const py = cy + Math.round(dy);
+        if (py < 0 || py >= ph) continue;
+        const bRow = (py & 3) << 2;
+        for (let dx = -rPx; dx <= rPx; dx++) {
+          const px = cx + dx;
+          if (px < 0 || px >= pw) continue;
+          const d = Math.hypot(dx, dy * 0.82) / Math.max(1, rPx);
+          if (d >= 1) continue;
+          const cur = u32[py * pw + px];
+          if (cur === 0) {
+            if (d < 0.34 && BAYER_4X4[bRow | (px & 3)] < 6) u32[py * pw + px] = GFX_PALETTE_U32[152];
+            continue;
+          }
+          const dens = d < 0.38 ? 11 : (d < 0.70 ? 6 : 3);
+          if (BAYER_4X4[bRow | (px & 3)] < dens) {
+            const r = Math.min(255, (cur & 255) + (d < 0.4 ? 72 : 40));
+            const gr = Math.min(255, ((cur >>> 8) & 255) + (d < 0.4 ? 44 : 22));
+            const b = Math.max(0, ((cur >>> 16) & 255) - 10);
+            u32[py * pw + px] = GFX_PALETTE_U32[nearestPaletteIndex(r, gr, b)];
+          }
+        }
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  // Crisp iron lantern cage + flame core
+  for (let li = 0; li < lanterns.length; li++) {
+    const L = lanterns[li];
+    const lx = Math.round(L.ux * sc), ly = Math.round(L.uy * sc);
+    g.fillStyle = PALETTE[216];
+    g.fillRect(lx - 3 * sc, ly - 5 * sc, 6 * sc, 8 * sc);
+    g.fillRect(lx - 4 * sc, ly - 6 * sc, 8 * sc, 2 * sc);
+    g.fillStyle = PALETTE[lit ? 60 : 212];
+    g.fillRect(lx - 2 * sc, ly - 3 * sc, 4 * sc, 5 * sc);
+    if (lit) {
+      g.fillStyle = PALETTE[14];
+      g.fillRect(lx - sc, ly - 2 * sc, 2 * sc, 2 * sc);
+    }
+  }
+}
 
-  // Mast trunk rising past top of frame
-  ctx.fillStyle = PALETTE[119];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.3;
-  ctx.fillRect(mastX - 3.8, -10, 7.6, mastFootY + 10);
-  ctx.fillStyle = PALETTE[116];
-  ctx.fillRect(mastX - 3.8, -10, 2.5, mastFootY + 10);
-  ctx.fillStyle = PALETTE[122];
-  ctx.fillRect(mastX + 1.2, -10, 1.8, mastFootY + 10);
-  ctx.strokeRect(mastX - 3.8, -10, 7.6, mastFootY + 10);
+function getG8bDuelStageEntry(duel) {
+  const s = gfxScale();
+  const fine = s >= 1;
+  const mode = fine ? "fine" : "retro";
+  const sc = fine ? 2 : 1;
+  const st = resolveDuelStageState(duel);
+  const shipOrCult = st.stage === "deck"
+    ? `${st.playerLook}_${st.enemyLook}_${st.eFac}`
+    : `${st.culture}_${st.eFac}`;
+  const key = `${st.stage}|${shipOrCult}|${st.phase}|${st.weatherKey}|${mode}`;
+  let cached = G8B_STAGE_CACHE.get(key);
+  if (cached) return cached;
 
-  // Rope woolding bands around the mast
-  for (let wy = 60; wy <= 126; wy += 22) {
-    ctx.fillStyle = PALETTE[148];
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.7;
-    traceRoundedRect(mastX - 4.2, wy, 8.4, 2.4, 0.7);
-    ctx.fill();
-    ctx.stroke();
+  const pw = Math.round(320 * VIEW_SCALE * s); // 1152 Fine, 576 Retro
+  const ph = Math.round(200 * VIEW_SCALE * s); // 720 Fine, 360 Retro
+  const topLayerH = Math.round(142 * VIEW_SCALE * s);
+  const lut = (st.phase === "day" && !st.isStorm) ? null : getG8bRemapLut(st.phase, st.isStorm);
+
+  const skyU32 = new Uint32Array(pw * topLayerH);
+  bakeG8bSkyAndSea(skyU32, pw, topLayerH, sc, fine, st);
+  const skySeaCan = acquireG8bCanvas("sky|" + key, pw, topLayerH);
+  putG8bU32ToCanvas(skySeaCan, skyU32, pw, topLayerH, null);
+
+  const bgU32 = new Uint32Array(pw * topLayerH);
+  const fgU32 = new Uint32Array(pw * ph);
+  let bgMeta = null, fgMeta = null;
+  if (st.stage === "wall" && typeof bakeG8bWallStage === "function") {
+    const res = bakeG8bWallStage(bgU32, fgU32, pw, topLayerH, ph, sc, fine, st);
+    bgMeta = res.bgMeta; fgMeta = res.fgMeta;
+  } else if (st.stage === "street" && typeof bakeG8bStreetStage === "function") {
+    const res = bakeG8bStreetStage(bgU32, fgU32, pw, topLayerH, ph, sc, fine, st);
+    bgMeta = res.bgMeta; fgMeta = res.fgMeta;
+  } else {
+    bgMeta = bakeG8bEnemyShipBg(bgU32, pw, topLayerH, sc, fine, st);
+    fgMeta = bakeG8bPlayerDeckLayer(fgU32, pw, ph, sc, fine, st);
   }
 
-  // Coiled halyard rope on the deck beside the mast
-  ctx.fillStyle = PALETTE[55];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  ctx.ellipse(mastX + 9.5, mastFootY + 1.2, 4.8, 2.0, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = CPC.INK_BROWN;
-  ctx.lineWidth = 0.45;
-  ctx.beginPath();
-  ctx.ellipse(mastX + 9.5, mastFootY + 1.0, 2.7, 1.0, 0, 0, Math.PI * 2);
-  ctx.stroke();
+  const bgCan = acquireG8bCanvas("bg|" + key, pw, topLayerH);
+  putG8bU32ToCanvas(bgCan, bgU32, pw, topLayerH, lut);
+  if (bgMeta && bgMeta.lanterns) stampG8bWarmLanterns(bgCan, bgMeta.lanterns, sc, fine, st.phase);
 
-  // Yardarm and furled sail on the left mast (clear of stamina panel and fighters)
-  const yardY = 44.5;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 3.0;
-  ctx.beginPath();
-  ctx.moveTo(8, yardY);
-  ctx.lineTo(74, yardY);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE[119];
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
+  const fgCan = acquireG8bCanvas("fg|" + key, pw, ph);
+  putG8bU32ToCanvas(fgCan, fgU32, pw, ph, lut);
+  if (fgMeta && fgMeta.lanterns) stampG8bWarmLanterns(fgCan, fgMeta.lanterns, sc, fine, st.phase);
 
-  ctx.fillStyle = PALETTE[61];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.85;
-  traceRoundedRect(10, yardY + 1.2, 62, 6.6, 2.8);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = PALETTE[72];
-  traceRoundedRect(11, yardY + 4.8, 60, 2.4, 1.1);
-  ctx.fill();
-  ctx.strokeStyle = CPC.INK_BROWN;
-  ctx.lineWidth = 0.75;
-  for (let gx = 19; gx <= 63; gx += 11) {
-    ctx.beginPath();
-    ctx.moveTo(gx, yardY + 1.2);
-    ctx.lineTo(gx, yardY + 7.8);
-    ctx.stroke();
+  if (G8B_STAGE_CACHE.size >= 16) {
+    const oldest = G8B_STAGE_CACHE.keys().next().value;
+    G8B_STAGE_CACHE.delete(oldest);
   }
+  cached = { key, skySeaCan, bgCan, bgMeta, fgCan, fgMeta, sc, fine, st, pw, ph };
+  G8B_STAGE_CACHE.set(key, cached);
+  return cached;
+}
 
-  // Heavy foreground deck beam and lower ship hull apron framing the bottom
-  ctx.fillStyle = PALETTE[113];
-  ctx.fillRect(-16, deckBottom - 1, 352, 28);
-  ctx.fillStyle = PALETTE[115];
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.3;
-  traceRoundedRect(-12, deckBottom - 2.8, 344, 4.4, 1.5);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = PALETTE[120];
-  ctx.fillRect(-10, deckBottom - 2.2, 340, 1.2);
+function duelDrawDeckAndMast(duel, entry, ox, oy, shakePxX, shakePxY, deckBobPx, now) {
+  ctx.drawImage(entry.fgCan, ox + shakePxX, oy + shakePxY + deckBobPx);
+  if (entry.st.stage !== "deck") return;
+  // Side crew silhouettes cheering at far left/right end rails
+  const sc = entry.sc;
+  const cheer = (duel.player.flash > 0 || duel.enemy.flash > 0) ? 1 : 0;
+  const sideXs = [6, 314];
+  for (let i = 0; i < 2; i++) {
+    const jumpU = cheer ? Math.abs(Math.sin(now * 13 + i)) * 4.0 : Math.sin(now * 2.8 + i) * 1.0;
+    const cxPx = ox + shakePxX + Math.round(sideXs[i] * 1.8 * sc);
+    const cyPx = oy + shakePxY + deckBobPx + Math.round((CONFIG.DUEL_DECK_TOP * 1.8 - 2 - jumpU) * sc);
+    ctx.fillStyle = PALETTE[entry.st.phase === "night" ? 216 : 217];
+    ctx.fillRect(cxPx - 5 * sc, cyPx - 14 * sc, 10 * sc, 14 * sc);
+    ctx.fillRect(cxPx - 3 * sc, cyPx - 20 * sc, 6 * sc, 6 * sc);
+    const dir = i === 0 ? 1 : -1;
+    ctx.fillRect(cxPx + dir * 4 * sc, cyPx - (cheer ? 24 : 18) * sc, 3 * sc, 8 * sc);
+  }
 }
 
 function drawDuelScreen() {
   const duel = state.duel;
   if (!duel) return;
 
-  const horizonY = CONFIG.DUEL_HORIZON_Y;
-  const deckTop = CONFIG.DUEL_DECK_TOP;
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const ox = Math.round(VIEW_OFFSET_X * s);
+  const oy = 0;
+  const entry = getG8bDuelStageEntry(duel);
+  const st = entry.st;
+  const isDeck = st.stage === "deck";
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, 320, 200);
-  ctx.clip();
-
-  // Screen shake on clash (2-3 px) or landed hit (4 px), respecting user shake toggle
+  // Integer-pixel screen shake & gentle sea swell (keeps 100% crisp integer pixel grid with zero rotation shear!)
   let shakeSx = 0, shakeSy = 0;
-  ctx.save();
   if (state.screenShake && duel.shakeTime > 0 && duel.shakeDur > 0) {
     const u = clampDuel(duel.shakeTime / duel.shakeDur, 0, 1);
     const magVu = ((duel.shakePx || 2.5) / VIEW_SCALE) * u;
     shakeSx = Math.sin(state.animTime * 95) * magVu;
     shakeSy = Math.cos(state.animTime * 118) * magVu * 0.75;
-    ctx.translate(shakeSx, shakeSy);
   }
+  const shakePxX = Math.round(shakeSx * vs);
+  const shakePxY = Math.round(shakeSy * vs);
+  const roughMul = st.isStorm ? 1.8 : 1.0;
+  const enemyBobPx = isDeck ? Math.round(Math.sin(state.animTime * 1.4 + 0.8) * 1.4 * roughMul * entry.sc) : 0;
+  const deckBobPx = isDeck ? Math.round(Math.sin(state.animTime * 0.92) * 1.1 * roughMul * entry.sc) : 0;
+  const deckBobVu = deckBobPx / vs;
 
-  // 1. Sunset sky, horizon and wave-crested sea
-  duelDrawSkyAndSea(horizonY, deckTop + 6);
-
-  // 2. Gentle slow ocean roll for the ships, deck and fencers (+/- ~1.2 deg)
-  const roll = Math.sin(state.animTime * 0.85) * 0.021;
+  // Clip strictly to the 320x200 duel viewport in pixel space and blit cached pixel-art stage layers!
   ctx.save();
-  ctx.translate(160, 148);
-  ctx.rotate(roll);
-  ctx.translate(-160, -148);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.beginPath();
+  ctx.rect(ox, oy, entry.pw, entry.ph);
+  ctx.clip();
 
-  // 3. Enemy ship hull, gunports and rail in the background
-  duelDrawEnemyShipBg(duel);
+  // 1. Sky + Sea + Animated integer-pixel waves
+  duelDrawSkyAndSea(duel, entry, ox, oy, state.animTime);
 
-  // 4. Foreground ship rail with balusters, perspective deck floor strip, and side mast
-  duelDrawDeckAndMast(duel);
+  // 2. Background layer (enemy ship + flag + crew + grapnel lines, or town wall / street facades)
+  duelDrawEnemyShipBg(duel, entry, ox, oy, shakePxX, shakePxY, enemyBobPx, deckBobPx, state.animTime);
 
-  // 5. The two captains; the body advances in short steps toward the rail push.
+  // 3. Fencer positions & backward fall-over-rail / ground-fall choreography
   const now = duelAnimNow(duel);
   const playerX = (duel.player.anim.walkX != null ? duel.player.anim.walkX : CONFIG.DUEL_PLAYER_X) + (duel.player.knockX || 0);
   const enemyX = (duel.enemy.anim.walkX != null ? duel.enemy.anim.walkX : CONFIG.DUEL_ENEMY_X) + (duel.enemy.knockX || 0);
@@ -33811,46 +34130,124 @@ function drawDuelScreen() {
   const enemyPose = getDuelPose(duel.enemy);
   const done = duel.phase === "DONE";
   const winner = duel.result ? duel.result.winner : null;
-  const playerFall = done && winner === "ENEMY" && duel.result.reason === "RAIL";
-  const enemyFall = done && winner === "PLAYER" && duel.result.reason === "RAIL";
   const sinceEnd = done ? Math.max(0, now - (duel.resultAt || now)) : 0;
-  const fallT = clampDuel(sinceEnd / 0.9, 0, 1);
-  let playerY = CONFIG.DUEL_FENCER_FEET_Y;
-  let enemyY = CONFIG.DUEL_FENCER_FEET_Y;
+  const fallT = clampDuel(sinceEnd / 0.88, 0, 1);
+
+  const playerRailFall = isDeck && done && winner === "ENEMY" && duel.result.reason === "RAIL";
+  const enemyRailFall = isDeck && done && winner === "PLAYER" && duel.result.reason === "RAIL";
+  const playerLandFall = !isDeck && done && winner === "ENEMY" && duel.result.reason !== "FORFEIT";
+  const enemyLandFall = !isDeck && done && winner === "PLAYER" && duel.result.reason !== "FORFEIT";
+
+  let playerY = CONFIG.DUEL_FENCER_FEET_Y + deckBobVu;
+  let enemyY = CONFIG.DUEL_FENCER_FEET_Y + deckBobVu;
   let playerDrawX = playerX;
   let enemyDrawX = enemyX;
-  const splashStart = 0.54;
-  if (playerFall) {
-    // Arc backward over the left rail (y=118..134) while clamped >= 94 so the whole body + sword stays inside the 0..320 frame until the splash!
-    const arch = Math.sin(Math.min(1, fallT / splashStart) * Math.PI);
-    playerDrawX = clampDuel(playerX - smoothDuel(fallT) * 14, 94, 226);
-    playerY = CONFIG.DUEL_FENCER_FEET_Y - arch * 24 - smoothDuel(Math.max(0, (fallT - splashStart) / (1 - splashStart))) * 26;
+  let playerFallStage = 0, enemyFallStage = 0;
+  let playerBehindRail = false, enemyBehindRail = false;
+
+  const computeRailFall = (baseX, dirBack) => {
+    // Rise slightly, rotate backwards over handrail (apex at fallT=0.36 clears y=118), then drop BEHIND rail into sea!
+    let fy, stg;
+    if (fallT < 0.36) {
+      const u = smoothDuel(fallT / 0.36);
+      fy = lerpDuel(CONFIG.DUEL_FENCER_FEET_Y, 109.5, u);
+      stg = fallT < 0.13 ? 0 : (fallT < 0.28 ? 1 : 2);
+    } else {
+      const u = (fallT - 0.36) / 0.64;
+      fy = lerpDuel(109.5, 192.0, u * u * 0.72 + u * 0.28);
+      stg = fallT < 0.56 ? 2 : 3;
+    }
+    const fx = clampDuel(baseX + dirBack * smoothDuel(Math.min(1, fallT * 1.25)) * 12, 82, 238);
+    return { fx, fy: fy + deckBobVu, stg, behind: fallT >= 0.36 };
+  };
+
+  if (playerRailFall) {
+    const rf = computeRailFall(playerX, -1);
+    playerDrawX = rf.fx; playerY = rf.fy; playerFallStage = rf.stg; playerBehindRail = rf.behind;
+  } else if (playerLandFall) {
+    if (fallT < 0.38) { playerPose.pose = "kneel"; playerPose.params = duelKneelParams(1); playerY += 1.5; }
+    else if (fallT < 0.62) { playerPose.pose = "fall"; playerFallStage = 1; playerDrawX = clampDuel(playerX - 5, 76, 244); playerY += 3.0; }
+    else { playerPose.pose = "fall"; playerFallStage = 4; playerDrawX = clampDuel(playerX - 9, 82, 244); playerY += 4.2; }
   }
-  if (enemyFall) {
-    // Arc backward over the right rail while clamped <= 226 so the whole rotated body (+94 vu to the right) + sword stays completely on screen until the splash!
-    const arch = Math.sin(Math.min(1, fallT / splashStart) * Math.PI);
-    enemyDrawX = clampDuel(enemyX + smoothDuel(fallT) * 14, 94, 226);
-    enemyY = CONFIG.DUEL_FENCER_FEET_Y - arch * 24 - smoothDuel(Math.max(0, (fallT - splashStart) / (1 - splashStart))) * 26;
+
+  if (enemyRailFall) {
+    const rf = computeRailFall(enemyX, 1);
+    enemyDrawX = rf.fx; enemyY = rf.fy; enemyFallStage = rf.stg; enemyBehindRail = rf.behind;
+  } else if (enemyLandFall) {
+    if (fallT < 0.38) { enemyPose.pose = "kneel"; enemyPose.params = duelKneelParams(1); enemyY += 1.5; }
+    else if (fallT < 0.62) { enemyPose.pose = "fall"; enemyFallStage = 1; enemyDrawX = clampDuel(enemyX + 5, 76, 244); enemyY += 3.0; }
+    else { enemyPose.pose = "fall"; enemyFallStage = 4; enemyDrawX = clampDuel(enemyX + 9, 76, 238); enemyY += 4.2; }
   }
-  // Once the fencer plunges into the sea behind the rail (fallT >= 0.68), hide the body and show the crisp splash at the rail/water line!
-  if (!playerFall || fallT < 0.68) {
-    drawDuelFencer(duel.player, playerDrawX, playerY, 1, true, playerPose, playerFall && fallT >= 0.24, roll, shakeSx, shakeSy);
+
+  // 3a. Mid-layer BEHIND the rail: once loser passes over the handrail (fallT >= 0.36), draw him + lower water splash BEFORE fgCan!
+  const splashTrig = 0.42;
+  const pSplashX = clampDuel(playerDrawX - 44, 34, 286);
+  const eSplashX = clampDuel(enemyDrawX + 44, 34, 286);
+  if (playerBehindRail && fallT < 0.94) {
+    drawDuelFencer(duel.player, playerDrawX, playerY, 1, true, playerPose, playerFallStage, 0, shakeSx, shakeSy);
   }
-  if (!enemyFall || fallT < 0.68) {
-    drawDuelFencer(duel.enemy, enemyDrawX, enemyY, -1, false, enemyPose, enemyFall && fallT >= 0.24, roll, shakeSx, shakeSy);
+  if (enemyBehindRail && fallT < 0.94) {
+    drawDuelFencer(duel.enemy, enemyDrawX, enemyY, -1, false, enemyPose, enemyFallStage, 0, shakeSx, shakeSy);
   }
-  if (playerFall && sinceEnd >= 0.46) drawDuelSplash(clampDuel(playerDrawX - 38, 28, 292), CONFIG.DUEL_DECK_TOP - 4, sinceEnd - 0.46);
-  if (enemyFall && sinceEnd >= 0.46) drawDuelSplash(clampDuel(enemyDrawX + 38, 28, 292), CONFIG.DUEL_DECK_TOP - 4, sinceEnd - 0.46);
+  if (playerRailFall && sinceEnd >= splashTrig) drawDuelSplash(pSplashX, 118.5 + deckBobVu, sinceEnd - splashTrig, true);
+  if (enemyRailFall && sinceEnd >= splashTrig) drawDuelSplash(eSplashX, 118.5 + deckBobVu, sinceEnd - splashTrig, true);
+
+  // 4. Foreground deck & rail layer (occludes the dropping loser behind the handrail, balusters & hull!)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  duelDrawDeckAndMast(duel, entry, ox, oy, shakePxX, shakePxY, deckBobPx, state.animTime);
+
+  // 5. Front-layer fencers (standing winner + loser before crossing handrail or on land ground)
+  if ((playerLandFall || enemyLandFall) && fallT >= 0.62) {
+    const gx = (playerLandFall ? playerDrawX - 36 : enemyDrawX + 36);
+    const gy = (playerLandFall ? playerY : enemyY) + 1.2;
+    ctx.fillStyle = PALETTE[216];
+    ctx.fillRect(ox + shakePxX + Math.round((gx - 28) * vs), oy + shakePxY + Math.round((gy - 2.2) * vs), Math.round(56 * vs), Math.round(4.4 * vs));
+  }
+  if (!playerBehindRail) {
+    drawDuelFencer(duel.player, playerDrawX, playerY, 1, true, playerPose, playerFallStage, 0, shakeSx, shakeSy);
+  }
+  if (!enemyBehindRail) {
+    drawDuelFencer(duel.enemy, enemyDrawX, enemyY, -1, false, enemyPose, enemyFallStage, 0, shakeSx, shakeSy);
+  }
+
+  // Upper splash spray crown rising clearly ABOVE the handrail in the water gap!
+  if (playerRailFall && sinceEnd >= splashTrig) drawDuelSplash(pSplashX, 118.5 + deckBobVu, sinceEnd - splashTrig, false);
+  if (enemyRailFall && sinceEnd >= splashTrig) drawDuelSplash(eSplashX, 118.5 + deckBobVu, sinceEnd - splashTrig, false);
+
+  // Storm rain streaks across the duel stage
+  if (st.isStorm && typeof getStormRainTile === "function") {
+    const rainEntry = getStormRainTile(2, entry.fine, st.phase);
+    if (rainEntry && rainEntry.pat) {
+      const fallSpd = entry.fine ? 520 : 260;
+      const shY = Math.round(state.animTime * fallSpd) & 511;
+      const shX = Math.round(state.animTime * fallSpd * 0.36) & 511;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, ox + shX, oy + shY);
+      ctx.fillStyle = rainEntry.pat;
+      ctx.fillRect(-shX, -shY, entry.pw, entry.ph);
+      ctx.restore();
+    }
+  }
+
+  ctx.imageSmoothingEnabled = prevSmooth;
+  ctx.restore();
+
+  // View-space combat FX & UI panels
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 320, 200);
+  ctx.clip();
+  ctx.save();
+  if (shakeSx || shakeSy) ctx.translate(shakeSx, shakeSy);
   drawDuelWhooshes(duel);
   drawDuelSparks(duel);
   drawDuelChips(duel);
   drawDuelTelegraph(duel, enemyX);
-
-  ctx.restore();
   ctx.restore();
   ctx.restore();
 
-  // Title and practice label
+  // Title and practice/stage label
   const title = t("DUEL_TITLE");
   const titleSize = 8.6;
   const titleW = measureTextWidth(ctx, title, titleSize, true);
@@ -33864,17 +34261,16 @@ function drawDuelScreen() {
   drawDuelStaminaBar(CONFIG.DUEL_BAR_PLAYER, t("DUEL_PLAYER"), duel.player.faction, duel.player.stamina, duel.player.maxStamina);
   drawDuelStaminaBar(CONFIG.DUEL_BAR_ENEMY, t("DUEL_ENEMY"), duel.enemy.faction, duel.enemy.stamina, duel.enemy.maxStamina);
 
-  // #debug Shift+K costume cycle label
+  // #debug info pill
   if (window.location.hash === "#debug") {
     const dbgCostume = getDuelFencerCostume(duel.enemy, false);
-    const dbgStr = duel.debugLabel || `[Shift+K] ${dbgCostume.culture || dbgCostume.kind} (${dbgCostume.weapon || "rapier"})`;
+    const dbgStr = duel.debugLabel || `[Shift+K/G/T] ${st.stage} | ${st.phase}/${st.weatherRaw} | ${dbgCostume.culture || dbgCostume.kind}`;
     const dbgW = measureTextWidth(ctx, dbgStr, 3.8);
     drawRoundedPanel(Math.round(160 - dbgW * 0.5 - 3), 37.5, Math.ceil(dbgW + 6), 6.6, 1.8, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.45);
     drawText(ctx, dbgStr, 160 - dbgW * 0.5, 38.6, CPC.INK_BROWN, null, 3.8);
   }
 
   if (done) {
-    // Let the raised sword or the fall over the rail read before the summary.
     if (sinceEnd >= 0.9 || !duel.resultAt) drawDuelResultPanel(duel);
     return;
   }
@@ -33991,25 +34387,61 @@ function drawDuelChips(duel) {
   }
 }
 
-// White spray where a fencer goes over the rail.
-function drawDuelSplash(x, y, t) {
-  const u = clampDuel(t / 0.8, 0, 1);
+// Pixel-art water splash & spray plumes in the sea gap between the ships (visible above the handrail!).
+function drawDuelSplash(x, y, t, behindRailPass) {
+  const u = clampDuel(t / 0.72, 0, 1);
   if (u >= 1) return;
+  const s = gfxScale();
+  const fine = s >= 1;
+  const sc = fine ? 2 : 1;
+  const vs = VIEW_SCALE * s;
+  const cx = Math.round((VIEW_OFFSET_X + x * VIEW_SCALE) * s);
+  const cy = Math.round(y * vs);
+
   ctx.save();
-  ctx.globalAlpha = 1 - u;
-  ctx.strokeStyle = PALETTE[235];
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.ellipse(x, y, 3 + u * 12, 1.2 + u * 3.2, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = CPC.WHITE;
-  for (let i = 0; i < 6; i++) {
-    const ang = -1.9 + i * 0.62;
-    const r = 4 + u * 9;
-    ctx.beginPath();
-    ctx.moveTo(x + Math.cos(ang) * 3, y + Math.sin(ang) * 1.2);
-    ctx.lineTo(x + Math.cos(ang) * (3 + r * 0.55), y + Math.sin(ang) * (1.2 + r * 0.55));
-    ctx.stroke();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (behindRailPass) {
+    // Sea-surface foam ring in the water gap behind the handrail & balusters
+    const rx = Math.round((8 + u * 26) * sc);
+    const ry = Math.round((2 + u * 5) * sc);
+    ctx.fillStyle = PALETTE[26];
+    ctx.fillRect(cx - rx, cy, rx * 2, sc * 2);
+    if (u < 0.75) {
+      ctx.fillStyle = PALETTE[14];
+      ctx.fillRect(cx - Math.round(rx * 0.75), cy - sc, Math.round(rx * 1.5), sc * 2);
+      ctx.fillStyle = PALETTE[44];
+      ctx.fillRect(cx - rx, cy + ry, rx * 2, sc);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Tall arcing pixel-art water columns & droplets rising clearly ABOVE the handrail (y = 95..118 vu)
+  const jets = [-1.25, -0.78, -0.36, 0.0, 0.36, 0.78, 1.25];
+  for (let i = 0; i < jets.length; i++) {
+    const dirX = jets[i];
+    const peakU = (i === 3 ? 34 : (Math.abs(i - 3) === 1 ? 28 : 20)) * sc;
+    const lift = Math.sin(Math.min(1, u * 1.35) * Math.PI);
+    const colH = Math.round(peakU * lift * (1 - u * 0.35));
+    const jx = cx + Math.round(dirX * (6 + u * 18) * sc);
+    const jy = cy - colH;
+    if (colH > sc * 2 && u < 0.72) {
+      ctx.fillStyle = PALETTE[18];
+      ctx.fillRect(jx - sc * 2, jy - sc, sc * 4, colH + sc);
+      ctx.fillStyle = PALETTE[44];
+      ctx.fillRect(jx - sc, jy, sc * 3, colH);
+      ctx.fillStyle = PALETTE[14];
+      ctx.fillRect(jx - sc, jy, sc * 2, Math.max(sc * 2, colH >> 1));
+    }
+    // Flying white spray droplets above plume tips
+    const dropY = cy - Math.round(peakU * (u * 1.9 - u * u * 1.25));
+    const dropX = cx + Math.round(dirX * (8 + u * 28) * sc);
+    if (u < 0.90) {
+      ctx.fillStyle = PALETTE[18];
+      ctx.fillRect(dropX - sc, dropY - sc, sc * 3, sc * 3);
+      ctx.fillStyle = PALETTE[u < 0.55 ? 14 : 46];
+      ctx.fillRect(dropX, dropY, sc * 2, sc * 2);
+    }
   }
   ctx.restore();
 }
@@ -37392,8 +37824,8 @@ function renderScene() {
   ctx.save();
   ctx.fillStyle = PALETTE[18];
   const sScene = gfxScale();
-  if (state.screen === "MAP") {
-    // Only clear the 80 px left/right pillarbars; the 1120x720 map viewport is 100% covered by drawSeaPattern
+  if (state.screen === "MAP" || state.screen === "DUEL") {
+    // Only clear the left/right pillarbars; the 320x200 viewport is 100% covered by the map or duel backdrop
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const barW = Math.round(VIEW_OFFSET_X * sScene);
     const hPx = Math.round(SCREEN_H * sScene);

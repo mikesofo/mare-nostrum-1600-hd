@@ -100,7 +100,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
    - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
-   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, G9A_MAP_CACHE, G9A_BAKE_STATS, getBakedTreasureFragment, drawTreasureFragment, G9A_GALLERY_STATE, toggleG9aMapGallery, handleG9aGalleryKey, drawG9aMapGallery, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
+   - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, G9A_MAP_CACHE, G9A_BAKE_STATS, g9aPickRosePos, g9aClampXToPaper, g9aTreasureHintLine, g9aComputeCartoucheLayout, getBakedTreasureFragment, drawTreasureFragment, G9A_GALLERY_STATE, toggleG9aMapGallery, handleG9aGalleryKey, drawG9aMapGallery, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
    - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, G8C1_FORT_CACHE_VER, getBattleHudFreeRect, getBattleArenaSeaRect, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, makeG8c1FortOps, g8c1DrawTopHouse, buildG8c1FortDayScene, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleResultModal)
    - DUEL       (startDuel, exitDuel, DUEL_DEBUG_COSTUME_LIST, cycleDebugDuelCostume, cycleDebugDuelStage, cycleDebugDuelBackdropVariant, handleDuelKey, duelQueuePlayerInput, duelConsumeBufferedInput, startDuelAttack, startDuelParry, resolveDuelStrike, finishDuel, checkDuelEnd, updateDuelSimulation, updateDuelFootwork, duelAnimNow, duelGuardParams, duelSetClip, duelSampleKeys, duelIdleParams, getDuelPose, solveDuelArmIK, getDuelCostume, mergeDuelCostume, resolveDuelPortraitRecipe, getDuelFencerCostume, getDuelRig, getDuelBlade, duelWorldBlade, duelSegmentCrossing, drawFencer, G8A_FENCER_CACHE, getG8bFallAngle, acquireG8aCanvas, releaseG8aEntry, releaseAllG8aFencerCache, stampG8aPortraitHeadPixels, buildG8aPixelFencerSprite, drawG8aWhiteFlashFromEntry, computeG8aQuantizedPoseParams, queueDuelFencerPrewarm, stepDuelFencerPrewarm, getG8aCachedFencer, drawDuelFencer, G8B_STAGE_CACHE_VER, G8B_STAGE_CACHE, getDuelPlayerDeckFamily, getDuelPlayerRailTopU, resolveDuelStageState, bakeG8bSkyAndSea, duelDrawSkyAndSea, bakeG8bEnemyShipBg, duelDrawEnemyShipBg, bakeG8bPlayerDeckLayer, bakeG8bWallStage, bakeG8bStreetStage, getG8bDuelStageEntry, duelDrawDeckAndMast, drawDuelScreen, drawDuelStaminaBar, drawDuelTelegraph, drawDuelSparks, drawDuelWhooshes, drawDuelChips, drawDuelSplash, drawDuelResultPanel)
    - PORTS      (openPortScreen, getDailyWageCost, getDailyFoodRations, getDailyFoodGoldCost, getDailyTotalGoldCost, getProvisionsPrice, buyProvisions, repairHullAtShipyard, repairHullAtHideout, getSailorHireCost, hireSailors, recruitHideoutCrew, repayDebt, openTavernScreen, buildFamousCaptainRumour, buildHideoutRumour, getTavernItems, activateTavernButton, fenceLoot, toggleLogScreen, openTreasureMaps, activatePortButton, openFenceScreen, updateHideoutSightings)
@@ -6732,7 +6732,9 @@ function g9aMakeRng(seed) {
 // Build exact traceTreasureTornRect outline in fragment pixel space with extra pixel notches.
 function g9aBuildSheetMask(pw, ph, vs, seed, piece, tearPx, damage) {
   const mask = new Uint8Array(pw * ph);
-  const burn = new Uint8Array(pw * ph); // 0=none, 1=singed yellow, 2=char brown, 3=black core
+  const burn = new Uint8Array(pw * ph); // 0=none, 1=singed, 2=brown, 3=dark brown, 4=black char
+  const rimIdx = [];  // outer parchment edge pixels (for the fibre rim pass)
+  const burnIdx = []; // pixels carrying a burnt-corner band
   let s = (seed >>> 0) || 1;
   const rnd = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -6791,39 +6793,57 @@ function g9aBuildSheetMask(pw, ph, vs, seed, piece, tearPx, damage) {
     else if (piece === 1) x0 = Math.max(x0, Math.max(1, tearEdge[y]));
     const ro = y * pw;
     for (let x = x0; x <= x1; x++) {
-      if (y >= topNotch[x] && y <= ph - 1 - botNotch[x]) {
+      const tY = topNotch[x], bY = ph - 1 - botNotch[x];
+      if (y >= tY && y <= bY) {
         mask[ro + x] = 1;
+        if (y === tY || y === bY || x === x0 || x === x1) rimIdx.push(ro + x);
       }
     }
   }
 
-  // Optional burnt corner Bite + char rings (black core -> brown char -> singed yellow ring)
+  // Optional burnt corner: smooth low-frequency bite with thin concentric bands
+  // (missing paper -> black char -> dark brown -> brown -> singed yellow -> paper)
   if (damage && damage.burnCorner >= 0) {
     const bc = damage.burnCorner; // 0=TL, 1=TR, 2=BR, 3=BL
     const cx = (bc === 1 || bc === 2) ? (piece === 0 ? tearPx : pw) : (piece === 1 ? tearPx : 0);
     const cy = (bc >= 2) ? ph : 0;
     const rad = damage.burnRad * vs;
-    const rMax = Math.ceil(rad * 1.18 + 6 * vs);
+    const fineBurn = vs >= 2.5;
+    const bw = fineBurn ? 3 : 2; // 2-3 px per Fine band
+    const r0 = rad * 0.68;
+    const r1 = r0 + bw;            // black char edge
+    const r2 = r1 + bw;            // dark brown
+    const r3 = r2 + bw;            // brown
+    const r4 = r3 + (fineBurn ? 2 : 1); // thin singed yellow ring
+    const rMax = Math.ceil(r4 + 4);
     const bx0 = Math.max(0, Math.floor(cx - rMax)), bx1 = Math.min(pw - 1, Math.ceil(cx + rMax));
     const by0 = Math.max(0, Math.floor(cy - rMax)), by1 = Math.min(ph - 1, Math.ceil(cy + rMax));
-    const r0 = rad * 0.54, r1 = rad * 0.66, r2 = rad * 0.82, r3 = rad * 1.04;
+    const ph1 = (seed & 255) * 0.0245, ph2 = ((seed >>> 8) & 255) * 0.031, ph3 = ((seed >>> 16) & 255) * 0.017;
+    const wobA = fineBurn ? 2.2 : 1.2;
     for (let y = by0; y <= by1; y++) {
       const ro = y * pw;
       const dy = y - cy;
       for (let x = bx0; x <= bx1; x++) {
         if (!mask[ro + x]) continue;
         const dx = x - cx;
-        const wob = (((Math.imul(x * 73 + y * 37, 2654435761) ^ seed) >>> 24) / 255 - 0.5) * (3.2 * vs)
-          + (((((x >> 2) * 19 + (y >> 2) * 43 + seed) & 15) - 7.5) * (0.28 * vs));
+        const ang = Math.atan2(dy, dx);
+        const wob = (Math.sin(ang * 3 + ph1) * 0.65 + Math.sin(ang * 5 + ph2) * 0.35
+          + Math.sin(dx * 0.045 + dy * 0.03 + ph3) * 0.5) * wobA;
         const d = Math.sqrt(dx * dx + dy * dy) + wob;
-        if (d < r0) mask[ro + x] = 0;
-        else if (d < r1) burn[ro + x] = 3;
-        else if (d < r2) burn[ro + x] = 2;
-        else if (d < r3) burn[ro + x] = 1;
+        if (d < r0) {
+          mask[ro + x] = 0;
+        } else {
+          let st = 0;
+          if (d < r1) st = 4;
+          else if (d < r2) st = 3;
+          else if (d < r3) st = 2;
+          else if (d < r4) st = 1;
+          if (st) { burn[ro + x] = st; burnIdx.push(ro + x); }
+        }
       }
     }
   }
-  return { mask, burn, tearEdge };
+  return { mask, burn, tearEdge, rimIdx, burnIdx };
 }
 
 function g9aChooseDamage(seed, pw, ph, piece, tearPx, forceBurn) {
@@ -6873,6 +6893,7 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
   const pRimDk = GFX_PALETTE_U32[252]; // #6B4A2B deep fibre notch
   const pSinge = GFX_PALETTE_U32[55];  // #E0B46B singed yellow-amber ring
   const pChar  = GFX_PALETTE_U32[116]; // #5D3016 brown char
+  const pDarkBr = GFX_PALETTE_U32[114]; // #3E1F0D dark brown char
   const pCore  = GFX_PALETTE_U32[112]; // #241106 black-brown core
   const pStainIn = GFX_PALETTE_U32[78];  // #F2DAB8 pale washed interior
   const pStainRg = GFX_PALETTE_U32[50];  // #C9AD74 tide ring
@@ -6958,29 +6979,24 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
     }
   }
 
-  // 1 px darker fibre rim on all torn outer & inner edges + burnt corner char rings
-  for (let y = 0; y < ph; y++) {
-    const ro = y * pw;
-    const bRow = (y & 3) << 2;
-    for (let x = 0; x < pw; x++) {
-      const idx = ro + x;
-      if (!mask[idx]) continue;
-      const bState = burn[idx];
-      if (bState === 3) {
-        u32[idx] = pCore;
-        continue;
-      } else if (bState === 2) {
-        u32[idx] = BAYER_4X4[bRow | (x & 3)] < 11 ? pChar : pCore;
-        continue;
-      } else if (bState === 1) {
-        if (BAYER_4X4[bRow | (x & 3)] < 10) u32[idx] = pSinge;
-      }
-      const edge = (x === 0 || x === pw - 1 || y === 0 || y === ph - 1 ||
-        !mask[idx - 1] || !mask[idx + 1] || !mask[idx - pw] || !mask[idx + pw]);
-      if (edge) {
-        u32[idx] = ((x + y) & 3) === 0 ? pRimDk : pRim;
-      }
-    }
+  // 1 px darker fibre rim on torn outline, then the burnt-corner bands on top.
+  const rimIdx = sheet.rimIdx || [];
+  for (let k = 0; k < rimIdx.length; k++) {
+    const idx = rimIdx[k];
+    if (burn[idx]) continue;
+    const y = (idx / pw) | 0, x = idx - y * pw;
+    u32[idx] = ((x + y) & 3) === 0 ? pRimDk : pRim;
+  }
+  const burnIdx = sheet.burnIdx || [];
+  for (let k = 0; k < burnIdx.length; k++) {
+    const idx = burnIdx[k];
+    const y = (idx / pw) | 0, x = idx - y * pw;
+    const b4 = BAYER_4X4[((y & 3) << 2) | (x & 3)];
+    const bState = burn[idx];
+    if (bState === 4) u32[idx] = pCore;
+    else if (bState === 3) u32[idx] = b4 < 8 ? pDarkBr : pCore;
+    else if (bState === 2) u32[idx] = b4 < 11 ? pChar : pDarkBr;
+    else if (bState === 1 && b4 < 10) u32[idx] = pSinge;
   }
 }
 
@@ -6991,17 +7007,18 @@ function g9aPlotLine(u32, pw, ph, mask, burn, excl, x0, y0, x1, y1, colU32, thic
   const dx = Math.abs(ix1 - ix0), dy = Math.abs(iy1 - iy0);
   const sx = ix0 < ix1 ? 1 : -1, sy = iy0 < iy1 ? 1 : -1;
   let err = dx - dy, step = 0;
+  const paint = (px, py) => {
+    if (px < 1 || px >= pw - 1 || py < 1 || py >= ph - 1) return;
+    const idx = py * pw + px;
+    if (mask[idx] && burn[idx] < 2 && (!excl || !excl(px, py))) u32[idx] = colU32;
+  };
   while (true) {
     if (!stride || (step % stride) !== 1) {
-      if (ix0 >= 1 && ix0 < pw - 1 && iy0 >= 1 && iy0 < ph - 1) {
-        const idx = iy0 * pw + ix0;
-        if (mask[idx] && burn[idx] < 2 && (!excl || !excl(ix0, iy0))) {
-          u32[idx] = colU32;
-          if (thick && ix0 + 1 < pw - 1) {
-            const idx2 = idx + 1;
-            if (mask[idx2] && burn[idx2] < 2 && (!excl || !excl(ix0 + 1, iy0))) u32[idx2] = colU32;
-          }
-        }
+      paint(ix0, iy0);
+      if (thick) {
+        paint(ix0 + 1, iy0);
+        paint(ix0, iy0 + 1);
+        paint(ix0 + 1, iy0 + 1);
       }
     }
     if (ix0 === ix1 && iy0 === iy1) break;
@@ -7156,32 +7173,35 @@ function g9aBuildLandAndCoast(pw, ph, center, worldScale, sheet, wxMin, wxMax, w
   return { land, dist, chains };
 }
 
-// Draw 16-point portolan compass rose (2 colours of ink, fleur-de-lis on north) + rhumb lines UNDER coast ink
-function g9aDrawPortolanRhumbsAndRose(u32, pw, ph, vs, sheet, geo, excl, seed, piece, tearPx, plain) {
-  const { mask, burn } = sheet;
+// Pick the compass rose centre in open sea (before cartouche placement).
+function g9aPickRosePos(pw, ph, vs, sheet, geo, seed, piece, tearPx, excl) {
+  const { mask } = sheet;
   const { land, dist } = geo;
   const rng = g9aMakeRng(seed ^ 0x27d4eb2d);
-
-  // Pick compass rose position in sea (partly off-sheet is fine)
   let rx = 0, ry = 0, found = false;
   const xLo = piece === 1 ? Math.round(tearPx + 14 * vs) : Math.round(10 * vs);
   const xHi = piece === 0 ? Math.round(tearPx - 14 * vs) : Math.round(pw - 10 * vs);
-  for (let tries = 0; tries < 48; tries++) {
+  for (let tries = 0; tries < 64; tries++) {
     const cx = xLo + rng() * Math.max(8, xHi - xLo);
     const cy = (0.12 + rng() * 0.72) * ph;
     const ix = Math.max(2, Math.min(pw - 3, cx | 0));
     const iy = Math.max(2, Math.min(ph - 3, cy | 0));
     const idx = iy * pw + ix;
-    if (mask[idx] && !land[idx] && dist[idx] > 18 && (!excl || !excl(ix, iy))) {
-      rx = cx; ry = cy; found = true;
-      break;
-    }
+    if (mask[idx] && !land[idx] && dist[idx] > 18 && (!excl || !excl(ix, iy))) { rx = cx; ry = cy; found = true; break; }
   }
   if (!found) {
     // Fallback near an edge/sea corner (partly off-sheet allowed)
     rx = piece === 0 ? Math.max(12, tearPx * 0.28) : (piece === 1 ? tearPx + (pw - tearPx) * 0.72 : pw * (rng() < 0.5 ? 0.16 : 0.84));
     ry = ph * (0.18 + rng() * 0.28);
   }
+  return { rx, ry };
+}
+
+// Draw 16-point portolan compass rose (2 colours of ink, fleur-de-lis on north) + rhumb lines UNDER coast ink
+function g9aDrawPortolanRhumbsAndRose(u32, pw, ph, vs, sheet, geo, excl, seed, piece, tearPx, plain, rosePos) {
+  const { mask, burn } = sheet;
+  const pos = rosePos || g9aPickRosePos(pw, ph, vs, sheet, geo, seed, piece, tearPx);
+  const rx = pos.rx, ry = pos.ry;
 
   // Faded red / green / black-sepia ink for the 16 rhumb lines (every 22.5 deg), drawn UNDER coast
   const cSepia = GFX_PALETTE_U32[252]; // #6B4A2B sepia
@@ -7309,49 +7329,50 @@ function g9aRenderChartArt(u32, pw, ph, vs, sheet, geo, excl, rose, seed, opts) 
     if (mask[idx] && burn[idx] < 2 && (!excl || !excl(ix, iy))) u32[idx] = col;
   };
 
-  // 1) Sea shore shading strokes (2-3 parallel engraved ink lines following the coast just offshore)
-  //    + Land stipple hatching (sparse sepia dots, denser near the coast)
+  // 1) Portolan land/sea read: warm land fill + sparse stipple (dense in a 6-10 px coastal band);
+  //    3 short offshore contour strokes on the SEA side only (dist is ~3 units per pixel).
+  const pLand = GFX_PALETTE_U32[76];   // #D9B382 warm parchment, one step darker
+  const pLand2 = GFX_PALETTE_U32[250]; // #E6D5B0 faint interior mottle
+  const off3 = fine ? [9, 18, 27] : [6, 12, 18]; // chamfer units (~3 per pixel)
+  const tol3 = 3;
+  const coastBand3 = fine ? 24 : 18;
   const sp = fine ? 2 : 1;
-  const band1 = 3 * (fine ? 4 : 2);
-  const band2 = 3 * (fine ? 8 : 5);
-  const band3 = 3 * (fine ? 13 : 8);
-  const w1 = fine ? 4 : 3;
   for (let y = 1; y < ph - 1; y++) {
     const ro = y * pw;
     for (let x = 1; x < pw - 1; x++) {
       const idx = ro + x;
-      if (!mask[idx] || burn[idx] >= 2 || (excl && excl(x, y))) continue;
-      const d = dist[idx];
-      if (!land[idx]) {
-        // Offshore parallel contour strokes (broken horizontal/contour dashes for classic copperplate look)
-        if (d >= band1 - w1 && d <= band1 && ((x + y) & 7) !== 0) {
-          u32[idx] = cSepia;
-        } else if (d >= band2 - w1 && d <= band2 && ((x * 3 + y) & 7) > 1) {
-          u32[idx] = cSepia;
-        } else if (d >= band3 - w1 && d <= band3 && ((x + y * 3) & 7) > 3) {
-          u32[idx] = cMid;
-        }
-      } else {
-        // Land stipple hatching: denser near coast, sparse inland
-        const h = (Math.imul(x * 374761393 + y * 668265263, 1274126177) ^ seed) >>> 0;
+      if (!mask[idx] || burn[idx] > 0 ||
+        (excl && x >= excl.x0 && x <= excl.x1 && y >= excl.y0 && y <= excl.y1)) continue;
+      const d3 = dist[idx];
+      if (land[idx]) {
+        let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + seed) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h ^= h >>> 16;
         const r = h & 255;
-        const thresh = d < 18 * sp ? 46 : (d < 45 * sp ? 22 : 9);
-        if (r < thresh) {
-          u32[idx] = (r & 3) === 0 ? cDark : cSepia;
+        u32[idx] = (r & 15) === 0 ? pLand2 : pLand;
+        const thresh = d3 <= coastBand3 ? 30 : 6;
+        if (r < thresh) u32[idx] = (r & 3) === 0 ? cDark : cSepia;
+      } else {
+        if (d3 > 30) continue; // open sea stays plain paper
+        for (let b = 0; b < 3; b++) {
+          const dd = d3 - off3[b];
+          if (dd < -tol3 || dd > tol3) continue;
+          const keep = b === 0 ? ((x + y) & 3) !== 0
+            : (b === 1 ? ((x * 3 + y) & 7) > 2 : ((x + y * 3) & 7) > 4);
+          if (!keep) continue;
+          u32[idx] = b === 0 ? cSepia : (b === 1 ? (((x + y) & 1) ? cSepia : cMid) : (((x + y) & 3) ? cMid : cSepia));
+          break;
         }
       }
     }
   }
 
-  // 2) Coastline: Chaikin-smoothed chains drawn as a 1-2 px dark sepia ink line OVER rhumb lines
+  // 2) Coastline: ONE Chaikin-smoothed ink line (2 px Fine via 2x2 plot, 1 px Retro)
   const thickCoast = fine;
   for (let c = 0; c < chains.length; c++) {
     const ch = chains[c];
     for (let i = 0; i < ch.length - 1; i++) {
       g9aPlotLine(u32, pw, ph, mask, burn, excl, ch[i][0], ch[i][1], ch[i + 1][0], ch[i + 1][1], cDark, thickCoast, 0);
-      if (thickCoast) {
-        g9aPlotLine(u32, pw, ph, mask, burn, excl, ch[i][0], ch[i][1] + 1, ch[i + 1][0], ch[i + 1][1] + 1, cSepia, false, 0);
-      }
     }
   }
 
@@ -7577,28 +7598,196 @@ function g9aDrawCartoucheFrame(u32, pw, ph, vs, sheet, cart) {
   }
 }
 
-function g9aComputeCartoucheLayout(pw, ph, vs, piece, tearPx, xpPx, ypPx) {
-  const big = (pw / vs) >= 130;
-  const pad = Math.round(5.5 * vs);
-  const availL = piece === 1 ? tearPx + Math.round(5 * vs) : pad;
-  const availR = piece === 0 ? tearPx - Math.round(5 * vs) : pw - pad;
-  const availW = Math.max(Math.round(36 * vs), availR - availL);
-  const cw = Math.min(availW, Math.round((piece === null ? (big ? 92 : 70) : (big ? 74 : 58)) * vs));
-  const ch = Math.round((big ? 25 : 20.5) * vs);
-  // Place cartouche away from the X mark (choose corner farthest from X inside active piece)
-  const cand = [
-    [availL, ph - pad - ch],
-    [availR - cw, ph - pad - ch],
-    [availL, pad],
-    [availR - cw, pad]
-  ];
-  let best = cand[0], bestScore = -1;
-  for (let i = 0; i < cand.length; i++) {
-    const cx = cand[i][0] + cw * 0.5, cy = cand[i][1] + ch * 0.5;
-    const d = Math.hypot(cx - xpPx, cy - ypPx) + (i < 2 ? 8 * vs : 0);
-    if (d > bestScore) { bestScore = d; best = cand[i]; }
+// Localized hint sentence used by both bake-time measuring and runtime drawing.
+function g9aTreasureHintLine(map, xLon, xLat) {
+  const hint = map.hint || makeTreasureHint(xLon, xLat);
+  if (!hint) return "";
+  const port = PORTS.find((p) => p.id === hint.portId) || null;
+  const dirWord = (t("TREASURE_DIRS") || [])[hint.dir] || "";
+  const portName = port ? getPortDisplayName(port) : "";
+  const key = hint.days > 1 ? "TREASURE_HINT_N" : "TREASURE_HINT_1";
+  return t(key).replace("{dir}", dirWord).replace("{port}", portName).replace("{days}", String(hint.days));
+}
+
+function g9aWrappedLines(ctx2, text, maxWidth, sizePx, italic) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + " " + words[i] : words[i];
+    if (measureTextWidth(ctx2, test, sizePx, italic) > maxWidth && line) {
+      lines.push(line);
+      line = words[i];
+    } else {
+      line = test;
+    }
   }
-  return { x: Math.round(best[0]), y: Math.round(best[1]), w: cw, h: ch };
+  if (line) lines.push(line);
+  return lines;
+}
+
+// Size the cartouche to the hint text; place it in the corner with the fewest
+// coast pixels, farthest from the X, never over the X mark or compass rose centre.
+function g9aComputeCartoucheLayout(pw, ph, vs, piece, tearPx, xpPx, ypPx, geo, rose, hintLine) {
+  const fine = vs >= 2.5;
+  const sceneW = pw / vs;
+  const big = sceneW >= 130;
+  const padScene = fine ? 6 : 3;
+  const baseF = big ? 4.8 : 3.75;
+  const baseLh = big ? 5.5 : 4.2;
+  const baseFg = big ? 4.2 : 3.4;
+  const baseBarH = big ? 2.4 : 1.9;
+  const barGap = fine ? 2 : 1.5;
+  const lgText = `15 ${t("TREASURE_LEAGUES")}`;
+  const margin = Math.round((fine ? 6 : 4) * vs);
+  const availL = piece === 1 ? Math.round(tearPx + margin) : margin;
+  const availR = piece === 0 ? Math.round(tearPx - margin) : pw - margin;
+  const armScene = Math.min(4.2, Math.max(2.8, sceneW * 0.022));
+  const armB = armScene * vs;
+  const scales = [1, 0.92, 0.84, 0.76];
+  let fallback = null;
+
+  for (let si = 0; si < scales.length; si++) {
+    const sc = scales[si];
+    const fCart = Math.max(2.6, baseF * sc);
+    const lh = Math.max(2.4, baseLh * sc);
+    const fLg = Math.max(2.4, baseFg * sc);
+    const barH = Math.max(1.2, baseBarH * sc);
+    const maxCartScene = Math.min(0.45 * sceneW, Math.max(20, (availR - availL) / vs));
+    const maxContent = Math.max(10, maxCartScene - padScene * 2);
+    const labelW = measureTextWidth(ctx, lgText, fLg, true);
+    let barW = Math.min((big ? 34 : 28) * sc, Math.max(12, maxContent * 0.5));
+    if (barW + 3 + labelW > maxContent) barW = Math.max(8, maxContent - 3 - labelW);
+    const lines = hintLine ? g9aWrappedLines(ctx, hintLine, maxContent, fCart, true) : [];
+    let contentW = barW + 3 + labelW;
+    for (let i = 0; i < lines.length; i++) {
+      contentW = Math.max(contentW, measureTextWidth(ctx, lines[i], fCart, true));
+    }
+    const nLines = Math.max(1, lines.length);
+    const minW = Math.min(maxCartScene, (fine ? 28 : 22) * sc);
+    const cartSceneW = Math.max(minW, Math.min(maxCartScene, contentW + padScene * 2));
+    const cartSceneH = padScene * 2 + nLines * lh + barGap + barH;
+    const cw = Math.max(8, Math.round(cartSceneW * vs));
+    const ch = Math.max(8, Math.round(cartSceneH * vs));
+    if (ch > ph - margin * 2 || cw > availR - availL + 2) continue;
+    const xMax = Math.max(availL, availR - cw);
+    const yMax = Math.max(margin, ph - margin - ch);
+    const xs = [availL, xMax];
+    const ys = [margin, yMax];
+    const countCoast = (x0, y0) => {
+      let n = 0;
+      const x1 = Math.min(pw - 1, x0 + cw), y1 = Math.min(ph - 1, y0 + ch);
+      for (let y = Math.max(0, y0); y <= y1; y++) {
+        const ro = y * pw;
+        for (let x = Math.max(0, x0); x <= x1; x++) if (geo.dist[ro + x] <= 3) n++;
+      }
+      return n;
+    };
+    let best = [availL, margin], bestScore = Infinity, bestFree = false;
+    for (let yi = 0; yi < 2; yi++) {
+      for (let xi = 0; xi < 2; xi++) {
+        const x0 = xs[xi], y0 = ys[yi];
+        const cc = countCoast(x0, y0);
+        const ccx = x0 + cw * 0.5, ccy = y0 + ch * 0.5;
+        const overlapX = (xpPx + armB > x0 && xpPx - armB < x0 + cw &&
+          ypPx + armB > y0 && ypPx - armB < y0 + ch);
+        const overlapRose = !!rose && rose.rx >= x0 && rose.rx <= x0 + cw && rose.ry >= y0 && rose.ry <= y0 + ch;
+        let score = cc * 1000 - Math.hypot(ccx - xpPx, ccy - ypPx);
+        if (overlapX) score += 1e9;
+        if (overlapRose) score += 1e8;
+        if (score < bestScore) { bestScore = score; best = [x0, y0]; bestFree = !overlapX && !overlapRose; }
+      }
+    }
+    const cand = {
+      x: Math.round(best[0]), y: Math.round(best[1]), w: cw, h: ch,
+      pad: Math.round(padScene * vs), padScene, fCart, lh, fLg, barW, barH, nLines, lgText,
+      _free: bestFree
+    };
+    if (bestFree) return cand;
+    if (!fallback || bestScore < fallback._score) { cand._score = bestScore; fallback = cand; }
+  }
+  if (!fallback) {
+    return { x: margin, y: margin, w: Math.min(pw - margin * 2, 20), h: Math.min(ph - margin * 2, 20),
+      pad: Math.round(padScene * vs), padScene, fCart: baseF, lh: baseLh, fLg: baseFg,
+      barW: 10, barH: baseBarH, nLines: 1, lgText, _free: false };
+  }
+  return fallback;
+}
+
+// Keep the runtime X marker fully on the parchment, inset from the torn edge.
+function g9aClampXToPaper(sheet, pw, ph, vs, piece, tearPx, xp, yp, armB) {
+  const { mask } = sheet;
+  const inset = Math.max(2, Math.round((vs >= 2.5 ? 8 : 4) * vs));
+  let x = Math.max(1, Math.min(pw - 2, Math.round(xp)));
+  let y = Math.max(1, Math.min(ph - 2, Math.round(yp)));
+  const rowSpan = (yy) => {
+    const ro = Math.max(0, Math.min(ph - 1, yy)) * pw;
+    let lo = -1, hi = -1;
+    for (let ix = 1; ix < pw - 1; ix++) {
+      if (!mask[ro + ix]) continue;
+      if (lo < 0) lo = ix;
+      hi = ix;
+    }
+    return lo < 0 ? null : [lo, hi];
+  };
+  const colSpan = (xx) => {
+    let lo = -1, hi = -1;
+    for (let iy = 1; iy < ph - 1; iy++) {
+      if (!mask[iy * pw + xx]) continue;
+      if (lo < 0) lo = iy;
+      hi = iy;
+    }
+    return lo < 0 ? null : [lo, hi];
+  };
+  const armPx = Math.max(1, Math.round(armB) + 1);
+  for (let it = 0; it < 4; it++) {
+    // Horizontal clamp must hold across the whole vertical span of the X arms.
+    let lo = 1, hi = pw - 2;
+    const ya = Math.max(1, y - armPx), yb = Math.min(ph - 2, y + armPx);
+    for (let yy = ya; yy <= yb; yy++) {
+      const rs = rowSpan(yy);
+      if (!rs) continue;
+      if (piece === 1) lo = Math.max(lo, rs[1] > rs[0] ? rs[0] + inset : rs[0]);
+      else if (piece === 0) hi = Math.min(hi, rs[1] > rs[0] ? rs[1] - inset : rs[1]);
+      else { lo = Math.max(lo, rs[0] + inset); hi = Math.min(hi, rs[1] - inset); }
+    }
+    if (lo <= hi) x = Math.max(lo, Math.min(hi, x));
+    else x = Math.round((lo + hi) * 0.5);
+    const cs = colSpan(x);
+    if (cs) {
+      const cl = cs[0] + inset, chh = cs[1] - inset;
+      y = cl <= chh ? Math.max(cl, Math.min(chh, y)) : Math.round((cs[0] + cs[1]) * 0.5);
+    }
+  }
+  const armSamples = [[0, 0], [-armB, -armB], [armB, armB], [armB, -armB], [-armB, armB]];
+  const validAt = (xx, yy) => {
+    for (let i = 0; i < armSamples.length; i++) {
+      const px = Math.round(xx + armSamples[i][0]), py = Math.round(yy + armSamples[i][1]);
+      if (px < 0 || py < 0 || px >= pw || py >= ph || !mask[py * pw + px]) return false;
+    }
+    return true;
+  };
+  if (!validAt(x, y)) {
+    // A burn hole may sit beside the X; search a small window for the nearest valid point.
+    let bx = x, by = y, bd = Infinity;
+    const rr = Math.max(Math.round(24 * vs), inset * 3);
+    for (let yy = Math.max(1, y - rr); yy <= Math.min(ph - 2, y + rr); yy++) {
+      const rs = rowSpan(yy);
+      if (!rs) continue;
+      let xl = rs[0] + inset, xh = rs[1] - inset;
+      if (piece === 1) xl = Math.max(1, rs[0] + inset);
+      else if (piece === 0) xh = Math.min(pw - 2, rs[1] - inset);
+      if (xl > xh) continue;
+      xl = Math.max(1, xl); xh = Math.min(pw - 2, xh);
+      for (let xx = xl; xx <= xh; xx++) {
+        const dd = (xx - x) * (xx - x) + (yy - y) * (yy - y);
+        if (dd >= bd) continue;
+        if (validAt(xx, yy)) { bd = dd; bx = xx; by = yy; }
+      }
+    }
+    x = bx; y = by;
+  }
+  return { x, y, inset };
 }
 
 function getBakedTreasureFragment(w, h, entry) {
@@ -7616,7 +7805,7 @@ function getBakedTreasureFragment(w, h, entry) {
   const ph = Math.max(16, Math.round(h * vs));
   const piece = map.piece === 0 || map.piece === 1 ? map.piece : null;
   const pieceKey = piece === null ? "full" : String(piece);
-  const flagKey = (map._g9aFlags || "") + (plain ? "|plain" : "");
+  const flagKey = (map._g9aFlags || "") + (plain ? "|plain" : "") + "|" + (state.lang || "el");
   const cacheKey = `${map.id}|${pieceKey}|${mode}|${pw}x${ph}${flagKey}`;
   const hit = G9A_MAP_CACHE.get(cacheKey);
   if (hit) return hit;
@@ -7646,11 +7835,19 @@ function getBakedTreasureFragment(w, h, entry) {
     folds: refDmg.folds
   };
   const sheet = g9aBuildSheetMask(pw, ph, vs, seed, piece, tearPx, damage);
-  const cart = plain ? null : g9aComputeCartoucheLayout(pw, ph, vs, piece, tearPx, xpPx, ypPx);
-  const exclPad = Math.round(1.5 * vs);
-  const excl = cart
-    ? (px, py) => (px >= cart.x - exclPad && px <= cart.x + cart.w + exclPad && py >= cart.y - exclPad && py <= cart.y + cart.h + exclPad)
-    : null;
+  // Clamp the runtime X onto the paper, then verify the whole mark stays on the sheet.
+  const armScene = Math.min(4.2, Math.max(2.8, w * 0.022));
+  const armB = armScene * vs;
+  const xClamp = g9aClampXToPaper(sheet, pw, ph, vs, piece, tearPx, xpPx, ypPx, armB);
+  const xDrawPx = xClamp.x, yDrawPx = xClamp.y;
+  const xSamples = [[0, 0], [-armB, -armB], [armB, armB], [armB, -armB], [-armB, armB]];
+  let xOutside = 0;
+  for (let i = 0; i < xSamples.length; i++) {
+    const px = Math.round(xDrawPx + xSamples[i][0]);
+    const py = Math.round(yDrawPx + xSamples[i][1]);
+    if (px < 0 || py < 0 || px >= pw || py >= ph || !sheet.mask[py * pw + px]) xOutside++;
+  }
+  if (xOutside > 0) console.warn("G9a X outside paper", map.id, piece, xOutside, xDrawPx, yDrawPx);
 
   const off = document.createElement("canvas");
   off.width = pw;
@@ -7668,9 +7865,32 @@ function getBakedTreasureFragment(w, h, entry) {
   const wxMax = center[0] + pw * 0.5 / worldScale + padW;
   const wyMin = center[1] - ph * 0.5 / worldScale - padW;
   const wyMax = center[1] + ph * 0.5 / worldScale + padW;
+  let cart = null, rosePx = null;
   if (!plain) {
     const geo = g9aBuildLandAndCoast(pw, ph, center, worldScale, sheet, wxMin, wxMax, wyMin, wyMax);
-    const rose = g9aDrawPortolanRhumbsAndRose(u32, pw, ph, vs, sheet, geo, excl, seed, piece, tearPx, false);
+    let rosePos = g9aPickRosePos(pw, ph, vs, sheet, geo, seed, piece, tearPx);
+    const hintLine = g9aTreasureHintLine(map, xLon, xLat);
+    // The cartouche is chosen from the X and coast alone; if it would cover the
+    // rose, the rose is moved to another open-sea spot (it is decorative ink).
+    cart = g9aComputeCartoucheLayout(pw, ph, vs, piece, tearPx, xDrawPx, yDrawPx, geo, null, hintLine);
+    const exclPad = Math.round(1.5 * vs);
+    let excl = null;
+    if (cart) {
+      excl = (px, py) => (px >= cart.x - exclPad && px <= cart.x + cart.w + exclPad && py >= cart.y - exclPad && py <= cart.y + cart.h + exclPad);
+      excl.x0 = cart.x - exclPad; excl.x1 = cart.x + cart.w + exclPad;
+      excl.y0 = cart.y - exclPad; excl.y1 = cart.y + cart.h + exclPad;
+    }
+    if (cart) {
+      const clear = Math.round(8 * vs);
+      const nearCart = rosePos.rx >= cart.x - clear && rosePos.rx <= cart.x + cart.w + clear &&
+        rosePos.ry >= cart.y - clear && rosePos.ry <= cart.y + cart.h + clear;
+      if (nearCart) {
+        const roseExcl = (px, py) => px >= cart.x - clear && px <= cart.x + cart.w + clear && py >= cart.y - clear && py <= cart.y + cart.h + clear;
+        rosePos = g9aPickRosePos(pw, ph, vs, sheet, geo, seed ^ 0x5bd1e995, piece, tearPx, roseExcl);
+      }
+    }
+    const rose = g9aDrawPortolanRhumbsAndRose(u32, pw, ph, vs, sheet, geo, excl, seed, piece, tearPx, false, rosePos);
+    rosePx = { rx: rose.rx, ry: rose.ry };
     g9aRenderChartArt(u32, pw, ph, vs, sheet, geo, excl, rose, seed, {
       forceShip: map._forceShip,
       forceMonster: map._forceMonster
@@ -7695,7 +7915,7 @@ function getBakedTreasureFragment(w, h, entry) {
     G9A_BAKE_STATS.retroCount++;
   }
 
-  const baked = { canvas: off, pw, ph, vs, cart, center, xLon, xLat, xpPx, ypPx, tearPx, piece, plain, seed };
+  const baked = { canvas: off, pw, ph, vs, cart, center, xLon, xLat, xpPx, ypPx, xDrawPx, yDrawPx, xOutside, tearPx, piece, plain, seed, rosePx };
   if (G9A_MAP_CACHE.size > 96) {
     const firstKey = G9A_MAP_CACHE.keys().next().value;
     G9A_MAP_CACHE.delete(firstKey);
@@ -7712,7 +7932,7 @@ function drawTreasureFragment(x, y, w, h, entry) {
   if (!baked) return;
 
   const map = entry.map;
-  const { canvas: spr, pw, ph, vs, cart, xLon, xLat, xpPx, ypPx, plain, seed } = baked;
+  const { canvas: spr, pw, ph, vs, cart, xLon, xLat, xDrawPx, yDrawPx, plain, seed } = baked;
   const s = gfxScale();
 
   // 1) Blit the baked pixel-art portolan canvas 1:1 in scene pixels (zero runtime path rasterization)
@@ -7724,8 +7944,8 @@ function drawTreasureFragment(x, y, w, h, entry) {
   // 2) Hand-drawn red-ink X (2-3 px thick in Fine, slightly uneven) + small ink blot.
   //    Fake maps use the exact same X renderer so the player can never tell.
   //    Plain / dug charts show a faded, crossed-out X.
-  const xm = x + (xpPx / pw) * w;
-  const ym = y + (ypPx / ph) * h;
+  const xm = x + (xDrawPx / pw) * w;
+  const ym = y + (yDrawPx / ph) * h;
   const fadedX = plain || !!entry.dug;
   const pxUnit = 1 / vs;
   const rngX = g9aMakeRng(seed ^ 0x1b873593);
@@ -7769,19 +7989,20 @@ function drawTreasureFragment(x, y, w, h, entry) {
     drawHandStroke(xm - arm * 1.45, ym + 0.3 * pxUnit, xm + arm * 1.45, ym - 0.3 * pxUnit, CPC.SEPIA, 1.6);
   }
 
-  // 3) Runtime scale bar in leagues ("λεύγες" / "leagues") + alternating black/white segments inside cartouche
+  // 3) Runtime scale bar + hint text inside the text-sized cartouche
   if (cart && !plain) {
-    const cx = x + (cart.x / pw) * w;
-    const cy = y + (cart.y / ph) * h;
-    const cw = (cart.w / pw) * w;
-    const ch = (cart.h / ph) * h;
-    const bigFrag = w >= 130;
+    const k = w / pw;
+    const cx = x + cart.x * k;
+    const cy = y + cart.y * k;
+    const cw = cart.w * k;
+    const ch = cart.h * k;
+    const pad = cart.padScene;
     const barSegs = 4;
-    const barW = Math.min(cw * 0.48, bigFrag ? 34 : 28);
+    const barW = cart.barW;
     const segW = barW / barSegs;
-    const barH = bigFrag ? 2.4 : 1.9;
-    const bx = cx + 3.2;
-    const by = cy + ch - barH - (bigFrag ? 2.8 : 2.3);
+    const barH = cart.barH;
+    const bx = cx + pad;
+    const by = cy + ch - pad - barH;
     for (let i = 0; i < barSegs; i++) {
       ctx.fillStyle = (i & 1) === 0 ? CPC.INK_BROWN : CPC.PARCHMENT;
       ctx.fillRect(bx + i * segW, by, segW, barH);
@@ -7789,26 +8010,12 @@ function drawTreasureFragment(x, y, w, h, entry) {
     ctx.strokeStyle = CPC.INK_BROWN;
     ctx.lineWidth = Math.max(pxUnit, 0.35);
     ctx.strokeRect(bx, by, barW, barH);
-    const fLg = bigFrag ? 4.2 : 3.4;
-    const lgText = `15 ${t("TREASURE_LEAGUES")}`;
-    drawText(ctx, lgText, bx + barW + 2.4, by - (bigFrag ? 1.4 : 1.0), CPC.SEPIA, null, fLg, true);
+    drawText(ctx, cart.lgText, bx + barW + 2.4, by - Math.max(0, (cart.fLg - barH) * 0.5), CPC.SEPIA, null, cart.fLg, true);
 
-    // 4) Hint text wrapped inside the clear unhatched cartouche in calligraphy italic EBG
-    const hint = map.hint || makeTreasureHint(xLon, xLat);
-    if (hint) {
-      const port = PORTS.find((p) => p.id === hint.portId) || null;
-      const dirWord = (t("TREASURE_DIRS") || [])[hint.dir] || "";
-      const portName = port ? getPortDisplayName(port) : "";
-      const key = hint.days > 1 ? "TREASURE_HINT_N" : "TREASURE_HINT_1";
-      const line = t(key)
-        .replace("{dir}", dirWord)
-        .replace("{port}", portName)
-        .replace("{days}", String(hint.days));
-      const padIn = bigFrag ? 3.8 : 3.0;
-      const maxTW = Math.max(18, cw - padIn * 2);
-      const fCart = bigFrag ? 4.8 : 3.75;
-      const lhCart = bigFrag ? 5.5 : 4.2;
-      drawWrappedText(ctx, line, cx + padIn, cy + (bigFrag ? 2.8 : 2.2), maxTW, lhCart, CPC.INK_BROWN, null, fCart, true);
+    const line = g9aTreasureHintLine(map, xLon, xLat);
+    if (line) {
+      const maxTW = Math.max(8, cw - pad * 2);
+      drawWrappedText(ctx, line, cx + pad, cy + pad, maxTW, cart.lh, CPC.INK_BROWN, null, cart.fCart, true);
     }
   }
   ctx.imageSmoothingEnabled = prevSmooth;

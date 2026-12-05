@@ -40436,6 +40436,7 @@ let G8C2_NIGHT_IDX = null;
 let G8C2_NIGHT_U32 = null;
 let G8C2_NIGHT_ROOF_IDX = null;
 let G8C2_NIGHT_ROOF_U32 = null;
+let G8C2_NIGHT_KEEPHUE_U32 = null;
 let G8C2_MOON_EDGE_U32 = null;
 let G8C2_LIGHT_RING_U32 = null; // [1..6] * 256 warm falloff rings indexed by dayIdx
 
@@ -40445,6 +40446,7 @@ function ensureG8c2NightLuts() {
   G8C2_NIGHT_U32 = new Uint32Array(256);
   G8C2_NIGHT_ROOF_IDX = new Uint8Array(256);
   G8C2_NIGHT_ROOF_U32 = new Uint32Array(256);
+  G8C2_NIGHT_KEEPHUE_U32 = new Uint32Array(256);
   G8C2_MOON_EDGE_U32 = new Uint32Array(256);
   G8C2_LIGHT_RING_U32 = [null];
   for (let r = 1; r <= 6; r++) G8C2_LIGHT_RING_U32.push(new Uint32Array(256));
@@ -40454,6 +40456,12 @@ function ensureG8c2NightLuts() {
     const r = rgb[0], g = rgb[1], b = rgb[2];
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const isSea = b > g * 0.92 && b > r * 1.18;
+
+    // Culture roofs: darken + cool but keep hue so terracotta/domes/whitewash stay distinguishable at night
+    const khR = Math.round(r * 0.50 + 4);
+    const khG = Math.round(g * 0.52 + 6);
+    const khB = Math.round(b * 0.66 + 18);
+    G8C2_NIGHT_KEEPHUE_U32[i] = GFX_PALETTE_U32[nearestPaletteIndex(khR, khG, khB)];
 
     if (i === 0 || i === 216 || lum < 14) {
       G8C2_NIGHT_IDX[i] = 216;
@@ -40528,6 +40536,32 @@ function bakeG8c2NightLighting(dayCan, dayU32, lay, st, ts, fine) {
   const totalPx = pw * ph;
   const dayIdxArr = new Uint8Array(totalPx);
   const eaveH = fine ? 3 : 2;
+
+  // Culture roof/wall day indices keep their hue through the night remap (outlines excluded)
+  const keepMask = new Uint8Array(256);
+  const keepKeys = [
+    "roofLit", "roofMid", "roofShd",
+    "altRoofLit", "altRoofMid", "altRoofShd",
+    "govRoofLit", "govRoofMid", "govRoofShd",
+    "domeLit", "domeMid", "domeShd"
+  ];
+  if (lay.culture === "greek" || lay.culture === "barbary" || lay.culture === "maltese") {
+    keepKeys.push("wallTop", "wallLit", "wallMid");
+  }
+  for (let k = 0; k < keepKeys.length; k++) {
+    const v = st[keepKeys[k]];
+    if (v !== undefined) keepMask[v] = 1;
+  }
+  // Culture-specific night LUT copies: kept roof/wall colours keep their hue with zero per-pixel branch cost
+  const nightBaseU32 = G8C2_NIGHT_U32.slice();
+  const roofBaseU32 = G8C2_NIGHT_ROOF_U32.slice();
+  for (let v = 0; v < 256; v++) {
+    if (keepMask[v]) {
+      nightBaseU32[v] = G8C2_NIGHT_KEEPHUE_U32[v];
+      roofBaseU32[v] = G8C2_NIGHT_KEEPHUE_U32[v];
+    }
+  }
+
   for (let py = 0; py < ph; py++) {
     const ty = (py / ts) | 0;
     const gRow = ty * tw;
@@ -40541,9 +40575,9 @@ function bakeG8c2NightLighting(dayCan, dayU32, lay, st, ts, fine) {
       const tileT = grid[gRow + tx];
       if (tileT === G8C2_T_HOUSE) {
         const southOpen = isBottomEavePx && (ty + 1 < th) && grid[(ty + 1) * tw + tx] < G8C2_T_HOUSE;
-        nU32[p] = southOpen ? G8C2_NIGHT_U32[dIdx] : G8C2_NIGHT_ROOF_U32[dIdx];
+        nU32[p] = southOpen ? nightBaseU32[dIdx] : roofBaseU32[dIdx];
       } else {
-        nU32[p] = G8C2_NIGHT_U32[dIdx];
+        nU32[p] = nightBaseU32[dIdx];
       }
     }
   }
@@ -41269,14 +41303,15 @@ function getG8c2GuardSprite(culture, dir, frameCode, seedIdx, modeName) {
   return can;
 }
 
-// Guard lantern light pool + fine faint dithered warm sight cone (cached by dir + length/width tier + mode)
-// Drawn UNDER character sprites; 1 px 8x8 Bayer, faint density so ground texture is never hidden.
-function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName) {
+// Guard lantern light pool + readable dithered warm sight cone (cached by dir + length/width tier + mode)
+// Drawn UNDER character sprites; 1 px 8x8 Bayer, amber near guard fading to pale yellow at the tip.
+function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName, alertState) {
   const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
   const d = (dir | 0) & 3; // 0=N, 1=E, 2=S, 3=W
   const lenQ = Math.max(20, Math.min(80, Math.round(lenTiles * 2) * 5)); // quantized 0.5 tile for high cache hit rate
   const widQ = Math.max(18, Math.min(50, Math.round(halfWidthDeg)));
-  const key = `v2|cone|${mode}|${d}|${lenQ}|${widQ}`;
+  const alertKey = alertState === "!" ? 2 : (alertState ? 1 : 0);
+  const key = `v3|cone|${mode}|${d}|${lenQ}|${widQ}|${alertKey}`;
   const hit = G8C2_SPRITE_CACHE.get(key);
   if (hit) return hit;
 
@@ -41301,8 +41336,13 @@ function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName) {
   const dirVecX = d === 1 ? 1 : (d === 3 ? -1 : 0);
   const dirVecY = d === 2 ? 1 : (d === 0 ? -1 : 0);
   const cosHalf = Math.cos((widQ * Math.PI) / 180);
-  // 5 warm subdued amber-gold ring shades so dither dots blend gently over dark cobbles
-  const coneRamp = [145, 146, 148, 150, 152];
+  // Warm amber near guard -> pale yellow -> faint at tip; alert tint shifts to red
+  const warmRamp = [151, 152, 152, 155, 155];
+  const alertRamp = [134, 137, 134, 137, 137];
+  const coneRamp = alertState ? alertRamp : warmRamp;
+  const densScale = alertState ? 1.18 : 1.0;
+  const halfRad = (widQ * Math.PI) / 180;
+  const tanH = Math.tan(halfRad);
 
   for (let y = 0; y < ch; y++) {
     const bRow = (y & 7) << 3;
@@ -41312,36 +41352,77 @@ function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName) {
       const dist = Math.hypot(dx, dy);
       if (dist < 0.5 || dist > coneLenPx) continue;
 
-      // 1) Guard personal lantern pool around feet (smooth 0..1 falloff)
-      let strength = 0;
+      // 1) Guard personal lantern pool around feet (unchanged density)
+      let poolStrength = 0;
       if (dist <= rPool) {
         const u = dist / rPool;
-        strength = (1 - u) * (1 - u * 0.55) * 0.92;
+        poolStrength = (1 - u) * (1 - u * 0.55) * 0.92;
       }
+      const pool64 = Math.min(16, Math.round(poolStrength * 17));
 
-      // 2) Directional sight cone combined via max light before dithering once
+      // 2) Directional sight cone: readable density ~55% near guard -> ~20% at tip
+      let cone64 = 0;
+      let distU = 1;
       const dot = (dx * dirVecX + dy * dirVecY) / dist;
       if (dot >= cosHalf) {
-        const angU = (1 - dot) / Math.max(0.04, 1 - cosHalf); // 0 on centreline -> 1 at cone edge
-        const distU = dist / coneLenPx;                       // 0 at guard -> 1 at far tip
-        const edgeSoft = 1 - angU * angU * 0.72;
-        const coneStr = (1 - distU) * (1 - distU * 0.38) * edgeSoft * 0.68;
-        if (coneStr > strength) strength = coneStr;
-        // Subtle fine 1 px edge boundary whisper so stealth cone angle stays readable
-        if (angU > 0.88 && angU <= 1.0 && distU < 0.90) {
-          const rimStr = (1 - distU * 0.75) * 0.26;
-          if (rimStr > strength) strength = rimStr;
-        }
+        const angU = (1 - dot) / Math.max(0.04, 1 - cosHalf); // 0 centreline -> 1 edge
+        distU = dist / coneLenPx;                             // 0 guard -> 1 tip
+        const edgeSoft = 1 - angU * angU * 0.42;
+        const coneFrac = Math.max(0, (0.55 - 0.35 * distU) * edgeSoft);
+        cone64 = Math.min(64, Math.round(coneFrac * 64 * densScale));
       }
 
-      if (strength <= 0.02) continue;
-      // Max density <= 16/64 (25% at feet, <= 17% along cone) -> ground texture always stays visible
-      const dens64 = Math.min(16, Math.round(strength * 17));
+      const dens64 = Math.max(pool64, cone64);
       if (dens64 > 0 && G8C2_BAYER_8X8[bRow | (x & 7)] < dens64) {
-        const rIdx = Math.min(4, Math.floor(strength * 5.2));
+        const rIdx = cone64 >= pool64
+          ? Math.min(4, Math.floor(distU * 5))
+          : Math.min(4, Math.floor(poolStrength * 5.2));
         u32[y * cw + x] = GFX_PALETTE_U32[coneRamp[rIdx]];
       }
     }
+  }
+
+  // Continuous 1 px (2 px Fine) edge line on both cone sides; dotted arc at the tip
+  const edgeIdx = alertState ? 137 : 152;
+  const lineW = fine ? 2 : 1;
+  const perpX = -dirVecY, perpY = dirVecX;
+  const putThickPx = (x0, y0, idx, w) => {
+    const o = Math.floor((w - 1) * 0.5);
+    for (let yy = 0; yy < w; yy++) {
+      const py = y0 + yy - o;
+      if (py < 0 || py >= ch) continue;
+      for (let xx = 0; xx < w; xx++) {
+        const px = x0 + xx - o;
+        if (px >= 0 && px < cw) u32[py * cw + px] = GFX_PALETTE_U32[idx];
+      }
+    }
+  };
+  const drawSide = (sign) => {
+    const ex = Math.round(ox + dirVecX * coneLenPx + perpX * (coneLenPx * tanH * sign));
+    const ey = Math.round(oy + dirVecY * coneLenPx + perpY * (coneLenPx * tanH * sign));
+    let x0 = ox, y0 = oy;
+    const x1 = ex, y1 = ey;
+    const ddx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    const ddy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = ddx + ddy;
+    for (let guard = 0; guard < 4096; guard++) {
+      putThickPx(x0, y0, edgeIdx, lineW);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= ddy) { err += ddy; x0 += sx; }
+      if (e2 <= ddx) { err += ddx; y0 += sy; }
+    }
+  };
+  drawSide(1);
+  drawSide(-1);
+  const baseAng = Math.atan2(dirVecY, dirVecX);
+  const arcStart = baseAng - halfRad, arcEnd = baseAng + halfRad;
+  const arcSteps = Math.max(10, Math.round(coneLenPx * halfRad * 2));
+  for (let i = 0; i <= arcSteps; i += 2) {
+    const a = arcStart + (arcEnd - arcStart) * (i / arcSteps);
+    const px = Math.round(ox + Math.cos(a) * coneLenPx);
+    const py = Math.round(oy + Math.sin(a) * coneLenPx);
+    if (px >= 0 && px < cw && py >= 0 && py < ch) u32[py * cw + px] = GFX_PALETTE_U32[edgeIdx];
   }
   c.putImageData(img, 0, 0);
   const out = { can, ox, oy };
@@ -41782,6 +41863,15 @@ function drawG8c2SneakViewer() {
 
   // 3) Guard sight cones & personal lantern pools (drawn UNDER all character sprites; shorter in alleys!)
   const guards = G8C2_VIEWER_STATE.guards;
+  // Determine which guard shows the "?" / "!" icon before cones so its cone can tint red
+  let alertGuardIdx = -1, bestGDist = Infinity, alertKind = null;
+  if (G8C2_VIEWER_STATE.meter >= 0.35) {
+    for (let i = 0; i < guards.length; i++) {
+      const d = Math.hypot(guards[i].x - G8C2_VIEWER_STATE.capX, guards[i].y - G8C2_VIEWER_STATE.capY);
+      if (d < bestGDist) { bestGDist = d; alertGuardIdx = i; }
+    }
+    if (alertGuardIdx >= 0) alertKind = G8C2_VIEWER_STATE.meter >= 0.78 ? "!" : "?";
+  }
   for (let i = 0; i < guards.length; i++) {
     const g = guards[i];
     const gx = Math.round(g.x * ts) - camLeft;
@@ -41802,7 +41892,7 @@ function drawG8c2SneakViewer() {
       if (tt >= G8C2_T_HOUSE) { maxTiles = Math.max(1.8, step); break; }
       if (tt === G8C2_T_ALLEY) maxTiles = Math.min(maxTiles, 2.8);
     }
-    const cone = getG8c2SightConeSprite(g.dir, maxTiles, g.coneWidthDeg || 32, mode);
+    const cone = getG8c2SightConeSprite(g.dir, maxTiles, g.coneWidthDeg || 32, mode, i === alertGuardIdx ? alertKind : null);
     ctx.drawImage(cone.can, gx - cone.ox, gy - cone.oy);
   }
 
@@ -41827,13 +41917,6 @@ function drawG8c2SneakViewer() {
   });
 
   // Nearest guard displays "?" (meter >= 0.35) or "!" (meter >= 0.78) overhead icon
-  let alertGuardIdx = -1, bestGDist = Infinity;
-  if (G8C2_VIEWER_STATE.meter >= 0.35) {
-    for (let i = 0; i < guards.length; i++) {
-      const d = Math.hypot(guards[i].x - G8C2_VIEWER_STATE.capX, guards[i].y - G8C2_VIEWER_STATE.capY);
-      if (d < bestGDist) { bestGDist = d; alertGuardIdx = i; }
-    }
-  }
   for (let i = 0; i < guards.length; i++) {
     const g = guards[i];
     const gx = Math.round(g.x * ts) - camLeft;
@@ -41846,7 +41929,7 @@ function drawG8c2SneakViewer() {
       px: gx,
       py: gy,
       spr: getG8c2GuardSprite(culture, g.dir, gFrame, g.seed, mode),
-      alert: i === alertGuardIdx ? (G8C2_VIEWER_STATE.meter >= 0.78 ? "!" : "?") : null
+      alert: i === alertGuardIdx ? alertKind : null
     });
   }
   actors.sort((a, b) => a.y - b.y);

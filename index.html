@@ -4143,13 +4143,13 @@ function remapPixelizedCanvasToPhase(srcCanvas, phase) {
   if (!srcCanvas || phase === "day") return srcCanvas;
   const w = srcCanvas.width;
   const h = srcCanvas.height;
-  const sc = srcCanvas.getContext("2d");
+  const sc = srcCanvas.getContext("2d", { willReadFrequently: true });
   const srcImg = sc.getImageData(0, 0, w, h);
   const srcU32 = new Uint32Array(srcImg.data.buffer);
   const out = document.createElement("canvas");
   out.width = w;
   out.height = h;
-  const oc = out.getContext("2d");
+  const oc = out.getContext("2d", { willReadFrequently: true });
   const outImg = oc.createImageData(w, h);
   const outU32 = new Uint32Array(outImg.data.buffer);
   const outTbl = GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day;
@@ -4212,7 +4212,7 @@ function getSprite(kind, params, s, phaseOverride) {
   const off = document.createElement("canvas");
   off.width = w;
   off.height = h;
-  const c = off.getContext("2d", def.preSnapped ? undefined : { willReadFrequently: true });
+  const c = off.getContext("2d", { willReadFrequently: true });
   c.imageSmoothingEnabled = false;
   c.save();
   c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -11686,11 +11686,13 @@ function decodeTerrainData() {
         clearLandTiles();
         if (typeof getChartCache === "function") getChartCache();
       })
-      .catch(() => {
+      .catch((err) => {
+        if (window.location.hash === "#debug") console.error("Terrain decode/build failed:", err);
         TERRAIN.loading = false;
         TERRAIN.failed = true;
       });
   } catch (err) {
+    if (window.location.hash === "#debug") console.error("Terrain decode failed:", err);
     TERRAIN.loading = false;
     TERRAIN.failed = true;
   }
@@ -11745,7 +11747,9 @@ function buildSeaDepthCanvas() {
     }
   }
   TERRAIN.seaSmoothed = sm;
-  seaViewportKey = "";
+  for (const ph in SEA_VIEWPORT_CACHE) {
+    SEA_VIEWPORT_CACHE[ph].key = "";
+  }
 }
 
 // G4a: Flat stepped land palette bands (5 flat lowland bands -> 3-4 flat bands in any region,
@@ -14270,6 +14274,7 @@ function applyGfxMode() {
   GFX_SCENE_CTX = ctx;
   clearSpriteCache();
   duelFlashCanvas = null;
+  lastMapFrameValid = false;
   modalBgKey = "";
   minimapCropKey = "";
   minimapCoastKey = "";
@@ -14469,10 +14474,8 @@ function prebuildLandTileCache(cache, focusX, focusY, budgetMs) {
   if (!todo.length) return 0;
   todo.sort((a, b) => a.dist - b.dist);
   const start = performance.now();
-  for (let i = 0; i < todo.length; i++) {
-    if (performance.now() - start >= budgetMs) break;
-    getLandTile(todo[i].tx, todo[i].ty, cache);
-  }
+  // Build at most one missing tile per call so a cold tile never chains into a multi-tile frame stall.
+  getLandTile(todo[0].tx, todo[0].ty, cache);
   return performance.now() - start;
 }
 
@@ -14480,25 +14483,25 @@ function prebuildLandTileCache(cache, focusX, focusY, budgetMs) {
 // camera never has to build them while they are already on screen. The other
 // zoom levels of the current mode are warmed too, which makes Z switches instant.
 function prebuildLandTiles(budgetMs = LAND_TILE_PREBUILD_MS) {
-  if (state.screen !== "MAP" || state.paused || state.chartMode) return;
+  if (state.screen !== "MAP" || state.paused || state.chartMode || isModalScreen()) return;
+  if (G10A_KIT_STATE.open || G9A_GALLERY_STATE.open || G8C2_VIEWER_STATE.open || G7_GALLERY_STATE.open) return;
   const tod = getTimeOfDayInfo();
   const primaryPhase = tod.phase || "day";
   const current = getLandTileCache(getMapZoom(), gfxScale(), primaryPhase);
   const lead = current.worldSize * 0.85;
   const focusX = state.ship.x + Math.cos(state.ship.angle) * lead;
   const focusY = state.ship.y + Math.sin(state.ship.angle) * lead;
-  let used = prebuildLandTileCache(current, focusX, focusY, budgetMs * 0.7);
-  if (tod.transition && tod.transition.toPhase && used < budgetMs) {
+  const used = prebuildLandTileCache(current, focusX, focusY, budgetMs);
+  if (used > 0) return;
+  if (tod.transition && tod.transition.toPhase) {
     const nextCache = getLandTileCache(getMapZoom(), gfxScale(), tod.transition.toPhase);
-    used += prebuildLandTileCache(nextCache, focusX, focusY, budgetMs - used);
+    if (prebuildLandTileCache(nextCache, focusX, focusY, budgetMs) > 0) return;
   }
-  if (used < budgetMs) {
-    const zooms = [1, 1.5, 2];
-    const warmZoom = zooms[landWarmSpin++ % zooms.length];
-    if (warmZoom !== getMapZoom()) {
-      const warm = getLandTileCache(warmZoom, gfxScale(), primaryPhase);
-      prebuildLandTileCache(warm, focusX, focusY, budgetMs - used);
-    }
+  const zooms = [1, 1.5, 2];
+  const warmZoom = zooms[landWarmSpin++ % zooms.length];
+  if (warmZoom !== getMapZoom()) {
+    const warm = getLandTileCache(warmZoom, gfxScale(), primaryPhase);
+    prebuildLandTileCache(warm, focusX, focusY, budgetMs);
   }
 }
 
@@ -14547,6 +14550,34 @@ function drawLandTileFallback(tx, ty, cache, baseX, baseY) {
     if (drew) return true;
   }
   return false;
+}
+
+function clipPolygonToRect(pts, rx0, ry0, rx1, ry1) {
+  let cur = pts;
+  const clipEdge = (arr, inside, intersect) => {
+    if (!arr.length) return arr;
+    const out = [];
+    let prev = arr[arr.length - 1];
+    let prevIn = inside(prev);
+    for (let i = 0; i < arr.length; i++) {
+      const pt = arr[i];
+      const ptIn = inside(pt);
+      if (ptIn) {
+        if (!prevIn) out.push(intersect(prev, pt));
+        out.push(pt);
+      } else if (prevIn) {
+        out.push(intersect(prev, pt));
+      }
+      prev = pt;
+      prevIn = ptIn;
+    }
+    return out;
+  };
+  cur = clipEdge(cur, (p) => p[0] >= rx0, (a, b) => [rx0, a[1] + (b[1] - a[1]) * (rx0 - a[0]) / (b[0] - a[0])]);
+  cur = clipEdge(cur, (p) => p[0] <= rx1, (a, b) => [rx1, a[1] + (b[1] - a[1]) * (rx1 - a[0]) / (b[0] - a[0])]);
+  cur = clipEdge(cur, (p) => p[1] >= ry0, (a, b) => [a[0] + (b[0] - a[0]) * (ry0 - a[1]) / (b[1] - a[1]), ry0]);
+  cur = clipEdge(cur, (p) => p[1] <= ry1, (a, b) => [a[0] + (b[0] - a[0]) * (ry1 - a[1]) / (b[1] - a[1]), ry1]);
+  return cur;
 }
 
 function tracePolygonPath(c, pts) {
@@ -14647,7 +14678,7 @@ function drawLandTintInto(c, bounds, tileOriginX = null, tileOriginY = null, til
       landDitherScratch = document.createElement("canvas");
       landDitherScratch.width = LAND_TILE_PX;
       landDitherScratch.height = LAND_TILE_PX;
-      landDitherScratchCtx = landDitherScratch.getContext("2d");
+      landDitherScratchCtx = landDitherScratch.getContext("2d", { willReadFrequently: true });
       landDitherScratchImg = landDitherScratchCtx.createImageData(LAND_TILE_PX, LAND_TILE_PX);
       landDitherScratchU32 = new Uint32Array(landDitherScratchImg.data.buffer);
     }
@@ -16108,7 +16139,7 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
 // Trace shaded SE-facing coastal edges (light from NW: (-1, -1)).
 // Land polygons wind clockwise on screen (y down), so for edge p0 -> p1 the
 // outward sea normal is (dy, -dx). When dy - dx > 0 the coast faces SE (shaded).
-function strokeShadedCliffEdges(c, pts, bounds, color, lineW) {
+function strokeShadedCliffEdges(c, pts, bounds, color, lineW, skipEdgeFn = null) {
   const bx0 = bounds.x0;
   const by0 = bounds.y0;
   const bx1 = bounds.x1;
@@ -16123,6 +16154,7 @@ function strokeShadedCliffEdges(c, pts, bounds, color, lineW) {
   for (let i = 0; i < n; i++) {
     const p0 = pts[i];
     const p1 = pts[(i + 1) % n];
+    if (skipEdgeFn && skipEdgeFn(p0, p1)) continue;
     const x0 = p0[0];
     const y0 = p0[1];
     const x1 = p1[0];
@@ -16180,12 +16212,21 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
   const bounds = { x0: mx0, y0: my0, x1: mx1, y1: my1 };
 
   const activePolys = [];
+  const tilePolyPts = [];
   for (let i = 0; i < COAST_POLYGONS.length; i++) {
     const poly = COAST_POLYGONS[i];
-    if (polyOverlapsBounds(poly, mx0, my0, mx1, my1)) activePolys.push(poly);
+    if (!polyOverlapsBounds(poly, mx0, my0, mx1, my1)) continue;
+    activePolys.push(poly);
+    const rawPts = poly.drawPoints || poly.points;
+    if (poly.minX >= mx0 && poly.maxX <= mx1 && poly.minY >= my0 && poly.maxY <= my1) {
+      tilePolyPts.push(rawPts);
+    } else {
+      const clipped = clipPolygonToRect(rawPts, mx0, my0, mx1, my1);
+      if (clipped.length >= 3) tilePolyPts.push(clipped);
+    }
   }
   // Open-sea shortcut: zero coastline polygons overlap this tile -> zero canvas allocation, zero pixelizeSprite, zero blit!
-  if (!activePolys.length) {
+  if (!tilePolyPts.length) {
     return { canvas: null, empty: true, tx, ty, used: 0 };
   }
 
@@ -16195,7 +16236,7 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
     const off = document.createElement("canvas");
     off.width = LAND_TILE_PX;
     off.height = LAND_TILE_PX;
-    const c = off.getContext("2d");
+    const c = off.getContext("2d", { willReadFrequently: true });
     c.imageSmoothingEnabled = false;
     c.lineJoin = "round";
     c.lineCap = "round";
@@ -16207,12 +16248,34 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
     c.rect(x0, y0, ts, ts);
     c.clip();
 
+    const isArtificialEdgeSeg = (a, b) => (
+      (a[0] === mx0 && b[0] === mx0) || (a[0] === mx1 && b[0] === mx1) ||
+      (a[1] === my0 && b[1] === my0) || (a[1] === my1 && b[1] === my1)
+    );
+    const traceCoastStroke = (pts) => {
+      c.beginPath();
+      const n = pts.length;
+      let penDown = false;
+      for (let j = 0; j < n; j++) {
+        const p0 = pts[j];
+        const p1 = pts[(j + 1) % n];
+        if (isArtificialEdgeSeg(p0, p1)) {
+          penDown = false;
+          continue;
+        }
+        if (!penDown) {
+          c.moveTo(p0[0], p0[1]);
+          penDown = true;
+        }
+        c.lineTo(p1[0], p1[1]);
+      }
+    };
+
     // Pass 1: Thin coast foam line on the sea side (replaces the old cyan glow).
     // Half of a centered stroke lies outside the land fill, so width = 2 * desired sea pixels.
-    for (let i = 0; i < activePolys.length; i++) {
-      const poly = activePolys[i];
-      const pts = poly.drawPoints || poly.points;
-      tracePolygonPath(c, pts);
+    for (let i = 0; i < tilePolyPts.length; i++) {
+      const pts = tilePolyPts[i];
+      traceCoastStroke(pts);
       if (fine) {
         // Subtle 1-2 px shallow-foam fringe outside the white surf line
         c.strokeStyle = PALETTE[26];
@@ -16225,11 +16288,11 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
       c.stroke();
     }
 
-    if (activePolys.length) {
+    if (tilePolyPts.length) {
       // Pass 2: Combined land fill + single clipped hillshaded biome tint + warm beach rim
       c.beginPath();
-      for (let i = 0; i < activePolys.length; i++) {
-        const pts = activePolys[i].drawPoints || activePolys[i].points;
+      for (let i = 0; i < tilePolyPts.length; i++) {
+        const pts = tilePolyPts[i];
         for (let j = 0; j < pts.length; j++) {
           if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
           else c.lineTo(pts[j][0], pts[j][1]);
@@ -16246,9 +16309,9 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
       drawLandTintInto(c, bounds, originX, originY, scale, tx, ty);
 
       // Warm sand rim along the inside of the shore
-      for (let i = 0; i < activePolys.length; i++) {
-        const pts = activePolys[i].drawPoints || activePolys[i].points;
-        tracePolygonPath(c, pts);
+      for (let i = 0; i < tilePolyPts.length; i++) {
+        const pts = tilePolyPts[i];
+        traceCoastStroke(pts);
         c.strokeStyle = PALETTE[55];
         c.lineWidth = pxW * (fine ? 5.6 : 4.6);
         c.stroke();
@@ -16270,17 +16333,17 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
       drawTerrainGlyphs(c, bounds, { x0, y0, x1, y1 }, fine, scale);
 
       // Pass 4: Thin earthy shoreline contour + dark cliff edge on SE-shaded coasts
-      for (let i = 0; i < activePolys.length; i++) {
-        const pts = activePolys[i].drawPoints || activePolys[i].points;
-        tracePolygonPath(c, pts);
+      for (let i = 0; i < tilePolyPts.length; i++) {
+        const pts = tilePolyPts[i];
+        traceCoastStroke(pts);
         c.strokeStyle = PALETTE[37];
         c.lineWidth = pxW * 1.1;
         c.stroke();
 
         // Dark shaded cliff edge on SE-facing coasts (light from NW)
-        strokeShadedCliffEdges(c, pts, bounds, PALETTE[251], pxW * (fine ? 2.4 : 2.0));
+        strokeShadedCliffEdges(c, pts, bounds, PALETTE[251], pxW * (fine ? 2.4 : 2.0), isArtificialEdgeSeg);
         if (fine) {
-          strokeShadedCliffEdges(c, pts, bounds, PALETTE[216], pxW * 1.15);
+          strokeShadedCliffEdges(c, pts, bounds, PALETTE[216], pxW * 1.15, isArtificialEdgeSeg);
         }
       }
     }
@@ -16773,6 +16836,8 @@ function tracePolygonScreen(pts) {
   ctx.closePath();
 }
 
+let coastSkipColdTileBuild = false;
+
 function drawCoastlines() {
   const z = getMapZoom();
   const s = gfxScale();
@@ -16809,6 +16874,49 @@ function drawCoastlines() {
       const dy = baseY + ty * LAND_TILE_PX;
       if (tile) {
         tile.used = ++landTileClock;
+      } else if (coastSkipColdTileBuild) {
+        if (!drawLandTileFallback(tx, ty, cache, dx, dy)) {
+          const wx0 = tx * ts;
+          const wy0 = ty * ts;
+          const wx1 = wx0 + ts;
+          const wy1 = wy0 + ts;
+          const mx0 = wx0 - LAND_TILE_MARGIN;
+          const my0 = wy0 - LAND_TILE_MARGIN;
+          const mx1 = wx1 + LAND_TILE_MARGIN;
+          const my1 = wy1 + LAND_TILE_MARGIN;
+          const phase = cache.phase || "day";
+          ctx.save();
+          ctx.setTransform(cache.scale, 0, 0, cache.scale, baseX, baseY);
+          ctx.beginPath();
+          ctx.rect(wx0, wy0, ts, ts);
+          ctx.clip();
+          ctx.beginPath();
+          let anyPoly = false;
+          for (let i = 0; i < COAST_POLYGONS.length; i++) {
+            const poly = COAST_POLYGONS[i];
+            if (!polyOverlapsBounds(poly, mx0, my0, mx1, my1)) continue;
+            const rawPts = poly.drawPoints || poly.points;
+            const pts = (poly.minX >= mx0 && poly.maxX <= mx1 && poly.minY >= my0 && poly.maxY <= my1)
+              ? rawPts
+              : clipPolygonToRect(rawPts, mx0, my0, mx1, my1);
+            if (pts.length < 3) continue;
+            for (let j = 0; j < pts.length; j++) {
+              if (j === 0) ctx.moveTo(pts[j][0], pts[j][1]);
+              else ctx.lineTo(pts[j][0], pts[j][1]);
+            }
+            ctx.closePath();
+            anyPoly = true;
+          }
+          if (anyPoly) {
+            ctx.fillStyle = remapPaletteHexForPhase(28, phase);
+            ctx.fill();
+            ctx.strokeStyle = remapPaletteHexForPhase(37, phase);
+            ctx.lineWidth = 1.2 / Math.max(0.5, cache.scale);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        continue;
       } else {
         // Always make progress on the real tile, even when a fallback can be
         // shown, so a borrowed corner can never keep a tile unbuilt forever.
@@ -39982,6 +40090,7 @@ function acquireG8bCanvas(key, pw, ph) {
   if (!c) {
     c = document.createElement("canvas");
     c.width = pw; c.height = ph;
+    c.getContext("2d", { willReadFrequently: true });
     G8B_CANVASES.set(key, c);
   } else if (c.width !== pw || c.height !== ph) {
     c.width = pw; c.height = ph;
@@ -47524,12 +47633,51 @@ let modalBgCanvas = null;
 let modalBgKey = "";
 let modalArtCanvas = null;
 let modalArtCtx = null;
+let lastMapFrameValid = false;
+let lastMapWorldKey = "";
+
+function getMapWorldBgKey() {
+  const tod = getTimeOfDayInfo();
+  return [
+    tod.phase,
+    (tod.transition ? tod.transition.density : 0),
+    getWeatherState(),
+    state.ship.type,
+    state.nearPort ? state.nearPort.id : "",
+    state.nation,
+    state.camera.x.toFixed(1),
+    state.camera.y.toFixed(1),
+    state.showMinimap ? 1 : 0,
+    state.showPortLabels ? 1 : 0,
+    CONFIG.TERRAIN_GLYPHS ? 1 : 0,
+    state.chartMode ? 1 : 0,
+    settings.gfxMode,
+    getMapZoom()
+  ].join("|");
+}
+
+function snapshotMapFrameToScene() {
+  if (!gfxScene || !gfxSceneCtx) return;
+  if (gfxScale() === 1) {
+    gfxSceneCtx.setTransform(1, 0, 0, 1, 0, 0);
+    gfxSceneCtx.globalAlpha = 1;
+    gfxSceneCtx.imageSmoothingEnabled = false;
+    gfxSceneCtx.clearRect(0, 0, gfxScene.width, gfxScene.height);
+    gfxSceneCtx.drawImage(canvas, 0, 0, gfxScene.width, gfxScene.height);
+  }
+  lastMapFrameValid = true;
+  lastMapWorldKey = getMapWorldBgKey();
+}
 
 function captureModalBackgroundFromScreen() {
   if (!modalBgCanvas) modalBgCanvas = document.createElement("canvas");
   if (modalBgCanvas.width !== SCREEN_W || modalBgCanvas.height !== SCREEN_H) {
     modalBgCanvas.width = SCREEN_W;
     modalBgCanvas.height = SCREEN_H;
+  }
+  if (lastMapFrameValid && lastMapWorldKey === getMapWorldBgKey()) {
+    buildModalBackground();
+    return;
   }
   const bg = modalBgCanvas.getContext("2d");
   bg.setTransform(1, 0, 0, 1, 0, 0);
@@ -47572,6 +47720,54 @@ function getModalBgKey() {
 
 function buildModalBackground() {
   const s = gfxScale();
+  if (!modalBgCanvas) modalBgCanvas = document.createElement("canvas");
+  if (modalBgCanvas.width !== SCREEN_W || modalBgCanvas.height !== SCREEN_H) {
+    modalBgCanvas.width = SCREEN_W;
+    modalBgCanvas.height = SCREEN_H;
+  }
+
+  // Fast path: reuse the current map frame in gfxScene + re-overlay updated HUD (gold/cargo/crew/lang) without re-rendering map tiles!
+  if (lastMapFrameValid && gfxScene && lastMapWorldKey === getMapWorldBgKey()) {
+    const bg = modalBgCanvas.getContext("2d");
+    bg.setTransform(1, 0, 0, 1, 0, 0);
+    bg.globalAlpha = 1;
+    bg.imageSmoothingEnabled = false;
+    bg.clearRect(0, 0, SCREEN_W, SCREEN_H);
+    bg.drawImage(gfxScene, 0, 0, SCREEN_W, SCREEN_H);
+
+    const mainCtx = ctx;
+    const mainSceneCtx = GFX_SCENE_CTX;
+    const savedCmds = GFX_TEXT_COMMANDS.splice(0, GFX_TEXT_COMMANDS.length);
+    if (!modalArtCanvas) modalArtCanvas = document.createElement("canvas");
+    if (modalArtCanvas.width !== gfxScene.width || modalArtCanvas.height !== gfxScene.height) {
+      modalArtCanvas.width = gfxScene.width;
+      modalArtCanvas.height = gfxScene.height;
+      modalArtCtx = modalArtCanvas.getContext("2d");
+    }
+    if (!modalArtCtx) modalArtCtx = modalArtCanvas.getContext("2d");
+    ctx = modalArtCtx;
+    GFX_SCENE_CTX = modalArtCtx;
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, modalArtCanvas.width, modalArtCanvas.height);
+      ctx.save();
+      applyGfxViewTransform();
+      drawPortLabels();
+      drawWindWidget();
+      drawHUD();
+      ctx.restore();
+    } finally {
+      ctx = mainCtx;
+      GFX_SCENE_CTX = mainSceneCtx;
+    }
+    bg.imageSmoothingEnabled = false;
+    bg.drawImage(modalArtCanvas, 0, 0, SCREEN_W, SCREEN_H);
+    replayGfxTextTo(bg, s);
+    for (let i = 0; i < savedCmds.length; i++) GFX_TEXT_COMMANDS.push(savedCmds[i]);
+    modalBgKey = getModalBgKey();
+    return;
+  }
+
   if (!modalArtCanvas) modalArtCanvas = document.createElement("canvas");
   if (modalArtCanvas.width !== gfxScene.width || modalArtCanvas.height !== gfxScene.height) {
     modalArtCanvas.width = gfxScene.width;
@@ -47579,17 +47775,13 @@ function buildModalBackground() {
     modalArtCtx = modalArtCanvas.getContext("2d");
   }
   if (!modalArtCtx) modalArtCtx = modalArtCanvas.getContext("2d");
-  if (!modalBgCanvas) modalBgCanvas = document.createElement("canvas");
-  if (modalBgCanvas.width !== SCREEN_W || modalBgCanvas.height !== SCREEN_H) {
-    modalBgCanvas.width = SCREEN_W;
-    modalBgCanvas.height = SCREEN_H;
-  }
 
   const mainCtx = ctx;
   const mainSceneCtx = GFX_SCENE_CTX;
+  const savedCmds = GFX_TEXT_COMMANDS.splice(0, GFX_TEXT_COMMANDS.length);
   ctx = modalArtCtx;
   GFX_SCENE_CTX = modalArtCtx;
-  GFX_TEXT_COMMANDS.length = 0;
+  coastSkipColdTileBuild = true;
   try {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, modalArtCanvas.width, modalArtCanvas.height);
@@ -47600,6 +47792,7 @@ function buildModalBackground() {
     drawMapAndHud();
     ctx.restore();
   } finally {
+    coastSkipColdTileBuild = false;
     ctx = mainCtx;
     GFX_SCENE_CTX = mainSceneCtx;
   }
@@ -47611,6 +47804,7 @@ function buildModalBackground() {
   bg.clearRect(0, 0, SCREEN_W, SCREEN_H);
   bg.drawImage(modalArtCanvas, 0, 0, SCREEN_W, SCREEN_H);
   replayGfxTextTo(bg, s);
+  for (let i = 0; i < savedCmds.length; i++) GFX_TEXT_COMMANDS.push(savedCmds[i]);
   modalBgKey = getModalBgKey();
 }
 
@@ -47806,6 +48000,7 @@ function render() {
     return;
   }
   renderScene();
+  if (state.screen === "MAP") snapshotMapFrameToScene();
   presentFrame();
 }
 
@@ -47958,9 +48153,12 @@ function loop(now) {
   if (dt > 0) debugFps = debugFps * 0.92 + (1 / dt) * 0.08;
   lastTime = now;
   updateSimulation(dt);
-  prebuildLandTiles();
-  prewarmNearbyPortAndEncounterPortraits();
   render();
+  const afterRenderMs = performance.now() - frameStart;
+  if (state.screen === "MAP" && afterRenderMs < 10.0) {
+    prebuildLandTiles(Math.max(1.0, 12.0 - afterRenderMs));
+  }
+  prewarmNearbyPortAndEncounterPortraits();
   if (state.screen === "DUEL" && !g8aPrewarmStats.done) {
     const budget = Math.max(1.5, Math.min(6.0, 12.0 - (performance.now() - frameStart)));
     stepDuelFencerPrewarm(budget, 0);

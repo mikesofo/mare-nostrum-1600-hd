@@ -607,7 +607,7 @@ const CONFIG = {
       flag: [165, 14, 14], homes: ["danzica", "riga"], ship: "fluyt",
       perk: "grain_20", rankKey: "poland", type: "crown" },
     maniots: { id: "maniots", faction: "Maniots", nameEl: "ΜΑΝΙΑΤΕΣ", nameEn: "MANIOTS",
-      flag: [162, 218, 218], homes: ["vitylo", "porto_kagio", "kardamyli"], ship: "galiot",
+      flag: [165, 152, 152], homes: ["vitylo", "porto_kagio", "kardamyli"], ship: "galiot",
       perk: "fencing_1_morale", rankKey: "maniots", type: "pirate" },
     uskoks: { id: "uskoks", faction: "Corsairs", nameEl: "ΟΥΣΚΟΚΟΙ", nameEn: "USKOKS",
       flag: [218, 165, 165], homes: ["segna"], ship: "galliot_light",
@@ -13183,7 +13183,8 @@ window.addEventListener("keydown", (e) => {
     } else if (code === "ArrowUp" || code === "KeyW") {
       state.logScroll = Math.max(0, (state.logScroll || 0) - 1);
     } else if (code === "ArrowDown" || code === "KeyS") {
-      const maxScroll = Math.max(0, getMetFactionKeys().length - CONFIG.LOG_REP_ROWS);
+      const mCount = getMetFactionKeys().length;
+      const maxScroll = mCount > 5 ? Math.max(0, Math.ceil(mCount / 2) - 5) : Math.max(0, mCount - 5);
       state.logScroll = Math.min(maxScroll, (state.logScroll || 0) + 1);
     }
     return;
@@ -19601,9 +19602,9 @@ function getOarSpriteState(sailStage, speedPx, maxSpeedPx, animPhase) {
 function getOaredPennantIndex(factionId, nationId, famousId) {
   if (famousId) return 151;
   const f = factionId || (nationId && getPlayerFactionId(nationId)) || "venice";
-  if (f === "spain" || f === "ottoman" || f === "france" || f === "maniots") return 12; // white
+  if (f === "spain" || f === "ottoman" || f === "france") return 12; // white
   if (f === "dutch" || f === "sweden" || f === "cossacks") return 152; // gold
-  return 165; // crimson-red (venice, england, malta, barbary/corsairs, genoa, hansa, denmark, poland, uskoks)
+  return 165; // crimson-red (venice, england, malta, maniots, barbary/corsairs, genoa, hansa, denmark, poland, uskoks)
 }
 
 registerSprite("g2a_oared", {
@@ -22737,6 +22738,29 @@ const G3_POLAND_EAGLE_26x20 = [
   "...........WWWW..........."
 ];
 
+const G3_KLADAS_EAGLE_28x20 = [
+  "............GGGG............",
+  "......GGG....GG....GGG......",
+  ".....GGGGG........GGGGG.....",
+  "......GGGGG......GGGGG......",
+  "..GG....GGGG....GGGG....GG..",
+  ".GGGG....GGGGGGGGGG....GGGG.",
+  "GGGGGG..GGGGGGGGGGGG..GGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  ".GGGGGGGGDGGGGGGGGDGGGGGGGG.",
+  "..GGGGGGGDGGGGGGGGDGGGGGGG..",
+  ".GGGGGGGG.GGGGGGGG.GGGGGGGG.",
+  "..GG.GGG..GGGGGGGG..GGG.GG..",
+  ".....GG...GGGGGGGG...GG.....",
+  "...........GGGGGG...........",
+  "..........GGGGGGGG..........",
+  "........GGG.GGGG.GGG........",
+  ".......GG...GGGG...GG.......",
+  "......G.G..GGGGGG..G.G......",
+  "..........GGGGGGGG..........",
+  ".........GGG.GG.GGG........."
+];
+
 function getG3FlagOutlineIdx(colIdx) {
   if (colIdx === 14 || colIdx === 238 || colIdx === 75) return 112;  // crisp dark sepia-umber on white
   if (colIdx === 152 || colIdx === 150 || colIdx === 194 || colIdx === 193) return 113; // deep umber-bronze on gold/orange
@@ -23037,40 +23061,46 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
       fillAll(165);
       break;
 
-    case "tuscany": {
-      // White with a red Maltese cross: four arrowhead arms, two points each (8 total).
-      fillAll(14);
+    case "tuscany":
+    case "malta": {
+      // Eight-pointed Maltese cross (four arrowhead/V-shaped arms widening outward with notched ends):
+      // Tuscany = red cross on white; Knights of Malta = white cross on red.
+      const isMaltaFlag = id === "malta";
+      fillAll(isMaltaFlag ? 165 : 14);
+      const crossCol = isMaltaFlag ? 14 : 165;
       if (pw <= 8) {
-        // 6x4 Retro: compact Maltese emblem inside the white field
+        // 6x4 Retro: compact cross with widened ends
         const tiny = [
-          [2,0],[3,0],
-          [1,1],[2,1],[3,1],[4,1],
-          [1,2],[2,2],[3,2],[4,2],
-          [2,3],[3,3]
+          [1,0],[2,0],[3,0],[4,0],
+          [0,1],[2,1],[3,1],[5,1],
+          [0,2],[2,2],[3,2],[5,2],
+          [1,3],[2,3],[3,3],[4,3]
         ];
-        for (let i = 0; i < tiny.length; i++) setPx(tiny[i][0], tiny[i][1], 165);
+        for (let i = 0; i < tiny.length; i++) setPx(tiny[i][0], tiny[i][1], crossCol);
       } else if (ph <= 8) {
-        // 12x8 Fine: hand-set cross so it stays legible at tiny scale
+        // 12x8: crisp 8-pointed Maltese cross with narrow waist and notched arrowhead tips
         const pts = [
-          [3,1],[4,1],[7,1],[8,1],
-          [3,2],[4,2],[5,2],[6,2],[7,2],[8,2],
-          [1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],
-          [1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[7,4],[8,4],[9,4],[10,4],
-          [3,5],[4,5],[5,5],[6,5],[7,5],[8,5],
-          [3,6],[4,6],[7,6],[8,6]
+          [4,1],[7,1],
+          [5,2],[6,2],
+          [2,2],[9,2],
+          [3,3],[4,3],[5,3],[6,3],[7,3],[8,3],
+          [3,4],[4,4],[5,4],[6,4],[7,4],[8,4],
+          [2,5],[9,5],
+          [5,5],[6,5],
+          [4,6],[7,6]
         ];
-        for (let i = 0; i < pts.length; i++) setPx(pts[i][0], pts[i][1], 165);
+        for (let i = 0; i < pts.length; i++) setPx(pts[i][0], pts[i][1], crossCol);
       } else {
         const cx = (pw - 1) * 0.5;
         const cy = (ph - 1) * 0.5;
-        const inset = ph < 24 ? 0.9 : 1.2;
-        const reach = ph < 24 ? 0.90 : 0.80;
-        const R = Math.max(1.5, (Math.min(cx, cy) - inset) * reach);
-        const c0 = Math.max(0.6, R * 0.12);
-        const W = Math.max(1.0, R * 0.60);
-        const innerHalf = Math.max(0.6, W * 0.35);
-        const notchD = Math.max(0.8, R * 0.35);
-        const notchHalf = Math.max(0.6, R * 0.16);
+        const inset = ph < 24 ? 0.8 : 1.3;
+        const reach = ph < 24 ? 0.94 : 0.86;
+        const R = Math.max(2.0, (Math.min(cx, cy) - inset) * reach);
+        const c0 = Math.max(0.55, R * 0.10);
+        const W = Math.max(1.4, R * 0.68);
+        const innerHalf = Math.max(0.45, W * 0.22);
+        const notchD = Math.max(1.1, R * 0.38);
+        const notchHalf = Math.max(0.9, W * 0.48);
         const inArm = (u, v) => {
           if (u < 0 || u > R) return false;
           if (u <= c0) return v <= c0;
@@ -23083,18 +23113,12 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
           for (let x = 0; x < pw; x++) {
             const dx = Math.abs(x - cx);
             const dy = Math.abs(y - cy);
-            if (inArm(dx, dy) || inArm(dy, dx)) setPx(x, y, 165);
+            if (inArm(dx, dy) || inArm(dy, dx)) setPx(x, y, crossCol);
           }
         }
       }
       break;
     }
-
-    case "malta":
-      // Red with a centred equal-armed white cross (couped, unlike Denmark's Nordic cross).
-      fillAll(165);
-      drawGreekCross(14);
-      break;
 
     case "savoy":
     case "swiss":
@@ -23199,31 +23223,39 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
     }
 
     case "maniots": {
-      // Dark red clan banner with a black Byzantine cross (flared serifs)
-      fillAll(162);
+      // Kladas banner: red field with a gold double-headed eagle (6x4: centred gold blob)
+      fillAll(165);
       if (pw <= 8) {
-        drawCross(218, false);
+        fillRect(Math.max(1, Math.floor((pw - 4) * 0.5)), Math.max(1, Math.floor((ph - 2) * 0.5)), Math.min(4, pw - 2), Math.min(2, ph - 2), 152);
       } else if (pw <= 14) {
-        // 12x8 Fine: centered black Byzantine cross with flared serif tips
-        fillRect(5, 1, 2, 6, 218);
-        fillRect(2, 3, 8, 2, 218);
-        const serifs = [[4,1],[7,1],[4,6],[7,6],[2,2],[2,5],[9,2],[9,5]];
-        for (let i = 0; i < serifs.length; i++) setPx(serifs[i][0], serifs[i][1], 218);
+        // 12x8: two distinct heads, spread wings, breast & tail in gold
+        const gPts = [
+          [3,1],[4,1],[7,1],[8,1],
+          [1,2],[2,2],[4,2],[5,2],[6,2],[7,2],[9,2],[10,2],
+          [1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],
+          [2,4],[4,4],[5,4],[6,4],[7,4],[9,4],
+          [4,5],[5,5],[6,5],[7,5],
+          [3,6],[5,6],[6,6],[8,6]
+        ];
+        for (let i = 0; i < gPts.length; i++) setPx(gPts[i][0], gPts[i][1], 152);
+        setPx(5, 1, 154); setPx(6, 1, 154);
       } else {
-        const t = Math.max(2, Math.round(ph * 0.14));
-        const padV = Math.max(2, Math.round(ph * 0.10));
-        const padH = Math.max(3, Math.round(pw * 0.22));
-        const vx = Math.floor((pw - t) * 0.5);
-        const hy = Math.floor((ph - t) * 0.5);
-        fillRect(vx, padV, t, ph - padV * 2, 218);
-        fillRect(padH, hy, pw - padH * 2, t, 218);
-        // Flared Byzantine crossbars / serifs at all 4 ends
-        const flare = Math.max(2, Math.round(t * 0.85));
-        const capT = Math.max(1, Math.round(t * 0.55));
-        fillRect(vx - flare, padV, t + flare * 2, capT, 218);
-        fillRect(vx - flare, ph - padV - capT, t + flare * 2, capT, 218);
-        fillRect(padH, hy - flare, capT, t + flare * 2, 218);
-        fillRect(pw - padH - capT, hy - flare, capT, t + flare * 2, 218);
+        const tplH = G3_KLADAS_EAGLE_28x20.length;
+        const tplW = G3_KLADAS_EAGLE_28x20[0].length;
+        const dstW = Math.max(14, Math.round(pw * 0.66));
+        const dstH = Math.max(11, Math.round(ph * 0.74));
+        const ox = Math.floor((pw - dstW) * 0.5);
+        const oy = Math.floor((ph - dstH) * 0.5);
+        for (let dy = 0; dy < dstH; dy++) {
+          const sy = Math.min(tplH - 1, Math.floor((dy + 0.5) * tplH / dstH));
+          const row = G3_KLADAS_EAGLE_28x20[sy];
+          for (let dx = 0; dx < dstW; dx++) {
+            const sx = Math.min(tplW - 1, Math.floor((dx + 0.5) * tplW / dstW));
+            const ch = row.charCodeAt(sx);
+            if (ch === 71) setPx(ox + dx, oy + dy, 152);      // 'G' bright gold
+            else if (ch === 68) setPx(ox + dx, oy + dy, 150); // 'D' warm gold shade
+          }
+        }
       }
       break;
     }
@@ -25630,6 +25662,7 @@ function drawWindWidget() {
 
 // Brief centred notice for preference toggles (e.g. port name labels)
 function drawHudNotice() {
+  if (isModalScreen()) return;
   if (!state.hudNoticeText || performance.now() > state.hudNoticeUntil) return;
   const fs = 6.6;
   const tw = measureTextWidth(ctx, state.hudNoticeText, fs);
@@ -27872,55 +27905,64 @@ function g10bGetTitleScene(fine) {
   const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask);
   const { setPx, fillRectPx, fillBayerRectPx, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU } = ops;
 
-  // 1) Warm Candia dusk sky with Bayer-dithered twilight & sunset bands (zenith -> lavender -> coral -> amber-gold)
-  const skyBands = [
-    [0.00, 0.14, 202, 224],
-    [0.14, 0.30, 225, 227],
-    [0.30, 0.48, 227, 230],
-    [0.48, 0.65, 230, 141],
-    [0.65, 0.80, 140, 196],
-    [0.80, 0.91, 196, 198],
-    [0.91, 1.00, 198, 155]
-  ];
-  const dH = Math.max(4, 6 * sc);
-  for (let bi = 0; bi < skyBands.length; bi++) {
-    const [f0, f1, cA, cB] = skyBands[bi];
-    const y0 = Math.round(waterTopPx * f0);
-    const y1 = Math.round(waterTopPx * f1);
-    const mid = (y0 + y1) >> 1;
-    fillRectPx(0, y0, pw, mid - y0, cA);
-    fillRectPx(0, mid, pw, y1 - mid, cB);
-    fillBayerRectPx(0, Math.max(0, mid - (dH >> 1)), pw, dH, cA, cB, 8);
-    if (bi > 0) {
-      fillBayerRectPx(0, Math.max(0, y0 - (dH >> 1)), pw, dH, skyBands[bi - 1][3], cA, 8);
+  // 1) Warm Candia dusk sky with smooth continuous Bayer-dithered twilight & sunset ramp + 1 px Bayer seam transitions
+  const skyPalette = [202, 224, 225, 227, 230, 141, 140, 196, 198, 155];
+  const nStops = skyPalette.length - 1;
+  for (let py = 0; py < waterTopPx; py++) {
+    const tSky = (py / Math.max(1, waterTopPx - 1)) * nStops;
+    const bi = Math.min(nStops - 1, Math.floor(tSky));
+    const frac = tSky - bi;
+    const cA = skyPalette[bi];
+    const cB = skyPalette[bi + 1];
+    const thresh = Math.round(frac * 16);
+    const bRow = (py & 3) << 2;
+    for (let px = 0; px < pw; px++) {
+      const col = BAYER_4X4[bRow | (px & 3)] < thresh ? cB : cA;
+      u32[py * pw + px] = GFX_PALETTE_U32[col];
     }
   }
 
-  // Setting sun disc low on the western Cretan horizon (around x = 22% of frame)
-  const sunUX = Math.round(unitW * 0.21);
+  // Low setting sun disc (dithered warm orange -> gold -> pale yellow) above the sea reflection, partly behind the far hills
+  const sunUX = Math.round(unitW * 0.45);
   const sunUY = waterTopU - 14;
-  const sunR = 13 * sc;
+  const sunR = 17 * sc;
   const sunCX = sunUX * sc, sunCY = sunUY * sc;
-  for (let dy = -sunR - 4 * sc; dy <= sunR + 4 * sc; dy++) {
+  for (let dy = -sunR - 6 * sc; dy <= sunR + 6 * sc; dy++) {
     const py = sunCY + dy;
     if (py < 0 || py >= waterTopPx) continue;
     const bRow = (py & 3) << 2;
-    for (let dx = -sunR - 6 * sc; dx <= sunR + 6 * sc; dx++) {
+    const vGrad = (dy + sunR) / Math.max(1, 2 * sunR); // 0 top (bright yellow) -> 1 bottom (warm sunset orange)
+    for (let dx = -sunR - 8 * sc; dx <= sunR + 8 * sc; dx++) {
       const px = sunCX + dx;
       if (px < 0 || px >= pw) continue;
       const d = Math.hypot(dx, dy);
-      if (d <= sunR * 0.72) setPx(px, py, 157);
-      else if (d <= sunR) setPx(px, py, BAYER_4X4[bRow | (px & 3)] < 8 ? 155 : 157);
-      else if (d <= sunR + 4 * sc && BAYER_4X4[bRow | (px & 3)] < Math.round(12 * (1 - (d - sunR) / (4 * sc)))) {
-        setPx(px, py, 154);
+      const bVal = BAYER_4X4[bRow | (px & 3)];
+      if (d <= sunR) {
+        let cTop = 156, cBot = 153, mix = vGrad;
+        if (vGrad < 0.38) {
+          cTop = 157; cBot = 154; mix = vGrad / 0.38;
+        } else if (vGrad < 0.72) {
+          cTop = 154; cBot = 197; mix = (vGrad - 0.38) / 0.34;
+        } else {
+          cTop = 197; cBot = 195; mix = (vGrad - 0.72) / 0.28;
+        }
+        const edgeFade = d > sunR * 0.84 ? (d - sunR * 0.84) / (sunR * 0.16) : 0;
+        let sunCol = bVal < Math.round(mix * 16) ? cBot : cTop;
+        if (edgeFade > 0 && bVal < Math.round(edgeFade * 12)) sunCol = 196;
+        u32[py * pw + px] = GFX_PALETTE_U32[sunCol];
+      } else if (d <= sunR + 6 * sc) {
+        const halo = 1 - (d - sunR) / (6 * sc);
+        if (bVal < Math.round(halo * 10)) {
+          u32[py * pw + px] = GFX_PALETTE_U32[vGrad < 0.5 ? 155 : 196];
+        }
       }
     }
   }
 
   // Warm dusk clouds lit from below
   const clouds = [
-    [unitW * 0.08, 24, 46], [unitW * 0.34, 19, 38],
-    [unitW * 0.68, 22, 44], [unitW * 0.84, 32, 36]
+    [unitW * 0.08, 24, 46], [unitW * 0.31, 19, 38],
+    [unitW * 0.64, 22, 44], [unitW * 0.84, 32, 36]
   ];
   for (let ci = 0; ci < clouds.length; ci++) {
     const [cx, cy, cw] = clouds[ci];
@@ -27929,16 +27971,22 @@ function g10bGetTitleScene(fine) {
     fillBayerRectPx((cx + 1) * sc, (cy + 1.5) * sc, (cw - 2) * sc, 1.4 * sc, 140, 197, 9);
   }
 
-  // 2) Cretan mountain silhouettes: Mt. Stromboli / Psiloritis ridge on west + Mt. Juktas & Candia hills on left/centre
+  // 2) Cretan mountain silhouettes: western Psiloritis ridge + low central saddle hills partly masking the setting sun
   for (let px = 0; px < pw; px++) {
     const u = px / sc;
-    // Far hazy purple-slate Cretan ridge
-    const farH = 26 * Math.exp(-Math.pow((u - unitW * 0.14) / 95, 2))
-      + 19 * Math.exp(-Math.pow((u - unitW * 0.36) / 72, 2))
+    // Far hazy purple-slate Cretan ridge (reaches ~11 u high at sunUX = 0.45*unitW so the lower ~35% of the sun sets behind it)
+    const farH = 26 * Math.exp(-Math.pow((u - unitW * 0.14) / 92, 2))
+      + 16 * Math.exp(-Math.pow((u - unitW * 0.34) / 68, 2))
+      + 6.5 * Math.exp(-Math.pow((u - unitW * 0.48) / 58, 2))
       + 14 * Math.exp(-Math.pow((u - unitW * 0.04) / 48, 2));
-    const farTop = Math.round((waterTopU - 6 - farH) * sc);
+    const farTop = Math.round((waterTopU - 5 - farH) * sc);
+    const nearSunRim = Math.abs(u - sunUX) < 26;
     for (let py = farTop; py < waterTopPx; py++) {
-      setPx(px, py, py === farTop ? 222 : (BAYER_4X4[((py & 3) << 2) | (px & 3)] < 6 ? 223 : 225));
+      if (py === farTop) {
+        setPx(px, py, nearSunRim ? 196 : 222);
+      } else {
+        setPx(px, py, BAYER_4X4[((py & 3) << 2) | (px & 3)] < 6 ? 223 : 225);
+      }
     }
     // Nearer olive-ochre dusk coastal headland behind Candia town (left 0..42% of width)
     if (u < unitW * 0.44) {
@@ -28141,20 +28189,20 @@ function g10bGetTitleScene(fine) {
   const ships = [
     {
       f0: skiffSpr.frames[0], f1: skiffSpr.frames[1],
-      dx: Math.round(unitW * 0.14 * sc) - (skiffSpr.sw >> 1),
+      dx: Math.round(unitW * 0.16 * sc) - (skiffSpr.sw >> 1),
       dy: Math.round((waterTopU + 14) * sc) - skiffSpr.wlY,
       phaseOff: 0.3
     },
     {
       f0: roundSpr.frames[0], f1: roundSpr.frames[1],
-      dx: Math.round(unitW * 0.88 * sc) - (roundSpr.sw >> 1),
-      dy: Math.round((waterTopU + 42) * sc) - roundSpr.wlY,
+      dx: Math.round(unitW * 0.90 * sc) - (roundSpr.sw >> 1),
+      dy: Math.round((waterTopU + 36) * sc) - roundSpr.wlY,
       phaseOff: 0.8
     },
     {
       f0: galleySpr.frames[0], f1: galleySpr.frames[1],
-      dx: Math.round(unitW * 0.11 * sc) - (galleySpr.sw >> 1),
-      dy: Math.round((waterTopU + 52) * sc) - galleySpr.wlY,
+      dx: Math.round(unitW * 0.28 * sc) - (galleySpr.sw >> 1),
+      dy: Math.round((waterTopU + 48) * sc) - galleySpr.wlY,
       phaseOff: 0.0
     }
   ];
@@ -28373,35 +28421,38 @@ function drawTitleScreen() {
   }
   drawText(ctx, subStr, cartX + (cartW - subW) * 0.5, cartY + 25.2, CPC.INK_BROWN, null, fSub, true);
 
-  // 3) Menu buttons from the G10a kit inside a parchment panel (preserving exact TITLE_BTN_RECTS hitboxes)
+  // 3) Menu buttons from the G10a kit inside a compact parchment panel on the lower-right (~39% width) so the harbour, Koules tower & galley stay in full view
   const items = getTitleItems();
   if (state.titleIndex >= items.length) state.titleIndex = 0;
   const lastBtn = TITLE_BTN_RECTS[Math.max(0, Math.min(TITLE_BTN_RECTS.length, items.length) - 1)];
-  const menuPanelY = 72;
-  const menuPanelH = Math.max(76, (lastBtn.y + lastBtn.h) - menuPanelY + 19 + (state.titleNoticeKey ? 9 : 0));
-  drawRoundedPanel(62, menuPanelY, 196, menuPanelH, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const menuPanelX = 180;
+  const menuPanelW = 126;
+  const menuPanelY = 104;
+  const menuPanelH = Math.max(58, (lastBtn.y + lastBtn.h) - menuPanelY + 15 + (state.titleNoticeKey ? 8 : 0));
+  drawRoundedPanel(menuPanelX, menuPanelY, menuPanelW, menuPanelH, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
   for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
     const b = TITLE_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, items[i].label, state.titleIndex === i, 6.4);
+    drawUiButton(b.x, b.y, b.w, b.h, items[i].label, state.titleIndex === i, 5.6, 4.1);
   }
 
-  const hintY = lastBtn.y + lastBtn.h + 4.4;
-  drawHeadingRule(74, hintY - 1.8, 172, CPC.SEPIA);
+  const hintY = lastBtn.y + lastBtn.h + 3.6;
+  drawHeadingRule(menuPanelX + 8, hintY - 1.5, menuPanelW - 16, CPC.SEPIA);
   const hintStr = t("TITLE_HINT");
-  let fHint = 5.0;
+  let fHint = 4.6;
+  const maxHintW = menuPanelW - 10;
   let hintW = measureTextWidth(ctx, hintStr, fHint);
-  if (hintW > 182) {
-    fHint = Math.max(4.0, fHint * (182 / hintW));
+  if (hintW > maxHintW) {
+    fHint = Math.max(3.6, fHint * (maxHintW / hintW));
     hintW = measureTextWidth(ctx, hintStr, fHint);
   }
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, hintY + 1.0, CPC.INK_BROWN, null, fHint);
+  drawText(ctx, hintStr, menuPanelX + (menuPanelW - hintW) * 0.5, hintY + 0.6, CPC.INK_BROWN, null, fHint);
 
   if (state.titleNoticeKey) {
     const noteStr = t(state.titleNoticeKey);
-    const fitNote = fitTextEllipsis(ctx, noteStr, 184, 5.2, true);
-    const noteW = measureTextWidth(ctx, fitNote, 5.2, true);
-    drawText(ctx, fitNote, (VIEW.W - noteW) * 0.5, hintY + 8.2, CPC.FADED_RED, null, 5.2, true);
+    const fitNote = fitTextEllipsis(ctx, noteStr, menuPanelW - 10, 4.8, true);
+    const noteW = measureTextWidth(ctx, fitNote, 4.8, true);
+    drawText(ctx, fitNote, menuPanelX + (menuPanelW - noteW) * 0.5, hintY + 7.2, CPC.FADED_RED, null, 4.8, true);
   }
 
   if (window.location.hash === "#debug") {
@@ -28782,10 +28833,12 @@ const TAVERN_BTN_RECTS_5 = [
   { x: 244, y: 148, w: 50, h: 16 }
 ];
 
+let tavernBtnRowY = 148;
 function getTavernButtonRect(i, count) {
   const rects = count >= 5 ? TAVERN_BTN_RECTS_5
     : (count >= 4 ? TAVERN_BTN_RECTS_4 : TAVERN_BTN_RECTS);
-  return rects[i] || null;
+  const r = rects[i];
+  return r ? { x: r.x, y: tavernBtnRowY, w: r.w, h: r.h } : null;
 }
 
 const LOG_CLOSE_RECT = { x: 120, y: 168, w: 80, h: 14 };
@@ -28801,10 +28854,10 @@ const PROMOTION_BTN_RECT = { x: 120, y: 138, w: 80, h: 14 };
 const PORT_SAVE_RECT = { x: 236, y: 15.5, w: 58, h: 13 };
 
 const TITLE_BTN_RECTS = [
-  { x: 70, y: 78,  w: 180, h: 16 },
-  { x: 70, y: 98,  w: 180, h: 16 },
-  { x: 70, y: 118, w: 180, h: 16 },
-  { x: 70, y: 138, w: 180, h: 16 }
+  { x: 186, y: 109, w: 114, h: 14 },
+  { x: 186, y: 125, w: 114, h: 14 },
+  { x: 186, y: 141, w: 114, h: 14 },
+  { x: 186, y: 157, w: 114, h: 14 }
 ];
 
 const SPECIALTY_BTN_RECTS = [
@@ -29239,7 +29292,9 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineCo
   }
   if (line) {
     drawText(ctx, line, x, cy, color, outlineColor, fontSize, italic);
+    cy += lineHeight;
   }
+  return cy;
 }
 
 function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
@@ -33259,22 +33314,35 @@ function drawLogScreen() {
   const specialtyName = t("SPECIALTY_NAMES")[captain.specialty] || "";
   const logTab = state.logTab === "MAPS" ? "MAPS" : "CAPTAIN";
 
+  const metKeys = getMetFactionKeys();
+  const useTwoCol = metKeys.length > 5;
+  const maxRepRows = 5;
+  const maxVisibleFactions = useTwoCol ? maxRepRows * 2 : maxRepRows;
+  const visFactions = Math.max(1, Math.min(metKeys.length, maxVisibleFactions));
+  const visRepRows = useTwoCol ? Math.ceil(visFactions / 2) : visFactions;
+  const repRowStep = 9.0;
+  const repBlockH = visRepRows * repRowStep;
+  const secRuleY = logTab === "CAPTAIN" ? (83.0 + repBlockH) : 128.5;
+  const boxY = secRuleY + 2.8;
+  const boxH = 33.5;
+  const closeY = logTab === "CAPTAIN" ? Math.round(boxY + boxH + 3.2) : 168;
+  LOG_CLOSE_RECT.y = closeY;
+  const hintY = closeY + 15.8;
+  const outerY = 6;
+  const outerH = Math.min(188, Math.round(hintY + 9.8) - outerY);
+
   // Ship's Log as an open bound book page with spine shadow, red margin rule, ruled ink lines & date in rubric
-  drawRoundedPanel(10, 6, 300, 188, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
-  drawRoundedPanel(14, 10, 292, 180, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.75, false);
+  drawRoundedPanel(10, outerY, 300, outerH, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(14, outerY + 4, 292, outerH - 8, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.75, false);
 
   // Book left binding gutter + vertical rubric margin line
   ctx.fillStyle = PALETTE[70];
-  ctx.fillRect(15.5, 11.5, 4.0, 177);
+  ctx.fillRect(15.5, outerY + 5.5, 4.0, outerH - 11);
   ctx.fillStyle = PALETTE[163];
-  ctx.fillRect(Math.round(21.5 * vs) / vs, 12, pxV, 176);
+  ctx.fillRect(Math.round(21.5 * vs) / vs, outerY + 6, pxV, outerH - 12);
 
   // Header: Ship's Log title + Date ("Day N — 1600") in rubric + kit-styled tab pills on right
   drawText(ctx, t("LOG_TITLE"), 25, 13.5, CPC.FADED_RED, null, fTitle, true);
-  const dateRubric = `— ${t("DAY")} ${state.day}, 1600`;
-  const titleW = measureTextWidth(ctx, t("LOG_TITLE"), fTitle, true);
-  drawText(ctx, dateRubric, 25 + titleW + 4.0, 15.8, CPC.FADED_RED, null, fSmall, true);
-
   const fTab = getHudFontSize(8.6, hs);
   const mapsW = measureTextWidth(ctx, t("LOG_TAB_MAPS"), fTab, logTab === "MAPS");
   const capW = measureTextWidth(ctx, t("LOG_TAB_CAPTAIN"), fTab, logTab === "CAPTAIN");
@@ -33282,6 +33350,13 @@ function drawLogScreen() {
   const capBtnW = capW + 8;
   const mapsBtnX = 299 - mapsBtnW;
   const capBtnX = mapsBtnX - 4 - capBtnW;
+
+  const dateRubric = `— ${t("DAY")} ${state.day}, 1600`;
+  const titleW = measureTextWidth(ctx, t("LOG_TITLE"), fTitle, true);
+  if (25 + titleW + 4.0 + measureTextWidth(ctx, dateRubric, fSmall, true) < capBtnX - 4) {
+    drawText(ctx, dateRubric, 25 + titleW + 4.0, 15.8, CPC.FADED_RED, null, fSmall, true);
+  }
+
   drawRoundedPanel(capBtnX, 13.0, capBtnW, 10.5, 2.0, CPC.PARCHMENT, CPC.AGED_PAPER, logTab === "CAPTAIN" ? CPC.MUTED_GOLD : CPC.SEPIA, 0.8, logTab === "CAPTAIN");
   drawText(ctx, t("LOG_TAB_CAPTAIN"), capBtnX + 4, 15.0, logTab === "CAPTAIN" ? CPC.FADED_RED : CPC.INK_BROWN, null, fTab, logTab === "CAPTAIN");
   drawRoundedPanel(mapsBtnX, 13.0, mapsBtnW, 10.5, 2.0, CPC.PARCHMENT, CPC.AGED_PAPER, logTab === "MAPS" ? CPC.MUTED_GOLD : CPC.SEPIA, 0.8, logTab === "MAPS");
@@ -33295,7 +33370,7 @@ function drawLogScreen() {
   };
 
   if (logTab === "CAPTAIN") {
-    // Ruled ledger lines under the 5 captain/ship log entries
+    // Ruled ledger lines under the 5 captain/ship log entries (with rubric markers)
     const entryYs = [31.5, 39.5, 47.5, 55.5, 63.5];
     for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + 6.4);
 
@@ -33314,9 +33389,20 @@ function drawLogScreen() {
     drawText(ctx, skillStr, 25, entryYs[1], CPC.SEPIA, null, fSkillLine);
 
     const dayPrefix = `${t("LOG_DAYS_AT_SEA")}: ${state.day}`;
-    const restDayLine = `   ${t("GOLD")}: ${state.gold}   ${t("FOOD")}: ${state.food}`;
+    const goldLogPart = `   ${t("GOLD")}: ${state.gold}`;
+    const foodLogPart = `   ${t("FOOD")}: ${state.food}`;
     drawText(ctx, dayPrefix, 25, entryYs[2], CPC.FADED_RED, null, fBody, true);
-    drawText(ctx, restDayLine, 25 + measureTextWidth(ctx, dayPrefix, fBody, true), entryYs[2], CPC.INK_BROWN, null, fBody);
+    const dayPrefixW = measureTextWidth(ctx, dayPrefix, fBody, true);
+    drawText(ctx, goldLogPart, 25 + dayPrefixW, entryYs[2], CPC.INK_BROWN, null, fBody);
+    const goldLogW = measureTextWidth(ctx, goldLogPart, fBody);
+    let logGoldDeltaW = 0;
+    for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
+      if ((state.goldFloats[gi].ageMs || 0) < state.goldFloats[gi].duration) {
+        logGoldDeltaW = measureTextWidth(ctx, state.goldFloats[gi].text, Math.max(4.6, fBody - 0.4), true) + 3.2;
+        break;
+      }
+    }
+    drawText(ctx, foodLogPart, 25 + dayPrefixW + goldLogW + logGoldDeltaW, entryYs[2], CPC.INK_BROWN, null, fBody);
 
     drawText(ctx, fitTextEllipsis(ctx, `${t("SHIP")}: ${getShipTypeName(state.ship.type)}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}`, 272, fBody), 25, entryYs[3], CPC.INK_BROWN, null, fBody);
 
@@ -33332,31 +33418,60 @@ function drawLogScreen() {
 
     drawHeadingRule(24, 71.2, 274, CPC.SEPIA);
     drawText(ctx, t("LOG_REPUTATION"), 25, 73.5, CPC.FADED_RED, null, getHudFontSize(12.2, hs), true);
-    drawText(ctx, t("LOG_HOSTILE"), 108, 74.2, CPC.FADED_RED, null, fSmall);
-    const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
-    drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 74.2, CPC.SEPIA, null, fSmall);
-
-    const metKeys = getMetFactionKeys();
-    const repRows = CONFIG.LOG_REP_ROWS;
-    const maxScroll = Math.max(0, metKeys.length - repRows);
-    state.logScroll = Math.max(0, Math.min(maxScroll, state.logScroll || 0));
-    for (let i = 0; i < Math.min(repRows, metKeys.length); i++) {
-      const fk = metKeys[state.logScroll + i];
-      const faction = FACTIONS[fk];
-      const rel = state.relations[fk] || 0;
-      const rowY = 82.0 + i * 9.2;
-      drawBookRule(rowY + 6.8);
-      drawText(ctx, fitTextEllipsis(ctx, t("FACTIONS")[fk], 80, fSmall), 25, rowY, CPC.INK_BROWN, null, fSmall);
-      const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
-      drawRelationBar(108, rowY + 0.8, 124, 4.8, rel, barColor);
-      const relStr = (rel > 0 ? "+" : "") + String(rel);
-      drawText(ctx, relStr, 238, rowY, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall);
+    if (!useTwoCol) {
+      drawText(ctx, t("LOG_HOSTILE"), 108, 74.2, CPC.FADED_RED, null, fSmall);
+      const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
+      drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 74.2, CPC.SEPIA, null, fSmall);
+    } else {
+      const hostFriend = `${t("LOG_HOSTILE")}  ·  ${t("LOG_FRIENDLY")}`;
+      const hfw = measureTextWidth(ctx, hostFriend, fSmall - 0.5);
+      drawText(ctx, hostFriend, 297 - hfw, 74.4, CPC.SEPIA, null, fSmall - 0.5);
     }
 
-    drawHeadingRule(24, 128.5, 274, CPC.SEPIA);
-    drawRoundedPanel(25, 131.5, 273, 33.5, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.75, false);
+    const maxScroll = useTwoCol
+      ? Math.max(0, Math.ceil(metKeys.length / 2) - maxRepRows)
+      : Math.max(0, metKeys.length - maxRepRows);
+    state.logScroll = Math.max(0, Math.min(maxScroll, state.logScroll || 0));
+
+    if (!useTwoCol) {
+      for (let i = 0; i < Math.min(maxRepRows, metKeys.length); i++) {
+        const fk = metKeys[state.logScroll + i];
+        const faction = FACTIONS[fk];
+        const rel = state.relations[fk] || 0;
+        const rowY = 82.0 + i * repRowStep;
+        drawBookRule(rowY + 6.6);
+        drawText(ctx, fitTextEllipsis(ctx, t("FACTIONS")[fk], 80, fSmall), 25, rowY, CPC.INK_BROWN, null, fSmall);
+        const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
+        drawRelationBar(108, rowY + 0.8, 124, 4.8, rel, barColor);
+        const relStr = (rel > 0 ? "+" : "") + String(rel);
+        drawText(ctx, relStr, 238, rowY, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall);
+      }
+    } else {
+      const startIdx = state.logScroll * 2;
+      const fCol = Math.max(4.1, fSmall - 0.55);
+      for (let r = 0; r < visRepRows; r++) {
+        const rowY = 82.0 + r * repRowStep;
+        drawBookRule(rowY + 6.6);
+        for (let c = 0; c < 2; c++) {
+          const idx = startIdx + r * 2 + c;
+          if (idx >= metKeys.length) break;
+          const fk = metKeys[idx];
+          const faction = FACTIONS[fk];
+          const rel = state.relations[fk] || 0;
+          const cx = 25 + c * 138;
+          drawText(ctx, fitTextEllipsis(ctx, t("FACTIONS")[fk], 56, fCol), cx, rowY + 0.2, CPC.INK_BROWN, null, fCol);
+          const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
+          drawRelationBar(cx + 58, rowY + 1.0, 52, 4.4, rel, barColor);
+          const relStr = (rel > 0 ? "+" : "") + String(rel);
+          drawText(ctx, relStr, cx + 112.5, rowY + 0.2, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fCol);
+        }
+      }
+    }
+
+    drawHeadingRule(24, secRuleY, 274, CPC.SEPIA);
+    drawRoundedPanel(25, boxY, 273, boxH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.75, false);
     if (state.trophies.length > 0) {
-      drawText(ctx, t("LOG_TROPHIES"), 30, 134.5, CPC.FADED_RED, null, fSmall, true);
+      drawText(ctx, t("LOG_TROPHIES"), 30, boxY + 3.0, CPC.FADED_RED, null, fSmall, true);
       const trophyNames = state.trophies
         .slice(0, CONFIG.FAMOUS_TROPHY_MAX)
         .map((trophy) => {
@@ -33368,7 +33483,7 @@ function drawLogScreen() {
         const col = i % 2;
         const row = Math.floor(i / 2);
         const x = 30 + col * 128;
-        const y = 142.5 + row * 7.4;
+        const y = boxY + 11.0 + row * 7.4;
         let fTrophy = fSmall - 0.2;
         const trophyW = measureTextWidth(ctx, trophyNames[i], fTrophy);
         if (trophyW > 122) fTrophy = Math.max(4.4, fTrophy * (122 / trophyW));
@@ -33382,8 +33497,8 @@ function drawLogScreen() {
         letterTitle = letter.title;
         letterBody = letter.body;
       }
-      drawText(ctx, fitTextEllipsis(ctx, letterTitle, 260, fSmall, true), 30, 134.5, CPC.FADED_RED, null, fSmall, true);
-      drawWrappedText(ctx, letterBody, 30, 142.5, 260, 7.2, CPC.INK_BROWN, null, fSmall - 0.2);
+      drawText(ctx, fitTextEllipsis(ctx, letterTitle, 260, fSmall, true), 30, boxY + 2.8, CPC.FADED_RED, null, fSmall, true);
+      drawWrappedText(ctx, letterBody, 30, boxY + 10.6, 260, 6.8, CPC.INK_BROWN, null, fSmall - 0.25);
     }
 
     let grantLine = t("LOG_LAND_GRANTS_NONE");
@@ -33399,7 +33514,7 @@ function drawLogScreen() {
     let fGrant = fSmall - 1.0;
     const grantW = measureTextWidth(ctx, grantLine, fGrant, true);
     if (grantW > 260) fGrant = Math.max(3.4, fGrant * (260 / grantW));
-    drawText(ctx, grantLine, 30, 159.8, CPC.SEPIA, null, fGrant, true);
+    drawText(ctx, grantLine, 30, boxY + boxH - 6.0, CPC.SEPIA, null, fGrant, true);
   } else {
     const entries = getTreasureMapEntries();
     const sel = Math.max(0, Math.min(Math.max(0, entries.length - 1), state.mapIndex || 0));
@@ -33454,12 +33569,12 @@ function drawLogScreen() {
 
   drawUiButton(LOG_CLOSE_RECT.x, LOG_CLOSE_RECT.y, LOG_CLOSE_RECT.w, LOG_CLOSE_RECT.h, t("LOG_CLOSE"), true, 5.4);
   let hintStr = t("LOG_HINT");
-  if (logTab === "CAPTAIN" && getMetFactionKeys().length > CONFIG.LOG_REP_ROWS) {
+  if (logTab === "CAPTAIN" && metKeys.length > maxVisibleFactions) {
     hintStr += "   " + t("LOG_SCROLL");
   }
   const fitHint = fitTextEllipsis(ctx, hintStr, 272, 4.5);
   const hintW = measureTextWidth(ctx, fitHint, 4.5);
-  drawText(ctx, fitHint, (VIEW.W - hintW) * 0.5, 184.2, CPC.INK_BROWN, null, 4.5);
+  drawText(ctx, fitHint, (VIEW.W - hintW) * 0.5, hintY, CPC.INK_BROWN, null, 4.5);
 }
 
 function drawTavernScreen() {
@@ -33470,42 +33585,8 @@ function drawTavernScreen() {
   const fBody = getHudFontSize(11.0, hs);
   const fSmall = getHudFontSize(9.8, hs);
   const pool = state.sailorPools ? state.sailorPools[p.id] : null;
-
-  // Outer kit panel with gold-leaf corners
-  drawRoundedPanel(16, 12, 288, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
-
-  const tFlagW = 48 / VIEW_SCALE;
-  const tFlagH = 32 / VIEW_SCALE;
-  const tFlagX = 294 - tFlagW;
-  const tFlagY = 17.5;
-  if (!hideout) drawGoldFlagFrame(tFlagX, tFlagY, tFlagW, tFlagH);
-  drawPeriodFlag(tFlagX, tFlagY, { port: p, w: 48, h: 32, border: false, outline: hideout });
-
-  const titleRaw = `${t("TAVERN_TITLE")} — ${getPortDisplayName(p, false)}`;
-  const titleStr = fitTextEllipsis(ctx, titleRaw, tFlagX - 30, fTitle, true);
-  drawText(ctx, titleStr, 26, 17.5, CPC.FADED_RED, null, fTitle, true);
-  drawHeadingRule(26, 29.8, 268, CPC.SEPIA);
-
-  // Tavern keeper portrait on left inside a recessed aged-paper frame + wine amphora & crew icons
-  drawRoundedPanel(23, 33, 50, 76, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
-  const talkSig = `TAVERN|${p.id}|${state.tavernMsgKey || ""}|${state.tavernOfferMsg || ""}|${(state.tavernRumours || []).join("|")}`;
-  drawScreenPortrait("tavern_keeper", p, 25.8, 35.5, talkSig);
-  drawGoodIcon("wine", 36, 99.5, 0.92);
-  drawUiIcon("crew", 48, 99.5, 0.9);
-  drawUiIcon("coin", 60, 99.5, 0.9);
-
-  // Right status & rumours sheet
   const colX = 78;
   const colW = 216;
-  drawRoundedPanel(75, 33, 221, 86, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
-
-  drawUiIcon("coin", colX + 2.2, 38.0, 0.82);
-  const statusStr = `${t("GOLD")} ${state.gold}   ${t("CREW")} ${state.crew}/${getPlayerMaxCrew()}   ${t("DAY")} ${state.day}`;
-  drawText(ctx, fitTextEllipsis(ctx, statusStr, colW - 8, fBody), colX + 6.4, 35.2, CPC.INK_BROWN, null, fBody);
-
-  drawUiIcon("crew", colX + 2.2, 46.2, 0.82);
-  const hireStr = `${t("SAILORS_AVAILABLE")}: ${pool ? pool.count : 0}   ${t("HIRE_COST")}: ${getSailorHireCost(p)}`;
-  drawText(ctx, fitTextEllipsis(ctx, hireStr, colW - 8, fBody), colX + 6.4, 43.5, CPC.INK_BROWN, null, fBody);
 
   let noteStr;
   let noteCol = CPC.INK_BROWN;
@@ -33519,16 +33600,95 @@ function drawTavernScreen() {
   } else {
     noteStr = t("TAVERN_FLAVOUR");
   }
+
+  // Measure wrapped height of tavern-keeper line + rumours so the inner sheet and modal frame fit tightly with zero dead space
+  const measureWrapH = (txt, maxW, lh, fs) => {
+    const words = String(txt).split(" ");
+    let line = "";
+    let lines = 0;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? line + " " + words[i] : words[i];
+      if (measureTextWidth(ctx, test, fs) > maxW && line) {
+        lines++;
+        line = words[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines++;
+    return lines * lh;
+  };
+  const noteH = measureWrapH(noteStr, colW - 4, 6.8, fSmall);
+  const ruleRumY = 52.0 + noteH + 2.4;
+  const rumTitleY = ruleRumY + 3.0;
+  let estRy = rumTitleY + 8.0;
+  for (let i = 0; i < state.tavernRumours.length; i++) {
+    estRy += measureWrapH(state.tavernRumours[i], colW - 10, 7.0, fBody) + 2.6;
+  }
+  const innerSheetBottom = Math.max(91.5, estRy + 2.2);
+  const innerSheetH = innerSheetBottom - 33;
+
+  let curY = innerSheetBottom + 3.2;
+  const offerY = state.tavernOfferMsg ? curY : 0;
+  if (state.tavernOfferMsg) curY += 7.8;
+  const msgY = state.tavernMsgKey ? curY : 0;
+  if (state.tavernMsgKey) curY += 7.8;
+  const footerRuleY = curY + 1.2;
+  const hintY = footerRuleY + 2.6;
+  tavernBtnRowY = Math.round(hintY + 8.6);
+  const outerY = 14;
+  const outerH = Math.min(176, (tavernBtnRowY + 16 + 7) - outerY);
+
+  // Outer kit panel with gold-leaf corners, sized tightly to content
+  drawRoundedPanel(16, outerY, 288, outerH, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const tFlagW = 48 / VIEW_SCALE;
+  const tFlagH = 32 / VIEW_SCALE;
+  const tFlagX = 294 - tFlagW;
+  const tFlagY = outerY + 5.5;
+  if (!hideout) drawGoldFlagFrame(tFlagX, tFlagY, tFlagW, tFlagH);
+  drawPeriodFlag(tFlagX, tFlagY, { port: p, w: 48, h: 32, border: false, outline: hideout });
+
+  const titleRaw = `${t("TAVERN_TITLE")} — ${getPortDisplayName(p, false)}`;
+  const titleStr = fitTextEllipsis(ctx, titleRaw, tFlagX - 30, fTitle, true);
+  drawText(ctx, titleStr, 26, outerY + 5.5, CPC.FADED_RED, null, fTitle, true);
+  drawHeadingRule(26, outerY + 17.8, 268, CPC.SEPIA);
+
+  // Tavern keeper portrait on left inside a clean fitted aged-paper frame (no clutter icons underneath)
+  drawRoundedPanel(23, 33, 50, 58.5, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+  const talkSig = `TAVERN|${p.id}|${state.tavernMsgKey || ""}|${state.tavernOfferMsg || ""}|${(state.tavernRumours || []).join("|")}`;
+  drawScreenPortrait("tavern_keeper", p, 25.8, 35.5, talkSig);
+
+  // Right status, crew-for-hire, tavern-keeper line & rumours sheet shrunk tightly to its content
+  drawRoundedPanel(75, 33, 221, innerSheetH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+
+  drawUiIcon("coin", colX + 2.2, 38.0, 0.82);
+  const goldPart = `${t("GOLD")} ${state.gold}`;
+  drawText(ctx, goldPart, colX + 6.4, 35.2, CPC.INK_BROWN, null, fBody);
+  const goldPartW = measureTextWidth(ctx, goldPart, fBody);
+  let tavGoldDeltaW = 0;
+  for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
+    if ((state.goldFloats[gi].ageMs || 0) < state.goldFloats[gi].duration) {
+      tavGoldDeltaW = measureTextWidth(ctx, state.goldFloats[gi].text, Math.max(4.6, fBody - 0.4), true) + 3.2;
+      break;
+    }
+  }
+  const restStatus = `   ${t("CREW")} ${state.crew}/${getPlayerMaxCrew()}   ${t("DAY")} ${state.day}`;
+  drawText(ctx, fitTextEllipsis(ctx, restStatus, colW - 8 - goldPartW - tavGoldDeltaW, fBody), colX + 6.4 + goldPartW + tavGoldDeltaW, 35.2, CPC.INK_BROWN, null, fBody);
+
+  drawUiIcon("crew", colX + 2.2, 46.2, 0.82);
+  const hireStr = `${t("SAILORS_AVAILABLE")}: ${pool ? pool.count : 0}   ${t("HIRE_COST")}: ${getSailorHireCost(p)}`;
+  drawText(ctx, fitTextEllipsis(ctx, hireStr, colW - 8, fBody), colX + 6.4, 43.5, CPC.INK_BROWN, null, fBody);
+
   drawWrappedText(ctx, noteStr, colX, 52.0, colW - 4, 6.8, noteCol, null, fSmall);
 
-  drawHeadingRule(colX, 66.8, colW - 4, CPC.SEPIA);
-  drawText(ctx, t("RUMOURS_TITLE"), colX, 70.2, CPC.FADED_RED, null, getHudFontSize(11.8, hs), true);
+  drawHeadingRule(colX, ruleRumY, colW - 4, CPC.SEPIA);
+  drawText(ctx, t("RUMOURS_TITLE"), colX, rumTitleY, CPC.FADED_RED, null, getHudFontSize(11.8, hs), true);
 
-  let ry = 78.5;
+  let ry = rumTitleY + 8.0;
   for (let i = 0; i < state.tavernRumours.length; i++) {
     drawUiIcon("fleuronR", colX + 2.0, ry + 2.6, 0.78);
-    drawWrappedText(ctx, state.tavernRumours[i], colX + 6.0, ry, colW - 10, 7.2, CPC.INK_BROWN, null, fBody);
-    ry += 19.5;
+    ry = drawWrappedText(ctx, state.tavernRumours[i], colX + 6.0, ry, colW - 10, 7.0, CPC.INK_BROWN, null, fBody) + 2.6;
   }
 
   if (state.tavernOfferMsg) {
@@ -33536,15 +33696,15 @@ function drawTavernScreen() {
     const offerW = measureTextWidth(ctx, state.tavernOfferMsg, fOffer);
     if (offerW > 268) fOffer = Math.max(4.2, fOffer * (268 / offerW));
     const offerText = fitTextEllipsis(ctx, state.tavernOfferMsg, 268, fOffer);
-    drawText(ctx, offerText, 26, 121.5, CPC.SEPIA, null, fOffer, true);
+    drawText(ctx, offerText, 26, offerY, CPC.SEPIA, null, fOffer, true);
   }
   if (state.tavernMsgKey) {
     const msgText = fitTextEllipsis(ctx, t(state.tavernMsgKey), 268, fSmall);
-    drawText(ctx, msgText, 26, 129.5, CPC.FADED_RED, null, fSmall);
+    drawText(ctx, msgText, 26, msgY, CPC.FADED_RED, null, fSmall);
   }
-  drawHeadingRule(26, 136.5, 268, CPC.SEPIA);
+  drawHeadingRule(26, footerRuleY, 268, CPC.SEPIA);
   const tavHint = fitTextEllipsis(ctx, t("TAVERN_HINT"), 268, fSmall);
-  drawText(ctx, tavHint, 26, 139.0, CPC.INK_BROWN, null, fSmall);
+  drawText(ctx, tavHint, 26, hintY, CPC.INK_BROWN, null, fSmall);
 
   const items = getTavernItems();
   if (state.tavernBtnIndex >= items.length) state.tavernBtnIndex = 0;
@@ -33587,8 +33747,15 @@ function drawMarketScreen() {
   const goldStr = `${t("GOLD")} ${state.gold}`;
   drawText(ctx, goldStr, 27.2, 29.8, CPC.INK_BROWN, null, 5.8);
   const goldW = measureTextWidth(ctx, goldStr, 5.8);
+  let activeGoldDeltaW = 0;
+  for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
+    if ((state.goldFloats[gi].ageMs || 0) < state.goldFloats[gi].duration) {
+      activeGoldDeltaW = measureTextWidth(ctx, state.goldFloats[gi].text, 5.4, true) + 3.2;
+      break;
+    }
+  }
   const cargoStr = `   ${t("CARGO_HELD")}: ${used}/${cap}   ${t("CARGO_FREE")}: ${free}   ${t("DAY")} ${state.day}`;
-  drawText(ctx, cargoStr, 27.2 + goldW, 29.8, CPC.INK_BROWN, null, 5.8);
+  drawText(ctx, fitTextEllipsis(ctx, cargoStr, 298 - (27.2 + goldW + activeGoldDeltaW), 5.8), 27.2 + goldW + activeGoldDeltaW, 29.8, CPC.INK_BROWN, null, 5.8);
 
   // Left merchant / fence portrait + compact legend box underneath
   const mktRole = (state.marketFence || hideout) ? "fence" : "merchant";
@@ -33610,9 +33777,9 @@ function drawMarketScreen() {
   const hdrStockW = measureTextWidth(ctx, t("COL_STOCK"), 5.3, true);
   drawText(ctx, t("COL_STOCK"), 158 - hdrStockW, 39.0, CPC.FADED_RED, null, 5.3, true);
   const hdrBuyW = measureTextWidth(ctx, t("COL_BUY"), 5.3, true);
-  drawText(ctx, t("COL_BUY"), 162 + (46 - hdrBuyW) * 0.5, 39.0, CPC.FADED_RED, null, 5.3, true);
+  drawText(ctx, t("COL_BUY"), 205 - hdrBuyW, 39.0, CPC.FADED_RED, null, 5.3, true);
   const hdrSellW = measureTextWidth(ctx, t("COL_SELL"), 5.3, true);
-  drawText(ctx, t("COL_SELL"), 214 + (46 - hdrSellW) * 0.5, 39.0, CPC.FADED_RED, null, 5.3, true);
+  drawText(ctx, t("COL_SELL"), 257 - hdrSellW, 39.0, CPC.FADED_RED, null, 5.3, true);
   const hdrHeldW = measureTextWidth(ctx, t("COL_HELD"), 5.3, true);
   drawText(ctx, t("COL_HELD"), 299 - hdrHeldW, 39.0, CPC.FADED_RED, null, 5.3, true);
 
@@ -33620,34 +33787,31 @@ function drawMarketScreen() {
   ctx.fillStyle = CPC.SEPIA;
   ctx.fillRect(67, Math.round(45.2 * vs) / vs, 234, pxV);
 
-  // Compact kit Buy/Sell button helper with coin icon on left and right-aligned price!
-  const drawMktPriceBtn = (bx, by, bw, bh, prefix, priceVal, active, rowF) => {
-    drawRoundedPanel(
-      bx, by, bw, bh, 2.0,
-      CPC.PARCHMENT, CPC.AGED_PAPER,
-      active ? CPC.MUTED_GOLD : CPC.SEPIA,
-      0.85, active
-    );
-    const cyB = by + bh * 0.5;
-    if (active) {
-      drawUiIcon("fleuronR", bx + 3.2, cyB, 0.72);
-      drawCoinIcon(bx + 7.2, cyB, Math.min(1.25, bh * 0.22));
-    } else {
-      drawCoinIcon(bx + 4.4, cyB, Math.min(1.25, bh * 0.22));
-    }
-    const pStr = `${prefix}${priceVal}`;
+  // Plain ledger price cell: small coin icon adjacent to right-aligned price text (no button box, no +/- sign)
+  const coinScale = fine ? 0.64 : 0.56;
+  const coinSprW = (g10aGetIconSprite("coin", fine).width / vs) * coinScale;
+  const drawMktPriceCell = (colRight, ry, priceVal, active, rowF) => {
+    const pStr = String(priceVal);
     const pW = measureTextWidth(ctx, pStr, rowF, active);
-    const tyB = by + (bh - rowF) * 0.5 - 0.25;
-    drawText(ctx, pStr, bx + bw - 3.0 - pW, tyB, active ? CPC.FADED_RED : CPC.INK_BROWN, null, rowF, active);
+    const ty = ry + (rowH - rowF) * 0.45 - 0.15;
+    const cy = ry + rowH * 0.46;
+    const tx = colRight - pW;
+    const coinCx = tx - 1.1 - coinSprW * 0.5;
+    drawUiIcon("coin", coinCx, cy, coinScale);
+    drawText(ctx, pStr, tx, ty, active ? CPC.FADED_RED : CPC.INK_BROWN, null, rowF, active);
+    if (active) {
+      ctx.fillStyle = CPC.FADED_RED;
+      ctx.fillRect(coinCx - coinSprW * 0.5, Math.round((ry + rowH - 1.3) * vs) / vs, colRight - (coinCx - coinSprW * 0.5), pxV);
+    }
   };
 
-  // Goods rows (12 tradeable goods + 1 Provisions row), preserving exact click hitboxes (startY=46, buy 160..210, sell 212..262)
+  // Goods rows (tradeable goods + 1 Provisions row), preserving exact click hitboxes (startY=46, buy 160..210, sell 212..262)
   const startY = 46;
   const rowH = getMarketRowH();
-  const rowFont = Math.min(5.5, rowH * 0.80);
-  // Pixel goods icon: 16 px in Fine (16/3.6 = 4.44 VIEW) / 10 px in Retro (10/1.8 = 5.55 VIEW), clamped cleanly to rowH
+  const rowFont = Math.min(5.4, rowH * (fine ? 0.80 : 0.78));
+  // Pixel goods icon: 16 px in Fine / 10 px in Retro, clamped cleanly to rowH so Retro stays crisp with zero overlap
   const rawIconW = fine ? (16 / VIEW_SCALE) : (10 / (VIEW_SCALE * 0.5));
-  const iconMult = Math.min(1.0, (rowH - 1.0) / rawIconW);
+  const iconMult = Math.min(fine ? 1.0 : 0.78, (rowH - 1.1) / rawIconW);
   const iconLogicalW = rawIconW * iconMult;
 
   for (let i = 0; i < goodList.length; i++) {
@@ -33663,20 +33827,20 @@ function drawMarketScreen() {
     const stock = entry ? entry.stock : 0;
 
     if (isSelectedRow) {
-      drawRoundedPanel(66.5, ry - 0.5, 235, rowH - 0.4, 2.0, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.8, true);
+      drawRoundedPanel(66.5, ry - 0.4, 235, rowH - 0.3, 2.0, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, true);
     } else if (i % 2 === 1) {
-      ctx.fillStyle = PALETTE[50];
+      ctx.fillStyle = PALETTE[73];
       ctx.fillRect(67, ry - 0.4, 234, rowH - 0.6);
     }
 
     // Thin horizontal ink rule separating every ledger row
-    ctx.fillStyle = PALETTE[70];
+    ctx.fillStyle = PALETTE[71];
     ctx.fillRect(67, Math.round((ry + rowH - 0.55) * vs) / vs, 234, pxV);
 
-    // 16px Fine / 10px Retro pixel goods icon + Good name
+    // Pixel goods icon + Good name
     drawGoodIcon(gId, 68.2 + iconLogicalW * 0.5, rowCy, iconMult);
-    const nameX = 68.2 + iconLogicalW + 1.8;
-    const gName = fitTextEllipsis(ctx, getGoodName(gId), 137 - nameX, rowFont, isSelectedRow);
+    const nameX = 68.2 + iconLogicalW + 1.6;
+    const gName = fitTextEllipsis(ctx, getGoodName(gId), 140 - nameX, rowFont, isSelectedRow);
     const nameCol = isSelectedRow
       ? CPC.FADED_RED
       : (isProduced ? CPC.SEPIA : (isWanted ? CPC.FADED_RED : CPC.INK_BROWN));
@@ -33687,14 +33851,14 @@ function drawMarketScreen() {
     const stockW = measureTextWidth(ctx, stockStr, rowFont);
     drawText(ctx, stockStr, 158 - stockW, textY, stock > 0 ? CPC.INK_BROWN : CPC.FADED_RED, null, rowFont);
 
-    // Kit Buy & Sell buttons with right-aligned prices
+    // Plain ledger Buy & Sell prices (coin + right-aligned price, no box, no +/- sign)
     const buyPrice = getBuyPrice(p, gId);
     const buyActive = isSelectedRow && state.marketAction === "BUY";
-    drawMktPriceBtn(162, ry + 0.1, 46, rowH - 1.3, "+", buyPrice, buyActive, rowFont);
+    drawMktPriceCell(205, ry, buyPrice, buyActive, rowFont);
 
     const sellPrice = getSellPrice(p, gId);
     const sellActive = isSelectedRow && state.marketAction === "SELL";
-    drawMktPriceBtn(214, ry + 0.1, 46, rowH - 1.3, "-", sellPrice, sellActive, rowFont);
+    drawMktPriceCell(257, ry, sellPrice, sellActive, rowFont);
 
     // Right-aligned Cargo Held count (right edge x = 299)
     const held = state.cargo[gId] || 0;
@@ -33703,7 +33867,7 @@ function drawMarketScreen() {
     drawText(ctx, heldStr, 299 - heldW, textY, held > 0 ? (isSelectedRow ? CPC.FADED_RED : CPC.INK_BROWN) : CPC.SEPIA, null, rowFont, held > 0 && isSelectedRow);
   }
 
-  // Provisions row (buy ship food) with pixel cask icon & kit Buy button
+  // Provisions row (buy ship food) with pixel cask icon & plain ledger Buy price
   const provRowIdx = goodList.length;
   const provY = startY + provRowIdx * rowH;
   const provSelected = state.marketRow === provRowIdx;
@@ -33712,11 +33876,14 @@ function drawMarketScreen() {
   const provCy = provY + rowH * 0.46;
   if (provSelected) {
     drawRoundedPanel(66.5, provY - 0.4, 235, rowH - 0.3, 2.0, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, true);
+  } else if (provRowIdx % 2 === 1) {
+    ctx.fillStyle = PALETTE[73];
+    ctx.fillRect(67, provY - 0.4, 234, rowH - 0.6);
   }
   drawGoodIcon("provisions", 68.2 + iconLogicalW * 0.5, provCy, iconMult);
-  const provNameX = 68.2 + iconLogicalW + 1.8;
+  const provNameX = 68.2 + iconLogicalW + 1.6;
   drawText(ctx, fitTextEllipsis(ctx, t("PROVISIONS"), 158 - provNameX, rowFont, provSelected), provNameX, provTextY, provSelected ? CPC.FADED_RED : CPC.SEPIA, null, rowFont, provSelected);
-  drawMktPriceBtn(162, provY + 0.1, 46, rowH - 1.3, "+", provPrice, provSelected, rowFont);
+  drawMktPriceCell(205, provY, provPrice, provSelected, rowFont);
 
   const foodStr = `${t("FOOD")}: ${state.food}`;
   const foodW = measureTextWidth(ctx, foodStr, rowFont);
@@ -41902,7 +42069,63 @@ function drawFeedbackEffects() {
     ctx.restore();
   }
 
-  // Draw floating "+120" / "-40" gold changes in the old-book style
+  // Draw floating "+120" / "-40" gold changes in the old-book style:
+  // While a modal screen is open, draw a clean inline badge inside the modal header next to the gold value (or hide if the modal has no gold header), never floating over the panel frame or ledger rows.
+  if (isModalScreen()) {
+    let newest = null;
+    for (let i = state.goldFloats.length - 1; i >= 0; i--) {
+      const gf = state.goldFloats[i];
+      gf.ageMs = (gf.ageMs || 0) + dtMs;
+      if (gf.ageMs >= gf.duration) {
+        state.goldFloats.splice(i, 1);
+      } else if (!newest) {
+        newest = gf;
+      }
+    }
+    if (newest && (state.screen === "MARKET" || state.screen === "TAVERN" || state.screen === "PORT" || state.screen === "LOG")) {
+      const p = newest.ageMs / newest.duration;
+      const alpha = p < 0.7 ? 1 : (1 - (p - 0.7) / 0.3);
+      const isGain = newest.delta > 0;
+      const col = isGain ? PALETTE[85] : CPC.FADED_RED;
+      let hx = 0, hy = 0, hfs = 5.4;
+      if (state.screen === "MARKET") {
+        const gStr = `${t("GOLD")} ${state.gold}`;
+        hx = 27.2 + measureTextWidth(ctx, gStr, 5.8) + 2.2;
+        hy = 29.8;
+        hfs = 5.4;
+      } else if (state.screen === "TAVERN") {
+        const hs = getHudScale();
+        const fB = getHudFontSize(11.0, hs);
+        const gStr = `${t("GOLD")} ${state.gold}`;
+        hx = 84.4 + measureTextWidth(ctx, gStr, fB) + 2.2;
+        hy = 35.2;
+        hfs = Math.max(4.6, fB - 0.4);
+      } else if (state.screen === "PORT") {
+        hx = PORT_SAVE_RECT.x - measureTextWidth(ctx, newest.text, 5.4, true) - 5.5;
+        hy = 27.0;
+        hfs = 5.4;
+      } else if (state.screen === "LOG" && state.logTab !== "MAPS") {
+        const hs = getHudScale();
+        const fB = getHudFontSize(10.0, hs);
+        const dayPrefix = `${t("LOG_DAYS_AT_SEA")}: ${state.day}`;
+        const goldPrefix = `   ${t("GOLD")}: ${state.gold}`;
+        hx = 25 + measureTextWidth(ctx, dayPrefix, fB, true) + measureTextWidth(ctx, goldPrefix, fB) + 2.0;
+        hy = 47.5;
+        hfs = Math.max(4.6, fB - 0.4);
+      }
+      if (hx > 0) {
+        const tw = measureTextWidth(ctx, newest.text, hfs, true);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.fillStyle = CPC.PARCHMENT;
+        ctx.fillRect(hx - 1.2, hy - 0.3, tw + 2.4, hfs + 1.4);
+        drawText(ctx, newest.text, hx, hy, col, null, hfs, true);
+        ctx.restore();
+      }
+    }
+    return;
+  }
+
   for (let i = state.goldFloats.length - 1; i >= 0; i--) {
     const gf = state.goldFloats[i];
     gf.ageMs = (gf.ageMs || 0) + dtMs;
@@ -47344,6 +47567,9 @@ function getModalBgKey() {
     state.morale,
     state.ship.type,
     state.nearPort ? state.nearPort.id : "",
+    state.nation,
+    state.camera.x.toFixed(1),
+    state.camera.y.toFixed(1),
     state.showMinimap ? 1 : 0,
     state.showPortLabels ? 1 : 0,
     CONFIG.TERRAIN_GLYPHS ? 1 : 0,

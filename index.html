@@ -27828,40 +27828,567 @@ function activateTitleButton(idx) {
   }
 }
 
-function drawTitleScreen() {
-  drawRoundedPanel(16, 12, 288, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
-  drawRoundedPanel(19, 15, 282, 170, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.6);
+const G10B_TITLE_CACHE = new Map();
+const G10B_INITIAL_M_CACHE = new Map();
 
-  const titleStr = t("TITLE");
-  const titleW = measureTextWidth(ctx, titleStr, 15.0, true);
-  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 30, CPC.SEPIA, null, 15.0, true);
+function g10bGetTitleScene(fine) {
+  const mode = fine ? "fine" : "retro";
+  const s = fine ? 1 : 0.5;
+  const pw = Math.round(SCREEN_W * s);
+  const ph = Math.round(SCREEN_H * s);
+  const cached = G10B_TITLE_CACHE.get(mode);
+  if (cached && cached.pw === pw && cached.ph === ph) return cached;
 
-  const subStr = t("SUBTITLE");
-  const subW = measureTextWidth(ctx, subStr, 7.0, true);
-  drawText(ctx, subStr, (VIEW.W - subW) * 0.5, 47, CPC.INK_BROWN, null, 7.0, true);
-  drawHeadingRule(70, 56, 180, CPC.SEPIA);
+  ensureG6HarbourLuts();
+  const sc = fine ? 2 : 1;
+  const unitW = pw / sc;
+  const unitH = ph / sc;
+  const waterTopU = Math.round(unitH * 0.56);
+  const waterTopPx = waterTopU * sc;
 
-  const items = getTitleItems();
-  if (state.titleIndex >= items.length) state.titleIndex = 0;
-  for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
-    const b = TITLE_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, items[i].label, state.titleIndex === i, 6.6);
+  const u32 = new Uint32Array(pw * ph);
+  const rimMask = new Uint8Array(pw * ph);
+  const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask);
+  const { setPx, fillRectPx, fillBayerRectPx, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU } = ops;
+
+  // 1) Warm Candia dusk sky with Bayer-dithered twilight & sunset bands (zenith -> lavender -> coral -> amber-gold)
+  const skyBands = [
+    [0.00, 0.14, 202, 224],
+    [0.14, 0.30, 225, 227],
+    [0.30, 0.48, 227, 230],
+    [0.48, 0.65, 230, 141],
+    [0.65, 0.80, 140, 196],
+    [0.80, 0.91, 196, 198],
+    [0.91, 1.00, 198, 155]
+  ];
+  const dH = Math.max(4, 6 * sc);
+  for (let bi = 0; bi < skyBands.length; bi++) {
+    const [f0, f1, cA, cB] = skyBands[bi];
+    const y0 = Math.round(waterTopPx * f0);
+    const y1 = Math.round(waterTopPx * f1);
+    const mid = (y0 + y1) >> 1;
+    fillRectPx(0, y0, pw, mid - y0, cA);
+    fillRectPx(0, mid, pw, y1 - mid, cB);
+    fillBayerRectPx(0, Math.max(0, mid - (dH >> 1)), pw, dH, cA, cB, 8);
+    if (bi > 0) {
+      fillBayerRectPx(0, Math.max(0, y0 - (dH >> 1)), pw, dH, skyBands[bi - 1][3], cA, 8);
+    }
   }
 
+  // Setting sun disc low on the western Cretan horizon (around x = 22% of frame)
+  const sunUX = Math.round(unitW * 0.21);
+  const sunUY = waterTopU - 14;
+  const sunR = 13 * sc;
+  const sunCX = sunUX * sc, sunCY = sunUY * sc;
+  for (let dy = -sunR - 4 * sc; dy <= sunR + 4 * sc; dy++) {
+    const py = sunCY + dy;
+    if (py < 0 || py >= waterTopPx) continue;
+    const bRow = (py & 3) << 2;
+    for (let dx = -sunR - 6 * sc; dx <= sunR + 6 * sc; dx++) {
+      const px = sunCX + dx;
+      if (px < 0 || px >= pw) continue;
+      const d = Math.hypot(dx, dy);
+      if (d <= sunR * 0.72) setPx(px, py, 157);
+      else if (d <= sunR) setPx(px, py, BAYER_4X4[bRow | (px & 3)] < 8 ? 155 : 157);
+      else if (d <= sunR + 4 * sc && BAYER_4X4[bRow | (px & 3)] < Math.round(12 * (1 - (d - sunR) / (4 * sc)))) {
+        setPx(px, py, 154);
+      }
+    }
+  }
+
+  // Warm dusk clouds lit from below
+  const clouds = [
+    [unitW * 0.08, 24, 46], [unitW * 0.34, 19, 38],
+    [unitW * 0.68, 22, 44], [unitW * 0.84, 32, 36]
+  ];
+  for (let ci = 0; ci < clouds.length; ci++) {
+    const [cx, cy, cw] = clouds[ci];
+    fillRectPx((cx + 4) * sc, (cy - 2.4) * sc, (cw * 0.56) * sc, 2.2 * sc, 226);
+    fillRectPx(cx * sc, cy * sc, cw * sc, 1.8 * sc, 227);
+    fillBayerRectPx((cx + 1) * sc, (cy + 1.5) * sc, (cw - 2) * sc, 1.4 * sc, 140, 197, 9);
+  }
+
+  // 2) Cretan mountain silhouettes: Mt. Stromboli / Psiloritis ridge on west + Mt. Juktas & Candia hills on left/centre
+  for (let px = 0; px < pw; px++) {
+    const u = px / sc;
+    // Far hazy purple-slate Cretan ridge
+    const farH = 26 * Math.exp(-Math.pow((u - unitW * 0.14) / 95, 2))
+      + 19 * Math.exp(-Math.pow((u - unitW * 0.36) / 72, 2))
+      + 14 * Math.exp(-Math.pow((u - unitW * 0.04) / 48, 2));
+    const farTop = Math.round((waterTopU - 6 - farH) * sc);
+    for (let py = farTop; py < waterTopPx; py++) {
+      setPx(px, py, py === farTop ? 222 : (BAYER_4X4[((py & 3) << 2) | (px & 3)] < 6 ? 223 : 225));
+    }
+    // Nearer olive-ochre dusk coastal headland behind Candia town (left 0..42% of width)
+    if (u < unitW * 0.44) {
+      const nearH = 17 * Math.exp(-Math.pow((u - unitW * 0.09) / 68, 2))
+        + 11 * Math.exp(-Math.pow((u - unitW * 0.27) / 56, 2));
+      const nearTop = Math.round((waterTopU - 2 - nearH) * sc);
+      for (let py = nearTop; py < waterTopPx; py++) {
+        setPx(px, py, py === nearTop ? 113 : (BAYER_4X4[((py & 3) << 2) | (px & 3)] < 8 ? 65 : 66));
+      }
+    }
+  }
+
+  // 3) Candia walled Venetian port on left: Arsenal vaults, Campanile of St Titus, townhouse roofs & harbour mole
+  const qTopU = waterTopU - 4.5;
+  // Venetian sea-wall & Arsenali (arched galley slips on left)
+  drawBoxU(0, qTopU - 11, unitW * 0.34, 11.5, 68, 66, 113, true, false);
+  // Arched Venetian Arsenali openings with warm amber lantern glow inside
+  for (let ax = 12; ax < unitW * 0.19; ax += 15) {
+    fillRectPx(ax * sc, (qTopU - 7.5) * sc, 9 * sc, 7.5 * sc, 113);
+    fillRectPx((ax + 1) * sc, (qTopU - 6.5) * sc, 7 * sc, 6.5 * sc, 115);
+    fillBayerRectPx((ax + 2) * sc, (qTopU - 4.5) * sc, 5 * sc, 4.0 * sc, 115, 195, 7);
+    drawPitchedRoofU(ax - 0.8, qTopU - 11, 10.6, 3.6, 134, 116, 113, 0.5);
+  }
+  // Clustered Candia houses & Cathedral of San Marco / St Titus bell-tower
+  const houses = [
+    [22, qTopU - 19, 18, 9], [44, qTopU - 21, 20, 11], [68, qTopU - 18, 17, 8],
+    [126, qTopU - 17, 19, 12], [148, qTopU - 15, 18, 10], [169, qTopU - 14, 16, 9],
+    [188, qTopU - 12, 15, 8]
+  ];
+  for (let hi = 0; hi < houses.length; hi++) {
+    const [hx, hy, hw, hh] = houses[hi];
+    if (hx + hw > unitW * 0.35) continue;
+    drawBoxU(hx, hy, hw, hh, 70, 67, 113, true, true);
+    drawPitchedRoofU(hx, hy, hw, 3.8, 135, 116, 113, 0.6);
+    // Warm lit dusk windows
+    setPx(Math.round((hx + 4) * sc), Math.round((hy + 3.5) * sc), 153);
+    setPx(Math.round((hx + hw - 5) * sc), Math.round((hy + 3.5) * sc), 197);
+  }
+  // Tall Venetian Campanile & Dome rising over Candia
+  const campX = 94;
+  drawBoxU(campX, qTopU - 38, 11, 27, 71, 67, 113, true, true);
+  drawBoxU(campX + 1, qTopU - 43, 9, 5, 72, 68, 113, false, true);
+  drawPitchedRoofU(campX + 0.5, qTopU - 43, 10, 6.5, 135, 116, 113, 0.6);
+  setPx(Math.round((campX + 4.5) * sc), Math.round((qTopU - 40.5) * sc), 154);
+  drawDomeU(campX + 20, qTopU - 21, 8.5, 6.5, 226, 223, 218, 152);
+  // Stone harbour quay apron on left
+  drawBoxU(0, qTopU, unitW * 0.36, 5.2, 69, 65, 112, true, false);
+  for (let bx = 8; bx < unitW * 0.35; bx += 16) {
+    fillRectPx(bx * sc, (qTopU - 1.6) * sc, 2.2 * sc, 1.8 * sc, 218);
+  }
+
+  // 4) Koules Venetian sea-fortress (Rocca a Mare) on the right breakwater mole!
+  const kX0 = Math.round(unitW * 0.72);
+  const kX1 = Math.round(unitW * 0.94);
+  const kMid = Math.round((kX0 + kX1) * 0.48);
+  // Breakwater mole extending from right shore to Koules rock base
+  drawBoxU(kX0 - 16, waterTopU - 3.5, unitW - (kX0 - 16), 5.5, 67, 65, 112, true, false);
+  // Craggy dark sea rocks at base of Koules
+  for (let py = Math.round((waterTopU - 1.5) * sc); py <= Math.round((waterTopU + 6.5) * sc); py++) {
+    const t = (py - (waterTopU - 1.5) * sc) / Math.max(1, 8 * sc);
+    const rL = Math.round((kX0 - 6 - t * 5) * sc + Math.sin(py * 0.7) * sc);
+    const rR = Math.round(Math.min(pw - 1, (kX1 + 6 + t * 4) * sc));
+    for (let px = rL; px <= rR; px++) {
+      setPx(px, py, px < kMid * sc ? 66 : 64);
+    }
+  }
+  // Battered massive limestone walls of Koules (lit warm amber-limestone on west face, cool slate-umber on east)
+  const kTopU = waterTopU - 27;
+  const kBotU = waterTopU - 2;
+  for (let py = Math.round(kTopU * sc); py <= Math.round(kBotU * sc); py++) {
+    const t = (py - kTopU * sc) / Math.max(1, (kBotU - kTopU) * sc);
+    const rowL = Math.round((kX0 - t * 4.8) * sc);
+    const rowR = Math.round((kX1 + t * 3.8) * sc);
+    const seam = Math.round(kMid * sc);
+    const bRow = (py & 3) << 2;
+    for (let px = rowL; px <= rowR; px++) {
+      let c = px < seam ? 78 : 66;
+      if (px < rowL + 2 * sc) c = 197; // warm sunset rim on western scarp!
+      else if (Math.abs(px - seam) <= sc * 2) c = BAYER_4X4[bRow | (px & 3)] < 8 ? 66 : 78;
+      // Horizontal ashlar courses in Fine mode
+      if (fine && (py % 6 === 0) && px > rowL + sc && px < rowR - sc && BAYER_4X4[bRow | (px & 3)] < 7) c = 65;
+      setPx(px, py, c);
+    }
+    setPx(rowL, py, 112);
+    setPx(rowR, py, 112);
+  }
+  // Cordon torus moulding (typical Venetian Renaissance fortress stringcourse)
+  const cordY = Math.round((kTopU + 8.5) * sc);
+  fillRectPx((kX0 - 2) * sc, cordY, (kX1 - kX0 + 4) * sc, Math.max(1, 1.5 * sc), 79);
+  drawLine1Px((kX0 - 2) * sc, cordY + Math.max(1, Math.round(1.5 * sc)), (kX1 + 2) * sc, cordY + Math.max(1, Math.round(1.5 * sc)), 112);
+  // Cannon embrasures & crenellated parapet along Koules top
+  for (let cx = kX0 + 4; cx <= kX1 - 8; cx += 11) {
+    drawBoxU(cx, kTopU - 2.6, 5.8, 2.8, 78, 66, 112, false, true);
+    fillRectPx((cx + 6.4) * sc, (kTopU + 2.4) * sc, 2.4 * sc, 2.8 * sc, 217);
+  }
+  // Upper circular/octagonal cavalier tower of Koules + lantern turret
+  const cavX = kX0 + 14, cavW = (kX1 - kX0) * 0.44;
+  drawBoxU(cavX, kTopU - 11, cavW, 8.6, 78, 66, 112, true, true);
+  for (let mx = cavX; mx <= cavX + cavW - 4; mx += 6.5) {
+    drawBoxU(mx, kTopU - 13, 3.6, 2.2, 78, 66, 112, false, true);
+  }
+  // Winged Lion of St Mark marble relief plaque on Koules west wall!
+  const plqX = kX0 + 8, plqY = kTopU + 12;
+  drawBoxU(plqX, plqY, 18, 6.5, 67, 65, 112, false, false);
+  fillRectPx((plqX + 2.5) * sc, (plqY + 2.4) * sc, 9.5 * sc, 2.6 * sc, 151);
+  fillRectPx((plqX + 1.8) * sc, (plqY + 1.2) * sc, 3.2 * sc, 2.2 * sc, 153);
+  drawLine1Px((plqX + 5.2) * sc, (plqY + 1.1) * sc, (plqX + 14.0) * sc, (plqY + 2.2) * sc, 154);
+  fillRectPx((plqX + 1.2) * sc, (plqY + 3.6) * sc, 2.0 * sc, 1.6 * sc, 75);
+  // Tall flagpole on Koules cavalier & Harbour beacon brazier at mole tip
+  const flagPoleUX = cavX + cavW * 0.55;
+  drawLine1Px(flagPoleUX * sc, (kTopU - 28) * sc, flagPoleUX * sc, (kTopU - 13) * sc, 112);
+  setPx(Math.round(flagPoleUX * sc), Math.round((kTopU - 28.5) * sc), 153);
+  // Glowing harbour beacon lantern
+  const bcnX = (kX0 - 11) * sc, bcnY = (waterTopU - 10) * sc;
+  drawLine1Px(bcnX, bcnY, bcnX, (waterTopU - 3.5) * sc, 112);
+  fillRectPx(bcnX - sc, bcnY - 2 * sc, 3 * sc, 2.5 * sc, 155);
+  setPx(bcnX, bcnY - sc, 158);
+
+  // 5) Calm Candia Dusk Harbour Sea with dithered depth bands, sun-path shimmer & shore reflections
+  const seaH = ph - waterTopPx;
+  for (let py = waterTopPx; py < ph; py++) {
+    const wt = (py - waterTopPx) / Math.max(1, seaH);
+    const bRow = (py & 3) << 2;
+    let cA = 203, cB = 17, dens = 8;
+    if (wt < 0.16) { cA = 225; cB = 22; dens = Math.round((wt / 0.16) * 14); }
+    else if (wt < 0.42) { cA = 22; cB = 17; dens = Math.round(((wt - 0.16) / 0.26) * 15); }
+    else if (wt < 0.74) { cA = 17; cB = 16; dens = Math.round(((wt - 0.42) / 0.32) * 15); }
+    else { cA = 16; cB = 18; dens = Math.round(((wt - 0.74) / 0.26) * 14); }
+
+    for (let px = 0; px < pw; px++) {
+      // Do not overwrite Koules rock base pixels already drawn below waterTopPx
+      if (u32[py * pw + px] !== 0) continue;
+      let col = BAYER_4X4[bRow | (px & 3)] < dens ? cB : cA;
+
+      // Broken horizontal reflection of Candia town & Koules walls above
+      const dy = py - waterTopPx;
+      const maxRef = Math.round(38 * sc);
+      if (dy > 1 && dy < maxRef && (dy & 1) === 0) {
+        const wavX = Math.max(0, Math.min(pw - 1, px + Math.round(Math.sin(dy * 0.55) * 1.8 * sc)));
+        const srcY = waterTopPx - 1 - Math.round(dy * 1.1);
+        if (srcY >= 0) {
+          const sv = u32[srcY * pw + wavX];
+          const sIdx = GFX_U32_TO_IDX.get(sv);
+          // Only reflect non-sky architecture/hills
+          if (sIdx !== undefined && sIdx !== 198 && sIdx !== 155 && sIdx !== 196 && sIdx !== 140 && sIdx !== 230) {
+            const rThresh = Math.round(13 * (1 - dy / maxRef));
+            if (BAYER_4X4[(((dy >> 1) & 3) << 2) | ((px >> (fine ? 2 : 1)) & 3)] < rThresh) {
+              col = G6_REFLECT_LUT[sIdx];
+            }
+          }
+        }
+      }
+
+      // Golden sunset reflection path below sunUX
+      const dxSun = Math.abs(px / sc - sunUX + Math.sin(py * 0.35) * 3.5);
+      const sunHalfW = 7 + wt * 26;
+      if (dxSun < sunHalfW && ((py >> (fine ? 1 : 0)) & 1) === 0) {
+        const sDens = Math.round(13 * (1 - dxSun / sunHalfW) * (1 - wt * 0.45));
+        if (BAYER_4X4[bRow | ((px >> 1) & 3)] < sDens) {
+          col = dxSun < sunHalfW * 0.38 ? 154 : (wt < 0.35 ? 197 : 150);
+        }
+      }
+      u32[py * pw + px] = GFX_PALETTE_U32[col];
+    }
+  }
+
+  // Bake two subtle 2-frame sea shimmer canvases + moored Venetian Galley & Round Ship!
+  const frames = [null, null];
+  for (let fIdx = 0; fIdx < 2; fIdx++) {
+    const can = document.createElement("canvas");
+    can.width = pw;
+    can.height = ph;
+    const g = can.getContext("2d");
+    const img = g.createImageData(pw, ph);
+    const dst = new Uint32Array(img.data.buffer);
+    dst.set(u32);
+    // Crisp 1-px dusk wave glints that shift gently between frame 0 and 1
+    for (let wi = 0; wi < 64; wi++) {
+      const wy = waterTopPx + Math.round((4 + (wi * 1.35) % (unitH - waterTopU - 6)) * sc);
+      if (wy >= ph - 2) continue;
+      const wx = Math.round(((wi * 79 + fIdx * 3) % (unitW - 14)) * sc);
+      const wlen = (3 + (wi % 5)) * sc;
+      const nearSun = Math.abs(wx / sc - sunUX) < 34;
+      const wCol = GFX_PALETTE_U32[nearSun ? 196 : 24];
+      for (let k = 0; k < wlen; k++) {
+        if (wx + k < pw) dst[wy * pw + wx + k] = wCol;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    frames[fIdx] = can;
+  }
+
+  // Reuse G6 side-view ships with dusk phase remap & water reflections (scaled x2 in harbour foreground so galley & round ship are prominent):
+  // Left-foreground: sleek Venetian war galley (red/gold St Mark banner); Right-foreground: round ship (nave) off Koules
+  const veniceFlags = [164, 152]; // Venetian crimson & gold
+  const galleySpr = getG6BakedShipFrames("galley", 1, veniceFlags, 0, mode, "dusk", sc * 2, fine);
+  const roundSpr  = getG6BakedShipFrames("round", -1, veniceFlags, 1, mode, "dusk", sc * 2, fine);
+  const skiffSpr  = getG6BakedShipFrames("fishing", 1, [135, 150], 0, mode, "dusk", sc, fine);
+
+  const ships = [
+    {
+      f0: skiffSpr.frames[0], f1: skiffSpr.frames[1],
+      dx: Math.round(unitW * 0.14 * sc) - (skiffSpr.sw >> 1),
+      dy: Math.round((waterTopU + 14) * sc) - skiffSpr.wlY,
+      phaseOff: 0.3
+    },
+    {
+      f0: roundSpr.frames[0], f1: roundSpr.frames[1],
+      dx: Math.round(unitW * 0.88 * sc) - (roundSpr.sw >> 1),
+      dy: Math.round((waterTopU + 42) * sc) - roundSpr.wlY,
+      phaseOff: 0.8
+    },
+    {
+      f0: galleySpr.frames[0], f1: galleySpr.frames[1],
+      dx: Math.round(unitW * 0.11 * sc) - (galleySpr.sw >> 1),
+      dy: Math.round((waterTopU + 52) * sc) - galleySpr.wlY,
+      phaseOff: 0.0
+    }
+  ];
+
+  const animSpr = getG6GullAndSmokeSprites(mode, "dusk", sc, fine);
+  const gulls = [
+    { x0: 45 * sc, yPx: Math.round(28 * sc), vxPx: 7 * sc, ampPx: 1.5 * sc, flapRate: 3.4, phase: 0.2, large: true },
+    { x0: 210 * sc, yPx: Math.round(36 * sc), vxPx: 5.5 * sc, ampPx: 1.2 * sc, flapRate: 3.9, phase: 1.7, large: false },
+    { x0: 470 * sc, yPx: Math.round(22 * sc), vxPx: -6 * sc, ampPx: 1.4 * sc, flapRate: 3.2, phase: 2.6, large: true }
+  ];
+
+  const entry = {
+    frames, pw, ph, sc, ships, animSpr, gulls,
+    flagVX: ((flagPoleUX * sc) - VIEW_OFFSET_X * s) / (VIEW_SCALE * s),
+    flagVY: ((kTopU - 28) * sc) / (VIEW_SCALE * s)
+  };
+  G10B_TITLE_CACHE.set(mode, entry);
+  return entry;
+}
+
+// Illuminated 1600 rubric & gold-leaf initial 'M' sprite with dark-ink vine flourishes (cached per mode)
+function g10bGetIlluminatedMSprite(fine) {
+  const key = fine ? "1" : "0";
+  const hit = G10B_INITIAL_M_CACHE.get(key);
+  if (hit) return hit;
+
+  const w = fine ? 52 : 26;
+  const h = fine ? 52 : 26;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const cc = c.getContext("2d");
+  const img = cc.createImageData(w, h);
+  const u32 = new Uint32Array(img.data.buffer);
+
+  const cInk    = GFX_PALETTE_U32[251]; // #3B2F2A dark ink
+  const cSepia  = GFX_PALETTE_U32[252]; // #6B4A2B sepia
+  const cRubDk  = GFX_PALETTE_U32[162]; // #8A0016 deep crimson
+  const cRubMid = GFX_PALETTE_U32[164]; // #C70626 Venetian rubric red
+  const cRubHi  = GFX_PALETTE_U32[165]; // #E31432 bright vermilion highlight
+  const cGoldSh = GFX_PALETTE_U32[148]; // #A37200 burnished gold shadow
+  const cGoldMd = GFX_PALETTE_U32[151]; // #F2B822 gold leaf mid
+  const cGoldHi = GFX_PALETTE_U32[154]; // #FFE76E bright gold leaf glint
+  const cLeaf   = GFX_PALETTE_U32[85];  // #34754C manuscript vine leaf
+
+  const put = (x, y, col) => {
+    if (x >= 0 && x < w && y >= 0 && y < h) u32[y * w + x] = col;
+  };
+  const fillR = (x0, y0, rw, rh, col) => {
+    for (let y = y0; y < y0 + rh; y++) for (let x = x0; x < x0 + rw; x++) put(x, y, col);
+  };
+
+  // 1) Square illuminated miniature ground: burnished gold-leaf outer frame + deep crimson damask field
+  fillR(1, 1, w - 2, h - 2, cGoldMd);
+  for (let x = 1; x < w - 1; x++) {
+    put(x, 0, cInk); put(x, h - 1, cInk);
+    put(x, 1, cGoldHi); put(x, h - 2, cGoldSh);
+    if (fine) { put(x, 2, cGoldMd); put(x, h - 3, cGoldSh); }
+  }
+  for (let y = 1; y < h - 1; y++) {
+    put(0, y, cInk); put(w - 1, y, cInk);
+    put(1, y, cGoldHi); put(w - 2, y, cGoldSh);
+    if (fine) { put(2, y, cGoldMd); put(w - 3, y, cGoldSh); }
+  }
+  const ins = fine ? 4 : 2;
+  fillR(ins, ins, w - ins * 2, h - ins * 2, cRubDk);
+  for (let y = ins; y < h - ins; y++) {
+    for (let x = ins; x < w - ins; x++) {
+      if (x === ins || x === w - 1 - ins || y === ins || y === h - 1 - ins) {
+        put(x, y, cInk);
+      } else if (BAYER_4X4[((y & 3) << 2) | (x & 3)] < 6) {
+        put(x, y, cRubMid);
+      }
+    }
+  }
+
+  // 2) Delicate ink & gold vine arabesques curling through the crimson miniature ground
+  for (let a = 0; a < 36; a++) {
+    const ang = (a / 36) * Math.PI * 2;
+    const rx = Math.round((w * 0.5) + Math.cos(ang) * (w * 0.30));
+    const ry = Math.round((h * 0.5) + Math.sin(ang) * (h * 0.30));
+    if (rx > ins + 1 && rx < w - ins - 2 && ry > ins + 1 && ry < h - ins - 2) {
+      put(rx, ry, (a % 5 === 0) ? cGoldHi : ((a % 7 === 0) ? cLeaf : cSepia));
+    }
+  }
+
+  // 3) Bold Renaissance Lombardic / Roman Calligraphic 'M' in burnished gold leaf & vermilion with dark-ink outline
+  const mTop = fine ? 9 : 4;
+  const mBot = h - (fine ? 9 : 5);
+  const xL = fine ? 9 : 5;
+  const xR = w - 1 - (fine ? 9 : 5);
+  const stemW = fine ? 6 : 3;
+  const midX = w >> 1;
+  const vBotY = fine ? 35 : 17;
+
+  const mask = new Uint8Array(w * h);
+  const markM = (x, y) => { if (x >= 0 && x < w && y >= 0 && y < h) mask[y * w + x] = 1; };
+  for (let y = mTop; y <= mBot; y++) {
+    for (let dx = 0; dx < stemW; dx++) {
+      markM(xL + dx, y);
+      markM(xR - dx, y);
+    }
+  }
+  const ser = fine ? 3 : 1;
+  for (let sx = -ser; sx < stemW + ser; sx++) {
+    markM(xL + sx, mTop); markM(xL + sx, mBot);
+    markM(xR - sx, mTop); markM(xR - sx, mBot);
+    if (fine) { markM(xL + sx, mTop + 1); markM(xL + sx, mBot - 1); markM(xR - sx, mTop + 1); markM(xR - sx, mBot - 1); }
+  }
+  const diagSteps = vBotY - mTop;
+  for (let s = 0; s <= diagSteps; s++) {
+    const t = s / Math.max(1, diagSteps);
+    const lx = Math.round((xL + stemW - 2) + (midX - (xL + stemW - 2)) * t);
+    const rx = Math.round((xR - stemW + 2) + (midX - (xR - stemW + 2)) * t);
+    const y = mTop + s;
+    const dw = fine ? 5 : 2;
+    for (let k = 0; k < dw; k++) {
+      markM(lx + k, y);
+      markM(rx - k, y);
+    }
+  }
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (mask[y * w + x]) continue;
+      if (mask[(y - 1) * w + x] || mask[(y + 1) * w + x] || mask[y * w + x - 1] || mask[y * w + x + 1]) {
+        put(x, y, cInk);
+      }
+    }
+  }
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (!mask[y * w + x]) continue;
+      const leftLit = !mask[y * w + x - 1] || !mask[(y - 1) * w + x];
+      const innerCore = fine && mask[y * w + x - 2] && mask[y * w + x + 2] && mask[(y - 1) * w + x] && mask[(y + 1) * w + x];
+      put(x, y, innerCore ? cRubHi : (leftLit ? cGoldHi : (y > (h >> 1) ? cGoldMd : cGoldHi)));
+    }
+  }
+  put(0, 0, 0); put(w - 1, 0, 0); put(0, h - 1, 0); put(w - 1, h - 1, 0);
+
+  cc.putImageData(img, 0, 0);
+  G10B_INITIAL_M_CACHE.set(key, c);
+  return c;
+}
+
+function drawTitleScreen() {
+  const s = gfxScale();
+  const fine = s >= 1;
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const now = state.animTime || 0;
+
+  // 1) Full-bleed Candia Harbour at dusk (baked once per graphics mode + light 2-frame bobbing/shimmer)
+  const scene = g10bGetTitleScene(fine);
+  const waveIdx = Math.floor(now * 1.25) & 1;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(scene.frames[waveIdx], 0, 0);
+  drawG6BannerOverlayLife(ctx, 0, 0, scene.pw, scene.sc, now, "dusk", scene.ships, null, scene.gulls, scene.animSpr);
+  ctx.restore();
+
+  // Fluttering Venetian St Mark standard atop Koules fortress
+  const prevPh = GFX_ACTIVE_PHASE;
+  GFX_ACTIVE_PHASE = "dusk";
+  try {
+    drawPeriodFlag(scene.flagVX, scene.flagVY, {
+      nationId: "venice",
+      w: 36,
+      h: 24,
+      wave: (Math.floor(now * 4.2) & 1) + 1,
+      outline: true
+    });
+  } finally {
+    GFX_ACTIVE_PHASE = prevPh;
+  }
+
+  // 2) Illuminated Book Title Cartouche at top-centre ("M" drop-cap + calligraphy + ink vine flourish + subtitle)
+  const cartX = 42, cartY = 7, cartW = 236, cartH = 38;
+  drawRoundedPanel(cartX, cartY, cartW, cartH, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 1, true);
+
+  const mSpr = g10bGetIlluminatedMSprite(fine);
+  const mW = mSpr.width * pxV;
+  const mH = mSpr.height * pxV;
+
+  const fullTitle = t("TITLE");
+  const restTitle = fullTitle.startsWith("M") ? fullTitle.slice(1) : fullTitle;
+  const fRest = 14.8;
+  const restW = measureTextWidth(ctx, restTitle, fRest, true);
+  const titleGroupW = mW + 2.2 + restW;
+  const groupX = cartX + (cartW - titleGroupW) * 0.5;
+  const mY = cartY + 4.4;
+
+  const prevSm = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(mSpr, Math.round(groupX * vs) / vs, Math.round(mY * vs) / vs, mW, mH);
+  ctx.imageSmoothingEnabled = prevSm;
+
+  // Calligraphic rubric & gold drop-shadow title letters ("ARE NOSTRUM 1600") aligned to top of drop-cap
+  const txRest = groupX + mW + 2.2;
+  const tyRest = mY - 0.6;
+  drawText(ctx, restTitle, txRest + 0.45, tyRest + 0.45, CPC.MUTED_GOLD, null, fRest, true);
+  drawText(ctx, restTitle, txRest, tyRest, CPC.FADED_RED, null, fRest, true);
+
+  // Ink vine flourish curling out from beside the illuminated M under the title letters
+  const vineY = Math.round((mY + mH - 1.5) * vs) / vs;
+  drawHeadingRule(txRest, vineY, restW, CPC.SEPIA);
+
+  const subStr = t("SUBTITLE");
+  let fSub = 6.5;
+  const maxSubW = cartW - 24;
+  let subW = measureTextWidth(ctx, subStr, fSub, true);
+  if (subW > maxSubW) {
+    fSub = Math.max(4.8, fSub * (maxSubW / subW));
+    subW = measureTextWidth(ctx, subStr, fSub, true);
+  }
+  drawText(ctx, subStr, cartX + (cartW - subW) * 0.5, cartY + 25.2, CPC.INK_BROWN, null, fSub, true);
+
+  // 3) Menu buttons from the G10a kit inside a parchment panel (preserving exact TITLE_BTN_RECTS hitboxes)
+  const items = getTitleItems();
+  if (state.titleIndex >= items.length) state.titleIndex = 0;
+  const lastBtn = TITLE_BTN_RECTS[Math.max(0, Math.min(TITLE_BTN_RECTS.length, items.length) - 1)];
+  const menuPanelY = 72;
+  const menuPanelH = Math.max(76, (lastBtn.y + lastBtn.h) - menuPanelY + 19 + (state.titleNoticeKey ? 9 : 0));
+  drawRoundedPanel(62, menuPanelY, 196, menuPanelH, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
+    const b = TITLE_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, items[i].label, state.titleIndex === i, 6.4);
+  }
+
+  const hintY = lastBtn.y + lastBtn.h + 4.4;
+  drawHeadingRule(74, hintY - 1.8, 172, CPC.SEPIA);
   const hintStr = t("TITLE_HINT");
-  const hintW = measureTextWidth(ctx, hintStr, 5.4);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 167, CPC.SEPIA, null, 5.4);
+  let fHint = 5.0;
+  let hintW = measureTextWidth(ctx, hintStr, fHint);
+  if (hintW > 182) {
+    fHint = Math.max(4.0, fHint * (182 / hintW));
+    hintW = measureTextWidth(ctx, hintStr, fHint);
+  }
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, hintY + 1.0, CPC.INK_BROWN, null, fHint);
 
   if (state.titleNoticeKey) {
     const noteStr = t(state.titleNoticeKey);
-    const noteW = measureTextWidth(ctx, noteStr, 5.6, true);
-    drawText(ctx, noteStr, (VIEW.W - noteW) * 0.5, 176, CPC.FADED_RED, null, 5.6, true);
+    const fitNote = fitTextEllipsis(ctx, noteStr, 184, 5.2, true);
+    const noteW = measureTextWidth(ctx, fitNote, 5.2, true);
+    drawText(ctx, fitNote, (VIEW.W - noteW) * 0.5, hintY + 8.2, CPC.FADED_RED, null, 5.2, true);
   }
 
   if (window.location.hash === "#debug") {
     const debugStr = `DEBUG: ${getNationName(getNewGameNationId())}`;
-    const debugW = measureTextWidth(ctx, debugStr, 5.0);
-    drawText(ctx, debugStr, (VIEW.W - debugW) * 0.5, 182, CPC.FADED_RED, null, 5.0);
+    const debugW = measureTextWidth(ctx, debugStr, 4.8);
+    const dbgPad = 4;
+    drawRoundedPanel((VIEW.W - debugW) * 0.5 - dbgPad, 187, debugW + dbgPad * 2, 10, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.6, false);
+    drawText(ctx, debugStr, (VIEW.W - debugW) * 0.5, 189.2, CPC.FADED_RED, null, 4.8);
   }
 }
 

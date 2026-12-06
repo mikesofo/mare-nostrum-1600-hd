@@ -27741,23 +27741,44 @@ function drawHUDUncached() {
   drawHudDigPrompt();
 }
 
+// Thin burnished gold-leaf frame with 1-px dark ink rim around a period flag
+function drawGoldFlagFrame(fx, fy, fw, fh) {
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const x0 = Math.round(fx * vs) / vs - pxV * 2;
+  const y0 = Math.round(fy * vs) / vs - pxV * 2;
+  const w0 = Math.round(fw * vs) / vs + pxV * 4;
+  const h0 = Math.round(fh * vs) / vs + pxV * 4;
+  ctx.fillStyle = CPC.INK_BROWN;
+  ctx.fillRect(x0, y0, w0, h0);
+  ctx.fillStyle = PALETTE[154];
+  ctx.fillRect(x0 + pxV, y0 + pxV, w0 - pxV * 2, pxV);
+  ctx.fillRect(x0 + pxV, y0 + pxV, pxV, h0 - pxV * 2);
+  ctx.fillStyle = PALETTE[148];
+  ctx.fillRect(x0 + pxV, y0 + h0 - pxV * 2, w0 - pxV * 2, pxV);
+  ctx.fillRect(x0 + w0 - pxV * 2, y0 + pxV, pxV, h0 - pxV * 2);
+}
+
 function drawPauseOverlay() {
   const hs = getHudScale();
-  const fTitle = Math.max(7.2, getHudFontSize(12.0, hs));
-  const fHint = Math.max(4.8, getHudFontSize(7.6, hs));
+  const fTitle = Math.max(8.0, getHudFontSize(12.6, hs));
+  const fHint = Math.max(5.2, getHudFontSize(8.2, hs));
   const titleStr = t("PAUSED_TITLE");
   const hintStr = t("PAUSED_HINT");
   const tw = measureTextWidth(ctx, titleStr, fTitle, true);
   const hw = measureTextWidth(ctx, hintStr, fHint);
-  const bw = Math.max(132, Math.ceil(Math.max(tw, hw) + 28));
-  const bh = Math.ceil(fTitle + fHint + 22);
+  const bw = Math.max(148, Math.ceil(Math.max(tw, hw) + 34));
+  const bh = Math.ceil(fTitle + fHint + 28);
   const bx = Math.round((VIEW.W - bw) * 0.5);
   const by = Math.round((VIEW.H - bh) * 0.5);
 
-  drawRoundedPanel(bx, by, bw, bh, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
-  drawText(ctx, titleStr, bx + (bw - tw) * 0.5, by + 6, CPC.SEPIA, null, fTitle, true);
-  drawHeadingRule(bx + 18, by + 8 + fTitle, bw - 36, CPC.SEPIA);
-  drawText(ctx, hintStr, bx + (bw - hw) * 0.5, by + 13 + fTitle, CPC.INK_BROWN, null, fHint);
+  drawRoundedPanel(bx, by, bw, bh, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs, true);
+  drawUiIcon("compass", bx + 11, by + 7 + fTitle * 0.5, 0.95);
+  drawUiIcon("compass", bx + bw - 11, by + 7 + fTitle * 0.5, 0.95);
+  drawText(ctx, titleStr, bx + (bw - tw) * 0.5, by + 6.5, CPC.FADED_RED, null, fTitle, true);
+  drawHeadingRule(bx + 16, by + 9.5 + fTitle, bw - 32, CPC.SEPIA);
+  drawText(ctx, hintStr, bx + (bw - hw) * 0.5, by + 14.5 + fTitle, CPC.INK_BROWN, null, fHint);
 }
 
 const MENU_BTN_RECTS = [
@@ -28393,30 +28414,63 @@ function drawTitleScreen() {
 }
 
 function drawSpecialtyScreen() {
-  drawRoundedPanel(16, 12, 288, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
-  drawRoundedPanel(19, 15, 282, 170, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.6);
+  const s = gfxScale();
+  const fine = s >= 1;
+  // Subtle Candia dusk backdrop behind the setup parchment sheet for visual continuity
+  const bgScene = g10bGetTitleScene(fine);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bgScene.frames[0], 0, 0);
+  ctx.restore();
+
+  drawRoundedPanel(14, 10, 292, 180, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
   const titleStr = t("CAPTAIN_TITLE");
-  const titleW = measureTextWidth(ctx, titleStr, 12.0, true);
-  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 23, CPC.SEPIA, null, 12.0, true);
+  const titleW = measureTextWidth(ctx, titleStr, 11.8, true);
+  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 19.5, CPC.FADED_RED, null, 11.8, true);
 
   const subStr = t("CAPTAIN_CHOOSE");
-  const subW = measureTextWidth(ctx, subStr, 6.8, true);
-  drawText(ctx, subStr, (VIEW.W - subW) * 0.5, 39, CPC.INK_BROWN, null, 6.8, true);
-  drawHeadingRule(70, 50, 180, CPC.SEPIA);
+  const subW = measureTextWidth(ctx, subStr, 6.6, true);
+  drawText(ctx, subStr, (VIEW.W - subW) * 0.5, 35.5, CPC.INK_BROWN, null, 6.6, true);
+  drawHeadingRule(52, 47.5, 216, CPC.SEPIA);
 
-  // Live player portrait previewing culture of chosen nation + chosen specialty (1:1 40x48 logical = 44.44x53.33 VIEW)
+  // Left captain dossier inset card: nation flag in thin gold frame + live portrait + nation name
+  drawRoundedPanel(22, 56, 52, 102.4, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
   const previewNatId = getNewGameNationId();
   const previewHome = getNewGameHomePort() || getNationHomePorts(previewNatId)[0] || null;
   const previewSpecId = CAPTAIN_SPECIALTY_ORDER[Math.max(0, Math.min(CAPTAIN_SPECIALTY_ORDER.length - 1, state.captainIndex))] || "navigator";
+  const specFlagW = 48 / VIEW_SCALE;
+  const specFlagH = 32 / VIEW_SCALE;
+  const specFlagX = 22 + (52 - specFlagW) * 0.5;
+  const specFlagY = 62.5;
+  drawGoldFlagFrame(specFlagX, specFlagY, specFlagW, specFlagH);
+  drawPeriodFlag(specFlagX, specFlagY, { nationId: previewNatId, w: 48, h: 32, border: false });
+
+  drawHeadingRule(26, 75.5, 44, CPC.SEPIA);
   drawScreenPortrait(
     "player",
     { nation: previewNatId, specialty: previewSpecId, homePort: previewHome },
-    27, 79,
+    25.8, 80,
     `SPECIALTY|${previewNatId}|${previewSpecId}`
   );
-  drawPeriodFlag(27 + (44.44 - 48 / VIEW_SCALE) * 0.5, 66.5, { nationId: previewNatId, w: 48, h: 32, border: true });
+  const natLabel = fitTextEllipsis(ctx, getNationName(previewNatId), 46, 4.4, true);
+  const natLabelW = measureTextWidth(ctx, natLabel, 4.4, true);
+  drawText(ctx, natLabel, 22 + (52 - natLabelW) * 0.5, 138.5, CPC.FADED_RED, null, 4.4, true);
+  if (previewHome) {
+    const hmLbl = fitTextEllipsis(ctx, getPortDisplayName(previewHome), 46, 4.1);
+    const hmW = measureTextWidth(ctx, hmLbl, 4.1);
+    drawText(ctx, hmLbl, 22 + (52 - hmW) * 0.5, 145.5, CPC.INK_BROWN, null, 4.1);
+  }
 
+  // Specialty cards using G10a kit button/selected style (gold leaf trim + rubric fleurons when selected)
+  const specIcons = {
+    navigator: "compass",
+    gunner: "cannon",
+    fencer: "crew",
+    merchant: "coin",
+    leader: "sail"
+  };
   const names = t("SPECIALTY_NAMES");
   const descs = t("SPECIALTY_DESCS");
   for (let i = 0; i < CAPTAIN_SPECIALTY_ORDER.length; i++) {
@@ -28424,35 +28478,45 @@ function drawSpecialtyScreen() {
     const spec = CAPTAIN_SPECIALTIES[id];
     const b = SPECIALTY_BTN_RECTS[i];
     const selected = state.captainIndex === i;
-    const topC = selected ? CPC.AGED_PAPER : CPC.PARCHMENT;
-    const botC = selected ? CPC.PARCHMENT : CPC.AGED_PAPER;
-    const trimC = selected ? CPC.INDIGO_INK : CPC.SEPIA;
-    const textC = selected ? CPC.INDIGO_INK : CPC.INK_BROWN;
 
-    drawRoundedPanel(b.x, b.y, b.w, b.h, 3.6, topC, botC, trimC, selected ? 1.25 : 1);
+    drawRoundedPanel(
+      b.x, b.y, b.w, b.h, 3.5,
+      CPC.PARCHMENT, CPC.AGED_PAPER,
+      selected ? CPC.MUTED_GOLD : CPC.SEPIA,
+      1, selected
+    );
+
+    const icName = specIcons[id] || "compass";
+    drawUiIcon(icName, b.x + 6.8, b.y + 6.0, 0.85);
+
+    const nameX = b.x + 12.2;
+    const titleTxt = names[id];
+    const nameCol = selected ? CPC.FADED_RED : CPC.INK_BROWN;
+    drawText(ctx, titleTxt, nameX, b.y + 2.2, nameCol, null, 6.0, selected);
     if (selected) {
-      traceRoundedRect(b.x + 1.2, b.y + 1.2, b.w - 2.4, b.h - 2.4, 2.6);
-      ctx.lineWidth = 0.6;
-      ctx.strokeStyle = CPC.INDIGO_INK;
-      ctx.stroke();
+      const nW = measureTextWidth(ctx, titleTxt, 6.0, true);
+      drawUiIcon("fleuronR", nameX + nW + 3.0, b.y + 5.2, 0.9);
     }
 
-    drawText(ctx, selected ? `» ${names[id]} «` : names[id], b.x + 7, b.y + 2.4, textC, null, 6.2, selected);
     const skillStr = `${t("SKILL_" + spec.skill.toUpperCase())} ${CONFIG.CAPTAIN_SPECIALTY_SKILL}/10`;
-    const skillW = measureTextWidth(ctx, skillStr, 4.4);
-    drawText(ctx, skillStr, b.x + b.w - 7 - skillW, b.y + 3.8, CPC.SEPIA, null, 4.4);
-    drawWrappedText(ctx, descs[id], b.x + 7, b.y + 9.8, b.w - 14, 4.3, textC, null, 3.8);
+    const skillW = measureTextWidth(ctx, skillStr, 4.5);
+    drawText(ctx, skillStr, b.x + b.w - 6.5 - skillW, b.y + 3.2, selected ? CPC.FADED_RED : CPC.SEPIA, null, 4.5);
+    drawWrappedText(ctx, descs[id], nameX, b.y + 9.6, b.w - 18.5, 4.3, CPC.INK_BROWN, null, 3.85);
   }
 
+  drawHeadingRule(52, 162.5, 216, CPC.SEPIA);
   const hintStr = t("CAPTAIN_HINT");
-  const hintW = measureTextWidth(ctx, hintStr, 5.2);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 166, CPC.SEPIA, null, 5.2);
+  const hintW = measureTextWidth(ctx, hintStr, 5.1);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 166.5, CPC.INK_BROWN, null, 5.1);
 }
 
 function drawNationFlag(x, y, w, h, flag, nationId) {
   const pw = Math.max(12, Math.round((w || (48 / VIEW_SCALE)) * VIEW_SCALE));
   const ph = Math.max(8, Math.round((h || (32 / VIEW_SCALE)) * VIEW_SCALE));
-  drawPeriodFlag(x, y, { nationId: nationId || "venice", w: pw, h: ph, border: pw >= 18 });
+  const lw = pw / VIEW_SCALE;
+  const lh = ph / VIEW_SCALE;
+  if (pw >= 18) drawGoldFlagFrame(x, y, lw, lh);
+  drawPeriodFlag(x, y, { nationId: nationId || "venice", w: pw, h: ph, border: false });
 }
 
 function drawNationHomeMap(rect, homes, selectedPort) {
@@ -28542,13 +28606,21 @@ function drawNationHomeMap(rect, homes, selectedPort) {
 }
 
 function drawNationScreen() {
-  drawRoundedPanel(4, 4, 312, 192, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
-  drawRoundedPanel(6.5, 6.5, 307, 187, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.6);
+  const s = gfxScale();
+  const fine = s >= 1;
+  const bgScene = g10bGetTitleScene(fine);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bgScene.frames[0], 0, 0);
+  ctx.restore();
+
+  drawRoundedPanel(4, 4, 312, 192, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
   const titleStr = t("NATION_TITLE");
-  const titleW = measureTextWidth(ctx, titleStr, 8.5, true);
-  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 9, CPC.SEPIA, null, 8.5, true);
-  drawHeadingRule(60, 19, 200, CPC.SEPIA);
+  const titleW = measureTextWidth(ctx, titleStr, 8.8, true);
+  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 8.2, CPC.FADED_RED, null, 8.8, true);
+  drawHeadingRule(48, 18.8, 224, CPC.SEPIA);
 
   const nationId = getNewGameNationId();
   const homes = getNewGameHomes();
@@ -28565,28 +28637,43 @@ function drawNationScreen() {
     const b = getNationRowRect(i);
     const selected = id === nationId;
     if (selected) {
-      drawRoundedPanel(b.x - 1, b.y, b.w + 2, b.h, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK, 0.8);
+      drawRoundedPanel(b.x - 1, b.y, b.w + 2, b.h, 2.2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.9, true);
     }
-    drawPeriodFlag(b.x + 1.2, b.y + (b.h - rowFlagH) * 0.5, { nationId: item.id, w: 48, h: 32, border: true });
+    const fx = b.x + 2.0;
+    const fy = b.y + (b.h - rowFlagH) * 0.5;
+    drawGoldFlagFrame(fx, fy, rowFlagW, rowFlagH);
+    drawPeriodFlag(fx, fy, { nationId: item.id, w: 48, h: 32, border: false });
+
     const label = state.lang === "el" ? item.nameEl : item.nameEn;
-    drawText(ctx, label, b.x + 1.2 + rowFlagW + 2.2, b.y + 1.6, selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 4.9, selected);
+    const tx = fx + rowFlagW + 3.0;
+    const fitLbl = fitTextEllipsis(ctx, label, b.w - (tx - b.x) - (selected ? 8 : 2), 4.95, selected);
+    drawText(ctx, fitLbl, tx, b.y + (b.h - 4.95) * 0.5 - 0.3, selected ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.95, selected);
+    if (selected) {
+      drawUiIcon("fleuronL", b.x + b.w - 3.6, b.y + b.h * 0.5, 0.85);
+    }
   }
 
-  drawText(ctx, t("NATION_HOMES"), NATION_HOME_RECT.x, 116.5, CPC.SEPIA, null, 5.0, true);
+  drawHeadingRule(14, 114.2, 292, CPC.SEPIA);
+
+  // Home harbours sub-panel on bottom-left
+  drawText(ctx, t("NATION_HOMES"), NATION_HOME_RECT.x, 116.5, CPC.FADED_RED, null, 5.1, true);
+  drawHeadingRule(NATION_HOME_RECT.x, 123.0, NATION_HOME_RECT.w, CPC.SEPIA);
   for (let i = 0; i < homes.length && i < 4; i++) {
     const b = getNationHomeRect(i);
     const selected = selectedPort && homes[i].id === selectedPort.id;
     if (selected) {
-      drawRoundedPanel(b.x - 1, b.y - 0.4, b.w + 2, b.h, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.INDIGO_INK, 0.7);
+      drawRoundedPanel(b.x - 1, b.y - 0.3, b.w + 2, b.h, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.75, true);
+      drawUiIcon("fleuronR", b.x + 3.2, b.y + b.h * 0.5 - 0.2, 0.8);
     }
-    const name = fitTextEllipsis(ctx, getPortDisplayName(homes[i]), b.w - 9, 4.8);
-    drawText(ctx, (selected ? "» " : "· ") + name, b.x + 1.5, b.y + 0.8,
-      selected ? CPC.INDIGO_INK : CPC.INK_BROWN, null, 4.8, selected);
+    const name = fitTextEllipsis(ctx, getPortDisplayName(homes[i]), b.w - 11, 4.85, selected);
+    drawText(ctx, selected ? name : ("· " + name), b.x + (selected ? 6.8 : 2.0), b.y + 0.8,
+      selected ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.85, selected);
   }
 
+  // Keep drawNationHomeMap content intact
   drawNationHomeMap(NATION_MAP_RECT, homes, selectedPort);
-  const homeName = selectedPort ? fitTextEllipsis(ctx, getPortDisplayName(selectedPort), NATION_MAP_RECT.w, 4.6) : "";
-  drawText(ctx, homeName, NATION_MAP_RECT.x, NATION_MAP_RECT.y + NATION_MAP_RECT.h + 1.2, CPC.SEPIA, null, 4.6, true);
+  const homeName = selectedPort ? fitTextEllipsis(ctx, getPortDisplayName(selectedPort), NATION_MAP_RECT.w, 4.7, true) : "";
+  drawText(ctx, homeName, NATION_MAP_RECT.x, NATION_MAP_RECT.y + NATION_MAP_RECT.h + 1.2, CPC.FADED_RED, null, 4.7, true);
 
   // Live player portrait previewing culture of chosen nation + chosen specialty
   const previewSpecId = CAPTAIN_SPECIALTY_ORDER[Math.max(0, Math.min(CAPTAIN_SPECIALTY_ORDER.length - 1, state.captainIndex))] || "navigator";
@@ -28597,41 +28684,56 @@ function drawNationScreen() {
     `NATION|${nationId}|${selectedPort ? selectedPort.id : ""}|${previewSpecId}`
   );
 
+  // Nation dossier summary box on bottom-left
   if (nation) {
+    drawRoundedPanel(12, 162.8, 128, 24.4, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.65, false);
     const types = t("NATION_TYPES") || {};
     const perks = t("NATION_PERKS") || {};
     const typeStr = `${t("NATION_TYPE")}: ${types[nation.type] || nation.type}`;
     const shipStr = `${t("NATION_SHIP")}: ${getShipTypeName(nation.ship)}`;
     const perkStr = `${t("NATION_PERK")}: ${perks[nation.perk] || nation.perk}`;
-    drawText(ctx, fitTextEllipsis(ctx, typeStr, 126, 4.5), 14, 165.5, CPC.INK_BROWN, null, 4.5);
-    drawText(ctx, fitTextEllipsis(ctx, shipStr, 126, 4.5), 14, 171.6, CPC.INK_BROWN, null, 4.5);
-    drawText(ctx, fitTextEllipsis(ctx, perkStr, 126, 4.5), 14, 177.7, CPC.INK_BROWN, null, 4.5);
+    drawText(ctx, fitTextEllipsis(ctx, typeStr, 122, 4.45), 15, 165.0, CPC.INK_BROWN, null, 4.45);
+    drawText(ctx, fitTextEllipsis(ctx, shipStr, 122, 4.45), 15, 171.6, CPC.INK_BROWN, null, 4.45);
+    drawText(ctx, fitTextEllipsis(ctx, perkStr, 122, 4.45), 15, 178.2, CPC.FADED_RED, null, 4.45);
   }
 
   const sailRect = NATION_SET_SAIL_RECT;
-  drawUiButton(sailRect.x, sailRect.y, sailRect.w, sailRect.h, t("NATION_SET_SAIL"), false, 6.4);
+  drawUiButton(sailRect.x, sailRect.y, sailRect.w, sailRect.h, t("NATION_SET_SAIL"), true, 6.4);
 
-  const hintStr = fitTextEllipsis(ctx, t("NATION_HINT"), 302, 4.1);
-  const hintW = measureTextWidth(ctx, hintStr, 4.1);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 189.5, CPC.SEPIA, null, 4.1);
+  const hintStr = fitTextEllipsis(ctx, t("NATION_HINT"), 302, 4.2);
+  const hintW = measureTextWidth(ctx, hintStr, 4.2);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 189.6, CPC.INK_BROWN, null, 4.2);
 }
 
 function drawMenuModal() {
-  const bx = 42;
-  const by = 28;
-  const bw = 236;
-  const bh = 148;
+  const bx = 38;
+  const by = 22;
+  const bw = 244;
+  const bh = 158;
 
-  drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
+  drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
-  const titleStr = t("TITLE");
-  const titleW = measureTextWidth(ctx, titleStr, 10.5, true);
-  drawText(ctx, titleStr, bx + (bw - titleW) * 0.5, by + 9, CPC.SEPIA, null, 10.5, true);
+  // Nation flag in thin gold frame flanking the Captain Menu header
+  const mFlagW = 36 / VIEW_SCALE;
+  const mFlagH = 24 / VIEW_SCALE;
+  const mFlagX = bx + 14;
+  const mFlagY = by + 9.5;
+  drawGoldFlagFrame(mFlagX, mFlagY, mFlagW, mFlagH);
+  drawPeriodFlag(mFlagX, mFlagY, { nationId: state.nation, w: 36, h: 24, border: false });
 
-  const subStr = t("SUBTITLE");
-  const subW = measureTextWidth(ctx, subStr, 6.6, true);
-  drawText(ctx, subStr, bx + (bw - subW) * 0.5, by + 23, CPC.INK_BROWN, null, 6.6, true);
-  drawHeadingRule(bx + 22, by + 35, bw - 44, CPC.SEPIA);
+  const menuHdr = t("MENU_TITLE");
+  const hdrW = measureTextWidth(ctx, menuHdr, 10.2, true);
+  drawText(ctx, menuHdr, bx + (bw - hdrW) * 0.5, by + 8.5, CPC.FADED_RED, null, 10.2, true);
+
+  const subStr = `${t("TITLE")} — ${t("SUBTITLE")}`;
+  let fSub = 5.4;
+  let subW = measureTextWidth(ctx, subStr, fSub, true);
+  if (subW > bw - 56) {
+    fSub = Math.max(4.4, fSub * ((bw - 56) / subW));
+    subW = measureTextWidth(ctx, subStr, fSub, true);
+  }
+  drawText(ctx, subStr, bx + (bw - subW) * 0.5, by + 22.8, CPC.INK_BROWN, null, fSub, true);
+  drawHeadingRule(bx + 18, by + 35.5, bw - 36, CPC.SEPIA);
 
   const items = [
     t("MENU_RESUME"),
@@ -28644,8 +28746,9 @@ function drawMenuModal() {
 
   for (let i = 0; i < items.length; i++) {
     const b = MENU_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.2);
+    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.0);
   }
+  drawHeadingRule(bx + 24, by + bh - 6.5, bw - 48, CPC.SEPIA);
 }
 
 // Layout bounds for the 4 port screen buttons: Market, Tavern, Shipyard, Leave

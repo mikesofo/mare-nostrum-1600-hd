@@ -25218,17 +25218,17 @@ function drawG10aKitSheet() {
   drawRoundedPanel(10, 133, 146, 58, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, false);
   drawText(ctx, "Battle Ink-Wash Bars (25% ticks) + Wind Rose", 15, 136.5, CPC.SEPIA, null, 3.9, true);
   const barSpecs = [
-    { icon: "hull",   lbl: "Hull",   frac: 0.78, hi: PALETTE[119], lo: PALETTE[116] },
-    { icon: "crew",   lbl: "Crew",   frac: 0.62, hi: PALETTE[204], lo: CPC.INDIGO_INK },
-    { icon: "sail",   lbl: "Sails",  frac: 0.70, hi: PALETTE[59],  lo: PALETTE[50] },
-    { icon: "cannon", lbl: "Reload", frac: 1.00, hi: PALETTE[152], lo: CPC.MUTED_GOLD }
+    { icon: "hull",   lbl: "Hull",   frac: 0.78, val: "78",   hi: PALETTE[119], lo: PALETTE[116] },
+    { icon: "crew",   lbl: "Crew",   frac: 0.62, val: "62",   hi: PALETTE[204], lo: CPC.INDIGO_INK },
+    { icon: "sail",   lbl: "Sails",  frac: 0.70, val: "70%",  hi: PALETTE[227], lo: PALETTE[225] },
+    { icon: "cannon", lbl: "Reload", frac: 1.00, val: "100%", hi: PALETTE[152], lo: CPC.MUTED_GOLD }
   ];
   for (let i = 0; i < barSpecs.length; i++) {
     const bs = barSpecs[i];
     const ry = 144 + i * 10.8;
     drawUiIcon(bs.icon, 18, ry + 2.4, 0.85);
     drawText(ctx, bs.lbl, 23, ry - 0.3, CPC.INK_BROWN, null, 3.7);
-    const bx = 44, bw = 62, bh = 4.6;
+    const bx = 44, bw = 52, bh = 4.6;
     ctx.fillStyle = CPC.INK_BROWN;
     ctx.fillRect(bx, ry, bw, bh);
     ctx.fillStyle = CPC.PARCHMENT;
@@ -25237,6 +25237,7 @@ function drawG10aKitSheet() {
     ctx.fillRect(bx + pxV, ry + pxV, (bw - pxV * 2) * bs.frac, bh - pxV * 2);
     ctx.fillStyle = CPC.INK_BROWN;
     for (let k = 1; k <= 3; k++) ctx.fillRect(bx + bw * k * 0.25, ry + pxV, pxV, pxV * 2);
+    drawText(ctx, bs.val, bx + bw + 1.6, ry - 0.3, CPC.INK_BROWN, null, 3.7);
   }
   const dialSpr = g10aGetWindDialSprite(s >= 1);
   const arrSpr = g10aGetWindArrowSprite(s >= 1, 5);
@@ -25608,7 +25609,7 @@ function drawWindWidget() {
   ctx.drawImage(sailSpr, sailX, sailY, sailW, sailH);
   ctx.imageSmoothingEnabled = prevSm;
 
-  drawText(ctx, dirLabel, tx, ty1, CPC.SEPIA, null, fTitle);
+  drawText(ctx, dirLabel, tx, ty1, CPC.FADED_RED, null, fTitle);
   drawText(ctx, ktText, tx, ty2, CPC.INK_BROWN, null, fSub);
 
   // Beaufort strength pips when non-compact
@@ -27399,8 +27400,7 @@ function drawChartScreen() {
 function fitHudHintFont(text, base, maxWidth) {
   const w = measureTextWidth(ctx, text, base);
   if (w <= maxWidth || w <= 0) return base;
-  const floor = Math.min(base, 4.2);
-  return Math.max(floor, base * (maxWidth / w));
+  return Math.max(2.95, base * (maxWidth / w));
 }
 
 // Small landing-party prompt at the bottom-right; it never shows a site marker.
@@ -27499,17 +27499,24 @@ function drawHUDUncached() {
   const vs = VIEW_SCALE * s;
   const hs = getHudScale();
   const compact = hs < 0.75;
-  const fMain = getHudFontSize(6.6, hs);
-  const fSub = getHudFontSize(6.0, hs);
-  const padX = Math.max(3, 6 * hs);
-  const padY = Math.max(1.4, 2.5 * hs);
+  const fMain = getHudFontSize(8.4, hs);
+  const fSub = getHudFontSize(8.0, hs);
+  const padX = Math.max(3.2, 6 * hs);
+  const padY = Math.max(1.6, 2.8 * hs);
   const r = Math.max(1.8, 3.5 * hs);
 
-  // Measure UI kit icon logical width (14 px Fine / 9 px Retro at scaleMult ~0.88 for HUD rows)
-  const icMult = 0.88;
+  // Measure UI kit icon logical width (14 px Fine / 9 px Retro at scaleMult ~0.94 for HUD rows)
+  const icMult = 0.94;
   const icW = (g10aGetIconSprite("coin", fine).width / vs) * icMult;
   const icGap = 1.0;
   const segGap = Math.max(2.6, 5.0 * hs);
+
+  // Compute safe right ceiling so top pills never overlap the top-right wind widget or minimap
+  const windDialW = g10aGetWindDialSprite(fine).width / vs;
+  const windDialR = Math.max(11.5 * hs, windDialW * 0.5);
+  const windApproxW = Math.ceil(Math.max(2.5, 5 * hs) * 2 + windDialR * 2 + Math.max(2.2, 4 * hs) + 18);
+  const mmRect = getMinimapRect(hs);
+  const maxHudW = Math.max(200, Math.min(320 - 3 - windApproxW - 5, mmRect.mx - 6) - 3);
 
   // 1. Top-left status panel with kit icons: Sun/Moon+Day, Coin+Gold, Crate+Cargo, Sailor+Crew, Planks+Hull, Barrel+Food (+ Debt)
   const cargoUsed = getCargoUsed();
@@ -27518,7 +27525,7 @@ function drawHUDUncached() {
   const todIcon = todPhase === "night" ? "moon" : "sun";
   const segs = [
     { icon: todIcon, text: `${t("DAY")} ${state.day}`, col: CPC.INK_BROWN },
-    { icon: "coin",  text: `${t("GOLD")} ${state.gold}`, col: CPC.SEPIA },
+    { icon: "coin",  text: `${t("GOLD")} ${state.gold}`, col: CPC.INK_BROWN },
     { icon: "cargo", text: `${t("CARGO_HELD")}:${cargoUsed}/${cargoCap}`, col: CPC.INK_BROWN },
     { icon: "crew",  text: `${t("CREW")}:${state.crew}/${getPlayerMaxCrew()}`, col: CPC.INK_BROWN },
     { icon: "hull",  text: `${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}`, col: CPC.INK_BROWN },
@@ -27538,20 +27545,19 @@ function drawHUDUncached() {
     }
     return wSum;
   };
-  const maxStatusW = 264; // leave clean breathing room before top-right wind widget
   let rawStatusW = measureSegs(fStat);
-  if (rawStatusW > maxStatusW) {
-    fStat = Math.max(3.15, fStat * ((maxStatusW - padX * 2 - segs.length * icW) / Math.max(20, rawStatusW - padX * 2 - segs.length * icW)));
+  if (rawStatusW > maxHudW) {
+    fStat = Math.max(3.85, fStat * ((maxHudW - padX * 2 - segs.length * icW) / Math.max(20, rawStatusW - padX * 2 - segs.length * icW)));
     rawStatusW = measureSegs(fStat);
   }
-  const statusH = Math.max(Math.ceil(fMain + padY * 2), Math.ceil(icW + 2.0));
-  const statusW = Math.min(272, Math.ceil(rawStatusW));
+  const statusH = Math.max(Math.ceil(fStat + padY * 2), Math.ceil(icW + 2.2));
+  const statusW = Math.min(maxHudW, Math.ceil(rawStatusW));
 
   drawRoundedPanel(3, 2, statusW, statusH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
 
   let cx = 3 + padX;
   const cy = 2 + statusH * 0.5;
-  const ty = 2 + (statusH - fStat) * 0.5 - 0.3;
+  const ty = 2 + (statusH - fStat) * 0.5 - 0.35;
   for (let i = 0; i < segs.length; i++) {
     const sg = segs[i];
     if (sg.icon) {
@@ -27574,33 +27580,52 @@ function drawHUDUncached() {
     : `${t(state.ship.pointOfSailKey)} ${knots}${ktUnit} (-${dailyGold}${t("GOLD")}/-${dailyFood}${t("FOOD")}) ${t("MORALE")}:${state.morale}%`;
   const sailPart = `${t("SAIL")}:${sailPct}`;
   const spGap = 2.0;
-  const wShip = measureTextWidth(ctx, shipName, fSub);
-  const wSail = measureTextWidth(ctx, sailPart, fSub);
-  const wPos = measureTextWidth(ctx, posPart, fSub);
-  const speedH = Math.max(Math.ceil(fSub + padY * 2), Math.ceil(icW + 1.8));
-  const speedW = Math.min(272, Math.ceil(padX * 2 + wShip + spGap + icW + icGap + wSail + spGap + icW + icGap + wPos));
+  let fSpeed = fSub;
+  const measureSpeed = (fs) => (
+    padX * 2 +
+    measureTextWidth(ctx, shipName, fs, true) + spGap +
+    icW + icGap + measureTextWidth(ctx, sailPart, fs) + spGap +
+    icW + icGap + measureTextWidth(ctx, posPart, fs)
+  );
+  let rawSpeedW = measureSpeed(fSpeed);
+  if (rawSpeedW > maxHudW) {
+    fSpeed = Math.max(3.85, fSpeed * ((maxHudW - padX * 2 - icW * 2) / Math.max(20, rawSpeedW - padX * 2 - icW * 2)));
+    rawSpeedW = measureSpeed(fSpeed);
+  }
+  const wShip = measureTextWidth(ctx, shipName, fSpeed, true);
+  const wSail = measureTextWidth(ctx, sailPart, fSpeed);
+  const speedH = Math.max(Math.ceil(fSpeed + padY * 2), Math.ceil(icW + 2.0));
+  const speedW = Math.min(maxHudW, Math.ceil(rawSpeedW));
   const speedY = 2 + statusH + Math.max(1.5, 2.5 * hs);
   drawRoundedPanel(3, speedY, speedW, speedH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
 
   let sx = 3 + padX;
   const scy = speedY + speedH * 0.5;
-  const sty = speedY + (speedH - fSub) * 0.5 - 0.3;
-  drawText(ctx, shipName, sx, sty, CPC.SEPIA, null, fSub, true);
+  const sty = speedY + (speedH - fSpeed) * 0.5 - 0.35;
+  drawText(ctx, shipName, sx, sty, CPC.FADED_RED, null, fSpeed, true);
   sx += wShip + spGap;
   drawUiIcon("sail", sx + icW * 0.5, scy, icMult);
   sx += icW + icGap;
-  drawText(ctx, sailPart, sx, sty, CPC.INK_BROWN, null, fSub);
+  drawText(ctx, sailPart, sx, sty, CPC.INK_BROWN, null, fSpeed);
   sx += wSail + spGap;
   drawUiIcon("compass", sx + icW * 0.5, scy, icMult);
   sx += icW + icGap;
-  drawText(ctx, posPart, sx, sty, CPC.INK_BROWN, null, fSub);
+  drawText(ctx, posPart, sx, sty, CPC.INK_BROWN, null, fSpeed);
 
-  // 3. Nation flag (48x32) & rank badge (gold-leaf framed)
-  const rankText = `${t("LOG_RANK")}: ${getRankTitle(state.nation, state.rank + 1)}`;
+  // 3. Nation flag (48x32) & rank badge (gold-leaf framed; rank label in dark ink, title in rubric)
+  const rankLbl = `${t("LOG_RANK")}: `;
+  const rankTitle = getRankTitle(state.nation, state.rank + 1);
   const hudFlagW = 48 / VIEW_SCALE;
   const hudFlagH = 32 / VIEW_SCALE;
-  const rankH = Math.max(Math.ceil(fSub + padY * 2), Math.ceil(hudFlagH + 2.2));
-  const rankW = Math.ceil(padX * 2 + hudFlagW + 2.6 + measureTextWidth(ctx, rankText, fSub));
+  let fRank = fSub;
+  const measureRank = (fs) => padX * 2 + hudFlagW + 2.8 + measureTextWidth(ctx, rankLbl, fs) + measureTextWidth(ctx, rankTitle, fs, true);
+  let rawRankW = measureRank(fRank);
+  if (rawRankW > maxHudW) {
+    fRank = Math.max(3.85, fRank * ((maxHudW - padX * 2 - hudFlagW - 2.8) / Math.max(20, rawRankW - padX * 2 - hudFlagW - 2.8)));
+    rawRankW = measureRank(fRank);
+  }
+  const rankH = Math.max(Math.ceil(fRank + padY * 2), Math.ceil(hudFlagH + 2.4));
+  const rankW = Math.min(maxHudW, Math.ceil(rawRankW));
   const rankY = speedY + speedH + Math.max(1.5, 2.5 * hs);
   drawRoundedPanel(3, rankY, rankW, rankH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs, true);
   drawPeriodFlag(3 + padX, rankY + (rankH - hudFlagH) * 0.5, {
@@ -27609,11 +27634,14 @@ function drawHUDUncached() {
     h: 32,
     border: true
   });
-  drawText(ctx, rankText, 3 + padX + hudFlagW + 2.6, rankY + (rankH - fSub) * 0.5 - 0.3, CPC.SEPIA, null, fSub);
+  const rtx = 3 + padX + hudFlagW + 2.8;
+  const rty = rankY + (rankH - fRank) * 0.5 - 0.35;
+  drawText(ctx, rankLbl, rtx, rty, CPC.INK_BROWN, null, fRank);
+  drawText(ctx, rankTitle, rtx + measureTextWidth(ctx, rankLbl, fRank), rty, CPC.FADED_RED, null, fRank, true);
 
   // 4. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
   const warnY = rankY + rankH + Math.max(1.5, 2.5 * hs);
-  const warnH = Math.max(Math.ceil(fSub + padY * 2), Math.ceil(icW + 1.6));
+  const warnH = Math.max(Math.ceil(fSub + padY * 2), Math.ceil(icW + 1.8));
   let warnMsg = "";
   let warnTrim = CPC.FADED_RED;
   let warnIcon = "hull";
@@ -27638,10 +27666,10 @@ function drawHUDUncached() {
     warnIcon = "compass";
   }
   if (warnMsg) {
-    const boxW = Math.ceil(icW + icGap + measureTextWidth(ctx, warnMsg, fSub) + padX * 2);
+    const boxW = Math.min(maxHudW, Math.ceil(icW + icGap + measureTextWidth(ctx, warnMsg, fSub) + padX * 2));
     drawRoundedPanel(3, warnY, boxW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, warnTrim, hs);
     drawUiIcon(warnIcon, 3 + padX + icW * 0.5, warnY + warnH * 0.5, icMult);
-    drawText(ctx, warnMsg, 3 + padX + icW + icGap, warnY + (warnH - fSub) * 0.5 - 0.3, warnTrim === CPC.FADED_RED ? CPC.FADED_RED : CPC.SEPIA, null, fSub);
+    drawText(ctx, fitTextEllipsis(ctx, warnMsg, boxW - padX * 2 - icW - icGap, fSub), 3 + padX + icW + icGap, warnY + (warnH - fSub) * 0.5 - 0.35, warnTrim === CPC.FADED_RED ? CPC.FADED_RED : CPC.INK_BROWN, null, fSub);
   }
 
   // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
@@ -27651,58 +27679,39 @@ function drawHUDUncached() {
 
   if (state.nearPort) {
     const p = state.nearPort;
-    const portTitle = `${t("NEAR_PORT")}: ${getPortDisplayName(p, true)}`;
+    const portPrefix = `${t("NEAR_PORT")}: `;
+    const portNameStr = getPortDisplayName(p, true);
     const enterHint = t("ENTER_PORT_HINT");
     const factionName = t("FACTIONS")[getPortFaction(p)];
     const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
 
     let portPanelY = 0;
-    if (compact) {
-      // Two-row port bar at bottom edge with 48x32 period flag, fleuron heading rule & cargo icon
-      const pFlagW = 48 / VIEW_SCALE;
-      const pFlagH = 32 / VIEW_SCALE;
-      const ph = Math.max(Math.ceil(fMain + fSub + padY * 3.1 + 3.6), Math.ceil(pFlagH + 3.6));
-      const py = 200 - 2 - ph;
-      portPanelY = py;
-      drawRoundedPanel(3, py, 314, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
-      drawPeriodFlag(3 + padX, py + (ph - pFlagH) * 0.5, { port: p, w: 48, h: 32, border: !isHideoutPort(p) });
+    const pFlagW = 48 / VIEW_SCALE;
+    const pFlagH = 32 / VIEW_SCALE;
+    const ph = Math.max(Math.ceil(fMain + fSub + padY * 3.1 + 4.0), Math.ceil(pFlagH + 4.0));
+    const py = 200 - 2 - ph;
+    portPanelY = py;
+    drawRoundedPanel(3, py, 314, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
+    const flagPadX = compact ? (3 + padX) : 8;
+    drawPeriodFlag(flagPadX, py + (ph - pFlagH) * 0.5, { port: p, w: 48, h: 32, border: !isHideoutPort(p) });
 
-      const tx = 3 + padX + pFlagW + 2.8;
-      const hintW = measureTextWidth(ctx, enterHint, fSub);
-      const hintX = 317 - padX - hintW;
-      const maxTitleW = Math.max(40, hintX - tx - 3);
-      const fitTitle = fitTextEllipsis(ctx, portTitle, maxTitleW, fMain, true);
-      drawText(ctx, fitTitle, tx, py + padY - 0.1, CPC.SEPIA, null, fMain, true);
-      drawText(ctx, enterHint, hintX, py + padY, CPC.FADED_RED, null, fSub);
+    const tx = flagPadX + pFlagW + (compact ? 2.8 : 3.5);
+    const hintW = measureTextWidth(ctx, enterHint, fSub);
+    const hintX = 317 - padX - hintW;
+    const prefW = measureTextWidth(ctx, portPrefix, fMain);
+    const maxNameW = Math.max(32, hintX - (tx + prefW) - 3);
+    const fitName = fitTextEllipsis(ctx, portNameStr, maxNameW, fMain, true);
+    drawText(ctx, portPrefix, tx, py + padY - 0.15, CPC.INK_BROWN, null, fMain);
+    drawText(ctx, fitName, tx + prefW, py + padY - 0.15, CPC.FADED_RED, null, fMain, true);
+    drawText(ctx, enterHint, hintX, py + padY, CPC.INK_BROWN, null, fSub);
 
-      const ruleY = py + padY + fMain + 1.5;
-      drawHeadingRule(tx, ruleY, 317 - padX - tx, CPC.SEPIA);
+    const ruleY = py + padY + fMain + 1.6;
+    drawHeadingRule(tx, ruleY, 317 - padX - tx, CPC.SEPIA);
 
-      const subY = ruleY + 2.5;
-      drawUiIcon("cargo", tx + icW * 0.5, subY + fSub * 0.5 + 0.2, icMult * 0.9);
-      const subLine = fitTextEllipsis(ctx, `${t("OWNER")}: ${factionName}  •  ${t("PRODUCES")}: ${prodNames}`, 317 - padX - (tx + icW + 1.2), fSub);
-      drawText(ctx, subLine, tx + icW + 1.2, subY, CPC.INK_BROWN, null, fSub);
-    } else {
-      const ph = Math.ceil((fMain + fSub) + padY * 3.1 + 3.6);
-      const py = 200 - 2 - ph;
-      portPanelY = py;
-      drawRoundedPanel(3, py, 314, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
-      const pFlagW = 48 / VIEW_SCALE;
-      const pFlagH = 32 / VIEW_SCALE;
-      drawPeriodFlag(8, py + (ph - pFlagH) * 0.5, { port: p, w: 48, h: 32, border: !isHideoutPort(p) });
-
-      const tx = 8 + pFlagW + 3.5;
-      drawText(ctx, portTitle, tx, py + padY - 0.1, CPC.SEPIA, null, fMain, true);
-      const hintW = measureTextWidth(ctx, enterHint, fSub);
-      drawText(ctx, enterHint, 317 - padX - hintW, py + padY - 0.1, CPC.FADED_RED, null, fSub);
-
-      const ruleY = py + padY + fMain + 1.5;
-      drawHeadingRule(tx, ruleY, 317 - padX - tx, CPC.SEPIA);
-
-      const subLine = `${t("OWNER")}: ${factionName}   ${t("PRODUCES")}: ${prodNames}`;
-      drawUiIcon("cargo", tx + icW * 0.5, ruleY + 2.7 + fSub * 0.5, icMult * 0.9);
-      drawText(ctx, subLine, tx + icW + 1.4, ruleY + 2.5, CPC.INK_BROWN, null, fSub);
-    }
+    const subY = ruleY + 2.6;
+    drawUiIcon("cargo", tx + icW * 0.5, subY + fSub * 0.5 + 0.2, icMult * 0.92);
+    const subLine = fitTextEllipsis(ctx, `${t("OWNER")}: ${factionName}  •  ${t("PRODUCES")}: ${prodNames}`, 317 - padX - (tx + icW + 1.4), fSub);
+    drawText(ctx, subLine, tx + icW + 1.4, subY, CPC.INK_BROWN, null, fSub);
 
     if (showHint) {
       const hh = Math.ceil(hintFont + padY * 2);
@@ -27723,7 +27732,7 @@ function drawHUDUncached() {
       const hh = Math.ceil(fMain + fSub + padY * 2.8 + 2.0);
       const hy = 200 - 2 - hh;
       drawRoundedPanel(3, hy, 314, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
-      drawText(ctx, `${t("TITLE")}  —  ${t("SUBTITLE")}`, 3 + padX, hy + padY - 0.3, CPC.SEPIA, null, fMain, true);
+      drawText(ctx, `${t("TITLE")}  —  ${t("SUBTITLE")}`, 3 + padX, hy + padY - 0.3, CPC.FADED_RED, null, fMain, true);
       drawHeadingRule(3 + padX, hy + padY + fMain + 0.9, 314 - padX * 2, CPC.SEPIA);
       drawText(ctx, hintStr, 3 + padX, hy + padY + fMain + 2.8, CPC.INK_BROWN, null, hintFont);
     }
@@ -32761,9 +32770,9 @@ const G8C1_FORT_CACHE_VER = 6;
 function getBattleHudFreeRect() {
   const hs = getHudScale();
   const compact = hs < 0.75;
-  const fStat = getHudFontSize(5.8, hs);
-  const fHint = getHudFontSize(5.6, hs);
-  const padY = Math.max(1.4, 2.5 * hs);
+  const fStat = getHudFontSize(8.2, hs);
+  const fHint = getHudFontSize(7.8, hs);
+  const padY = Math.max(1.6, 2.8 * hs);
   const statH = Math.ceil(fStat + padY * 2);
   const relY = 2 + statH + Math.max(1.5, 2.5 * hs);
   const relH = Math.ceil(fHint + padY * 2);
@@ -34860,16 +34869,21 @@ function drawBattleHudUncached(b) {
   const vsB = VIEW_SCALE * sB;
   const pxVB = 1 / vsB;
   const snapB = (v) => Math.round(v * vsB) / vsB;
-  const fStat = getHudFontSize(5.8, hs);
-  const fHint = getHudFontSize(5.6, hs);
-  const padX = Math.max(3, 6 * hs);
-  const padY = Math.max(1.4, 2.5 * hs);
+  const fStatBase = getHudFontSize(8.2, hs);
+  const fHintBase = getHudFontSize(7.8, hs);
+  const padX = Math.max(3.0, 5.6 * hs);
+  const padY = Math.max(1.6, 2.8 * hs);
   const r = Math.max(1.8, 3.5 * hs);
-  const statH = Math.ceil(fStat + padY * 2);
+  const statH = Math.ceil(fStatBase + padY * 2);
   const relY = 2 + statH + Math.max(1.5, 2.5 * hs);
-  const relH = Math.ceil(fHint + padY * 2);
-  const icMultB = 0.76;
+  const relH = Math.ceil(fHintBase + padY * 2);
+  const icMultB = 0.84;
   const icWB = (g10aGetIconSprite("hull", fineB).width / vsB) * icMultB;
+
+  // Safe right x before top-right wind widget
+  const windDialWB = g10aGetWindDialSprite(fineB).width / vsB;
+  const windDialRB = Math.max(11.5 * hs, windDialWB * 0.5);
+  const maxRightX = 320 - 3 - Math.ceil(Math.max(2.5, 5 * hs) * 2 + windDialRB * 2 + Math.max(2.2, 4 * hs) + 18) - 2;
 
   const drawInkWashBar = (bx, by, bw, bh, frac, fillHi, fillLo) => {
     const x0 = snapB(bx), y0 = snapB(by);
@@ -34905,7 +34919,28 @@ function drawBattleHudUncached(b) {
   const pShipStr = getShipTypeName(state.ship.type);
   const pHullStr = `${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}`;
   const pCrewStr = `${t("CREW")}:${state.crew}/${getPlayerMaxCrew()}`;
-  const pW = Math.ceil(padX * 2 + bFlagW + 1.6 + measureTextWidth(ctx, pShipStr, fStat) + 2.2 + icWB + 0.8 + measureTextWidth(ctx, pHullStr, fStat) + 2.2 + icWB + 0.8 + measureTextWidth(ctx, pCrewStr, fStat));
+
+  const eMaxCrew = Math.max(1, b.enemy.maxCrew || b.enemy.crew || 1);
+  const eHeadStr = `${t("ENEMY_SHIP")}: ${getShipTypeName(b.enemy.type)}`;
+  const eHullStr = `${t("HULL")}:${b.enemy.hull}/${b.enemy.maxHull}`;
+  const eCrewStr = `${t("CREW")}:${b.enemy.crew}`;
+
+  const panelGap = Math.max(2, 3.5 * hs);
+  const calcTopW = (fs, shipS, hullS, crewS, isItalic) => (
+    padX * 2 + bFlagW + 1.5 +
+    measureTextWidth(ctx, shipS, fs, isItalic) + 1.8 +
+    icWB + 0.7 + measureTextWidth(ctx, hullS, fs) + 1.8 +
+    icWB + 0.7 + measureTextWidth(ctx, crewS, fs)
+  );
+  let fStat = fStatBase;
+  let totalTopW = calcTopW(fStat, pShipStr, pHullStr, pCrewStr, true) + panelGap + calcTopW(fStat, eHeadStr, eHullStr, eCrewStr, true);
+  const availTopW = maxRightX - 3;
+  if (totalTopW > availTopW) {
+    const fixedTop = (padX * 2 + bFlagW + 1.5 + 1.8 + icWB + 0.7 + 1.8 + icWB + 0.7) * 2 + panelGap;
+    fStat = Math.max(3.65, fStat * ((availTopW - fixedTop) / Math.max(20, totalTopW - fixedTop)));
+  }
+
+  const pW = Math.ceil(calcTopW(fStat, pShipStr, pHullStr, pCrewStr, true));
   drawRoundedPanel(3, 2, pW, statH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
   drawPeriodFlag(3 + padX, 2 + (statH - bFlagH) * 0.5, {
     nationId: state.nation,
@@ -34915,26 +34950,22 @@ function drawBattleHudUncached(b) {
     h: 8,
     outline: true
   });
-  let pxCur = 3 + padX + bFlagW + 1.6;
+  let pxCur = 3 + padX + bFlagW + 1.5;
   const pCy = 2 + statH * 0.5;
-  const pTy = 2 + padY - 0.3;
-  drawText(ctx, pShipStr, pxCur, pTy, CPC.SEPIA, null, fStat, true);
-  pxCur += measureTextWidth(ctx, pShipStr, fStat) + 2.2;
+  const pTy = 2 + (statH - fStat) * 0.5 - 0.3;
+  drawText(ctx, pShipStr, pxCur, pTy, CPC.FADED_RED, null, fStat, true);
+  pxCur += measureTextWidth(ctx, pShipStr, fStat, true) + 1.8;
   drawUiIcon("hull", pxCur + icWB * 0.5, pCy, icMultB);
-  pxCur += icWB + 0.8;
+  pxCur += icWB + 0.7;
   drawText(ctx, pHullStr, pxCur, pTy, CPC.INK_BROWN, null, fStat);
-  pxCur += measureTextWidth(ctx, pHullStr, fStat) + 2.2;
+  pxCur += measureTextWidth(ctx, pHullStr, fStat) + 1.8;
   drawUiIcon("crew", pxCur + icWB * 0.5, pCy, icMultB);
-  pxCur += icWB + 0.8;
+  pxCur += icWB + 0.7;
   drawText(ctx, pCrewStr, pxCur, pTy, CPC.INK_BROWN, null, fStat);
 
-  // Enemy top panel (same style with enemy flag + hull & crew icons)
-  const eMaxCrew = Math.max(1, b.enemy.maxCrew || b.enemy.crew || 1);
-  const eHeadStr = `${t("ENEMY_SHIP")}: ${getShipTypeName(b.enemy.type)}`;
-  const eHullStr = `${t("HULL")}:${b.enemy.hull}/${b.enemy.maxHull}`;
-  const eCrewStr = `${t("CREW")}:${b.enemy.crew}`;
-  const eW = Math.ceil(padX * 2 + bFlagW + 1.6 + measureTextWidth(ctx, eHeadStr, fStat) + 2.2 + icWB + 0.8 + measureTextWidth(ctx, eHullStr, fStat) + 2.2 + icWB + 0.8 + measureTextWidth(ctx, eCrewStr, fStat));
-  const eX = 3 + pW + Math.max(2, 3.5 * hs);
+  // Enemy top panel (enemy ship title in rubric, hull & crew values in near-black dark ink)
+  const eX = 3 + pW + panelGap;
+  const eW = Math.min(Math.max(40, maxRightX - eX), Math.ceil(calcTopW(fStat, eHeadStr, eHullStr, eCrewStr, true)));
   drawRoundedPanel(eX, 2, eW, statH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, hs);
   drawPeriodFlag(eX + padX, 2 + (statH - bFlagH) * 0.5, {
     factionId: b.enemy.faction,
@@ -34944,106 +34975,136 @@ function drawBattleHudUncached(b) {
     h: 8,
     outline: true
   });
-  let exCur = eX + padX + bFlagW + 1.6;
-  drawText(ctx, eHeadStr, exCur, pTy, CPC.FADED_RED, null, fStat);
-  exCur += measureTextWidth(ctx, eHeadStr, fStat) + 2.2;
+  let exCur = eX + padX + bFlagW + 1.5;
+  const eMaxHeadW = Math.max(20, eW - (padX * 2 + bFlagW + 1.5 + 1.8 + icWB + 0.7 + measureTextWidth(ctx, eHullStr, fStat) + 1.8 + icWB + 0.7 + measureTextWidth(ctx, eCrewStr, fStat)));
+  const fitEHead = fitTextEllipsis(ctx, eHeadStr, eMaxHeadW, fStat, true);
+  drawText(ctx, fitEHead, exCur, pTy, CPC.FADED_RED, null, fStat, true);
+  exCur += measureTextWidth(ctx, fitEHead, fStat, true) + 1.8;
   drawUiIcon("hull", exCur + icWB * 0.5, pCy, icMultB);
-  exCur += icWB + 0.8;
-  drawText(ctx, eHullStr, exCur, pTy, CPC.FADED_RED, null, fStat);
-  exCur += measureTextWidth(ctx, eHullStr, fStat) + 2.2;
+  exCur += icWB + 0.7;
+  drawText(ctx, eHullStr, exCur, pTy, CPC.INK_BROWN, null, fStat);
+  exCur += measureTextWidth(ctx, eHullStr, fStat) + 1.8;
   drawUiIcon("crew", exCur + icWB * 0.5, pCy, icMultB);
-  exCur += icWB + 0.8;
-  drawText(ctx, eCrewStr, exCur, pTy, CPC.FADED_RED, null, fStat);
+  exCur += icWB + 0.7;
+  drawText(ctx, eCrewStr, exCur, pTy, CPC.INK_BROWN, null, fStat);
 
-  // 4b. Second top band (at relY, height relH): Player Ship Status Bars (Hull brown, Crew indigo, Sails pale, Reload gold) + Enemy Bars
+  // 4b. Second top band: Ship Status Bars with mid grey-blue linen sails ink & numeric/percent value right of each bar
   const sailFracs = [0, 0.35, 0.70, 1.0];
   const pHullFrac = state.ship.maxHull > 0 ? state.ship.hull / state.ship.maxHull : 0;
   const pCrewFrac = getPlayerMaxCrew() > 0 ? state.crew / getPlayerMaxCrew() : 0;
   const pSailFrac = sailFracs[b.player.sailLevel] || 0;
   const reloadFrac = 1 - Math.min(1, b.player.reloadTimer / b.player.reloadDuration);
 
-  const miniBarW = Math.round(28 * hs);
-  const relBarW = Math.round(34 * hs);
-  const barH = Math.max(3.6, Math.round(7.4 * hs));
-  const canLbl = t("CANNONS_LABEL");
-  const canLblW = measureTextWidth(ctx, canLbl, fHint);
-  const gItem = 2.0;
-  const pBarPanelW = Math.ceil(
-    padX * 2 +
-    (icWB + 0.8 + miniBarW + gItem) * 3 +
-    icWB + 0.8 + canLblW + 1.6 + relBarW
-  );
+  const pValHull = String(state.ship.hull);
+  const pValCrew = String(state.crew);
+  const pValSail = `${Math.round(pSailFrac * 100)}%`;
+  const pValRel  = `${Math.round(reloadFrac * 100)}%`;
+
+  const eHullFrac = b.enemy.maxHull > 0 ? b.enemy.hull / b.enemy.maxHull : 0;
+  const eCrewFrac = Math.min(1, (b.enemy.crew || 0) / eMaxCrew);
+  const eSailFrac = sailFracs[b.enemy.sailLevel] !== undefined ? sailFracs[b.enemy.sailLevel] : 1;
+  const eValHull = String(b.enemy.hull);
+  const eValCrew = String(b.enemy.crew);
+  const eValSail = `${Math.round(eSailFrac * 100)}%`;
+
+  // Mid grey-blue linen ink (PALETTE[227] #6B7796 / PALETTE[225] #525C78) for crisp sails contrast on parchment
+  const sailFillHi = PALETTE[227];
+  const sailFillLo = PALETTE[225];
+
+  let miniBarW = Math.round(22 * hs);
+  let relBarW = Math.round(24 * hs);
+  let eMiniW = Math.round(18 * hs);
+  const barH = Math.max(3.8, Math.round(8.0 * hs));
+  let fBarVal = fHintBase;
+  const valPad = 0.9;
+  const gItem = 1.6;
+
+  const calcBarRowW = (fs, mbW, rbW, emW) => {
+    const pw0 = padX * 2 +
+      (icWB + 0.6 + mbW + valPad) * 3 +
+      measureTextWidth(ctx, pValHull, fs) + gItem +
+      measureTextWidth(ctx, pValCrew, fs) + gItem +
+      measureTextWidth(ctx, pValSail, fs) + gItem +
+      icWB + 0.6 + rbW + valPad + measureTextWidth(ctx, pValRel, fs);
+    const ew0 = padX * 2 +
+      (icWB + 0.6 + emW + valPad) * 3 +
+      measureTextWidth(ctx, eValHull, fs) + gItem +
+      measureTextWidth(ctx, eValCrew, fs) + gItem +
+      measureTextWidth(ctx, eValSail, fs);
+    return { pw0: Math.ceil(pw0), ew0: Math.ceil(ew0) };
+  };
+
+  let barWidths = calcBarRowW(fBarVal, miniBarW, relBarW, eMiniW);
+  if (3 + barWidths.pw0 + 2 + barWidths.ew0 > maxRightX) {
+    miniBarW = Math.max(8, Math.round(18 * hs));
+    relBarW = Math.max(9, Math.round(20 * hs));
+    eMiniW = Math.max(7, Math.round(15 * hs));
+    fBarVal = Math.max(3.55, fBarVal * 0.9);
+    barWidths = calcBarRowW(fBarVal, miniBarW, relBarW, eMiniW);
+  }
+
+  const pBarPanelW = barWidths.pw0;
   drawRoundedPanel(3, relY, pBarPanelW, relH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
 
   let bxCur = 3 + padX;
   const bCy = relY + relH * 0.5;
   const barY = relY + (relH - barH) * 0.5;
-  // Hull (ink-wash brown), Crew (indigo), Sails (pale canvas), Cannons ready/reload (gold leaf)
-  drawUiIcon("hull", bxCur + icWB * 0.5, bCy, icMultB);
-  bxCur += icWB + 0.8;
-  drawInkWashBar(bxCur, barY, miniBarW, barH, pHullFrac, PALETTE[119], PALETTE[116]);
-  bxCur += miniBarW + gItem;
+  const bValTy = relY + (relH - fBarVal) * 0.5 - 0.3;
 
-  drawUiIcon("crew", bxCur + icWB * 0.5, bCy, icMultB);
-  bxCur += icWB + 0.8;
-  drawInkWashBar(bxCur, barY, miniBarW, barH, pCrewFrac, PALETTE[204], CPC.INDIGO_INK);
-  bxCur += miniBarW + gItem;
+  const drawBarWithVal = (xStart, iconName, bW, frac, hi, lo, valStr) => {
+    let x = xStart;
+    drawUiIcon(iconName, x + icWB * 0.5, bCy, icMultB);
+    x += icWB + 0.6;
+    drawInkWashBar(x, barY, bW, barH, frac, hi, lo);
+    x += bW + valPad;
+    drawText(ctx, valStr, x, bValTy, CPC.INK_BROWN, null, fBarVal);
+    return x + measureTextWidth(ctx, valStr, fBarVal) + gItem;
+  };
 
-  drawUiIcon("sail", bxCur + icWB * 0.5, bCy, icMultB);
-  bxCur += icWB + 0.8;
-  drawInkWashBar(bxCur, barY, miniBarW, barH, pSailFrac, PALETTE[59], PALETTE[50]);
-  bxCur += miniBarW + gItem;
+  bxCur = drawBarWithVal(bxCur, "hull",   miniBarW, pHullFrac, PALETTE[119], PALETTE[116], pValHull);
+  bxCur = drawBarWithVal(bxCur, "crew",   miniBarW, pCrewFrac, PALETTE[204], CPC.INDIGO_INK, pValCrew);
+  bxCur = drawBarWithVal(bxCur, "sail",   miniBarW, pSailFrac, sailFillHi,   sailFillLo,   pValSail);
+  drawBarWithVal(bxCur, "cannon", relBarW, reloadFrac, reloadFrac >= 0.99 ? PALETTE[152] : PALETTE[150], CPC.MUTED_GOLD, pValRel);
 
-  drawUiIcon("cannon", bxCur + icWB * 0.5, bCy, icMultB);
-  bxCur += icWB + 0.8;
-  drawText(ctx, canLbl, bxCur, relY + padY - 0.3, CPC.SEPIA, null, fHint);
-  bxCur += canLblW + 1.6;
-  drawInkWashBar(bxCur, barY, relBarW, barH, reloadFrac, reloadFrac >= 0.99 ? PALETTE[152] : PALETTE[150], CPC.MUTED_GOLD);
-
-  // Enemy compact Hull / Crew / Sail bars directly under Enemy panel (or right of player bar panel)
-  const eHullFrac = b.enemy.maxHull > 0 ? b.enemy.hull / b.enemy.maxHull : 0;
-  const eCrewFrac = Math.min(1, (b.enemy.crew || 0) / eMaxCrew);
-  const eSailFrac = sailFracs[b.enemy.sailLevel] !== undefined ? sailFracs[b.enemy.sailLevel] : 1;
-  const eMiniW = Math.round(24 * hs);
-  const eBarPanelW = Math.ceil(padX * 2 + (icWB + 0.8 + eMiniW) * 3 + gItem * 2);
+  // Enemy compact Hull / Crew / Sail bars + numeric/percent values
+  const eBarPanelW = barWidths.ew0;
   const eBarX = Math.max(eX, 3 + pBarPanelW + 2);
-  if (eBarX + eBarPanelW <= 262) {
+  if (eBarX + eBarPanelW <= maxRightX + 2) {
     drawRoundedPanel(eBarX, relY, eBarPanelW, relH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, hs);
     let exB = eBarX + padX;
-    drawUiIcon("hull", exB + icWB * 0.5, bCy, icMultB);
-    exB += icWB + 0.8;
-    drawInkWashBar(exB, barY, eMiniW, barH, eHullFrac, PALETTE[119], PALETTE[116]);
-    exB += eMiniW + gItem;
-    drawUiIcon("crew", exB + icWB * 0.5, bCy, icMultB);
-    exB += icWB + 0.8;
-    drawInkWashBar(exB, barY, eMiniW, barH, eCrewFrac, PALETTE[204], CPC.INDIGO_INK);
-    exB += eMiniW + gItem;
-    drawUiIcon("sail", exB + icWB * 0.5, bCy, icMultB);
-    exB += icWB + 0.8;
-    drawInkWashBar(exB, barY, eMiniW, barH, eSailFrac, PALETTE[59], PALETTE[50]);
+    exB = drawBarWithVal(exB, "hull", eMiniW, eHullFrac, PALETTE[119], PALETTE[116], eValHull);
+    exB = drawBarWithVal(exB, "crew", eMiniW, eCrewFrac, PALETTE[204], CPC.INDIGO_INK, eValCrew);
+    drawBarWithVal(exB, "sail", eMiniW, eSailFrac, sailFillHi, sailFillLo, eValSail);
   }
 
   if (b.sideWarningTimer > 0) {
     const msg = t("SIDE_WARN");
     const warnY = relY + relH + Math.max(1.5, 2.5 * hs);
-    const bw = Math.ceil(icWB + 1.2 + measureTextWidth(ctx, msg, fHint) + padX * 2);
+    const bw = Math.min(maxRightX - 3, Math.ceil(icWB + 1.2 + measureTextWidth(ctx, msg, fHintBase) + padX * 2));
     drawRoundedPanel(3, warnY, bw, relH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, hs);
     drawUiIcon("cannon", 3 + padX + icWB * 0.5, warnY + relH * 0.5, icMultB);
-    drawText(ctx, msg, 3 + padX + icWB + 1.2, warnY + padY - 0.3, CPC.FADED_RED, null, fHint);
+    drawText(ctx, fitTextEllipsis(ctx, msg, bw - padX * 2 - icWB - 1.2, fHintBase), 3 + padX + icWB + 1.2, warnY + (relH - fHintBase) * 0.5 - 0.3, CPC.FADED_RED, null, fHintBase);
   }
 
   // 5. Bottom Battle Controls Panel (bottom-left edge, scaled with CONFIG.HUD_SCALE)
   const btmSailStr = `${t("SAIL")}:${t("SAIL_LEVELS")[b.player.sailLevel]}`;
   const btmRestStr = `  |  ${t("BATTLE_HINT")}`;
-  const btmH = Math.ceil(fHint + padY * 2);
-  const wSailBtm = measureTextWidth(ctx, btmSailStr, fHint);
-  const wRestBtm = measureTextWidth(ctx, btmRestStr, fHint);
+  let fBtm = fHintBase;
+  const maxBtmTextW = 314 - padX * 2 - icWB - 1.0;
+  const rawBtmTextW = measureTextWidth(ctx, btmSailStr + btmRestStr, fBtm);
+  if (rawBtmTextW > maxBtmTextW) {
+    fBtm = Math.max(3.6, fBtm * (maxBtmTextW / rawBtmTextW));
+  }
+  const btmH = Math.ceil(fHintBase + padY * 2);
+  const wSailBtm = measureTextWidth(ctx, btmSailStr, fBtm);
+  const wRestBtm = measureTextWidth(ctx, btmRestStr, fBtm);
   const btmW = Math.min(314, Math.ceil(padX * 2 + icWB + 1.0 + wSailBtm + wRestBtm));
   const btmY = 200 - 2 - btmH;
+  const btmTy = btmY + (btmH - fBtm) * 0.5 - 0.3;
   drawRoundedPanel(3, btmY, btmW, btmH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
   drawUiIcon("sail", 3 + padX + icWB * 0.5, btmY + btmH * 0.5, icMultB);
-  drawText(ctx, btmSailStr, 3 + padX + icWB + 1.0, btmY + padY - 0.3, CPC.SEPIA, null, fHint);
-  drawText(ctx, btmRestStr, 3 + padX + icWB + 1.0 + wSailBtm, btmY + padY - 0.3, CPC.INK_BROWN, null, fHint);
+  drawText(ctx, btmSailStr, 3 + padX + icWB + 1.0, btmTy, CPC.INK_BROWN, null, fBtm);
+  drawText(ctx, btmRestStr, 3 + padX + icWB + 1.0 + wSailBtm, btmTy, CPC.INK_BROWN, null, fBtm);
 }
 
 // Paper stamina panel with captain label, small faction flag and ink-framed stamina bar with 25% ticks.

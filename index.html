@@ -12815,9 +12815,17 @@ window.addEventListener("keydown", (e) => {
 
   // Require a fresh confirmation press across screens and for each trade.
   const isEnter = code === "Enter" || code === "NumpadEnter";
-  const isToggleKey = code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
+  const isToggleKey = code === "KeyF" || code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
     code === "KeyG" || code === "KeyP" || code === "KeyC" || code === "KeyV" || code === "KeyK" || code === "KeyJ" || code === "KeyI" || code === "KeyT" || code === "F2" || code === "Escape";
   if (e.repeat && (isEnter || code === "Space" || isToggleKey)) return;
+
+  // Global Fine / Retro graphics mode toggle (plain F everywhere except G8c2 sneak viewer where Tab/F previews captain gender and Shift+R switches mode)
+  if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey &&
+      !(window.location.hash === "#debug" && G8C2_VIEWER_STATE.open) &&
+      (code === "KeyF" || k === "f" || k === "φ")) {
+    toggleGfxMode();
+    return;
+  }
 
   // G8c2 sneak-in debug viewer (#debug Shift+I opens/closes; inside viewer Shift+R toggles Fine/Retro, C cycles cone level, 0-9 sets meter, Esc closes)
   if (window.location.hash === "#debug" && G8C2_VIEWER_STATE.open) {
@@ -13043,8 +13051,7 @@ window.addEventListener("keydown", (e) => {
   }
 
   // Pause toggle (P)
-  if (!e.shiftKey && (code === "KeyP" || k === "p" || k === "π") &&
-      window.location.hash !== "#debug") {
+  if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (code === "KeyP" || k === "p" || k === "π")) {
     if (state.paused) {
       togglePause();
       return;
@@ -13424,7 +13431,7 @@ window.addEventListener("keydown", (e) => {
       if (grantTreasureMap({ fake: true, source: "debug" })) {
         playBeep(600, 0.06);
       }
-    } else if (code === "KeyP" && !e.shiftKey) {
+    } else if (code === "KeyY" && e.shiftKey) {
       state.debugPortIndex = (state.debugPortIndex + 1) % PORTS.length;
       const p = PORTS[state.debugPortIndex];
       state.ship.x = p.seaX;
@@ -13480,7 +13487,7 @@ window.addEventListener("keydown", (e) => {
       }
     } else if (code === "KeyF" && e.shiftKey) {
       startDuel();
-    } else if (code === "KeyF" && !e.shiftKey) {
+    } else if (code === "KeyZ" && e.shiftKey) {
       if (state.aiShips.length > 0) {
         openEncounterScreen(state.aiShips[0]);
       }

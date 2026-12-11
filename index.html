@@ -27230,10 +27230,12 @@ function g9bInMajorRange(lon, lat) {
 }
 
 // Render warm land, coastal-band-only stipple, sea-side shore strokes, rivers, terrain mountains/trees & 1 px/2 px coast
-// tier: "detail" (512x512 chart/local tiles), "basin" (1600px basin chart), "coastMm" (native coast-zoom minimap)
+// tier: "detail" (512x512 chart tiles), "basin" (1600px basin chart), "coastMm" (native coast-zoom minimap), "miniMm" (native local/region/basin minimap: 1 px ink coast, warm land, 1 sea-side stroke)
 function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo, tier, yStartOpt, yEndOpt, doOverlayOpt) {
   const isDetail = tier === "detail";
   const isCoastMm = tier === "coastMm";
+  const isMiniMm = tier === "miniMm";
+  const isAnyMm = isCoastMm || isMiniMm;
   const yStart = yStartOpt !== undefined ? yStartOpt : 0;
   const yEnd = yEndOpt !== undefined ? yEndOpt : ph;
   const doOverlay = doOverlayOpt !== undefined ? doOverlayOpt : true;
@@ -27252,7 +27254,7 @@ function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo,
   };
 
   // Prebuilt lookup tables for coastal stipple falloff & sea shore bands eliminate per-pixel divisions/loops
-  const off3 = isDetail ? [9, 18, 27] : (isCoastMm ? [6, 12] : [6, 12, 18]);
+  const off3 = isDetail ? [9, 18, 27] : (isMiniMm ? [6] : (isCoastMm ? [6, 12] : [6, 12, 18]));
   const nSeaBands = off3.length;
   const tol3 = isDetail ? 3 : 2;
   const stippleBand3 = isDetail ? 24 : 0; // 8 px detail only; no stipple at basin or any minimap zoom
@@ -27297,10 +27299,14 @@ function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo,
         const b = seaBandLut[d3];
         if (b >= 0) {
           const gx = gxBase + x;
-          const keep = b === 0 ? ((gx + gy) & 3) !== 0
-            : (b === 1 ? ((gx * 3 + gy) & 7) > 2 : ((gx + gy * 3) & 7) > 4);
-          if (keep) {
-            u32[idx] = b === 0 ? cSepia : (b === 1 ? (((gx + gy) & 1) ? cSepia : cMid) : (((gx + gy) & 3) ? cMid : cSepia));
+          if (isMiniMm) {
+            if (((gx + gy) & 1) === 0) u32[idx] = cMid;
+          } else {
+            const keep = b === 0 ? ((gx + gy) & 3) !== 0
+              : (b === 1 ? ((gx * 3 + gy) & 7) > 2 : ((gx + gy * 3) & 7) > 4);
+            if (keep) {
+              u32[idx] = b === 0 ? cSepia : (b === 1 ? (((gx + gy) & 1) ? cSepia : cMid) : (((gx + gy) & 3) ? cMid : cSepia));
+            }
           }
         }
       }
@@ -27308,31 +27314,33 @@ function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo,
   }
 
   if (!doOverlay) return;
-  // 2) Rivers as thin blue-grey ink lines (clipped to land so mouths meet the coast cleanly)
-  const wxMin = oxWorld - 30, wxMax = oxWorld + pw / pxPerWorld + 30;
-  const wyMin = oyWorld - 30, wyMax = oyWorld + ph / pxPerWorld + 30;
-  for (let r = 0; r < RIVER_LINES.length; r++) {
-    const rv = RIVER_LINES[r];
-    if (rv.maxX < wxMin || rv.minX > wxMax || rv.maxY < wyMin || rv.minY > wyMax) continue;
-    const pts = rv.points;
-    for (let j = 0; j < pts.length - 1; j++) {
-      if (rv.segDists && rv.segDists[j] > rv.seaBelowDist) break;
-      const x0 = (pts[j][0] - oxWorld) * pxPerWorld;
-      const y0 = (pts[j][1] - oyWorld) * pxPerWorld;
-      const x1 = (pts[j + 1][0] - oxWorld) * pxPerWorld;
-      const y1 = (pts[j + 1][1] - oyWorld) * pxPerWorld;
-      g9bPlotLine(u32, pw, ph, x0, y0, x1, y1, cRiv1, isDetail, 0);
-      if (!isDetail) {
-        // Keep rivers clearly legible at basin zoom (1.5 px two-tone blue-grey ink)
-        g9bPlotLine(u32, pw, ph, x0 + 0.6, y0 + 0.6, x1 + 0.6, y1 + 0.6, cRiv2, false, 2);
-      } else {
-        g9bPlotLine(u32, pw, ph, x0, y0, x1, y1, cRiv2, false, 0);
+  // 2) Rivers as thin blue-grey ink lines (skip in tiny Retro region/basin minimaps where 50x54 px cannot resolve rivers cleanly)
+  if (!(isMiniMm && pxPerWorld < 0.012)) {
+    const wxMin = oxWorld - 30, wxMax = oxWorld + pw / pxPerWorld + 30;
+    const wyMin = oyWorld - 30, wyMax = oyWorld + ph / pxPerWorld + 30;
+    for (let r = 0; r < RIVER_LINES.length; r++) {
+      const rv = RIVER_LINES[r];
+      if (rv.maxX < wxMin || rv.minX > wxMax || rv.maxY < wyMin || rv.minY > wyMax) continue;
+      const pts = rv.points;
+      for (let j = 0; j < pts.length - 1; j++) {
+        if (rv.segDists && rv.segDists[j] > rv.seaBelowDist) break;
+        const x0 = (pts[j][0] - oxWorld) * pxPerWorld;
+        const y0 = (pts[j][1] - oyWorld) * pxPerWorld;
+        const x1 = (pts[j + 1][0] - oxWorld) * pxPerWorld;
+        const y1 = (pts[j + 1][1] - oyWorld) * pxPerWorld;
+        g9bPlotLine(u32, pw, ph, x0, y0, x1, y1, cRiv1, isDetail, 0);
+        if (!isDetail && !isAnyMm) {
+          // Keep rivers clearly legible at basin chart zoom (1.5 px two-tone blue-grey ink)
+          g9bPlotLine(u32, pw, ph, x0 + 0.6, y0 + 0.6, x1 + 0.6, y1 + 0.6, cRiv2, false, 2);
+        } else if (isDetail) {
+          g9bPlotLine(u32, pw, ph, x0, y0, x1, y1, cRiv2, false, 0);
+        }
       }
     }
   }
 
   // 3) Terrain-driven mountains (clusters of 2-5 with gaps on real mountain/hill relief) & sparse forest tree clumps
-  if (!isCoastMm && TERRAIN && TERRAIN.cells) {
+  if (!isAnyMm && TERRAIN && TERRAIN.cells) {
     const tw = TERRAIN.w, th = TERRAIN.h, cells = TERRAIN.cells;
     const nw = worldToLonLat(oxWorld, oyWorld);
     const se = worldToLonLat(oxWorld + pw / pxPerWorld, oyWorld + ph / pxPerWorld);
@@ -28062,7 +28070,8 @@ let minimapCropCanvas = null;
 let minimapCropCtx = null;
 let minimapCropKey = "";
 
-// Direct vector bake for coast-zoom minimap (~1.5x view margin; rebuilt only when ship moves > 1/4 view or zoom/mode changes)
+// Direct vector bake at native minimap pixel size (~1.5x view margin; rebuilt only when ship moves > 1/4 view or zoom/mode changes).
+// Used for coast & local in Fine, and for all 4 zooms in Retro so Retro minimap has clean 1 px ink coasts & 1 sea-side stroke with zero downscale staircases!
 let minimapCoastCanvas = null;
 let minimapCoastKey = "";
 let minimapCoastAnchorX = -1e9;
@@ -28070,13 +28079,14 @@ let minimapCoastAnchorY = -1e9;
 let minimapCoastWWorld = 1;
 let minimapCoastHWorld = 1;
 
-function g9bGetMinimapCoastBake(cw, ch, vc) {
-  const marginMul = 1.5;
+function g9bGetMinimapCoastBake(cw, ch, vc, zoom = "coast", fine = true) {
+  const isBasin = zoom === "basin";
+  const marginMul = isBasin ? 1.08 : 1.5;
   const bw = Math.max(24, Math.round(cw * marginMul));
   const bh = Math.max(24, Math.round(ch * marginMul));
   const wWorld = vc.w * marginMul;
   const hWorld = vc.h * marginMul;
-  const key = `${bw}|${bh}`;
+  const key = `${bw}|${bh}|${zoom}|${fine ? 1 : 0}`;
   const movedFar = Math.abs(vc.cx - minimapCoastAnchorX) > vc.w * 0.24 ||
                    Math.abs(vc.cy - minimapCoastAnchorY) > vc.h * 0.24;
   if (!minimapCoastCanvas || minimapCoastKey !== key || movedFar) {
@@ -28098,10 +28108,25 @@ function g9bGetMinimapCoastBake(cw, ch, vc) {
     const img = cc.createImageData(bw, bh);
     const u32 = new Uint32Array(img.data.buffer);
     g9bFillPortolanPaper(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, false, false);
-    g9bDrawRhumbNetwork(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
-    const geo = g9bBuildLandAndCoastRegion(bw, bh, oxWorld, oyWorld, pxPerWorld, true);
+    // Skip rhumb spiderweb in tiny Retro wide minimaps (50x54 px) so sea stays clean instead of scattered dots
+    if (fine || zoom === "coast" || zoom === "local") {
+      g9bDrawRhumbNetwork(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
+    }
+    const useChaikin = zoom === "coast";
+    const geo = g9bBuildLandAndCoastRegion(bw, bh, oxWorld, oyWorld, pxPerWorld, useChaikin);
     if (geo.hasPolys) {
-      g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, "coastMm");
+      g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, zoom === "coast" ? "coastMm" : "miniMm");
+    }
+    // Add crisp 1 px continuous ink coast pass for sub-pixel islands/peninsulas at local/region/basin scales
+    if (zoom !== "coast") {
+      const chains = g9bBuildCoastOnlyChains(oxWorld, oyWorld, bw, bh, pxPerWorld);
+      const cDark = GFX_PALETTE_U32[251];
+      for (let k = 0; k < chains.length; k++) {
+        const r = chains[k];
+        for (let i = 0; i + 2 < r.length; i += 2) {
+          g9bPlotLine(u32, bw, bh, r[i], r[i + 1], r[i + 2], r[i + 3], cDark, false, 0);
+        }
+      }
     }
     cc.putImageData(img, 0, 0);
     const dt = performance.now() - t0;
@@ -28135,44 +28160,30 @@ function drawMinimap() {
   ctx.clip();
 
   const zoom = getMinimapZoomLevel();
+  const fine = s >= 1;
   const isCoast = zoom === "coast";
-  const useDetail = zoom === "local";
+  // Bake coast & local directly at native minimap pixel size in Fine, and bake ALL 4 zooms directly at Retro native size
+  // so neither local zoom nor Retro minimap ever downscales 512px detail tiles or 1600px basin cache into broken dots/staircases!
+  const useNativeBake = isCoast || zoom === "local" || !fine;
   const vc = getMinimapViewCenter(mw, mh);
   const size = { w: vc.w, h: vc.h };
   const cw = Math.max(16, Math.round(mw * vs));
   const ch = Math.max(16, Math.round(mh * vs));
-  const qStep = isCoast ? 2.0 : (zoom === "local" ? 0.35 : 0.08);
+  const qStep = cw / size.w;
   const vcQX = Math.round(vc.cx * qStep);
   const vcQY = Math.round(vc.cy * qStep);
   const wx0 = vc.cx - size.w * 0.5;
   const wy0 = vc.cy - size.h * 0.5;
-  const tx0 = Math.max(0, Math.floor(wx0 / G9B_TILE_WORLD));
-  const ty0 = Math.max(0, Math.floor(wy0 / G9B_TILE_WORLD));
-  const maxTX = Math.ceil(WORLD.WIDTH / G9B_TILE_WORLD) - 1;
-  const maxTY = Math.ceil(WORLD.HEIGHT / G9B_TILE_WORLD) - 1;
-  const tx1 = Math.min(maxTX, Math.floor((wx0 + size.w) / G9B_TILE_WORLD));
-  const ty1 = Math.min(maxTY, Math.floor((wy0 + size.h) / G9B_TILE_WORLD));
 
-  let readyMask = 0;
-  if (useDetail) {
-    let bit = 0;
-    const nowMs = performance.now();
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) {
-        if (g9bGetDetailTile(tx, ty, true, nowMs)) readyMask |= (1 << bit);
-        bit++;
-      }
-    }
-  }
   const terrainReady = !!(TERRAIN && TERRAIN.cells && !TERRAIN.loading);
   const chartWarm = !!(chartCacheCanvas && (chartCacheTerrainReady || !terrainReady));
-  const coastSpr = isCoast ? g9bGetMinimapCoastBake(cw, ch, vc) : null;
-  const cache = isCoast ? null : (chartWarm ? chartCacheCanvas : null);
-  if (!isCoast && !chartWarm) {
+  const coastSpr = useNativeBake ? g9bGetMinimapCoastBake(cw, ch, vc, zoom, fine) : null;
+  const cache = useNativeBake ? null : (chartWarm ? chartCacheCanvas : null);
+  if (!useNativeBake && !chartWarm) {
     stepChartCachePrebake(4.0);
   }
   const terrainFlag = terrainReadyFlag();
-  const cropKey = `${cw}|${ch}|${zoom}|${vcQX}|${vcQY}|${readyMask}|${terrainFlag}|${chartWarm ? 1 : 0}|${minimapCoastAnchorX}|${minimapCoastAnchorY}`;
+  const cropKey = `${cw}|${ch}|${zoom}|${fine ? 1 : 0}|${vcQX}|${vcQY}|${terrainFlag}|${chartWarm ? 1 : 0}|${minimapCoastAnchorX}|${minimapCoastAnchorY}`;
   if (!minimapCropCanvas || minimapCropCanvas.width !== cw || minimapCropCanvas.height !== ch) {
     minimapCropCanvas = document.createElement("canvas");
     minimapCropCanvas.width = cw;
@@ -28186,14 +28197,14 @@ function drawMinimap() {
     const mSheets = g9bGetNativeMottleSheets(cw, ch, zoom === "basin", wx0, wy0, cw / size.w);
     // 1) Native 1 px Bayer mottled parchment sea sheet (zero scaled checkerboard blocks!)
     minimapCropCtx.drawImage(mSheets.sea, 0, 0);
-    if (isCoast && coastSpr) {
+    if (useNativeBake && coastSpr) {
       const bOx = minimapCoastAnchorX - minimapCoastWWorld * 0.5;
       const bOy = minimapCoastAnchorY - minimapCoastHWorld * 0.5;
       const sx = ((wx0 - bOx) / minimapCoastWWorld) * coastSpr.width;
       const sy = ((wy0 - bOy) / minimapCoastHWorld) * coastSpr.height;
       minimapCropCtx.drawImage(coastSpr, Math.round(sx), Math.round(sy), cw, ch, 0, 0, cw, ch);
     } else if (cache) {
-      // 2) Basin tier base (transparent sea lets native 1 px paper show through)
+      // 2) Basin tier base (transparent sea lets native 1 px paper show through) for Fine region/basin
       const sx0 = (wx0 / WORLD.WIDTH) * cache.width;
       const sy0 = (wy0 / WORLD.HEIGHT) * cache.height;
       const sw = (size.w / WORLD.WIDTH) * cache.width;
@@ -28207,30 +28218,11 @@ function drawMinimap() {
           ((cx1 - cx0) / sw) * cw, ((cy1 - cy0) / sh) * ch
         );
       }
-      // 3) Detail tiles on top for local zoom (replace covered area on sea sheet first so basin lines don't double under transparent tile sea)
-      if (useDetail) {
-        for (let ty = ty0; ty <= ty1; ty++) {
-          for (let tx = tx0; tx <= tx1; tx++) {
-            const tEntry = g9bGetDetailTile(tx, ty, false, 0);
-            if (!tEntry) continue;
-            const dx = Math.round(((tx * G9B_TILE_WORLD - wx0) / size.w) * cw);
-            const dy = Math.round(((ty * G9B_TILE_WORLD - wy0) / size.h) * ch);
-            const dw = Math.round((G9B_TILE_WORLD / size.w) * cw);
-            const dh = Math.round((G9B_TILE_WORLD / size.h) * ch);
-            const sxm = Math.max(0, dx), sym = Math.max(0, dy);
-            const swm = Math.min(cw, dx + dw) - sxm, shm = Math.min(ch, dy + dh) - sym;
-            if (swm > 0 && shm > 0) minimapCropCtx.drawImage(mSheets.sea, sxm, sym, swm, shm, sxm, sym, swm, shm);
-            minimapCropCtx.drawImage(tEntry.canvas, dx, dy, dw, dh);
-          }
-        }
-      }
-    }
-    // 4) Solid 1 px ink coast at native minimap resolution (cache/tiles are heavily downscaled at local/region/basin)
-    if (!isCoast) {
+      // 3) Solid 1 px ink coast at native minimap resolution for Fine region/basin
       const ov = g9bGetCoastOverlay(cw, ch, wx0, wy0, cw / size.w);
       minimapCropCtx.drawImage(ov, 0, 0);
     }
-    // 5) Sparse 1 px native Bayer warm grain overlay
+    // 4) Sparse 1 px native Bayer warm grain overlay
     minimapCropCtx.drawImage(mSheets.overlay, 0, 0);
   }
   const prevSm = ctx.imageSmoothingEnabled;

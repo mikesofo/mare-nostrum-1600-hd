@@ -41988,7 +41988,7 @@ function bakeG8bPlayerDeckLayer(u32, pw, ph, sc, fine, st) {
       drawBoxU(oxU - 2.5, railTopU - 2.5, 5, 3.5, 122, 116, out, false, false);
     }
   } else {
-    // Small open boat: water visible right below thin gunwale (y = 228..236 u), low planked inner hull & curved ribs!
+    // Small open boat: water visible right below prominent timber gunwale, oar ports/rowlocks, inner frames & hanging knees!
     for (let wy = railTopU - 8; wy < railTopU; wy++) {
       const wc = st.phase === "night" ? 216 : (wy < railTopU - 4 ? 18 : 16);
       fillRectPx(0, wy * sc, pw, sc, wc);
@@ -41999,20 +41999,29 @@ function bakeG8bPlayerDeckLayer(u32, pw, ph, sc, fine, st) {
     drawLine1Px(topLU * sc, (railTopU + 9) * sc, topRU * sc, (railTopU + 9) * sc, 112);
     drawLine1Px(topLU * sc, (railTopU + 14) * sc, topRU * sc, (railTopU + 14) * sc, 112);
     // Visible ribs (frames) rising up the open hull side to the gunwale
-    for (let rxU = topLU + 16; rxU <= topRU - 16; rxU += 26) {
-      drawBoxU(rxU - 2.2, railTopU + 3, 4.4, deckTopU - railTopU - 1, 115, 113, out, false, false);
+    for (let rxU = topLU + 16; rxU <= topRU - 16; rxU += 24) {
+      drawBoxU(rxU - 2.0, railTopU + 4, 4.0, deckTopU - railTopU - 2, 115, 113, out, false, false);
     }
-    // Thin gunwale caprail (no balusters!) + golden reed bundle on Chaika
+    // Prominent gunwale inwale + caprail (+ golden reed bundle strapped along outer gunwale on Chaika)
     if (st.playerLook === "chaika") {
-      drawBoxU(topLU - 3, railTopU - 1, topRU - topLU + 6, 5.5, 59, 55, out, fine, false);
-      for (let sxU = topLU + 18; sxU <= topRU - 18; sxU += 28) fillRectPx(sxU * sc, (railTopU - 1) * sc, 2.5 * sc, 6 * sc, out);
+      drawBoxU(topLU - 3, railTopU - 2, topRU - topLU + 6, 5.2, 59, 55, out, fine, false);
+      for (let sxU = topLU + 18; sxU <= topRU - 18; sxU += 28) fillRectPx(sxU * sc, (railTopU - 2) * sc, 2.5 * sc, 5.5 * sc, out);
+      drawBoxU(topLU - 2, railTopU + 2.5, topRU - topLU + 4, 3.8, 123, 117, out, false, false);
     } else {
-      drawBoxU(topLU - 3, railTopU, topRU - topLU + 6, 3.8, 123, 117, out, false, false);
+      drawBoxU(topLU - 3, railTopU - 1, topRU - topLU + 6, 5.2, 123, 117, out, false, false);
+      fillRectPx(topLU * sc, railTopU * sc, (topRU - topLU) * sc, sc, 125);
+    }
+    // Oar ports / rowlock notches with tholepins spaced along the gunwale
+    for (let oxU = topLU + 40; oxU <= topRU - 40; oxU += 48) {
+      drawBoxU(oxU - 4.5, railTopU + 1.5, 9, 4.5, 216, out, out, false, false);
+      drawBoxU(oxU - 6, railTopU - 3, 2.5, 4.5, 122, 115, out, false, false);
+      drawBoxU(oxU + 3.5, railTopU - 3, 2.5, 4.5, 122, 115, out, false, false);
     }
   }
 
   // 3) Perspective deck floor on the u-grid (y = deckTopU .. deckBotU, true 2x2 VGA pixel art!)
-  const plankTopWU = fam === "small" ? 40 : 22.5;
+  // Small boats use planks half as wide as round ships (11.25 u vs 22.5 u)!
+  const plankTopWU = fam === "small" ? 11.25 : 22.5;
   for (let uy = deckTopU; uy <= deckBotU; uy++) {
     const tf = (uy - deckTopU) / Math.max(1, deckBotU - deckTopU);
     const rowLU = Math.max(0, Math.round(topLU + (botLU - topLU) * tf));
@@ -42022,15 +42031,15 @@ function bakeG8bPlayerDeckLayer(u32, pw, ph, sc, fine, st) {
       const topUX = vpU + (ux - vpU) / Math.max(0.2, sAtY);
       const pIdx = Math.floor((topUX - vpU) / plankTopWU);
       const frac = ((topUX - vpU) / plankTopWU) - pIdx;
-      const seamW = fam === "small" ? 0.085 : 0.045;
+      const seamW = fam === "small" ? 0.105 : 0.045;
       let col;
       if (fam === "galley") {
         // Dark recessed rowing wells on both sides; central raised corsia drawn cleanly on top below
         col = frac < 0.055 ? 112 : (((pIdx & 1) === 0) ? 115 : 114);
       } else if (frac < seamW) {
         col = fam === "small" ? 112 : 114;
-      } else if (frac < seamW + 0.05) {
-        col = 123;
+      } else if (frac < seamW + (fam === "small" ? 0.08 : 0.05)) {
+        col = fam === "small" ? 122 : 123;
       } else {
         const tones = fam === "small" ? [118, 116, 119, 115] : [120, 121, 119, 121];
         col = tones[((pIdx % 4) + 4) % 4];
@@ -42116,8 +42125,13 @@ function bakeG8bPlayerDeckLayer(u32, pw, ph, sc, fine, st) {
         setPx((cx - hw) * sc, uy * sc, out);
         setPx((cx + hw) * sc, uy * sc, out);
       }
-      // Curved lodging knee brackets bolting thwart to gunwale
-      drawBoxU(txTop - 11, deckTopU - 2, 22, 5, 116, 113, out, false, false);
+      // Curved hanging & lodging knee brackets bolting thwart to gunwale
+      drawBoxU(txTop - 12, deckTopU - 3, 24, 5.5, 117, 113, out, false, false);
+      drawBoxU(txTop - 4.5, railTopU + 4, 9, deckTopU - railTopU - 5, 118, 114, out, false, false);
+      if (fine) {
+        fillRectPx((txTop - 3) * sc, (railTopU + 6) * sc, 2 * sc, 2 * sc, 218); // iron bolt heads
+        fillRectPx((txTop + 1.5) * sc, (railTopU + 6) * sc, 2 * sc, 2 * sc, 218);
+      }
     }
     // Two long wooden oars + blades stowed neatly along the inside of the gunwale!
     drawBoxU(52, deckTopU + 2, 212, 4, 123, 117, out, false, false);

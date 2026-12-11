@@ -48984,28 +48984,32 @@ function getG8c2GuardSprite(culture, dir, frameCode, seedIdx, modeName) {
   return can;
 }
 
-// Guard lantern light pool + subtle dithered warm sight cone (cached by dir + length/width tier + mode)
-// Drawn UNDER character sprites; 1 px 8x8 Bayer, amber near guard fading to dull gold at the tip.
-function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName, alertState) {
+// Guard lantern light pool + warm amber Bayer-stippled sight cone (cached by dir + length/width + mode + visName)
+// Drawn UNDER character sprites with opaque PALETTE pixels (zero globalAlpha blending -> zero muddy grey-olive!).
+// At "hardest": no cone, only the guard's personal lantern ring (2 dithered rings, radius ~1.5 tiles).
+function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName, alertState, visName = "easy") {
   const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
-  const d = (dir | 0) & 3; // 0=N, 1=E, 2=S, 3=W
-  const lenQ = Math.max(20, Math.min(80, Math.round(lenTiles * 2) * 5)); // quantized 0.5 tile for high cache hit rate
-  const widQ = Math.max(18, Math.min(50, Math.round(halfWidthDeg)));
+  const vName = G8C2_CONE_VIS[visName] !== undefined ? visName : "easy";
+  const cov = G8C2_CONE_VIS[vName]; // 1.0, 0.6, 0.25, 0 (hardest)
+  const isHardest = cov <= 0;
+  const d = isHardest ? 0 : ((dir | 0) & 3); // 0=N, 1=E, 2=S, 3=W
+  const lenQ = isHardest ? 15 : Math.max(20, Math.min(80, Math.round(lenTiles * 2) * 5));
+  const widQ = isHardest ? 32 : Math.max(18, Math.min(50, Math.round(halfWidthDeg)));
   const alertKey = alertState === "!" ? 2 : (alertState ? 1 : 0);
-  const key = `v3|cone|${mode}|${d}|${lenQ}|${widQ}|${alertKey}`;
+  const key = `v4|cone|${mode}|${vName}|${d}|${lenQ}|${widQ}|${alertKey}`;
   const hit = G8C2_SPRITE_CACHE.get(key);
   if (hit) return hit;
 
   const fine = mode !== "retro";
   const ts = fine ? 16 : 8;
-  const rPool = Math.round(1.85 * ts);
-  const coneLenPx = Math.round((lenQ / 10) * ts);
+  const rPool = Math.round((isHardest ? 1.55 : 1.75) * ts);
+  const coneLenPx = isHardest ? rPool : Math.round((lenQ / 10) * ts);
   const pad = rPool + 2;
   const span = coneLenPx + rPool + 4;
-  const cw = (d === 1 || d === 3) ? (span + pad) : (coneLenPx + pad * 2);
-  const ch = (d === 0 || d === 2) ? (span + pad) : (coneLenPx + pad * 2);
-  const ox = d === 1 ? pad : (d === 3 ? cw - pad : Math.floor(cw * 0.5));
-  const oy = d === 2 ? pad : (d === 0 ? ch - pad : Math.floor(ch * 0.5));
+  const cw = isHardest ? (pad * 2) : ((d === 1 || d === 3) ? (span + pad) : (coneLenPx + pad * 2));
+  const ch = isHardest ? (pad * 2) : ((d === 0 || d === 2) ? (span + pad) : (coneLenPx + pad * 2));
+  const ox = isHardest ? pad : (d === 1 ? pad : (d === 3 ? cw - pad : Math.floor(cw * 0.5)));
+  const oy = isHardest ? pad : (d === 2 ? pad : (d === 0 ? ch - pad : Math.floor(ch * 0.5)));
 
   const can = document.createElement("canvas");
   can.width = cw;
@@ -49017,81 +49021,122 @@ function getG8c2SightConeSprite(dir, lenTiles, halfWidthDeg, modeName, alertStat
   const dirVecX = d === 1 ? 1 : (d === 3 ? -1 : 0);
   const dirVecY = d === 2 ? 1 : (d === 0 ? -1 : 0);
   const cosHalf = Math.cos((widQ * Math.PI) / 180);
-  // Warm amber near guard -> dull gold at the tip (never white/grey); alert tint shifts to dull red
-  const warmRamp = [151, 150, 150, 148, 146];
-  const alertRamp = [134, 134, 133, 253, 253];
+  // Warm amber/gold palette colours (59/154/152/198/58/196) over blue cobbles; alert shifts to warm crimson/orange
+  const warmRamp = [154, 59, 152, 198, 58];
+  const alertRamp = [196, 137, 135, 165, 163];
   const coneRamp = alertState ? alertRamp : warmRamp;
   const halfRad = (widQ * Math.PI) / 180;
 
-  for (let y = 0; y < ch; y++) {
-    const bRow = (y & 7) << 3;
-    const dy = y - oy;
-    for (let x = 0; x < cw; x++) {
-      const dx = x - ox;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 0.5 || dist > coneLenPx) continue;
-
-      // 1) Guard personal lantern pool around feet (unchanged density)
-      let poolStrength = 0;
-      if (dist <= rPool) {
-        const u = dist / rPool;
-        poolStrength = (1 - u) * (1 - u * 0.55) * 0.92;
-      }
-      const pool64 = Math.min(16, Math.round(poolStrength * 17));
-
-      // 2) Directional sight cone: subtle density ~28% near guard -> ~8% at tip
-      let cone64 = 0;
-      let distU = 1;
-      const dot = (dx * dirVecX + dy * dirVecY) / dist;
-      if (dot >= cosHalf) {
-        const angU = (1 - dot) / Math.max(0.04, 1 - cosHalf); // 0 centreline -> 1 edge
-        distU = dist / coneLenPx;                             // 0 guard -> 1 tip
-        const edgeSoft = 1 - angU * angU * 0.42;
-        const coneFrac = Math.max(0, (0.28 - 0.20 * distU) * edgeSoft);
-        cone64 = Math.min(64, Math.round(coneFrac * 64));
-      }
-
-      const dens64 = Math.max(pool64, cone64);
-      if (dens64 > 0 && G8C2_BAYER_8X8[bRow | (x & 7)] < dens64) {
-        const rIdx = cone64 >= pool64
-          ? Math.min(4, Math.floor(distU * 5))
-          : Math.min(4, Math.floor(poolStrength * 5.2));
-        u32[y * cw + x] = GFX_PALETTE_U32[coneRamp[rIdx]];
+  if (isHardest) {
+    // Hardest: no sight cone, only 2 warm dithered lantern rings around the guard (radius ~1.5 tiles)
+    const rInner = 0.92 * ts;
+    const rOuter = 1.50 * ts;
+    const bandHalf = fine ? 2.4 : 1.4;
+    for (let y = 0; y < ch; y++) {
+      const bRow = (y & 7) << 3;
+      const dy = y - oy;
+      for (let x = 0; x < cw; x++) {
+        const dx = x - ox;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1.5 || dist > rOuter + bandHalf) continue;
+        let dens64 = 0;
+        let colIdx = coneRamp[2];
+        const dIn = Math.abs(dist - rInner);
+        const dOut = Math.abs(dist - rOuter);
+        if (dist < rInner - bandHalf) {
+          // Soft warm ambient hint right at the guard's boots
+          dens64 = Math.round((1 - dist / rInner) * 18);
+          colIdx = coneRamp[0];
+        } else if (dIn <= bandHalf) {
+          // Inner dithered ring (~0.92 tiles)
+          dens64 = Math.round((1 - dIn / bandHalf) * 34);
+          colIdx = coneRamp[1];
+        } else if (dOut <= bandHalf) {
+          // Outer dithered ring (~1.5 tiles)
+          dens64 = Math.round((1 - dOut / bandHalf) * 24);
+          colIdx = coneRamp[3];
+        }
+        if (dens64 > 0 && G8C2_BAYER_8X8[bRow | (x & 7)] < dens64) {
+          u32[y * cw + x] = GFX_PALETTE_U32[colIdx];
+        }
       }
     }
-  }
+  } else {
+    for (let y = 0; y < ch; y++) {
+      const bRow = (y & 7) << 3;
+      const dy = y - oy;
+      for (let x = 0; x < cw; x++) {
+        const dx = x - ox;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.5 || dist > Math.max(rPool, coneLenPx)) continue;
 
-  // Dotted edge lines ending exactly on the tip arc; darker amber (red when alerted)
-  const edgeIdx = alertState ? 253 : 148;
-  const baseAng = Math.atan2(dirVecY, dirVecX);
-  const putPx = (x, y, idx) => {
-    if (x >= 0 && x < cw && y >= 0 && y < ch) u32[y * cw + x] = GFX_PALETTE_U32[idx];
-  };
-  const drawSide = (sign) => {
-    const sideAng = baseAng + sign * halfRad;
-    const ex = Math.round(ox + Math.cos(sideAng) * coneLenPx);
-    const ey = Math.round(oy + Math.sin(sideAng) * coneLenPx);
-    let x0 = ox, y0 = oy;
-    const ddx = Math.abs(ex - x0), sx = x0 < ex ? 1 : -1;
-    const ddy = -Math.abs(ey - y0), sy = y0 < ey ? 1 : -1;
-    let err = ddx + ddy;
-    let step = 0;
-    for (let guard = 0; guard < 4096; guard++) {
-      if ((step & 1) === 0) putPx(x0, y0, edgeIdx);
-      step++;
-      if (x0 === ex && y0 === ey) break;
-      const e2 = 2 * err;
-      if (e2 >= ddy) { err += ddy; x0 += sx; }
-      if (e2 <= ddx) { err += ddx; y0 += sy; }
+        // 1) Guard personal lantern pool around feet (warm golden-amber)
+        let pool64 = 0;
+        let poolU = 1;
+        if (dist <= rPool) {
+          poolU = dist / rPool;
+          const poolStrength = (1 - poolU) * (1 - poolU * 0.45) * 0.48;
+          pool64 = Math.min(34, Math.round(poolStrength * 64));
+        }
+
+        // 2) Directional sight cone: denser warm amber stipple scaled by difficulty coverage (cov = 1.0 / 0.6 / 0.25)
+        let cone64 = 0;
+        let distU = 1;
+        if (dist <= coneLenPx) {
+          const dot = (dx * dirVecX + dy * dirVecY) / dist;
+          if (dot >= cosHalf) {
+            const angU = (1 - dot) / Math.max(0.04, 1 - cosHalf); // 0 centreline -> 1 edge
+            distU = dist / coneLenPx;                             // 0 guard -> 1 tip
+            const edgeSoft = 1 - angU * angU * 0.36;
+            const coneFrac = Math.max(0, (0.44 - 0.26 * distU) * edgeSoft * cov);
+            cone64 = Math.min(64, Math.round(coneFrac * 64));
+          }
+        }
+
+        const dens64 = Math.max(pool64, cone64);
+        if (dens64 > 0 && G8C2_BAYER_8X8[bRow | (x & 7)] < dens64) {
+          const rIdx = cone64 >= pool64
+            ? Math.min(4, Math.floor(distU * 4.8))
+            : Math.min(4, Math.floor(poolU * 4.2));
+          u32[y * cw + x] = GFX_PALETTE_U32[coneRamp[rIdx]];
+        }
+      }
     }
-  };
-  drawSide(1);
-  drawSide(-1);
-  const arcStart = baseAng - halfRad, arcEnd = baseAng + halfRad;
-  const arcSteps = Math.max(10, Math.round(coneLenPx * halfRad * 2));
-  for (let i = 0; i <= arcSteps; i += 3) {
-    const a = arcStart + (arcEnd - arcStart) * (i / arcSteps);
-    putPx(Math.round(ox + Math.cos(a) * coneLenPx), Math.round(oy + Math.sin(a) * coneLenPx), edgeIdx);
+
+    // Dotted edge lines ending on the tip arc; warm amber (crimson when alerted), sparser on hard
+    const edgeIdx = alertState ? 165 : 151;
+    const edgeStep = cov >= 0.9 ? 2 : (cov >= 0.5 ? 3 : 5);
+    const baseAng = Math.atan2(dirVecY, dirVecX);
+    const putPx = (x, y, idx) => {
+      if (x >= 0 && x < cw && y >= 0 && y < ch) u32[y * cw + x] = GFX_PALETTE_U32[idx];
+    };
+    const drawSide = (sign) => {
+      const sideAng = baseAng + sign * halfRad;
+      const ex = Math.round(ox + Math.cos(sideAng) * coneLenPx);
+      const ey = Math.round(oy + Math.sin(sideAng) * coneLenPx);
+      let x0 = ox, y0 = oy;
+      const ddx = Math.abs(ex - x0), sx = x0 < ex ? 1 : -1;
+      const ddy = -Math.abs(ey - y0), sy = y0 < ey ? 1 : -1;
+      let err = ddx + ddy;
+      let step = 0;
+      for (let guard = 0; guard < 4096; guard++) {
+        if ((step % edgeStep) === 0) putPx(x0, y0, edgeIdx);
+        step++;
+        if (x0 === ex && y0 === ey) break;
+        const e2 = 2 * err;
+        if (e2 >= ddy) { err += ddy; x0 += sx; }
+        if (e2 <= ddx) { err += ddx; y0 += sy; }
+      }
+    };
+    drawSide(1);
+    drawSide(-1);
+    const arcStart = baseAng - halfRad, arcEnd = baseAng + halfRad;
+    const arcSteps = Math.max(10, Math.round(coneLenPx * halfRad * 2));
+    const arcStride = cov >= 0.9 ? 2 : (cov >= 0.5 ? 3 : 5);
+    for (let i = 0; i <= arcSteps; i += arcStride) {
+      const a = arcStart + (arcEnd - arcStart) * (i / arcSteps);
+      putPx(Math.round(ox + Math.cos(a) * coneLenPx), Math.round(oy + Math.sin(a) * coneLenPx), edgeIdx);
+    }
   }
   c.putImageData(img, 0, 0);
   const out = { can, ox, oy, key };
@@ -49688,15 +49733,10 @@ function drawG8c2SneakViewer() {
       if (tt === G8C2_T_ALLEY) maxTiles = Math.min(maxTiles, 2.8);
     }
     const visName = G8C2_VIEWER_STATE.coneVis || "easy";
-    const vis = G8C2_CONE_VIS[visName] ?? 1;
-    if (vis <= 0) continue;
-    const cone = getG8c2SightConeSprite(g.dir, maxTiles, g.coneWidthDeg || 32, mode, i === alertGuardIdx ? alertKind : null);
+    const cone = getG8c2SightConeSprite(g.dir, maxTiles, g.coneWidthDeg || 32, mode, i === alertGuardIdx ? alertKind : null, visName);
     const maskInfo = getG8c2ConeVisMask(lay, Math.floor(Math.round(g.x * ts) / ts), Math.floor(Math.round(g.y * ts) / ts), g.dir, visName);
     const clipCan = getG8c2ClippedCone(cone, maskInfo, g, ts);
-    const prevAlpha = ctx.globalAlpha;
-    ctx.globalAlpha = prevAlpha * vis;
     ctx.drawImage(clipCan, gx - cone.ox, gy - cone.oy);
-    ctx.globalAlpha = prevAlpha;
   }
 
   // 4) Depth-sorted Y draw of Captain + 6 Guards + overhead "?" / "!" alert icons

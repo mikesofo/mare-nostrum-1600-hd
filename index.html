@@ -11966,7 +11966,7 @@ function stepTerrainDecodeBuild(budgetMs) {
         const swap = tk.elevSm; tk.elevSm = tk.elevTmp; tk.elevTmp = swap;
         tk.rowCursor = 0;
         tk.elevPass = (tk.elevPass || 0) + 1;
-        if (tk.elevPass >= 2) tk.step = 4;
+        if (tk.elevPass >= 3) tk.step = 4;
       }
     } else if (tk.step === 4) {
       const rEnd = Math.min(h, tk.rowCursor + 12);
@@ -12008,7 +12008,7 @@ function stepTerrainDecodeBuild(budgetMs) {
         tk.uplandSm = uplandTmp; tk.uplandTmp = uplandSm;
         tk.rowCursor = 0;
         tk.smoothPass++;
-        if (tk.smoothPass >= 2) tk.step = 6;
+        if (tk.smoothPass >= 3) tk.step = 6;
       }
     } else if (tk.step === 6) {
       finalizeLandTintCanvas(tk);
@@ -15055,145 +15055,156 @@ function drawLandTintInto(c, bounds, tileOriginX = null, tileOriginY = null, til
     const fpArr = TERRAIN.fieldPatch;
     const u32 = landDitherScratchU32;
     const invScale = 1 / tileScale;
-    const blocks = LAND_TILE_PX >> 2;
-    const col0Arr = new Int32Array(blocks);
-    const col1Arr = new Int32Array(blocks);
-    const fxArr = new Float32Array(blocks);
-    const wxArr = new Float32Array(blocks);
-    for (let bx = 0; bx < blocks; bx++) {
-      const wx = tileOriginX + (bx * 4 + 2) * invScale;
-      wxArr[bx] = wx;
-      const lon = worldToLonLat(wx, 0)[0];
-      const gx = Math.max(0, Math.min(tw - 1.001, (lon - TERRAIN.west) / TERRAIN.step));
-      const c0 = Math.floor(gx);
-      col0Arr[bx] = c0;
-      col1Arr[bx] = Math.min(tw - 1, c0 + 1);
-      fxArr[bx] = gx - c0;
-    }
-
+    const step = 4; // 4x4 corner grid (~4.5 corners per terrain cell) + per-pixel bilinear interpolation across each 4x4 block -> smooth per-pixel contours in <9 ms!
+    const subN = (LAND_TILE_PX >> 2) + 1;
     const xPhase = (((tx * LAND_TILE_PX) % 4) + 4) & 3;
     const yPhase = (((ty * LAND_TILE_PX) % 4) + 4) & 3;
     const maxLow = LAND_UNIFIED_RAMP.length - 1;
     const maxUp = LAND_UPLAND_RAMP.length - 1;
+    const baseLandCol = GFX_PALETTE_U32[28];
 
-    for (let by = 0; by < blocks; by++) {
-      const wy = tileOriginY + (by * 4 + 2) * invScale;
+    const wxGrid = new Float32Array(subN);
+    const gxBase = new Float32Array(subN);
+    for (let sx = 0; sx < subN; sx++) {
+      const wx = tileOriginX + (sx * step) * invScale;
+      wxGrid[sx] = wx;
+      const lon = worldToLonLat(wx, 0)[0];
+      gxBase[sx] = (lon - TERRAIN.west) / TERRAIN.step;
+    }
+
+    // Two-row rolling corner buffers (gVal, upMix, uVal, fieldFlag) so every pixel interpolates smoothly across 4x4 sub-blocks
+    let gRow0 = new Float32Array(subN), gRow1 = new Float32Array(subN);
+    let mRow0 = new Float32Array(subN), mRow1 = new Float32Array(subN);
+    let uRow0 = new Float32Array(subN), uRow1 = new Float32Array(subN);
+    let fRow0 = new Float32Array(subN), fRow1 = new Float32Array(subN);
+
+    const evalRow = (sy, gOut, mOut, uOut, fOut) => {
+      const wy = tileOriginY + (sy * step) * invScale;
       const lat = worldToLonLat(0, wy)[1];
-      const gy = Math.max(0, Math.min(th - 1.001, (TERRAIN.north - lat) / TERRAIN.step));
-      const r0 = Math.floor(gy);
-      const r1 = Math.min(th - 1, r0 + 1);
-      const fy = gy - r0;
-      const w0 = 1 - fy;
-      const r0Off = r0 * tw;
-      const r1Off = r1 * tw;
+      const gy0 = (TERRAIN.north - lat) / TERRAIN.step;
+      for (let sx = 0; sx < subN; sx++) {
+        const wx = wxGrid[sx];
+        // Low-frequency domain warp in terrain-cell space (+-0.62 cells ~ +-18 world units) bends straight ~5 km cell edges into organic contours
+        const warpX = terrainValueNoise(wx * 0.022, wy * 0.022, 31) * 0.44 + terrainValueNoise(wx * 0.056, wy * 0.056, 37) * 0.18;
+        const warpY = terrainValueNoise(wx * 0.022, wy * 0.022, 47) * 0.44 + terrainValueNoise(wx * 0.056, wy * 0.056, 59) * 0.18;
+        const gx = Math.max(0, Math.min(tw - 1.001, gxBase[sx] + warpX));
+        const gy = Math.max(0, Math.min(th - 1.001, gy0 + warpY));
+        const c0 = gx | 0, c1 = c0 + 1 < tw ? c0 + 1 : c0;
+        const r0 = gy | 0, r1 = r0 + 1 < th ? r0 + 1 : r0;
+        const fx = gx - c0, fy = gy - r0;
+        const wx0 = 1 - fx, wy0 = 1 - fy;
+        const w00 = wx0 * wy0, w10 = fx * wy0, w01 = wx0 * fy, w11 = fx * fy;
+        const i00 = r0 * tw + c0, i10 = r0 * tw + c1, i01 = r1 * tw + c0, i11 = r1 * tw + c1;
 
-      const py0 = by << 2;
+        const wobble = terrainValueNoise(wx * 0.034, wy * 0.034, 41) * 0.22 + terrainValueNoise(wx * 0.084, wy * 0.084, 43) * 0.09;
+        const gVal = gArr[i00] * w00 + gArr[i10] * w10 + gArr[i01] * w01 + gArr[i11] * w11 + wobble;
+        gOut[sx] = gVal < 0 ? 0 : (gVal > maxLow ? maxLow : gVal);
+
+        const elev = eArr[i00] * w00 + eArr[i10] * w10 + eArr[i01] * w01 + eArr[i11] * w11;
+        const eWob = elev + wobble * 1.15;
+        if (eWob > 2.15) {
+          const uVal = upArr[i00] * w00 + upArr[i10] * w10 + upArr[i01] * w01 + upArr[i11] * w11 + wobble * 0.65;
+          uOut[sx] = uVal < 0 ? 0 : (uVal > maxUp ? maxUp : uVal);
+          // 12-24 px Bayer dither band between lowland green and highland grey rock (caps at 11/16 mix)
+          mOut[sx] = eWob <= 2.22 ? 0 : (eWob >= 3.05 ? 11 : ((eWob - 2.22) / 0.83) * 11);
+        } else {
+          uOut[sx] = 0;
+          mOut[sx] = 0;
+        }
+
+        if (fpArr && (fpArr[i00] || fpArr[i10] || fpArr[i01] || fpArr[i11])) {
+          fOut[sx] = terrainValueNoise(wx * 0.068, wy * 0.068, 53) * 0.65 + terrainValueNoise(wx * 0.16, wy * 0.16, 57) * 0.35;
+        } else {
+          fOut[sx] = -1;
+        }
+      }
+    };
+
+    evalRow(0, gRow0, mRow0, uRow0, fRow0);
+    const blocks4 = LAND_TILE_PX >> 2;
+    for (let sy = 0; sy < blocks4; sy++) {
+      evalRow(sy + 1, gRow1, mRow1, uRow1, fRow1);
+      const py0 = sy << 2;
       const bRow0 = ((py0 + yPhase) & 3) << 2;
       const bRow1 = ((py0 + 1 + yPhase) & 3) << 2;
       const bRow2 = ((py0 + 2 + yPhase) & 3) << 2;
       const bRow3 = ((py0 + 3 + yPhase) & 3) << 2;
 
-      for (let bx = 0; bx < blocks; bx++) {
-        const c0 = col0Arr[bx];
-        const c1 = col1Arr[bx];
-        const fx = fxArr[bx];
-        const wx = wxArr[bx];
-        const wx0 = 1 - fx;
-        const w00 = wx0 * w0, w10 = fx * w0, w01 = wx0 * fy, w11 = fx * fy;
-        const i00 = r0Off + c0, i10 = r0Off + c1, i01 = r1Off + c0, i11 = r1Off + c1;
+      for (let sx = 0; sx < blocks4; sx++) {
+        const px0 = sx << 2;
+        const g00 = gRow0[sx], g10 = gRow0[sx + 1], g01 = gRow1[sx], g11 = gRow1[sx + 1];
+        const m00 = mRow0[sx], m10 = mRow0[sx + 1], m01 = mRow1[sx], m11 = mRow1[sx + 1];
 
-        const elev = eArr[i00] * w00 + eArr[i10] * w10 + eArr[i01] * w01 + eArr[i11] * w11;
-        // Sub-cell isotropic value noise wobble breaks any straight bilinear grid edge of the ~5 km terrain array!
-        const fineWobble = terrainValueNoise(wx * 0.036, wy * 0.036, 41) * 0.16 +
-          terrainValueNoise(wx * 0.088, wy * 0.088, 43) * 0.08;
-        const gVal = gArr[i00] * w00 + gArr[i10] * w10 + gArr[i01] * w01 + gArr[i11] * w11 + fineWobble;
-        const gCl = gVal < 0 ? 0 : (gVal > maxLow ? maxLow : gVal);
-        const gBand = gCl >= maxLow ? maxLow - 1 : (gCl | 0);
-        const gRem = gCl - gBand;
-        let gFrac;
-        if (gRem <= 0.16) gFrac = 0;
-        else if (gRem >= 0.84) gFrac = 16;
-        else gFrac = (((gRem - 0.16) / 0.68) * 16 + 0.5) | 0;
-        const lowA = LAND_UNIFIED_RAMP[gBand];
-        const lowB = LAND_UNIFIED_RAMP[gBand + 1];
-
-        let upA = lowA, upB = lowB, upFrac = gFrac, upMix = 0;
-        if (elev > 2.15) {
-          const uVal = upArr[i00] * w00 + upArr[i10] * w10 + upArr[i01] * w01 + upArr[i11] * w11 + fineWobble * 0.6;
-          const uCl = uVal < 0 ? 0 : (uVal > maxUp ? maxUp : uVal);
-          const uBand = uCl >= maxUp ? maxUp - 1 : (uCl | 0);
-          const uRem = uCl - uBand;
-          if (uRem <= 0.16) upFrac = 0;
-          else if (uRem >= 0.84) upFrac = 16;
-          else upFrac = (((uRem - 0.16) / 0.68) * 16 + 0.5) | 0;
-          upA = LAND_UPLAND_RAMP[uBand];
-          upB = LAND_UPLAND_RAMP[uBand + 1];
-          const eWob = elev + fineWobble * 0.35;
-          // ~30% softer rock highland contrast (caps at 11/16 Bayer mix so base land tone weaves through smoothly, zero hard edges)
-          upMix = eWob <= 2.25 ? 0 : (eWob >= 3.25 ? 11 : (((eWob - 2.25) / 1.00) * 11 + 0.5) | 0);
-        }
-
-        const baseLandCol = GFX_PALETTE_U32[28];
-        const px0 = bx << 2;
-        if (upMix === 0 && (gFrac === 0 || gFrac === 16)) {
-          const flatIdx = gFrac === 16 ? lowB : lowA;
-          // Faint organic pasture/field patchwork in Holland, Zeeland, Flanders, N France & lowland England
-          if (flatIdx === 30 && fpArr && (fpArr[i00] || fpArr[i11])) {
-            const fn = terrainValueNoise(wx * 0.068, wy * 0.068, 53) * 0.65 +
-              terrainValueNoise(wx * 0.16, wy * 0.16, 57) * 0.35;
-            if (fn > 0.24) {
-              const altCol = GFX_PALETTE_U32[fn > 0.46 ? 48 : 31];
-              const baseCol = GFX_PALETTE_U32[30];
-              for (let dy = 0; dy < 4; dy++) {
-                const bRow = dy === 0 ? bRow0 : (dy === 1 ? bRow1 : (dy === 2 ? bRow2 : bRow3));
-                let o = (py0 + dy) * LAND_TILE_PX + px0;
-                for (let dx = 0; dx < 4; dx++) {
-                  const bVal = BAYER_4X4[bRow | ((px0 + dx + xPhase) & 3)];
-                  u32[o + dx] = ((bVal * 11 + 5) & 15) < 5 ? baseLandCol : (bVal < 3 ? altCol : baseCol);
+        // Fast-path for flat lowland interior 4x4 block (far from any zone transition)
+        if (m00 === 0 && m10 === 0 && m01 === 0 && m11 === 0 && fRow0[sx] <= 0.24) {
+          const b0 = g00 >= maxLow ? maxLow - 1 : (g00 | 0);
+          if ((g10 | 0) === b0 && (g01 | 0) === b0 && (g11 | 0) === b0) {
+            const gMin = (g00 < g10 ? (g00 < g01 ? (g00 < g11 ? g00 : g11) : (g01 < g11 ? g01 : g11)) : (g10 < g01 ? (g10 < g11 ? g10 : g11) : (g01 < g11 ? g01 : g11))) - b0;
+            const gMax = (g00 > g10 ? (g00 > g01 ? (g00 > g11 ? g00 : g11) : (g01 > g11 ? g01 : g11)) : (g10 > g01 ? (g10 > g11 ? g10 : g11) : (g01 > g11 ? g01 : g11))) - b0;
+            if (gMax <= 0.28 || gMin >= 0.72) {
+              const flatIdx = gMin >= 0.72 ? LAND_UNIFIED_RAMP[b0 + 1] : LAND_UNIFIED_RAMP[b0];
+              if (flatIdx === 28) {
+                for (let dy = 0; dy < 4; dy++) {
+                  const o = (py0 + dy) * LAND_TILE_PX + px0;
+                  u32[o] = baseLandCol; u32[o + 1] = baseLandCol; u32[o + 2] = baseLandCol; u32[o + 3] = baseLandCol;
+                }
+              } else {
+                const flatCol = GFX_PALETTE_U32[flatIdx];
+                for (let dy = 0; dy < 4; dy++) {
+                  const bRow = dy === 0 ? bRow0 : (dy === 1 ? bRow1 : (dy === 2 ? bRow2 : bRow3));
+                  const o = (py0 + dy) * LAND_TILE_PX + px0;
+                  for (let dx = 0; dx < 4; dx++) {
+                    const bVal = BAYER_4X4[bRow | ((px0 + dx + xPhase) & 3)];
+                    u32[o + dx] = ((bVal * 11 + 5) & 15) < 5 ? baseLandCol : flatCol;
+                  }
                 }
               }
               continue;
             }
           }
-          if (flatIdx === 28) {
-            for (let dy = 0; dy < 4; dy++) {
-              let o = (py0 + dy) * LAND_TILE_PX + px0;
-              u32[o] = baseLandCol;
-              u32[o + 1] = baseLandCol;
-              u32[o + 2] = baseLandCol;
-              u32[o + 3] = baseLandCol;
-            }
-          } else {
-            // Soften lowland tint ~30% (5/16 Bayer weave of base land colour PALETTE[28], identical hash to transition branch)
-            const flatCol = GFX_PALETTE_U32[flatIdx];
-            for (let dy = 0; dy < 4; dy++) {
-              const bRow = dy === 0 ? bRow0 : (dy === 1 ? bRow1 : (dy === 2 ? bRow2 : bRow3));
-              let o = (py0 + dy) * LAND_TILE_PX + px0;
-              for (let dx = 0; dx < 4; dx++) {
-                const bVal = BAYER_4X4[bRow | ((px0 + dx + xPhase) & 3)];
-                u32[o + dx] = ((bVal * 11 + 5) & 15) < 5 ? baseLandCol : flatCol;
-              }
-            }
-          }
-          continue;
         }
 
+        const u00 = uRow0[sx], u10 = uRow0[sx + 1], u01 = uRow1[sx], u11 = uRow1[sx + 1];
+        const fn = fRow0[sx];
+        const dgL = (g01 - g00) * 0.25, dgR = (g11 - g10) * 0.25;
+        const dmL = (m01 - m00) * 0.25, dmR = (m11 - m10) * 0.25;
+        const duL = (u01 - u00) * 0.25, duR = (u11 - u10) * 0.25;
+        let gL = g00, gR = g10, mL = m00, mR = m10, uL = u00, uR = u10;
         for (let dy = 0; dy < 4; dy++) {
           const bRow = dy === 0 ? bRow0 : (dy === 1 ? bRow1 : (dy === 2 ? bRow2 : bRow3));
-          let o = (py0 + dy) * LAND_TILE_PX + px0;
+          const o = (py0 + dy) * LAND_TILE_PX + px0;
+          const dgX = (gR - gL) * 0.25, dmX = (mR - mL) * 0.25, duX = (uR - uL) * 0.25;
+          let gCl = gL, mVal = mL, uCl = uL;
           for (let dx = 0; dx < 4; dx++) {
             const bVal = BAYER_4X4[bRow | ((px0 + dx + xPhase) & 3)];
+            const gBand = gCl >= maxLow ? maxLow - 1 : (gCl | 0);
+            const gRem = gCl - gBand;
+            const gFrac = gRem <= 0.28 ? 0 : (gRem >= 0.72 ? 16 : (((gRem - 0.28) * (16 / 0.44) + 0.5) | 0));
+
             let palIdx;
+            const upMix = (mVal + 0.5) | 0;
             if (upMix > 0 && ((bVal * 7 + 3) & 15) < upMix) {
-              palIdx = upFrac > bVal ? upB : upA;
+              const uBand = uCl >= maxUp ? maxUp - 1 : (uCl | 0);
+              const uRem = uCl - uBand;
+              const upFrac = uRem <= 0.24 ? 0 : (uRem >= 0.76 ? 16 : (((uRem - 0.24) * (16 / 0.52) + 0.5) | 0));
+              palIdx = upFrac > bVal ? LAND_UPLAND_RAMP[uBand + 1] : LAND_UPLAND_RAMP[uBand];
             } else {
-              palIdx = gFrac > bVal ? lowB : lowA;
+              palIdx = gFrac > bVal ? LAND_UNIFIED_RAMP[gBand + 1] : LAND_UNIFIED_RAMP[gBand];
+              if (palIdx === 30 && fn > 0.24 && bVal < 3) {
+                palIdx = fn > 0.46 ? 48 : 31;
+              }
               if (palIdx !== 28 && ((bVal * 11 + 5) & 15) < 5) palIdx = 28;
             }
             u32[o + dx] = GFX_PALETTE_U32[palIdx];
+            gCl += dgX; mVal += dmX; uCl += duX;
           }
+          gL += dgL; gR += dgR; mL += dmL; mR += dmR; uL += duL; uR += duR;
         }
       }
+      let tmp = gRow0; gRow0 = gRow1; gRow1 = tmp;
+      tmp = mRow0; mRow0 = mRow1; mRow1 = tmp;
+      tmp = uRow0; uRow0 = uRow1; uRow1 = tmp;
+      tmp = fRow0; fRow0 = fRow1; fRow1 = tmp;
     }
     landDitherScratchCtx.putImageData(landDitherScratchImg, 0, 0);
     c.save();

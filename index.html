@@ -24121,17 +24121,17 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
       // Holy Roman Empire / Cologne: black double-headed Reichsadler on gold (red tongues/claws at 24x16+)
       fillAll(152);
       if (pw <= 8 || ph <= 5) {
-        // 6x4: compact black double-headed eagle silhouette (wings spread + two heads + tail)
+        // 6x4: compact black double-headed eagle silhouette surrounded by gold
         const ox = Math.max(0, Math.floor((pw - 6) * 0.5));
         const oy = Math.max(0, Math.floor((ph - 4) * 0.5));
         if (ph <= 3) {
           setPx(ox + 1, oy, 218); setPx(ox + 4, oy, 218);
           fillRect(ox + 1, oy + 1, 4, 1, 218);
         } else {
-          setPx(ox + 2, oy, 218); setPx(ox + 3, oy, 218);
-          setPx(ox + 1, oy + 1, 218); setPx(ox + 2, oy + 1, 216); setPx(ox + 3, oy + 1, 216); setPx(ox + 4, oy + 1, 218);
-          setPx(ox + 1, oy + 2, 218); setPx(ox + 2, oy + 2, 218); setPx(ox + 3, oy + 2, 218); setPx(ox + 4, oy + 2, 218);
-          setPx(ox + 2, oy + 3, 218); setPx(ox + 3, oy + 3, 218);
+          setPx(ox + 1, oy, 218); setPx(ox + 4, oy, 218);     // two spread wing/head tips
+          fillRect(ox + 1, oy + 1, 4, 1, 218);                 // solid upper wings & breast
+          setPx(ox + 2, oy + 2, 218); setPx(ox + 3, oy + 2, 218); // central body
+          setPx(ox + 1, oy + 3, 218); setPx(ox + 4, oy + 3, 218); // splayed claws/tail
         }
       } else if (pw <= 15 || ph <= 10) {
         // 12x8: two distinct heads, spread wings, breast & tail in black on gold
@@ -41860,8 +41860,9 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
   } else {
     const rCol = (look === "galley" || look === "galliot") ? 164 : cLit;
     const rShd = (look === "galley" || look === "galliot") ? 160 : cShd;
-    const rEnd = look === "fluyt" ? 404 : Math.min(584, xStn - xBow);
-    drawBoxU(Math.max(-4, xBow), waistTop - 4, rEnd - Math.max(-4, xBow), 6, rCol, rShd, out, false, false);
+    const rx0 = Math.max(-4, xBow);
+    const rW = look === "fluyt" ? (404 - rx0) : Math.min(584, xStn - xBow);
+    drawBoxU(rx0, waistTop - 4, rW, 6, rCol, rShd, out, false, false);
   }
 
   // 3) Ship-family castles, stern, oar ports + raised oars, gunports, crew & flag staff

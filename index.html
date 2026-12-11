@@ -31261,7 +31261,7 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
   }
 
   const outFrames = [null, null];
-  const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
+  const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
   for (let fIdx = 0; fIdx < 2; fIdx++) {
     const fCan = acquireG6BannerCanvas(fIdx === 0 ? key : (key + "|1"), pw, ph);
     const g = fCan.getContext("2d");
@@ -31419,27 +31419,70 @@ let g6BannerRebuildWarned = false;
 let g6BannerLastMode = "";
 let G6_REFLECT_LUT = null;
 let G6_DUSK_RIM_LUT = null;
+let G6_DUSK_BASE_LUT = null;
 
 function ensureG6HarbourLuts() {
-  if (G6_REFLECT_LUT && G6_DUSK_RIM_LUT) return;
+  if (G6_REFLECT_LUT && G6_DUSK_RIM_LUT && G6_DUSK_BASE_LUT) return;
   G6_REFLECT_LUT = new Uint8Array(256);
   G6_DUSK_RIM_LUT = new Uint32Array(256);
+  G6_DUSK_BASE_LUT = new Uint32Array(256);
   const seaRgb = GFX_PALETTE_RGB[17]; // deep harbour blue (#23496A)
   for (let i = 0; i < 256; i++) {
     const rgb = GFX_PALETTE_RGB[i];
+    const r = rgb[0], g = rgb[1], b = rgb[2];
     // Darker shade of object above, blended with harbour water
-    const rr = Math.round(rgb[0] * 0.46 + seaRgb[0] * 0.54);
-    const rg = Math.round(rgb[1] * 0.47 + seaRgb[1] * 0.53);
-    const rb = Math.round(rgb[2] * 0.48 + seaRgb[2] * 0.52);
+    const rr = Math.round(r * 0.46 + seaRgb[0] * 0.54);
+    const rg = Math.round(g * 0.47 + seaRgb[1] * 0.53);
+    const rb = Math.round(b * 0.48 + seaRgb[2] * 0.52);
     G6_REFLECT_LUT[i] = nearestPaletteIndex(rr, rg, rb);
 
-    // 1-shade warm sunset rim for west-facing walls in dusk (1 shade warmer/brighter than dusk wall)
-    const dr = Math.min(255, Math.round(rgb[0] * 0.64 + 255 * 0.36));
-    const dg = Math.min(255, Math.round(rgb[1] * 0.60 + 162 * 0.40));
-    const db = Math.min(255, Math.round(rgb[2] * 0.52 + 98 * 0.48));
+    // Harbour Dusk Base LUT: violet-rose atmospheric shadows & hills, sea reflecting warm amber-violet sky
+    const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+    const isWater = (i >= 16 && i <= 26) || i === 33 || i === 42 || i === 46;
+    let br, bg, bb;
+    if (isWater) {
+      // Harbour sea reflects warm sunset sky (deep violet-indigo depths -> warm rose-amber shimmer)
+      if (i === 42 || i === 46 || i === 26) {
+        br = Math.round(r * 0.34 + 242 * 0.66);
+        bg = Math.round(g * 0.36 + 150 * 0.64);
+        bb = Math.round(b * 0.42 + 126 * 0.58);
+      } else {
+        const w = Math.max(0, Math.min(1, (lum - 0.16) * 2.2));
+        br = Math.round(r * 0.42 + (78 + w * 96) * 0.58);
+        bg = Math.round(g * 0.44 + (50 + w * 46) * 0.56);
+        bb = Math.round(b * 0.56 + (96 + w * 28) * 0.44);
+      }
+    } else if (i >= 225 && i <= 235) {
+      // Far atmospheric hills / hazed silhouettes -> warm dusty rose-violet (never cool overcast grey!)
+      br = Math.round(r * 0.44 + 178 * 0.56);
+      bg = Math.round(g * 0.38 + 104 * 0.62);
+      bb = Math.round(b * 0.48 + 156 * 0.52);
+    } else if (lum > 0.72) {
+      // Lit walls / pale stone (outside west rim): warm sunset rose-apricot glow
+      br = Math.round(r * 0.64 + 244 * 0.36);
+      bg = Math.round(g * 0.54 + 152 * 0.46);
+      bb = Math.round(b * 0.50 + 132 * 0.50);
+    } else {
+      // East-facing shaded walls, roofs, foliage & hills: rich twilight violet shadow
+      const vMix = lum < 0.22 ? 0.30 : 0.44;
+      br = Math.round(r * (1 - vMix) + (116 + lum * 72) * vMix) * 0.86;
+      bg = Math.round(g * (1 - vMix) + (56 + lum * 48) * vMix) * 0.82;
+      bb = Math.round(b * (1 - vMix) + (134 + lum * 56) * vMix) * 0.88;
+    }
+    const baseIdx = nearestPaletteIndex(
+      Math.max(0, Math.min(255, Math.round(br))),
+      Math.max(0, Math.min(255, Math.round(bg))),
+      Math.max(0, Math.min(255, Math.round(bb)))
+    );
+    G6_DUSK_BASE_LUT[i] = GFX_PALETTE_U32[baseIdx];
+
+    // Warm golden-amber sunset light for west-facing walls in dusk
+    const dr = Math.min(255, Math.round(r * 0.52 + 255 * 0.48));
+    const dg = Math.min(255, Math.round(g * 0.48 + 168 * 0.52));
+    const db = Math.min(255, Math.round(b * 0.38 + 86 * 0.62));
     let rimIdx = nearestPaletteIndex(dr, dg, db);
-    if (GFX_PHASE_REMAP_U32.dusk && GFX_PALETTE_U32[rimIdx] === GFX_PHASE_REMAP_U32.dusk[i]) {
-      rimIdx = nearestPaletteIndex(Math.min(255, dr + 18), Math.min(255, dg + 10), Math.max(0, db - 6));
+    if (rimIdx === baseIdx) {
+      rimIdx = nearestPaletteIndex(Math.min(255, dr + 20), Math.min(255, dg + 12), Math.max(0, db - 10));
     }
     G6_DUSK_RIM_LUT[i] = GFX_PALETTE_U32[rimIdx];
   }
@@ -31763,7 +31806,8 @@ function getG6BakedShipFrames(family, dir, flagCols, variant, mode, phase, sc, f
   drawG6SideShipU32(baseU32, sw, baseH, sc, fine, family, dir, [f0, f1], variant);
   const realWlY = baseH - Math.max(2, Math.round(2.0 * sc));
 
-  const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
+  ensureG6HarbourLuts();
+  const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
   const remapVal = (v) => {
     if (!outTbl || v === 0) return v;
     const idx = GFX_U32_TO_IDX.get(v);
@@ -32048,8 +32092,8 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null) {
     }
     strokeRect1Px(x0, y0, w, h, outIdx);
     if (rimMask && warmRim && w >= 4 && h >= 4) {
-      markWestRimPx(x0 + 1, y0 + 1, y0 + h - 1);
-      if (fine && w >= 12) markWestRimPx(x0 + 2, y0 + 1, y0 + h - 1);
+      const westEnd = Math.min(x0 + w - 1, Math.max(x0 + 2, x0 + split));
+      for (let wx = x0 + 1; wx < westEnd; wx++) markWestRimPx(wx, y0 + 1, y0 + h - 1);
     }
   };
   const drawPitchedRoofU = (ux, uy, uw, urh, litIdx, shdIdx, outIdx, overhangU = 0.8) => {
@@ -32113,21 +32157,21 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   const skyH = waterTopPx;
   const ditherH = Math.max(3, sc * 3);
   if (phase === "dusk") {
-    // Warmer dusk: dusty twilight blue -> rose glow -> warm amber horizon (strictly <= 12% warm overall)
-    const b1 = Math.round(skyH * 0.28);
-    const b2 = Math.round(skyH * 0.56);
-    const b3 = Math.round(skyH * 0.875);
-    const b4 = Math.round(skyH * 0.94);
-    const b5 = Math.round(skyH * 0.972);
-    ops.fillRectPx(0, 0, pw, skyH, 201);            // warm sunset amber at horizon
-    ops.fillRectPx(0, 0, pw, b5, 140);              // warm rose-coral band
-    ops.fillBayerRectPx(0, b3, pw, b4 - b3, 230, 140, 6); // rose dusk transition (<= 12% warm overall)
-    ops.fillRectPx(0, 0, pw, b3, 230);              // lavender-slate lower twilight
-    ops.fillRectPx(0, 0, pw, b2, 227);              // dusty dusk blue
-    ops.fillRectPx(0, 0, pw, b1, 225);              // deep slate-indigo zenith
-    ops.fillBayerRectPx(0, b1 - (ditherH >> 1), pw, ditherH, 225, 227, 8);
-    ops.fillBayerRectPx(0, b2 - (ditherH >> 1), pw, ditherH, 227, 230, 8);
-    ops.fillBayerRectPx(0, b5 - Math.max(2, sc), pw, Math.max(2, sc * 2), 140, 201, 8);
+    // Warm sunset sky: deep violet at zenith -> rose-violet -> warm rose-coral -> glowing orange/amber at horizon
+    const b1 = Math.round(skyH * 0.22);
+    const b2 = Math.round(skyH * 0.44);
+    const b3 = Math.round(skyH * 0.66);
+    const b4 = Math.round(skyH * 0.84);
+    ops.fillRectPx(0, 0, pw, skyH, 198);            // warm amber-orange at horizon (#FFBC6E)
+    ops.fillRectPx(0, 0, pw, b4, 139);              // warm sunset coral-orange (#FF966D)
+    ops.fillRectPx(0, 0, pw, b3, 184);              // warm rose-orchid mid-sky (#D55FEA / rose blend)
+    ops.fillRectPx(0, 0, pw, b2, 180);              // rich dusk violet (#7B2296)
+    ops.fillRectPx(0, 0, pw, b1, 178);              // deep twilight violet zenith (#501266)
+    ops.fillBayerRectPx(0, b1 - (ditherH >> 1), pw, ditherH, 178, 180, 8);
+    ops.fillBayerRectPx(0, b2 - (ditherH >> 1), pw, ditherH, 180, 184, 8);
+    ops.fillBayerRectPx(0, b3 - (ditherH >> 1), pw, ditherH * 2, 184, 139, 9);
+    ops.fillBayerRectPx(0, b4 - (ditherH >> 1), pw, ditherH, 139, 198, 8);
+    ops.fillBayerRectPx(0, skyH - Math.max(2, sc * 2), pw, Math.max(2, sc * 2), 198, 199, 8);
   } else {
     let skyCols, b1Frac = 0.25, b2Frac = 0.52, b3Frac = 0.78;
     if (phase === "dawn") {
@@ -32172,8 +32216,8 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
 
   // Small crisp clouds with 1-shade underside (all cultures in day; subtle in dawn/dusk)
   const cloudCount = phase === "day" ? (isNorthSky ? 4 : 3) : 2;
-  const cTop = phase === "day" ? 14 : (phase === "dawn" ? 215 : 142);
-  const cShd = phase === "day" ? 233 : (phase === "dawn" ? 232 : 228);
+  const cTop = phase === "day" ? 14 : (phase === "dawn" ? 215 : 199);
+  const cShd = phase === "day" ? 233 : (phase === "dawn" ? 232 : 182);
   for (let ci = 0; ci < cloudCount; ci++) {
     const span = (unitW - 95) / cloudCount;
     const cuX = 24 + ci * span + sRng() * Math.max(12, span * 0.42);
@@ -32340,8 +32384,7 @@ function drawG6HarbourFortress(ops, sc, fine, unitW, unitH, vw, vh, waterTopU, s
       ops.setPx(rowR, py, bOut);
       if (fine && (py & 1) === 0) ops.setPx(prowPx, py, bOut);
       if (warmRim && py > y0 && py < y1) {
-        ops.markWestRimPx(rowL + 1, py, py + 1);
-        if (fine) ops.markWestRimPx(rowL + 2, py, py + 1);
+        for (let wx = rowL + 1; wx < prowPx; wx++) ops.markWestRimPx(wx, py, py + 1);
       }
     }
     ops.drawLine1Px(Math.round(xL * sc), y0, Math.round(xR * sc), y0, bOut);
@@ -34077,7 +34120,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
 
   // Bake 2 alternating wave-reflection canvases per (portId|mode|phase) — zero per-pixel work per frame!
   const outFrames = [null, null];
-  const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
+  const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
   const rimMask = dayScene.rimMask;
   const shoreWaterY = dayScene.shoreWaterY;
 
@@ -34248,7 +34291,7 @@ function stepG6BannerPrebake(port, budgetMs) {
     }
     if (tk.step === 0 || tk.step === 1) {
       const fIdx = tk.step;
-      const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
+      const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
       const fCan = acquireG6BannerCanvas(fIdx === 0 ? key : (key + "|1"), pw, ph);
       const g = fCan.getContext("2d");
       const outImg = g.createImageData(pw, ph);

@@ -27374,7 +27374,8 @@ function g9bInMajorRange(lon, lat) {
 function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo, tier, yStartOpt, yEndOpt, doOverlayOpt) {
   const isDetail = tier === "detail";
   const isCoastMm = tier === "coastMm";
-  const isMiniMm = tier === "miniMm";
+  const isRetroMm = tier === "retroMm"; // clean Retro minimap: flat land, plain sea, 1 px coast only
+  const isMiniMm = tier === "miniMm" || isRetroMm;
   const isAnyMm = isCoastMm || isMiniMm;
   const yStart = yStartOpt !== undefined ? yStartOpt : 0;
   const yEnd = yEndOpt !== undefined ? yEndOpt : ph;
@@ -27386,7 +27387,7 @@ function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo,
   const cGrn   = GFX_PALETTE_U32[32];  // #4F7A58
   const cRiv1  = GFX_PALETTE_U32[226]; // #5E6987 blue-grey ink
   const cRiv2  = GFX_PALETTE_U32[225]; // #525C78 deeper blue-grey ink
-  const pLand  = GFX_PALETTE_U32[isDetail ? 78 : 77]; // detail #F2DAB8; basin/minimap one step warmer #E6C79C
+  const pLand  = GFX_PALETTE_U32[77]; // warm tan land (#E6C79C) for every tier so detail zoom matches basin tone
 
   const put = (x, y, col) => {
     const ix = Math.round(x), iy = Math.round(y);
@@ -27394,12 +27395,12 @@ function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo,
   };
 
   // Prebuilt lookup tables for coastal stipple falloff & sea shore bands eliminate per-pixel divisions/loops
-  const off3 = isDetail ? [9, 18, 27] : (isMiniMm ? [6] : (isCoastMm ? [6, 12] : [6, 12, 18]));
+  const off3 = isDetail ? [9, 18, 27] : (isRetroMm ? [] : (isMiniMm ? [6] : (isCoastMm ? [6, 12] : [6, 12, 18])));
   const nSeaBands = off3.length;
   const tol3 = isDetail ? 3 : 2;
   const stippleBand3 = isDetail ? 24 : 0; // 8 px detail only; no stipple at basin or any minimap zoom
   const maxStippleProb = isDetail ? 46 : 32;
-  const maxSeaDist = off3[nSeaBands - 1] + tol3;
+  const maxSeaDist = nSeaBands > 0 ? off3[nSeaBands - 1] + tol3 : 0;
   const stippleLut = new Int16Array(32);
   if (stippleBand3 > 0) {
     for (let d = 1; d <= stippleBand3; d++) {
@@ -27454,8 +27455,8 @@ function g9bRenderPortolanRegion(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, geo,
   }
 
   if (!doOverlay) return;
-  // 2) Rivers as thin blue-grey ink lines (skip in tiny Retro region/basin minimaps where 50x54 px cannot resolve rivers cleanly)
-  if (!(isMiniMm && pxPerWorld < 0.012)) {
+  // 2) Rivers as thin blue-grey ink lines (skip entirely in clean Retro minimaps and tiny Fine minimaps)
+  if (!isRetroMm && !(isMiniMm && pxPerWorld < 0.012)) {
     const wxMin = oxWorld - 30, wxMax = oxWorld + pw / pxPerWorld + 30;
     const wyMin = oyWorld - 30, wyMax = oyWorld + ph / pxPerWorld + 30;
     for (let r = 0; r < RIVER_LINES.length; r++) {
@@ -28219,6 +28220,32 @@ let minimapCoastAnchorY = -1e9;
 let minimapCoastWWorld = 1;
 let minimapCoastHWorld = 1;
 
+// Clean Retro coast ink: decimated 1 px line per visible coastline, skipping sub-2 px islands that would read as black blobs.
+function g9bDrawCleanRetroCoast(u32, pw, ph, oxWorld, oyWorld, pxPerWorld) {
+  const cDark = GFX_PALETTE_U32[251];
+  const minSpan = 2.8;
+  const decim = 1.5;
+  for (let k = 0; k < COAST_POLYGONS.length; k++) {
+    const poly = COAST_POLYGONS[k];
+    const sx0 = (poly.minX - oxWorld) * pxPerWorld, sx1 = (poly.maxX - oxWorld) * pxPerWorld;
+    const sy0 = (poly.minY - oyWorld) * pxPerWorld, sy1 = (poly.maxY - oyWorld) * pxPerWorld;
+    if (sx1 < -2 || sx0 > pw + 2 || sy1 < -2 || sy0 > ph + 2) continue;
+    if (Math.max(sx1 - sx0, sy1 - sy0) < minSpan) continue;
+    const pts = poly.points, n = pts.length;
+    if (!pts || n < 2) continue;
+    let lx = 1e9, ly = 1e9, has = false;
+    for (let i = 0; i <= n; i++) {
+      const p0 = pts[i % n], p1 = pts[(i + 1) % n];
+      if (i < n && g9bIsWorldBboxEdgeSeg(p0, p1)) { has = false; continue; }
+      const fx = (p0[0] - oxWorld) * pxPerWorld, fy = (p0[1] - oyWorld) * pxPerWorld;
+      if (!has) { lx = fx; ly = fy; has = true; continue; }
+      if (Math.abs(fx - lx) + Math.abs(fy - ly) < decim) continue;
+      g9bPlotLine(u32, pw, ph, lx, ly, fx, fy, cDark, false, 0);
+      lx = fx; ly = fy;
+    }
+  }
+}
+
 function g9bGetMinimapCoastBake(cw, ch, vc, zoom = "coast", fine = true) {
   const isBasin = zoom === "basin";
   const marginMul = isBasin ? 1.08 : 1.5;
@@ -28248,17 +28275,24 @@ function g9bGetMinimapCoastBake(cw, ch, vc, zoom = "coast", fine = true) {
     const img = cc.createImageData(bw, bh);
     const u32 = new Uint32Array(img.data.buffer);
     g9bFillPortolanPaper(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, false, false);
-    // Skip rhumb spiderweb in tiny Retro wide minimaps (50x54 px) so sea stays clean instead of scattered dots
-    if (fine || zoom === "coast" || zoom === "local") {
+    // Retro minimaps are clean: no rhumb network at any zoom. Fine keeps its chart dressing.
+    if (fine) {
       g9bDrawRhumbNetwork(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
     }
-    const useChaikin = zoom === "coast";
+    const useChaikin = zoom === "coast" || !fine;
     const geo = g9bBuildLandAndCoastRegion(bw, bh, oxWorld, oyWorld, pxPerWorld, useChaikin);
     if (geo.hasPolys) {
-      g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, zoom === "coast" ? "coastMm" : "miniMm");
+      if (!fine) {
+        // Clean Retro minimap: flat warm land only, then our own simplified 1 px coast below
+        g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, "retroMm", 0, bh, false);
+        g9bDrawCleanRetroCoast(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
+      } else {
+        const tier = zoom === "coast" ? "coastMm" : "miniMm";
+        g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, tier);
+      }
     }
-    // Add crisp 1 px continuous ink coast pass for sub-pixel islands/peninsulas at local/region/basin scales
-    if (zoom !== "coast") {
+    // Extra crisp 1 px coast pass for sub-pixel islands/peninsulas (Fine local/region/basin only)
+    if (fine && zoom !== "coast") {
       const chains = g9bBuildCoastOnlyChains(oxWorld, oyWorld, bw, bh, pxPerWorld);
       const cDark = GFX_PALETTE_U32[251];
       for (let k = 0; k < chains.length; k++) {
@@ -28334,9 +28368,14 @@ function drawMinimap() {
   if (minimapCropKey !== cropKey) {
     minimapCropKey = cropKey;
     minimapCropCtx.imageSmoothingEnabled = false;
-    const mSheets = g9bGetNativeMottleSheets(cw, ch, zoom === "basin", wx0, wy0, cw / size.w);
-    // 1) Native 1 px Bayer mottled parchment sea sheet (zero scaled checkerboard blocks!)
-    minimapCropCtx.drawImage(mSheets.sea, 0, 0);
+    const mSheets = fine ? g9bGetNativeMottleSheets(cw, ch, zoom === "basin", wx0, wy0, cw / size.w) : null;
+    // 1) Sea base: Fine uses the 1 px Bayer parchment sheet; Retro uses flat plain paper for a clean read
+    if (fine) {
+      minimapCropCtx.drawImage(mSheets.sea, 0, 0);
+    } else {
+      minimapCropCtx.fillStyle = PALETTE[249];
+      minimapCropCtx.fillRect(0, 0, cw, ch);
+    }
     if (useNativeBake && coastSpr) {
       const bOx = minimapCoastAnchorX - minimapCoastWWorld * 0.5;
       const bOy = minimapCoastAnchorY - minimapCoastHWorld * 0.5;
@@ -28362,8 +28401,8 @@ function drawMinimap() {
       const ov = g9bGetCoastOverlay(cw, ch, wx0, wy0, cw / size.w);
       minimapCropCtx.drawImage(ov, 0, 0);
     }
-    // 4) Sparse 1 px native Bayer warm grain overlay
-    minimapCropCtx.drawImage(mSheets.overlay, 0, 0);
+    // 4) Sparse 1 px native Bayer warm grain overlay (Fine only; Retro minimap stays clean flat)
+    if (fine) minimapCropCtx.drawImage(mSheets.overlay, 0, 0);
   }
   const prevSm = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;

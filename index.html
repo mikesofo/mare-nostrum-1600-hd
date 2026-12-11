@@ -15189,7 +15189,7 @@ function drawLandTintInto(c, bounds, tileOriginX = null, tileOriginY = null, til
       landDitherScratch = document.createElement("canvas");
       landDitherScratch.width = LAND_TILE_PX;
       landDitherScratch.height = LAND_TILE_PX;
-      landDitherScratchCtx = landDitherScratch.getContext("2d", { willReadFrequently: true });
+      landDitherScratchCtx = landDitherScratch.getContext("2d");
       landDitherScratchImg = landDitherScratchCtx.createImageData(LAND_TILE_PX, LAND_TILE_PX);
       landDitherScratchU32 = new Uint32Array(landDitherScratchImg.data.buffer);
     }
@@ -16773,7 +16773,7 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
     const off = document.createElement("canvas");
     off.width = LAND_TILE_PX;
     off.height = LAND_TILE_PX;
-    const c = off.getContext("2d", { willReadFrequently: true });
+    const c = off.getContext("2d");
     c.imageSmoothingEnabled = false;
     c.lineJoin = "round";
     c.lineCap = "round";
@@ -16892,13 +16892,7 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
 
     // Snap the whole tile strictly to PALETTE with continuous world-aligned Bayer dither phase
     const palIdx = pixelizeSprite(c, LAND_TILE_PX, LAND_TILE_PX, true, tx * LAND_TILE_PX, ty * LAND_TILE_PX, "day");
-    const gpuCan = document.createElement("canvas");
-    gpuCan.width = LAND_TILE_PX;
-    gpuCan.height = LAND_TILE_PX;
-    gpuCan.getContext("2d").drawImage(off, 0, 0);
-    zeroCanvasBackingStore(off);
-
-    return { canvas: gpuCan, palIdx, tx, ty, used: 0 };
+    return { canvas: off, palIdx, tx, ty, used: 0 };
   } finally {
     GFX_ACTIVE_PHASE = prevPhase;
   }

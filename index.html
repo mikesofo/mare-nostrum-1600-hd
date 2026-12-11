@@ -94,7 +94,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, GFX_PHASE_NAMES, GFX_PHASE_REMAP, GFX_PHASE_REMAP_U32, rgbToHsl01, hsl01ToRgb, hueDiffDeg, shiftHueTowardDeg, remapPaletteIndexForPhase, remapPaletteHexForPhase, registerSprite, getSprite, pixelizeSprite, remapPixelizedCanvasToPhase, clearSpriteCache, nearestPaletteIndex, snapPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, GFX_PHASE_NAMES, GFX_PHASE_REMAP, GFX_PHASE_REMAP_U32, rgbToHsl01, hsl01ToRgb, hueDiffDeg, shiftHueTowardDeg, remapPaletteIndexForPhase, remapPaletteHexForPhase, zeroCanvasBackingStore, lruGet, lruSet, registerSprite, getSprite, pixelizeSprite, remapPixelizedCanvasToPhase, clearSpriteCache, nearestPaletteIndex, snapPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, MAP_LANDMARKS, getPortFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -3797,11 +3797,15 @@ for (let i = 0; i < GFX_PALETTE_RGB.length; i++) {
   GFX_PALETTE_U32[i] = (255 << 24) | (p[2] << 16) | (p[1] << 8) | p[0];
 }
 const GFX_COLOUR_SNAP = new Map();
+const GFX_PALETTE_RGB_KEYS = new Set();
+const GFX_COLOUR_SNAP_MAX = 16384;
 const GFX_COLOUR_LUT5 = new Int16Array(32768).fill(-1);
 const GFX_U32_TO_IDX = new Map();
 for (let i = 0; i < GFX_PALETTE_RGB.length; i++) {
   const p = GFX_PALETTE_RGB[i];
-  GFX_COLOUR_SNAP.set((p[0] << 16) | (p[1] << 8) | p[2], i);
+  const rgbKey = (p[0] << 16) | (p[1] << 8) | p[2];
+  GFX_PALETTE_RGB_KEYS.add(rgbKey);
+  GFX_COLOUR_SNAP.set(rgbKey, i);
   GFX_U32_TO_IDX.set(GFX_PALETTE_U32[i], i);
 }
 
@@ -4020,6 +4024,46 @@ function remapPaletteHexForPhase(idx, phase = GFX_ACTIVE_PHASE) {
 }
 const GFX_SPRITE_DEFS = Object.create(null);
 const GFX_SPRITE_CACHE = new Map();
+const GFX_SPRITE_CACHE_MAX = 512;
+let gfxSpriteFrameStamp = 1;
+
+function zeroCanvasBackingStore(can) {
+  if (can && typeof can.width === "number") {
+    can.width = 0;
+    can.height = 0;
+  }
+}
+
+function lruGet(map, key) {
+  const val = map.get(key);
+  if (val !== undefined) {
+    map.delete(key);
+    map.set(key, val);
+  }
+  return val;
+}
+
+function lruSet(map, key, val, max, onEvict, canEvict) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > max) {
+    let victimKey;
+    let victimVal;
+    let found = false;
+    for (const [k, v] of map) {
+      if (!canEvict || canEvict(k, v)) {
+        victimKey = k;
+        victimVal = v;
+        found = true;
+        break;
+      }
+    }
+    if (!found) break;
+    map.delete(victimKey);
+    if (onEvict) onEvict(victimKey, victimVal);
+  }
+  return val;
+}
 
 // def: { w, h } fixed logical size, or size(params, s) -> {w, h}, plus
 // draw(c, params, s) where c already has the logical -> pixel transform applied.
@@ -4028,17 +4072,60 @@ function registerSprite(kind, def) {
 }
 
 function clearSpriteCache() {
+  for (const c of GFX_SPRITE_CACHE.values()) zeroCanvasBackingStore(c);
   GFX_SPRITE_CACHE.clear();
   if (typeof G4_WAVE_TILES !== "undefined") G4_WAVE_TILES.clear();
   if (typeof G4_RAIN_TILES !== "undefined") G4_RAIN_TILES.clear();
   if (typeof G5_BATTLE_SEA_CACHE !== "undefined") G5_BATTLE_SEA_CACHE.clear();
   if (typeof G5_SINK_SPRITE_CACHE !== "undefined") G5_SINK_SPRITE_CACHE.clear();
   if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
+  if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();
+  if (typeof G6_BANNER_CANVASES !== "undefined") {
+    for (const c of G6_BANNER_CANVASES.values()) zeroCanvasBackingStore(c);
+    G6_BANNER_CANVASES.clear();
+  }
+  if (typeof G6_SHIP_SPRITE_CACHE !== "undefined") {
+    for (const e of G6_SHIP_SPRITE_CACHE.values()) {
+      if (e && e.frames) { zeroCanvasBackingStore(e.frames[0]); zeroCanvasBackingStore(e.frames[1]); }
+    }
+    G6_SHIP_SPRITE_CACHE.clear();
+  }
+  if (typeof G6_ANIM_SPRITE_CACHE !== "undefined") {
+    for (const b of G6_ANIM_SPRITE_CACHE.values()) {
+      if (!b) continue;
+      for (const arr of [b.gullSmall, b.gullLarge, b.puffs, b.wisps]) {
+        if (arr) for (const c of arr) zeroCanvasBackingStore(c);
+      }
+    }
+    G6_ANIM_SPRITE_CACHE.clear();
+  }
   if (typeof G8A_FENCER_CACHE !== "undefined") releaseAllG8aFencerCache();
-  if (typeof G8C1_FORT_CACHE !== "undefined") G8C1_FORT_CACHE.clear();
-  if (typeof G8C2_TOWN_CACHE !== "undefined") G8C2_TOWN_CACHE.clear();
+  if (typeof G8B_STAGE_CACHE !== "undefined") G8B_STAGE_CACHE.clear();
+  if (typeof G8B_CANVASES !== "undefined") {
+    for (const c of G8B_CANVASES.values()) zeroCanvasBackingStore(c);
+    G8B_CANVASES.clear();
+  }
+  if (typeof G8C1_FORT_CACHE !== "undefined") {
+    for (const e of G8C1_FORT_CACHE.values()) if (e) zeroCanvasBackingStore(e.can);
+    G8C1_FORT_CACHE.clear();
+  }
+  if (typeof G8C2_TOWN_CACHE !== "undefined") {
+    for (const e of G8C2_TOWN_CACHE.values()) if (e) zeroCanvasBackingStore(e.can);
+    G8C2_TOWN_CACHE.clear();
+  }
   if (typeof G8C2_SPRITE_CACHE !== "undefined") G8C2_SPRITE_CACHE.clear();
+  if (typeof G8C2_CONE_CLIP_CACHE !== "undefined") G8C2_CONE_CLIP_CACHE.clear();
   if (typeof G9A_MAP_CACHE !== "undefined") G9A_MAP_CACHE.clear();
+  if (typeof G10B_TITLE_CACHE !== "undefined") {
+    for (const e of G10B_TITLE_CACHE.values()) {
+      if (e && e.frames) { zeroCanvasBackingStore(e.frames[0]); zeroCanvasBackingStore(e.frames[1]); }
+    }
+    G10B_TITLE_CACHE.clear();
+  }
+  if (typeof G10B_INITIAL_M_CACHE !== "undefined") {
+    for (const c of G10B_INITIAL_M_CACHE.values()) zeroCanvasBackingStore(c);
+    G10B_INITIAL_M_CACHE.clear();
+  }
   if (typeof G4_WAVE_IDLE_QUEUE !== "undefined") G4_WAVE_IDLE_QUEUE.length = 0;
 }
 
@@ -4059,7 +4146,7 @@ function nearestPaletteIndex(r, g, b) {
       best = i;
     }
   }
-  GFX_COLOUR_SNAP.set(key, best);
+  lruSet(GFX_COLOUR_SNAP, key, best, GFX_COLOUR_SNAP_MAX, null, (k) => !GFX_PALETTE_RGB_KEYS.has(k));
   return best;
 }
 
@@ -4193,15 +4280,22 @@ function getSprite(kind, params, s, phaseOverride) {
     }
   }
   const key = baseKey + "|" + phase;
-  const cached = GFX_SPRITE_CACHE.get(key);
-  if (cached) return cached;
+  const cached = lruGet(GFX_SPRITE_CACHE, key);
+  if (cached) {
+    cached._gfxFrame = gfxSpriteFrameStamp;
+    return cached;
+  }
 
   // If the day version is already cached, remap its snapped pixels in < 0.05 ms instead of re-rasterizing paths!
   if (phase !== "day") {
-    const dayCached = GFX_SPRITE_CACHE.get(baseKey + "|day");
+    const dayCached = lruGet(GFX_SPRITE_CACHE, baseKey + "|day");
     if (dayCached) {
+      dayCached._gfxFrame = gfxSpriteFrameStamp;
       const remapped = remapPixelizedCanvasToPhase(dayCached, phase);
-      GFX_SPRITE_CACHE.set(key, remapped);
+      remapped._gfxFrame = gfxSpriteFrameStamp;
+      lruSet(GFX_SPRITE_CACHE, key, remapped, GFX_SPRITE_CACHE_MAX,
+        (_k, v) => zeroCanvasBackingStore(v),
+        (_k, v) => v._gfxFrame !== gfxSpriteFrameStamp);
       return remapped;
     }
   }
@@ -4221,7 +4315,10 @@ function getSprite(kind, params, s, phaseOverride) {
   if (!def.preSnapped) {
     pixelizeSprite(c, w, h, false, 0, 0, phase);
   }
-  GFX_SPRITE_CACHE.set(key, off);
+  off._gfxFrame = gfxSpriteFrameStamp;
+  lruSet(GFX_SPRITE_CACHE, key, off, GFX_SPRITE_CACHE_MAX,
+    (_k, v) => zeroCanvasBackingStore(v),
+    (_k, v) => v._gfxFrame !== gfxSpriteFrameStamp);
   return off;
 }
 
@@ -14419,9 +14516,18 @@ function screenToWorld(sx, sy) {
 const LAND_TILE_PX = 1024;
 const LAND_TILE_MARGIN = 64;
 const LAND_TILE_MAX = 30;
+const LAND_TILE_SUBCACHE_MAX = 6;
 const LAND_TILE_CACHES = new Map();
 let landTileClock = 0;
 let landWarmSpin = 0;
+
+function evictLandTileSubcache(_k, sub) {
+  if (!sub || !sub.tiles) return;
+  for (const t of sub.tiles.values()) {
+    if (t && t.canvas) zeroCanvasBackingStore(t.canvas);
+  }
+  sub.tiles.clear();
+}
 
 function terrainReadyFlag() {
   return (TERRAIN && TERRAIN.landTint && !TERRAIN.loading) ? 1 : 0;
@@ -14435,7 +14541,7 @@ function landCacheKey(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE
 function getLandTileCache(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE) {
   const ph = phase || "day";
   const key = landCacheKey(z, s, ph);
-  let cache = LAND_TILE_CACHES.get(key);
+  let cache = lruGet(LAND_TILE_CACHES, key);
   if (!cache) {
     const scale = z * VIEW_SCALE * s;
     cache = {
@@ -14447,13 +14553,13 @@ function getLandTileCache(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_P
       worldSize: LAND_TILE_PX / scale,
       tiles: new Map()
     };
-    LAND_TILE_CACHES.set(key, cache);
+    lruSet(LAND_TILE_CACHES, key, cache, LAND_TILE_SUBCACHE_MAX, evictLandTileSubcache);
   }
   return cache;
 }
 
 function clearLandTiles() {
-  for (const c of LAND_TILE_CACHES.values()) c.tiles.clear();
+  for (const c of LAND_TILE_CACHES.values()) evictLandTileSubcache(null, c);
   LAND_TILE_CACHES.clear();
   lastMapFrameValid = false;
   modalBgKey = "";
@@ -14488,7 +14594,11 @@ function getLandTile(tx, ty, cache = getLandTileCache()) {
         worstKey = k;
       }
     }
-    if (worstKey !== null) cache.tiles.delete(worstKey);
+      if (worstKey !== null) {
+        const oldTile = cache.tiles.get(worstKey);
+        if (oldTile && oldTile.canvas) zeroCanvasBackingStore(oldTile.canvas);
+        cache.tiles.delete(worstKey);
+      }
   }
   return tile;
 }
@@ -24686,7 +24796,7 @@ function g10aGetBakedPanel(pw, ph, fine, style, goldLeaf) {
   const h = Math.max(6, ph | 0);
   const variant = g10aPanelVariantForPx(w, h, fine);
   const key = `${w}|${h}|${fine ? 1 : 0}|${variant}|${style}|${goldLeaf ? 1 : 0}`;
-  let c = G10A_PANEL_BAKE_CACHE.get(key);
+  let c = lruGet(G10A_PANEL_BAKE_CACHE, key);
   if (c) return c;
 
   const ns = g10aGetPanelNineSlice(fine, variant, style, goldLeaf);
@@ -24734,11 +24844,7 @@ function g10aGetBakedPanel(pw, ph, fine, style, goldLeaf) {
   cc.drawImage(src, 0, src.height - cs, cs, cs, 0, h - cs, cs, cs);
   cc.drawImage(src, src.width - cs, src.height - cs, cs, cs, w - cs, h - cs, cs, cs);
 
-  if (G10A_PANEL_BAKE_CACHE.size > 260) {
-    const firstKey = G10A_PANEL_BAKE_CACHE.keys().next().value;
-    G10A_PANEL_BAKE_CACHE.delete(firstKey);
-  }
-  G10A_PANEL_BAKE_CACHE.set(key, c);
+  lruSet(G10A_PANEL_BAKE_CACHE, key, c, 64, (_k, v) => zeroCanvasBackingStore(v));
   const dt = performance.now() - t0;
   if (fine) G10A_BAKE_STATS.fineMs += dt;
   else G10A_BAKE_STATS.retroMs += dt;
@@ -25910,9 +26016,10 @@ function g9bFillPortolanPaper(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, vignett
 // Cached native-pixel 1 px 4x4 Bayer mottling sheets (opaque sea paper + sparse 1 px land mottle overlay).
 // Drawn with 1:1 GPU drawImage (< 0.3 ms even while panning/zooming; zero getImageData readback!).
 const G9B_MOTTLE_SHEETS = new Map();
+const G9B_MOTTLE_SHEETS_MAX = 4;
 function g9bGetNativeMottleSheets(pw, ph, vignette) {
   const key = `${pw}|${ph}|${vignette ? 1 : 0}`;
-  let entry = G9B_MOTTLE_SHEETS.get(key);
+  let entry = lruGet(G9B_MOTTLE_SHEETS, key);
   if (entry) return entry;
   const seaC = document.createElement("canvas");
   seaC.width = pw; seaC.height = ph;
@@ -25944,7 +26051,9 @@ function g9bGetNativeMottleSheets(pw, ph, vignette) {
   }
   ovCtx.putImageData(ovImg, 0, 0);
   entry = { sea: seaC, overlay: ovC };
-  G9B_MOTTLE_SHEETS.set(key, entry);
+  lruSet(G9B_MOTTLE_SHEETS, key, entry, G9B_MOTTLE_SHEETS_MAX, (_k, v) => {
+    if (v) { zeroCanvasBackingStore(v.sea); zeroCanvasBackingStore(v.overlay); }
+  });
   return entry;
 }
 
@@ -29926,17 +30035,21 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
 
   if (g6BannerLastMode !== mode) {
     g6BannerLastMode = mode;
+    for (const k of Array.from(G6_BANNER_DAY_SCENES.keys())) evictG6BannerScene(k);
     G6_BANNER_DAY_SCENES.clear();
   }
 
   const key = hideoutId + "|" + mode + "|" + phase;
+  const sceneKey = "hideout_" + hideoutId + "|" + mode;
   const cached = G6_BANNER_CACHE.get(key);
-  if (cached && cached.can && cached.can.width === pw && cached.can.height === ph) return cached;
+  if (cached && cached.can && cached.can.width === pw && cached.can.height === ph) {
+    lruGet(G6_BANNER_DAY_SCENES, sceneKey);
+    return cached;
+  }
 
   const sc = fine ? 2 : 1;
   const unitW = pw / sc;
-  const sceneKey = "hideout_" + hideoutId + "|" + mode;
-  let dayScene = G6_BANNER_DAY_SCENES.get(sceneKey);
+  let dayScene = lruGet(G6_BANNER_DAY_SCENES, sceneKey);
   if (!dayScene || dayScene.pw !== pw || dayScene.ph !== ph) {
     const base = finishG6HideoutDayScene(buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine), pw, ph, sc, fine);
     const waveAnchors = [];
@@ -29979,7 +30092,7 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
       });
     }
     dayScene = { frames: [f0, f1], rimMask: base.rimMask, shoreWaterY: base.shoreWaterY, waterTopPx: base.waterTopPx, campfire: base.campfire, lanterns: base.lanterns, coveShips, gulls, pw, ph, sc };
-    G6_BANNER_DAY_SCENES.set(sceneKey, dayScene);
+    lruSet(G6_BANNER_DAY_SCENES, sceneKey, dayScene, G6_BANNER_PORT_MAX, evictG6BannerScene);
   }
 
   const outFrames = [null, null];
@@ -30124,6 +30237,19 @@ function drawHideoutCove(vx, vy, vw, vh) {
 const G6_BANNER_CACHE = new Map();
 const G6_BANNER_CANVASES = new Map();
 const G6_BANNER_DAY_SCENES = new Map();
+const G6_BANNER_PORT_MAX = 12;
+
+function evictG6BannerScene(oldSceneKey) {
+  const baseId = oldSceneKey.startsWith("hideout_") ? oldSceneKey.slice(8) : oldSceneKey;
+  for (let pi = 0; pi < GFX_PHASE_NAMES.length; pi++) {
+    const pk = baseId + "|" + GFX_PHASE_NAMES[pi];
+    G6_BANNER_CACHE.delete(pk);
+    const c0 = G6_BANNER_CANVASES.get(pk);
+    const c1 = G6_BANNER_CANVASES.get(pk + "|1");
+    if (c0) { zeroCanvasBackingStore(c0); G6_BANNER_CANVASES.delete(pk); }
+    if (c1) { zeroCanvasBackingStore(c1); G6_BANNER_CANVASES.delete(pk + "|1"); }
+  }
+}
 let g6BannerRebuildWarned = false;
 let g6BannerLastMode = "";
 let G6_REFLECT_LUT = null;
@@ -30456,9 +30582,9 @@ const G6_ANIM_SPRITE_CACHE = new Map();
 
 function getG6BakedShipFrames(family, dir, flagCols, variant, mode, phase, sc, fine) {
   const f0 = flagCols[0] & 255, f1 = flagCols[1] & 255;
-  const key = family + "|" + dir + "|" + f0 + "_" + f1 + "|" + (variant & 1) + "|" + mode + "|" + phase;
-  const hit = G6_SHIP_SPRITE_CACHE.get(key);
-  if (hit) return hit;
+  const key = family + "|" + dir + "|" + f0 + "_" + f1 + "|" + (variant & 1) + "|" + mode + "|" + phase + "|" + sc;
+  const hit = lruGet(G6_SHIP_SPRITE_CACHE, key);
+  if (hit && hit.frames && hit.frames[0] && hit.frames[0].width > 0) return hit;
 
   const uW = family === "galley" ? 42 : (family === "round" || family === "fluyt" ? 38 : (family === "barge" || family === "lateen" ? 30 : 14));
   const uAbv = (family === "round" || family === "fluyt") ? 21 : (family === "galley" ? 18 : (family === "lateen" || family === "barge" ? 16 : 11));
@@ -30484,7 +30610,9 @@ function getG6BakedShipFrames(family, dir, flagCols, variant, mode, phase, sc, f
   const maxRefH = sh - realWlY - 2;
   for (let fIdx = 0; fIdx < 2; fIdx++) {
     const bobDy = fIdx; // 1 px up/down bobbing between frame 0 and frame 1!
-    const can = acquireG6BannerCanvas("ship_" + key + "|" + fIdx, sw, sh);
+    const can = document.createElement("canvas");
+    can.width = sw;
+    can.height = sh;
     const g = can.getContext("2d");
     const img = g.createImageData(sw, sh);
     const dst = new Uint32Array(img.data.buffer);
@@ -30532,7 +30660,9 @@ function getG6BakedShipFrames(family, dir, flagCols, variant, mode, phase, sc, f
     frames[fIdx] = can;
   }
   const res = { frames, wlY: realWlY, sw, sh };
-  G6_SHIP_SPRITE_CACHE.set(key, res);
+  lruSet(G6_SHIP_SPRITE_CACHE, key, res, 64, (_k, v) => {
+    if (v && v.frames) { zeroCanvasBackingStore(v.frames[0]); zeroCanvasBackingStore(v.frames[1]); }
+  });
   return res;
 }
 
@@ -30618,8 +30748,10 @@ function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
     const m = GFX_U32_TO_IDX.get(u);
     return m !== undefined ? outTbl[m] : u;
   };
-  const makeSpr = (tag, w, h, paintFn) => {
-    const can = acquireG6BannerCanvas("anim_" + key + "_" + tag, w, h);
+  const makeSpr = (_tag, w, h, paintFn) => {
+    const can = document.createElement("canvas");
+    can.width = w;
+    can.height = h;
     const g = can.getContext("2d");
     const img = g.createImageData(w, h);
     const dst = new Uint32Array(img.data.buffer);
@@ -32513,12 +32645,15 @@ function getG6HarbourBannerEntry(p, vw, vh) {
 
   if (g6BannerLastMode !== mode) {
     g6BannerLastMode = mode;
+    for (const k of Array.from(G6_BANNER_DAY_SCENES.keys())) evictG6BannerScene(k);
     G6_BANNER_DAY_SCENES.clear();
   }
 
   const key = portId + "|" + mode + "|" + phase;
+  const sceneKey = portId + "|" + mode;
   const cached = G6_BANNER_CACHE.get(key);
   if (cached && cached.can && cached.can.width === pw && cached.can.height === ph) {
+    lruGet(G6_BANNER_DAY_SCENES, sceneKey);
     return cached;
   }
   if (cached && !g6BannerRebuildWarned) {
@@ -32535,8 +32670,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
   const culture = getPortCulture(p);
   const bannerStyle = getG6BannerStyleId(p, culture);
 
-  const sceneKey = portId + "|" + mode;
-  let dayScene = G6_BANNER_DAY_SCENES.get(sceneKey);
+  let dayScene = lruGet(G6_BANNER_DAY_SCENES, sceneKey);
   if (!dayScene || dayScene.pw !== pw || dayScene.ph !== ph) {
     const u32 = new Uint32Array(pw * ph); // 0 = unpainted sky pixels
     const rimMask = new Uint8Array(pw * ph);
@@ -32773,7 +32907,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     const frame0 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 0);
     const frame1 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 1);
     dayScene = { frames: [frame0, frame1], rimMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, mooredShips, chimneys, gulls, sc };
-    G6_BANNER_DAY_SCENES.set(sceneKey, dayScene);
+    lruSet(G6_BANNER_DAY_SCENES, sceneKey, dayScene, G6_BANNER_PORT_MAX, evictG6BannerScene);
   }
 
   // Bake 2 alternating wave-reflection canvases per (portId|mode|phase) — zero per-pixel work per frame!
@@ -35192,14 +35326,19 @@ function getG8c1BattleFortEntry(fort) {
   const free = getBattleHudFreeRect();
   const baseKey = "v" + G8C1_FORT_CACHE_VER + "|" + culture + "|" + size + "|" + side + "|" + damage + "|" + modeName + "|" + free.y0 + "," + free.y1;
   const key = baseKey + "|" + phase;
-  let entry = G8C1_FORT_CACHE.get(key);
-  if (entry) return entry;
+  let entry = lruGet(G8C1_FORT_CACHE, key);
+  if (entry && entry.can && entry.can.width > 0) return entry;
 
-  let dayEntry = G8C1_FORT_CACHE.get(baseKey + "|day");
-  if (!dayEntry) {
+  const evictFort = (_k, v) => {
+    if (!v) return;
+    if (v.can && v.can !== v.dayCan) zeroCanvasBackingStore(v.can);
+    else if (v.can === v.dayCan) zeroCanvasBackingStore(v.dayCan);
+  };
+  let dayEntry = lruGet(G8C1_FORT_CACHE, baseKey + "|day");
+  if (!dayEntry || !dayEntry.dayCan || dayEntry.dayCan.width === 0) {
     const built = buildG8c1FortDayScene(culture, size, side, damage, modeName);
     dayEntry = Object.assign({ can: built.dayCan }, built);
-    G8C1_FORT_CACHE.set(baseKey + "|day", dayEntry);
+    lruSet(G8C1_FORT_CACHE, baseKey + "|day", dayEntry, 8, evictFort);
   }
   if (phase === "day") return dayEntry;
 
@@ -35231,7 +35370,7 @@ function getG8c1BattleFortEntry(fort) {
     rc.putImageData(rImg, 0, 0);
   }
   entry = Object.assign({}, dayEntry, { can: remapped });
-  G8C1_FORT_CACHE.set(key, entry);
+  lruSet(G8C1_FORT_CACHE, key, entry, 8, evictFort, (k) => k !== baseKey + "|day");
   return entry;
 }
 
@@ -40168,6 +40307,17 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen, r
 const G8B_STAGE_CACHE_VER = "v2";
 const G8B_STAGE_CACHE = new Map();
 const G8B_CANVASES = new Map();
+function evictG8bStageCanvases(oldKey) {
+  const prefixes = ["sky|", "bg|", "fg|"];
+  for (let i = 0; i < 3; i++) {
+    const ck = prefixes[i] + oldKey;
+    const can = G8B_CANVASES.get(ck);
+    if (can) {
+      zeroCanvasBackingStore(can);
+      G8B_CANVASES.delete(ck);
+    }
+  }
+}
 const G8B_STORM_REMAP_U32 = Object.create(null);
 
 function getG8bRemapLut(phase, isStorm) {
@@ -41544,7 +41694,7 @@ function getG8bDuelStageEntry(duel) {
     ? `${st.playerDeckFam}_${st.playerLook}_${st.enemyLook}_${st.eFac}`
     : `${st.culture}_${st.eFac}`;
   const key = `${G8B_STAGE_CACHE_VER}|${st.stage}|${shipOrCult}|${st.phase}|${st.weatherKey}|${mode}`;
-  let cached = G8B_STAGE_CACHE.get(key);
+  let cached = lruGet(G8B_STAGE_CACHE, key);
   if (cached) return cached;
 
   const pw = Math.round(320 * VIEW_SCALE * s); // 1152 Fine, 576 Retro
@@ -41579,12 +41729,8 @@ function getG8bDuelStageEntry(duel) {
   putG8bU32ToCanvas(fgCan, fgU32, pw, ph, lut);
   if (fgMeta && fgMeta.lanterns) stampG8bWarmLanterns(fgCan, fgMeta.lanterns, sc, fine, st.phase);
 
-  if (G8B_STAGE_CACHE.size >= 16) {
-    const oldest = G8B_STAGE_CACHE.keys().next().value;
-    G8B_STAGE_CACHE.delete(oldest);
-  }
   cached = { key, skySeaCan, bgCan, bgMeta, fgCan, fgMeta, sc, fine, st, pw, ph };
-  G8B_STAGE_CACHE.set(key, cached);
+  lruSet(G8B_STAGE_CACHE, key, cached, 16, evictG8bStageCanvases);
   return cached;
 }
 
@@ -45706,8 +45852,8 @@ function getG8c2BakedTown(port, modeName) {
   const portId = portObj.id || "venezia";
   const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
   const cacheKey = "v2|" + portId + "|" + mode;
-  const hit = G8C2_TOWN_CACHE.get(cacheKey);
-  if (hit) return hit;
+  const hit = lruGet(G8C2_TOWN_CACHE, cacheKey);
+  if (hit && hit.can && hit.can.width > 0) return hit;
 
   const t0 = performance.now();
   const fine = mode !== "retro";
@@ -45853,7 +45999,9 @@ function getG8c2BakedTown(port, modeName) {
   G8C2_BAKE_STATS.lastTier = tierInfo.tier;
 
   const entry = { portId, culture, mode, ts, pw, ph, lay, can: nightRes.can, lightMap: nightRes.lightMap, coldBakeMs: ms };
-  G8C2_TOWN_CACHE.set(cacheKey, entry);
+  lruSet(G8C2_TOWN_CACHE, cacheKey, entry, 6, (_k, v) => {
+    if (v) zeroCanvasBackingStore(v.can);
+  });
   return entry;
 }
 
@@ -48071,6 +48219,7 @@ function drawMapAndHud() {
 }
 
 function render() {
+  gfxSpriteFrameStamp = (gfxSpriteFrameStamp + 1) | 0;
   GFX_TEXT_COMMANDS.length = 0;
   if (G10A_KIT_STATE.open) {
     const s = gfxScale();

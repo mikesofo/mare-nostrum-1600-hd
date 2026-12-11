@@ -23384,6 +23384,43 @@ const G3_KLADAS_EAGLE_28x20 = [
   ".........GGG.GG.GGG........."
 ];
 
+const G3_HRE_EAGLE_28x20 = [
+  "............BBBB............",
+  "......BBB....BB....BBB......",
+  "....RRBBBBB......BBBBBRR....",
+  "......BBBBB......BBBBB......",
+  "..BB....BBBB....BBBB....BB..",
+  ".BBBB....BBBBBBBBBB....BBBB.",
+  "BBBBBB..BBBBBBBBBBBB..BBBBBB",
+  "BBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  ".BBBBBBBBDBBBBBBBBDBBBBBBBB.",
+  "..BBBBBBBDBBBBBBBBDBBBBBBB..",
+  ".BBBBBBBB.BBBBBBBB.BBBBBBBB.",
+  "..BB.BBB..BBBBBBBB..BBB.BB..",
+  ".....BB...BBBBBBBB...BB.....",
+  "...........BBBBBB...........",
+  "..........BBBBBBBB..........",
+  "........RRR.BBBB.RRR........",
+  ".......RR...BBBB...RR.......",
+  "......R.R..BBBBBB..R.R......",
+  "..........BBBBBBBB..........",
+  ".........BBB.BB.BBB........."
+];
+
+const G3_FLEUR_9x11 = [
+  "....G....",
+  "...GGG...",
+  ".G.GGG.G.",
+  "GG.GGG.GG",
+  "GGGGGGGGG",
+  ".GGGGGGG.",
+  "...DDD...",
+  "..GGGGG..",
+  ".GG.G.GG.",
+  "....G....",
+  "...GGG..."
+];
+
 function getG3FlagOutlineIdx(colIdx) {
   if (colIdx === 14 || colIdx === 238 || colIdx === 75) return 112;  // crisp dark sepia-umber on white
   if (colIdx === 152 || colIdx === 150 || colIdx === 194 || colIdx === 193) return 113; // deep umber-bronze on gold/orange
@@ -23553,26 +23590,36 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
     }
 
     case "venice": {
-      // Red with gold winged lion of St Mark silhouette (Retro: gold square)
+      // Red with gold winged lion of St Mark silhouette (readable across Fine & Retro, never a plain rectangle!)
       fillAll(165);
-      if (!fine) {
-        const sq = Math.max(2, Math.round(ph * 0.5));
-        const sx = Math.floor((pw - sq) * 0.5);
-        const sy = Math.floor((ph - sq) * 0.5);
-        fillRect(sx, sy, sq, sq, 152);
-      } else if (pw <= 14) {
-        // 12x8 Fine miniature Winged Lion silhouette
+      if (pw <= 8 || ph <= 5) {
+        // 6x4 (and ~5x3..8x5): compact gold winged lion with raised wing notch & book near hoist
+        const ox = Math.max(0, Math.floor((pw - 6) * 0.5));
+        const oy = Math.max(0, Math.floor((ph - 4) * 0.5));
+        if (ph <= 3) {
+          setPx(ox + 1, oy, 152); setPx(ox + 3, oy, 152); setPx(ox + 4, oy, 152);
+          setPx(ox + 1, oy + 1, 150); setPx(ox + 2, oy + 1, 152); setPx(ox + 3, oy + 1, 152);
+        } else {
+          setPx(ox + 2, oy, 152); setPx(ox + 4, oy, 152); // head + raised wing tip (notch between!)
+          setPx(ox + 1, oy + 1, 150); setPx(ox + 2, oy + 1, 152); setPx(ox + 3, oy + 1, 152); setPx(ox + 4, oy + 1, 152);
+          setPx(ox + 1, oy + 2, 152); setPx(ox + 2, oy + 2, 152); setPx(ox + 3, oy + 2, 152); setPx(ox + 4, oy + 2, 152);
+          setPx(ox + 2, oy + 3, 150); setPx(ox + 4, oy + 3, 150); // fore & hind paws
+        }
+      } else if (pw <= 15 || ph <= 10) {
+        // 12x8 (Fine & Retro): miniature Winged Lion silhouette with wing notch, body, paws & open book
+        const ox = Math.floor((pw - 12) * 0.5);
+        const oy = Math.floor((ph - 8) * 0.5);
         const gPts = [
-          [4,1],[5,1],[6,1],[7,1],[8,1],
-          [2,2],[3,2],[4,2],[6,2],[8,2],[10,2],
-          [2,3],[3,3],[9,3],
-          [3,4],[4,4],[5,4],[6,4],[7,4],[8,4],
-          [1,5],[3,5],[6,5],[8,5],
+          [3,1],[6,1],[7,1],[8,1],
+          [2,2],[3,2],[4,2],[6,2],[8,2],[9,2],
+          [1,3],[3,3],[5,3],[6,3],[7,3],[8,3],[10,3],
+          [1,4],[2,4],[4,4],[5,4],[6,4],[7,4],[8,4],[9,4],
+          [1,5],[4,5],[5,5],[7,5],[8,5],
           [3,6],[6,6],[8,6]
         ];
-        for (let i = 0; i < gPts.length; i++) setPx(gPts[i][0], gPts[i][1], 152);
-        setPx(5, 2, 150);
-        setPx(7, 2, 150);
+        for (let i = 0; i < gPts.length; i++) setPx(ox + gPts[i][0], oy + gPts[i][1], 152);
+        setPx(ox + 7, oy + 2, 150);
+        setPx(ox + 2, oy + 5, 150);
       } else {
         if (pw >= 40) {
           fillRect(1, 1, pw - 2, 1, 150);
@@ -23580,8 +23627,8 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
         }
         const tplH = G3_VENICE_LION_36x16.length;
         const tplW = G3_VENICE_LION_36x16[0].length;
-        const dstW = Math.max(12, Math.round(pw * 0.76));
-        const dstH = Math.max(8, Math.round(ph * 0.54));
+        const dstW = Math.max(14, Math.round(pw * 0.78));
+        const dstH = Math.max(9, Math.round(ph * 0.62));
         const ox = Math.floor((pw - dstW) * 0.5);
         const oy = Math.floor((ph - dstH) * 0.5);
         for (let dy = 0; dy < dstH; dy++) {
@@ -23674,10 +23721,57 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
     }
 
     case "france":
-      // Blue with white cross (16th c. merchant/naval flag)
+      // Blue with white cross (16th c. merchant/naval flag on ships & nation selector)
       fillAll(20);
       drawCross(14, false);
       break;
+
+    case "france_town": {
+      // Royal French town banner: deep royal blue field with gold fleurs-de-lis (3 at 24x16+, 1 at small sizes)
+      fillAll(20);
+      if (pw <= 8 || ph <= 5) {
+        const cx = Math.floor(pw * 0.5), cy = Math.floor((ph - 1) * 0.5);
+        setPx(cx, Math.max(0, cy - 1), 152);
+        setPx(cx - 1, cy, 152); setPx(cx, cy, 153); setPx(cx + 1, cy, 152);
+        if (ph >= 4) setPx(cx, Math.min(ph - 1, cy + 1), 150);
+      } else if (pw <= 15 || ph <= 10) {
+        // 12x8: crisp single central gold fleur-de-lis (3 petals, crossbar & base)
+        const cx = Math.floor(pw * 0.5), oy = Math.max(0, Math.floor((ph - 6) * 0.5));
+        const pts = [
+          [0,0],
+          [-2,1],[0,1],[2,1],
+          [-3,2],[-2,2],[0,2],[2,2],[3,2],
+          [-1,3],[0,3],[1,3],
+          [-2,4],[0,4],[2,4],
+          [0,5]
+        ];
+        for (let i = 0; i < pts.length; i++) setPx(cx + pts[i][0], oy + pts[i][1], pts[i][1] === 3 ? 150 : 152);
+        setPx(cx, oy + 1, 154);
+      } else {
+        // 24x16 / 36x24 / 48x32: 3 gold fleurs-de-lis arranged 2 over 1
+        const stampFleur = (cxF, cyF, scF) => {
+          const tplH = G3_FLEUR_9x11.length, tplW = G3_FLEUR_9x11[0].length;
+          const dw = Math.max(5, Math.round(tplW * scF) | 1);
+          const dh = Math.max(6, Math.round(tplH * scF));
+          const ox = Math.round(cxF - dw * 0.5), oy = Math.round(cyF - dh * 0.5);
+          for (let dy = 0; dy < dh; dy++) {
+            const sy = Math.min(tplH - 1, Math.floor((dy + 0.5) * tplH / dh));
+            const row = G3_FLEUR_9x11[sy];
+            for (let dx = 0; dx < dw; dx++) {
+              const sx = Math.min(tplW - 1, Math.floor((dx + 0.5) * tplW / dw));
+              const ch = row.charCodeAt(sx);
+              if (ch === 71) setPx(ox + dx, oy + dy, 152);
+              else if (ch === 68) setPx(ox + dx, oy + dy, 150);
+            }
+          }
+        };
+        const scF = Math.max(0.55, ph / 30);
+        stampFleur(pw * 0.32, ph * 0.33, scF);
+        stampFleur(pw * 0.68, ph * 0.33, scF);
+        stampFleur(pw * 0.50, ph * 0.69, scF);
+      }
+      break;
+    }
 
     case "france_galley":
       // French galleys: red
@@ -23920,14 +24014,53 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
     }
 
     case "hre": {
-      if (!fine) {
-        const ym = Math.floor(ph * 0.5);
-        fillRect(0, 0, pw, ym, 218);
-        fillRect(0, ym, pw, ph - ym, 152);
+      // Holy Roman Empire / Cologne: black double-headed Reichsadler on gold (red tongues/claws at 24x16+)
+      fillAll(152);
+      if (pw <= 8 || ph <= 5) {
+        // 6x4: compact black double-headed eagle silhouette (wings spread + two heads + tail)
+        const ox = Math.max(0, Math.floor((pw - 6) * 0.5));
+        const oy = Math.max(0, Math.floor((ph - 4) * 0.5));
+        if (ph <= 3) {
+          setPx(ox + 1, oy, 218); setPx(ox + 4, oy, 218);
+          fillRect(ox + 1, oy + 1, 4, 1, 218);
+        } else {
+          setPx(ox + 2, oy, 218); setPx(ox + 3, oy, 218);
+          setPx(ox + 1, oy + 1, 218); setPx(ox + 2, oy + 1, 216); setPx(ox + 3, oy + 1, 216); setPx(ox + 4, oy + 1, 218);
+          setPx(ox + 1, oy + 2, 218); setPx(ox + 2, oy + 2, 218); setPx(ox + 3, oy + 2, 218); setPx(ox + 4, oy + 2, 218);
+          setPx(ox + 2, oy + 3, 218); setPx(ox + 3, oy + 3, 218);
+        }
+      } else if (pw <= 15 || ph <= 10) {
+        // 12x8: two distinct heads, spread wings, breast & tail in black on gold
+        const ox = Math.floor((pw - 12) * 0.5);
+        const oy = Math.floor((ph - 8) * 0.5);
+        const bPts = [
+          [3,1],[4,1],[7,1],[8,1],
+          [1,2],[2,2],[4,2],[5,2],[6,2],[7,2],[9,2],[10,2],
+          [1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],
+          [2,4],[4,4],[5,4],[6,4],[7,4],[9,4],
+          [4,5],[5,5],[6,5],[7,5],
+          [3,6],[5,6],[6,6],[8,6]
+        ];
+        for (let i = 0; i < bPts.length; i++) setPx(ox + bPts[i][0], oy + bPts[i][1], 218);
+        setPx(ox + 5, oy + 3, 216); setPx(ox + 6, oy + 3, 216);
       } else {
-        fillAll(152);
-        const sq = Math.max(2, Math.round(ph * 0.45));
-        fillRect(Math.floor((pw - sq) * 0.5), Math.floor((ph - sq) * 0.5), sq, sq, 218);
+        const tplH = G3_HRE_EAGLE_28x20.length;
+        const tplW = G3_HRE_EAGLE_28x20[0].length;
+        const dstW = Math.max(15, Math.round(pw * 0.68));
+        const dstH = Math.max(11, Math.round(ph * 0.75));
+        const ox = Math.floor((pw - dstW) * 0.5);
+        const oy = Math.floor((ph - dstH) * 0.5);
+        for (let dy = 0; dy < dstH; dy++) {
+          const sy = Math.min(tplH - 1, Math.floor((dy + 0.5) * tplH / dstH));
+          const row = G3_HRE_EAGLE_28x20[sy];
+          for (let dx = 0; dx < dstW; dx++) {
+            const sx = Math.min(tplW - 1, Math.floor((dx + 0.5) * tplW / dstW));
+            const ch = row.charCodeAt(sx);
+            if (ch === 66) setPx(ox + dx, oy + dy, 218);      // 'B' obsidian eagle body/wings
+            else if (ch === 68) setPx(ox + dx, oy + dy, 222); // 'D' slate feather highlight
+            else if (ch === 82) setPx(ox + dx, oy + dy, 165); // 'R' red tongues & claws
+          }
+        }
       }
       break;
     }
@@ -24151,6 +24284,7 @@ function resolveFlagId(opts) {
   if (opts.famousId === "uskok_senj") return "uskoks";
   const raw = opts.id || opts.nationId || opts.factionId || (opts.port && getPortFaction(opts.port)) || "venice";
   if (raw === "france_galley") return "france_galley";
+  if (raw === "france_town") return "france_town";
   if (raw === "uskoks") return "uskoks";
   if (raw === "corsairs") {
     if (opts.nationId === "uskoks" || opts.shipType === "galliot_light") return "uskoks";
@@ -24158,10 +24292,14 @@ function resolveFlagId(opts) {
   }
   const fId = CONFIG.NATIONS[raw] ? getPlayerFactionId(raw) : raw;
   const key = getNationIdForFaction(fId) || fId;
-  if (key === "france" && opts.shipType) {
-    const look = getShipLook(opts.shipType, "france", opts.famousId);
-    if (OARED_SHIP_LOOKS[look] || (SHIPS[opts.shipType] && SHIPS[opts.shipType].hasOars)) {
-      return "france_galley";
+  if (key === "france") {
+    if (opts.shipType) {
+      const look = getShipLook(opts.shipType, "france", opts.famousId);
+      if (OARED_SHIP_LOOKS[look] || (SHIPS[opts.shipType] && SHIPS[opts.shipType].hasOars)) {
+        return "france_galley";
+      }
+    } else if (opts.port) {
+      return "france_town";
     }
   }
   return key;
@@ -36321,7 +36459,7 @@ function drawG8c1BattleFort(fort) {
     const prevFlagPh = GFX_ACTIVE_PHASE;
     if (dmg >= 3 && ph !== "day") GFX_ACTIVE_PHASE = "day"; // keep white surrender flag crisp & bright
     drawPeriodFlag(flipLeft ? bx - flagLogicalW : bx, topY - 0.4, {
-      id: dmg >= 3 ? "white" : undefined,
+      id: dmg >= 3 ? "white" : (ownerId === "france" ? "france_town" : undefined),
       factionId: dmg >= 3 ? null : ownerId,
       nationId: dmg >= 3 ? null : ownerId,
       w: flagW,
@@ -41884,7 +42022,6 @@ function duelDrawEnemyShipBg(duel, entry, ox, oy, shakePxX, shakePxY, enemyBobPx
       if (st.stage === "wall") {
         drawPeriodFlag(meta.flagVx, meta.flagVy, {
           port: st.port,
-          factionId: st.eFac,
           w: meta.flagW || 30,
           h: meta.flagH || 20,
           wave: (Math.floor(now * 4.5) & 1) + 1,
@@ -41893,6 +42030,7 @@ function duelDrawEnemyShipBg(duel, entry, ox, oy, shakePxX, shakePxY, enemyBobPx
       } else {
         drawPeriodFlag(meta.flagVx, meta.flagVy, {
           factionId: st.eFac,
+          shipType: st.eShipType,
           famousId: duel.enemy && duel.enemy.famousId,
           w: meta.flagW || 24,
           h: meta.flagH || 16,

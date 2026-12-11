@@ -41135,7 +41135,7 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen, r
 }
 
 // G8b pixel-art duel stage offscreen caches (key: v2|stage|shipLook|phase|weather|mode + playerDeck/culture)
-const G8B_STAGE_CACHE_VER = "v2";
+const G8B_STAGE_CACHE_VER = "v3";
 const G8B_STAGE_CACHE = new Map();
 const G8B_CANVASES = new Map();
 function evictG8bStageCanvases(oldKey) {
@@ -41425,8 +41425,8 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
   else if (look === "sayka" || look === "buss" || look === "pinnace") hullH = 72;
   else if (look === "fluyt" || look === "polacca" || look === "karamursel") hullH = 82;
   const waistTop = wlU - hullH;
-  const wDark = look === "hulk" || look === "chaika";
-  const cLit = wDark ? 120 : 122, cMid = wDark ? 117 : 119, cShd = wDark ? 114 : 115, cDeep = 113, out = 112;
+  const wDark = look === "hulk" || look === "chaika" || look === "fluyt";
+  const cLit = look === "fluyt" ? 150 : (wDark ? 120 : 122), cMid = wDark ? 117 : 119, cShd = wDark ? 114 : 115, cDeep = 113, out = 112;
 
   const spanHullRow = (yU, x0U, x1U, litC, midC, shdC) => {
     const py = Math.round(yU * sc);
@@ -41524,20 +41524,21 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
   let flagW = 32, flagH = 21;
 
   // 2) Close main hull side filling the arena backdrop with planking, heavy wales, faction stripe & rail
+  const fluytStnEnd = (t) => 574 - Math.sin(t * Math.PI) * -4 - (1 - t) * 8;
   for (let dy = 0; dy <= hullH; dy++) {
     const t = dy / hullH;
     const bowRake = isOpenBoat ? t * 24 : (isOared ? t * 18 : 0);
-    const stnRake = isOpenBoat ? t * 24 : (look === "fluyt" ? Math.sin(t * Math.PI) * -10 + t * 14 : 0);
+    const x1Row = look === "fluyt" ? (fluytStnEnd(t) - t * 10) : (xStn - (isOpenBoat ? t * 24 : 0));
     const rowLit = dy > hullH * 0.72 ? cMid : cLit;
     const rowMid = dy > hullH * 0.72 ? cShd : cMid;
-    spanHullRow(waistTop + dy, xBow + bowRake, xStn - stnRake, rowLit, rowMid, cDeep);
+    spanHullRow(waistTop + dy, xBow + bowRake, x1Row, rowLit, rowMid, cDeep);
   }
   // Horizontal plank seams & staggered vertical butt joints
   const plankStep = isOpenBoat ? 6 : 8;
   for (let pyU = waistTop + plankStep; pyU <= wlU - 4; pyU += plankStep) {
     const t = (pyU - waistTop) / hullH;
     const x0 = Math.max(0, xBow + (isOpenBoat ? t * 24 : 0) + 2);
-    const x1 = Math.min(575, xStn - (isOpenBoat ? t * 24 : 0) - 2);
+    const x1 = Math.min(575, (look === "fluyt" ? (fluytStnEnd(t) - t * 10) : (xStn - (isOpenBoat ? t * 24 : 0))) - 2);
     drawLine1Px(x0 * sc, pyU * sc, x1 * sc, pyU * sc, out);
     if (fine) {
       drawLine1Px(x0 * sc, (pyU + 1) * sc, x1 * sc, (pyU + 1) * sc, cLit);
@@ -41550,7 +41551,8 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
 
   // Heavy oak rubbing wales + painted sheer stripe
   const drawWaleBand = (yU, hU, colTop, colBot) => {
-    const x0 = Math.max(0, xBow + 4), x1 = Math.min(575, xStn - 4);
+    const t = Math.max(0, Math.min(1, (yU - waistTop) / hullH));
+    const x0 = Math.max(0, xBow + 4), x1 = Math.min(575, (look === "fluyt" ? (fluytStnEnd(t) - t * 10 - 2) : (xStn - 4)));
     fillRectPx(x0 * sc, yU * sc, (x1 - x0) * sc, hU * sc, colTop);
     fillRectPx(x0 * sc, (yU + hU * 0.55) * sc, (x1 - x0) * sc, Math.max(1, hU * 0.45 * sc), colBot);
     drawLine1Px(x0 * sc, yU * sc, x1 * sc, yU * sc, out);
@@ -41573,7 +41575,8 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
   } else {
     const rCol = (look === "galley" || look === "galliot") ? 164 : cLit;
     const rShd = (look === "galley" || look === "galliot") ? 160 : cShd;
-    drawBoxU(Math.max(-4, xBow), waistTop - 4, Math.min(584, xStn - xBow), 6, rCol, rShd, out, false, false);
+    const rEnd = look === "fluyt" ? 404 : Math.min(584, xStn - xBow);
+    drawBoxU(Math.max(-4, xBow), waistTop - 4, rEnd - Math.max(-4, xBow), 6, rCol, rShd, out, false, false);
   }
 
   // 3) Ship-family castles, stern, oar ports + raised oars, gunports, crew & flag staff
@@ -41593,15 +41596,40 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
       crewSpots.push({ vx: cxU / 1.8, vy: (waistTop - 2) / 1.8, lean: true });
     }
   } else if (isOared) {
-    // Galley / galiot / galleass: crimson/scarlet stern tenda canopy, oar ports & raised oars!
-    const awCol = look === "galliot" ? [138, 135, 130] : [165, 162, 160];
-    const awX0 = 418, awX1 = 568;
-    for (let r = 0; r < 26; r++) {
-      spanHullRow(waistTop - 28 + r, awX0 + (26 - r) * 0.5, awX1 - (26 - r) * 0.3, awCol[0], awCol[1], awCol[2]);
+    // Galley / galiot / galleass: striped cloth stern tenda canopy on curved wooden ribs, oar ports & raised oars!
+    const awRed = look === "galliot" ? [136, 133, 129] : [164, 162, 160];
+    const awAlt = look === "galliot" ? [60, 57, 54] : [75, 72, 68];
+    const awX0 = 418, awX1 = 568, awH = 26, awTop = waistTop - 28;
+    // Exposed wooden carro/sternposts & ridge beam supporting the tenda
+    drawBoxU(awX0 + 4, awTop + 8, 4, awH - 6, 118, 114, out, false, false);
+    drawBoxU(awX1 - 10, awTop + 4, 4, awH - 2, 118, 114, out, false, false);
+    for (let r = 0; r < awH; r++) {
+      const py = Math.round((awTop + r) * sc);
+      if (py < 0 || py >= bgH) continue;
+      const arch = Math.sin((r / (awH - 1)) * Math.PI * 0.5);
+      const x0U = awX0 + (1 - arch) * 14;
+      const x1U = awX1 - (1 - arch) * 7;
+      const px0 = Math.max(0, Math.round(x0U * sc)), px1 = Math.min(pw - 1, Math.round(x1U * sc));
+      for (let x = px0; x <= px1; x++) {
+        if (x === px0 || x === px1 || r === 0) { setPx(x, py, out); continue; }
+        const ux = x / sc;
+        const stripe = Math.floor((ux - awX0) / 11) & 1;
+        const pal = stripe ? awAlt : awRed;
+        const slopeShade = r < 6 ? 0 : (r < 19 ? 1 : 2);
+        const sideDark = (!litLeft && ux < (awX0 + awX1) * 0.5) || (litLeft && ux > awX1 - 24) ? 1 : 0;
+        setPx(x, py, pal[Math.min(2, slopeShade + (sideDark && slopeShade < 2 ? 1 : 0))]);
+      }
     }
-    for (let sxU = awX0 + 14; sxU < awX1 - 8; sxU += 18) {
-      drawLine1Px(sxU * sc, (waistTop - 28) * sc, sxU * sc, (waistTop - 2) * sc, 152);
+    // Curved timber hoop ribs under/across the tenda + scalloped valance fringe along the eaves
+    for (let rxU = awX0 + 18; rxU <= awX1 - 14; rxU += 22) {
+      drawLine1Px((rxU + 4) * sc, (awTop + 1) * sc, rxU * sc, (awTop + awH - 1) * sc, 115);
+      if (fine) drawLine1Px((rxU + 5) * sc, (awTop + 1) * sc, (rxU + 1) * sc, (awTop + awH - 1) * sc, 112);
     }
+    for (let vxU = awX0 + 2; vxU < awX1 - 4; vxU += 8) {
+      const isGold = ((Math.floor((vxU - awX0) / 8)) & 1) === 0;
+      drawBoxU(vxU, awTop + awH - 2, 7, 4.5, isGold ? 151 : awRed[1], isGold ? 148 : awRed[2], out, false, false);
+    }
+    drawLine1Px((awX0 + 14) * sc, (awTop + 1) * sc, (awX1 - 7) * sc, (awTop + 1) * sc, 151); // gilt ridge pole
     if (look === "galleass") {
       drawBoxU(0, waistTop - 28, 108, 25, cLit, cShd, out, fine, false);
       for (let gi = 0; gi < 2; gi++) {
@@ -41640,26 +41668,60 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
       crewSpots.push({ vx: 48 / 1.8, vy: (waistTop - fH - 2) / 1.8, lean: true });
     }
     if (look === "fluyt") {
-      // Fluyt: tall rounded pear-shaped stern tower (fluit-hek) with narrow upper taffrail!
-      const stnCx = 508, stnH = 48;
+      // Fluyt: narrow, tall rounded tumblehome stern rising smoothly out of the hull sheer (ochre/dark wood, small flat transom & carved taffrail!)
+      const stnRight = 574, stnH = 44, stnTopY = waistTop - stnH;
+      const fLit = 150, fMid = 118, fShd = 115, fDeep = 113; // ochre & dark brown hull wood (never salmon/pink)
+      for (let r = 0; r <= stnH; r++) {
+        const t = r / stnH; // 0 = narrow top taffrail, 1 = broad waist junction
+        const ease = t * t * (3 - 2 * t);
+        const xLeft = 516 - ease * 118;   // rises smoothly in curved sheer from waist x=398 up to narrow tower x=516
+        const xRight = 562 + Math.sin(t * Math.PI * 0.72) * 14; // rounded pear belly below, tumblehome inward to 562 at top
+        const py = Math.round((stnTopY + r) * sc);
+        if (py < 0 || py >= bgH) continue;
+        const px0 = Math.max(0, Math.round(xLeft * sc)), px1 = Math.min(pw - 1, Math.round(xRight * sc));
+        const w = Math.max(1, px1 - px0);
+        for (let x = px0; x <= px1; x++) {
+          if (x === px0 || x === px1 || r === 0) { setPx(x, py, out); continue; }
+          const f = litLeft ? (x - px0) / w : (px1 - x) / w;
+          setPx(x, py, f < 0.24 ? fLit : (f < 0.64 ? fMid : (f < 0.88 ? fShd : fDeep)));
+        }
+      }
+      // Horizontal clinker/plank strakes & mouldings following the stern sheer
+      for (let sr = 9; sr < stnH - 3; sr += 8) {
+        const t = sr / stnH, ease = t * t * (3 - 2 * t);
+        const sx0 = 516 - ease * 118 + 2, sx1 = 562 + Math.sin(t * Math.PI * 0.72) * 14 - 2;
+        drawLine1Px(sx0 * sc, (stnTopY + sr) * sc, sx1 * sc, (stnTopY + sr) * sc, out);
+        if (fine) drawLine1Px(sx0 * sc, (stnTopY + sr + 1) * sc, sx1 * sc, (stnTopY + sr + 1) * sc, 149);
+      }
+      // Stepped sheer rail moulding sweeping up from waist to the stern tower
       for (let r = 0; r < stnH; r++) {
-        const t = r / Math.max(1, stnH - 1); // 0 = narrow top, 1 = broad belly at waist
-        const bulge = 28 + Math.sin(t * Math.PI * 0.86) * 44;
-        spanHullRow(waistTop - stnH + r, stnCx - bulge, Math.min(584, stnCx + bulge * 0.92), cLit, cMid, cShd);
+        const t = r / stnH, ease = t * t * (3 - 2 * t);
+        const xL = 516 - ease * 118;
+        fillRectPx(xL * sc, (stnTopY + r) * sc, 3.5 * sc, 2 * sc, out);
+        fillRectPx((xL + 1) * sc, (stnTopY + r) * sc, 2.5 * sc, sc, 151);
       }
-      drawBoxU(stnCx - 30, waistTop - stnH - 4, 58, 5, 123, 117, out, false, false);
+      // Small flat upper transom panel + carved ochre/gilt taffrail crest (hec-bord)
+      drawBoxU(520, stnTopY + 5, 40, 18, 117, 114, out, false, false);
+      drawBoxU(514, stnTopY - 4, 50, 5.5, 151, 147, out, false, false);
+      drawBoxU(524, stnTopY - 8, 30, 4.5, 152, 148, out, false, false); // carved taffrail arch
+      // Small leaded cabin windows in the narrow upper transom
       const winCol = (st.phase === "night" || st.phase === "dusk") ? 60 : 219;
-      for (let wi = -1; wi <= 1; wi++) {
-        drawBoxU(stnCx + wi * 14 - 4, waistTop - 26, 8, 10, winCol, out, out, false, false);
+      for (let wi = 0; wi < 3; wi++) {
+        drawBoxU(524 + wi * 11, stnTopY + 9, 7, 9, winCol, out, out, false, false);
+        if (fine) drawLine1Px((527.5 + wi * 11) * sc, (stnTopY + 9) * sc, (527.5 + wi * 11) * sc, (stnTopY + 18) * sc, out);
       }
-      drawBoxU(196, waistTop - 8, 96, 6, 123, 116, out, false, false); // flush cargo coaming
-      lanterns.push({ ux: stnCx + 18, uy: waistTop - stnH - 10 });
-      flagStaffX = stnCx + 4; flagStaffTopY = Math.max(76, waistTop - stnH - 22); flagStaffBotY = waistTop - stnH - 3;
+      drawBoxU(196, waistTop - 7, 96, 5.5, 119, 115, out, false, false); // flush cargo hatch coaming
+      // Iron bracket & stern poop lantern mounted above taffrail
+      drawLine1Px(558 * sc, (stnTopY - 4) * sc, 565 * sc, (stnTopY - 12) * sc, out);
+      drawBoxU(561, stnTopY - 18, 8, 9, 152, 147, out, false, false);
+      fillRectPx(563 * sc, (stnTopY - 16) * sc, 4 * sc, 5 * sc, 60);
+      lanterns.push({ ux: 565, uy: stnTopY - 13 });
+      flagStaffX = 539; flagStaffTopY = Math.max(66, stnTopY - 26); flagStaffBotY = stnTopY - 7;
       crewSpots.push(
         { vx: 112 / 1.8, vy: (waistTop - 3) / 1.8, lean: true },
         { vx: 224 / 1.8, vy: (waistTop - 3) / 1.8, lean: true },
         { vx: 342 / 1.8, vy: (waistTop - 3) / 1.8, lean: true },
-        { vx: (stnCx - 8) / 1.8, vy: (waistTop - stnH - 3) / 1.8, lean: true }
+        { vx: 530 / 1.8, vy: (stnTopY - 4) / 1.8, lean: true }
       );
     } else {
       // High sterncastle / quarterdeck & poop at right end

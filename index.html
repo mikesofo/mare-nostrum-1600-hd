@@ -26597,8 +26597,7 @@ function clearG9bChartCaches() {
   minimapCoastKey = "";
 }
 
-// Smooth low-frequency parchment fill: cached tiles/basin use transparent sea (0) so zero-copy 1 px native Bayer paper
-// shines through underneath with zero scaled checkerboard blocks; land uses flat warm #F2DAB8 + 1 px native Bayer overlay!
+// Smooth low-frequency parchment fill aligned strictly to world coordinates (same mottle density at the same world point in every tile and tier!).
 let g9bPaperSinX = null;
 let g9bPaperNx = null;
 function g9bFillPortolanPaper(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, vignette, nativeBayer) {
@@ -26608,21 +26607,26 @@ function g9bFillPortolanPaper(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, vignett
   }
   const pLight = GFX_PALETTE_U32[249]; // #F3E9D2 parchment light
   const pMid   = GFX_PALETTE_U32[250]; // #E6D5B0 aged paper mid
-  const invW = 2 / Math.max(1, pw), invH = 2 / Math.max(1, ph);
+  const invWorldX = 2 / WORLD.WIDTH, invWorldY = 2 / WORLD.HEIGHT;
+  const invPpw = 1 / Math.max(1e-6, pxPerWorld);
+  const bxOff = Math.round(oxWorld * pxPerWorld) & 3;
+  const byOff = Math.round(oyWorld * pxPerWorld) & 3;
   if (!g9bPaperSinX || g9bPaperSinX.length < pw) {
     g9bPaperSinX = new Float32Array(pw + 64);
     g9bPaperNx = new Float32Array(pw + 64);
   }
   const sinX = g9bPaperSinX, wxArr = g9bPaperNx;
   for (let x = 0; x < pw; x++) {
-    wxArr[x] = x * invW - 1;
-    sinX[x] = Math.sin(x * 0.011 + 1.4) * 0.12 + Math.sin(x * 0.027 + 0.7) * 0.05;
+    const wx = oxWorld + (x + 0.5) * invPpw;
+    wxArr[x] = wx * invWorldX - 1;
+    sinX[x] = Math.sin(wx * 0.0008 + 1.4) * 0.12 + Math.sin(wx * 0.0021 + 0.7) * 0.05;
   }
   for (let y = 0; y < ph; y++) {
-    const ny = y * invH - 1;
+    const wy = oyWorld + (y + 0.5) * invPpw;
+    const ny = wy * invWorldY - 1;
     const ny2 = ny * ny;
-    const cyM = Math.cos(y * 0.013 + 2.1) + Math.cos(y * 0.031 + 1.1) * 0.35;
-    const bRow = (y & 3) << 2;
+    const cyM = Math.cos(wy * 0.0009 + 2.1) + Math.cos(wy * 0.0023 + 1.1) * 0.35;
+    const bRow = ((y + byOff) & 3) << 2;
     const ro = y * pw;
     let d0 = 2;
     for (let x = 0; x < pw; x++) {
@@ -26631,45 +26635,59 @@ function g9bFillPortolanPaper(u32, pw, ph, oxWorld, oyWorld, pxPerWorld, vignett
         const edge = vignette ? Math.min(0.32, (nx * nx + ny2) * 0.16 + 0.09) : 0.12;
         d0 = Math.max(1, Math.min(7, Math.round((edge + sinX[x] * cyM) * 16)));
       }
-      u32[ro + x] = d0 > BAYER_4X4[bRow | (x & 3)] ? pMid : pLight;
+      u32[ro + x] = d0 > BAYER_4X4[bRow | ((x + bxOff) & 3)] ? pMid : pLight;
     }
   }
 }
 
-// Cached native-pixel 1 px 4x4 Bayer mottling sheets (opaque sea paper + sparse 1 px land mottle overlay).
-// Drawn with 1:1 GPU drawImage (< 0.3 ms even while panning/zooming; zero getImageData readback!).
+// Cached native-pixel 1 px 4x4 Bayer mottling sheets aligned to world coordinates (opaque sea paper + sparse 1 px land mottle overlay).
+// Drawn with 1:1 GPU drawImage; zero rectangular brightness seams across 512x512 detail tiles or between basin and detail tiers!
 const G9B_MOTTLE_SHEETS = new Map();
-const G9B_MOTTLE_SHEETS_MAX = 4;
-function g9bGetNativeMottleSheets(pw, ph, vignette) {
-  const key = `${pw}|${ph}|${vignette ? 1 : 0}`;
+const G9B_MOTTLE_SHEETS_MAX = 6;
+function g9bGetNativeMottleSheets(pw, ph, vignette, oxWorld = 0, oyWorld = 0, pxPerWorld = 0) {
+  const effPpw = pxPerWorld > 0 ? pxPerWorld : (pw / WORLD.WIDTH);
+  const qx = Math.round(oxWorld * effPpw);
+  const qy = Math.round(oyWorld * effPpw);
+  const key = `${pw}|${ph}|${vignette ? 1 : 0}|${effPpw.toFixed(5)}|${qx >> 2}|${qy >> 2}`;
   let entry = lruGet(G9B_MOTTLE_SHEETS, key);
   if (entry) return entry;
+  const rxWorld = (qx & ~3) / effPpw;
+  const ryWorld = (qy & ~3) / effPpw;
   const seaC = document.createElement("canvas");
   seaC.width = pw; seaC.height = ph;
   const seaCtx = seaC.getContext("2d");
   const seaImg = seaCtx.createImageData(pw, ph);
   const seaU32 = new Uint32Array(seaImg.data.buffer);
-  g9bFillPortolanPaper(seaU32, pw, ph, 0, 0, 1, vignette, true);
+  g9bFillPortolanPaper(seaU32, pw, ph, rxWorld, ryWorld, effPpw, vignette, true);
   seaCtx.putImageData(seaImg, 0, 0);
 
-  // Sparse 1 px Bayer warm grain overlay (#E6C79C at ~12% density) so both sea & land share fine 1 px paper grain
+  // Sparse 1 px Bayer warm grain overlay (#E6C79C at ~12% density) evaluated in world coordinates
   const ovC = document.createElement("canvas");
   ovC.width = pw; ovC.height = ph;
   const ovCtx = ovC.getContext("2d");
   const ovImg = ovCtx.createImageData(pw, ph);
   const ovU32 = new Uint32Array(ovImg.data.buffer);
   const lDark = GFX_PALETTE_U32[77]; // #E6C79C
+  const invPpw = 1 / Math.max(1e-6, effPpw);
+  const bxOff = Math.round(rxWorld * effPpw) & 3;
+  const byOff = Math.round(ryWorld * effPpw) & 3;
+  if (!g9bPaperSinX || g9bPaperSinX.length < pw) g9bPaperSinX = new Float32Array(pw + 64);
+  const landSinX = g9bPaperSinX;
+  for (let x = 0; x < pw; x++) {
+    const wx = rxWorld + (x + 0.5) * invPpw;
+    landSinX[x] = Math.sin(wx * 0.00088 + 2.3) * 0.11 + Math.sin(wx * 0.00215 + 1.1) * 0.04;
+  }
   for (let y = 0; y < ph; y++) {
-    const cyM = Math.cos(y * 0.014 + 0.9) + Math.cos(y * 0.033 + 2.2) * 0.35;
-    const bRow = (y & 3) << 2;
+    const wy = ryWorld + (y + 0.5) * invPpw;
+    const cyM = Math.cos(wy * 0.00102 + 0.9) + Math.cos(wy * 0.00245 + 2.2) * 0.35;
+    const bRow = ((y + byOff) & 3) << 2;
     const ro = y * pw;
     let dLand = 2;
     for (let x = 0; x < pw; x++) {
       if ((x & 3) === 0) {
-        const sx = Math.sin(x * 0.012 + 2.3) * 0.11 + Math.sin(x * 0.029 + 1.1) * 0.04;
-        dLand = Math.max(1, Math.min(4, Math.round((0.14 - sx * cyM) * 16)));
+        dLand = Math.max(1, Math.min(4, Math.round((0.14 - landSinX[x] * cyM) * 16)));
       }
-      if (dLand > BAYER_4X4[bRow | (x & 3)]) ovU32[ro + x] = lDark;
+      if (dLand > BAYER_4X4[bRow | ((x + bxOff) & 3)]) ovU32[ro + x] = lDark;
     }
   }
   ovCtx.putImageData(ovImg, 0, 0);
@@ -26708,6 +26726,14 @@ function g9bPlotLine(u32, pw, ph, x0, y0, x1, y1, colU32, thick, stride) {
   }
 }
 
+// Skip artificial continent-closing segments lying within 2 world units of the world bbox edges (land fill stays intact).
+function g9bIsWorldBboxEdgeSeg(p0, p1) {
+  return (p0[0] <= 2 && p1[0] <= 2) ||
+         (p0[0] >= WORLD.WIDTH - 2 && p1[0] >= WORLD.WIDTH - 2) ||
+         (p0[1] <= 2 && p1[1] <= 2) ||
+         (p0[1] >= WORLD.HEIGHT - 2 && p1[1] >= WORLD.HEIGHT - 2);
+}
+
 // Build continuous coast rings for a screen-space 1 px ink overlay (no land fill / no stipple).
 // Decimates to ~1 screen px spacing so the Bresenham stroke reads as one unbroken line at small scales.
 function g9bBuildCoastOnlyChains(oxWorld, oyWorld, pw, ph, pxPerWorld) {
@@ -26720,19 +26746,32 @@ function g9bBuildCoastOnlyChains(oxWorld, oyWorld, pw, ph, pxPerWorld) {
     if (poly.maxX < wxMin || poly.minX > wxMax || poly.maxY < wyMin || poly.minY > wyMax) continue;
     const pts = poly.points;
     if (!pts || pts.length < 2) continue;
-    const ring = [];
+    const n = pts.length;
+    let ring = [];
     let lx = 1e9, ly = 1e9;
-    for (let i = 0; i < pts.length; i++) {
-      const fx = (pts[i][0] - oxWorld) * pxPerWorld;
-      const fy = (pts[i][1] - oyWorld) * pxPerWorld;
-      if (i === 0 || Math.abs(fx - lx) + Math.abs(fy - ly) >= 1.1) {
-        ring.push(fx, fy);
-        lx = fx; ly = fy;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[i], p1 = pts[(i + 1) % n];
+      if (g9bIsWorldBboxEdgeSeg(p0, p1)) {
+        const fx = (p0[0] - oxWorld) * pxPerWorld, fy = (p0[1] - oyWorld) * pxPerWorld;
+        if (ring.length >= 2 && (fx !== lx || fy !== ly)) ring.push(fx, fy);
+        if (ring.length >= 4) chains.push(ring);
+        ring = [];
+        lx = 1e9; ly = 1e9;
+        continue;
+      }
+      const fx0 = (p0[0] - oxWorld) * pxPerWorld, fy0 = (p0[1] - oyWorld) * pxPerWorld;
+      if (ring.length === 0 || Math.abs(fx0 - lx) + Math.abs(fy0 - ly) >= 1.1) {
+        ring.push(fx0, fy0);
+        lx = fx0; ly = fy0;
       }
     }
-    if (ring.length >= 4) {
-      ring.push(ring[0], ring[1]);
-      chains.push(ring);
+    if (ring.length >= 2) {
+      const pLast = pts[n - 1], pFirst = pts[0];
+      if (!g9bIsWorldBboxEdgeSeg(pLast, pFirst)) {
+        const fxF = (pFirst[0] - oxWorld) * pxPerWorld, fyF = (pFirst[1] - oyWorld) * pxPerWorld;
+        if (fxF !== lx || fyF !== ly) ring.push(fxF, fyF);
+      }
+      if (ring.length >= 4) chains.push(ring);
     }
   }
   return chains;
@@ -26901,19 +26940,31 @@ function g9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, useCha
     const pts = polys[k].points;
     const n = pts.length;
     if (!useChaikin) {
-      const ring = [];
+      let ring = [];
       let lx = -1e9, ly = -1e9;
       for (let i = 0; i < n; i++) {
-        const fx = (pts[i][0] - oxWorld) * pxPerWorld;
-        const fy = (pts[i][1] - oyWorld) * pxPerWorld;
-        if (i === 0 || Math.abs(fx - lx) + Math.abs(fy - ly) >= 0.85) {
+        const p0 = pts[i], p1 = pts[(i + 1) % n];
+        if (g9bIsWorldBboxEdgeSeg(p0, p1)) {
+          const fx = (p0[0] - oxWorld) * pxPerWorld, fy = (p0[1] - oyWorld) * pxPerWorld;
+          if (ring.length >= 1 && (fx !== lx || fy !== ly)) ring.push([fx, fy]);
+          if (ring.length >= 2) chains.push(ring);
+          ring = [];
+          lx = -1e9; ly = -1e9;
+          continue;
+        }
+        const fx = (p0[0] - oxWorld) * pxPerWorld;
+        const fy = (p0[1] - oyWorld) * pxPerWorld;
+        if (ring.length === 0 || Math.abs(fx - lx) + Math.abs(fy - ly) >= 0.85) {
           ring.push([fx, fy]);
           lx = fx; ly = fy;
         }
       }
-      if (ring.length >= 2) {
-        ring.push([ring[0][0], ring[0][1]]);
-        chains.push(ring);
+      if (ring.length >= 1) {
+        if (!g9bIsWorldBboxEdgeSeg(pts[n - 1], pts[0])) {
+          const fxF = (pts[0][0] - oxWorld) * pxPerWorld, fyF = (pts[0][1] - oyWorld) * pxPerWorld;
+          if (fxF !== lx || fyF !== ly) ring.push([fxF, fyF]);
+        }
+        if (ring.length >= 2) chains.push(ring);
       }
     } else if (polys[k].edgeBuckets && polys[k].edgeBuckets.length > 0) {
       const buckets = polys[k].edgeBuckets;
@@ -26928,6 +26979,7 @@ function g9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, useCha
           if (g9bEdgeStamp[idx] === stamp) continue;
           g9bEdgeStamp[idx] = stamp;
           const p0 = pts[idx === 0 ? n - 1 : idx - 1], p1 = pts[idx];
+          if (g9bIsWorldBboxEdgeSeg(p0, p1)) continue;
           const x0 = (p0[0] - oxWorld) * pxPerWorld, y0 = (p0[1] - oyWorld) * pxPerWorld;
           const x1 = (p1[0] - oxWorld) * pxPerWorld, y1 = (p1[1] - oyWorld) * pxPerWorld;
           if ((x0 < -margin && x1 < -margin) || (x0 > pw + margin && x1 > pw + margin) ||
@@ -26936,11 +26988,19 @@ function g9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, useCha
         }
       }
     } else {
-      let lx = -1e9, ly = -1e9;
+      let lx = -1e9, ly = -1e9, hasPrev = false;
       for (let i = 0; i < n; i++) {
-        const p0 = pts[i];
+        const p0 = pts[i], p1 = pts[(i + 1) % n];
         const x0 = (p0[0] - oxWorld) * pxPerWorld, y0 = (p0[1] - oyWorld) * pxPerWorld;
-        if (i === 0) { lx = x0; ly = y0; continue; }
+        if (g9bIsWorldBboxEdgeSeg(p0, p1)) {
+          if (hasPrev && !((lx < -margin && x0 < -margin) || (lx > pw + margin && x0 > pw + margin) ||
+              (ly < -margin && y0 < -margin) || (ly > ph + margin && y0 > ph + margin))) {
+            pushSeg(lx, ly, x0, y0);
+          }
+          hasPrev = false;
+          continue;
+        }
+        if (!hasPrev) { lx = x0; ly = y0; hasPrev = true; continue; }
         if (Math.abs(x0 - lx) + Math.abs(y0 - ly) < 0.75) continue;
         if (!((lx < -margin && x0 < -margin) || (lx > pw + margin && x0 > pw + margin) ||
               (ly < -margin && y0 < -margin) || (ly > ph + margin && y0 > ph + margin))) {
@@ -26948,10 +27008,12 @@ function g9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, useCha
         }
         lx = x0; ly = y0;
       }
-      const xF = (pts[0][0] - oxWorld) * pxPerWorld, yF = (pts[0][1] - oyWorld) * pxPerWorld;
-      if (!((lx < -margin && xF < -margin) || (lx > pw + margin && xF > pw + margin) ||
-            (ly < -margin && yF < -margin) || (ly > ph + margin && yF > ph + margin))) {
-        pushSeg(lx, ly, xF, yF);
+      if (hasPrev && !g9bIsWorldBboxEdgeSeg(pts[n - 1], pts[0])) {
+        const xF = (pts[0][0] - oxWorld) * pxPerWorld, yF = (pts[0][1] - oyWorld) * pxPerWorld;
+        if (!((lx < -margin && xF < -margin) || (lx > pw + margin && xF > pw + margin) ||
+              (ly < -margin && yF < -margin) || (ly > ph + margin && yF > ph + margin))) {
+          pushSeg(lx, ly, xF, yF);
+        }
       }
     }
   }
@@ -27061,10 +27123,16 @@ function g9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, useCha
   hDist.fill(INF);
   let hasBoundary = false;
   if (hasLand) {
+    const edgeMarginW = Math.max(2, 3 / pxPerWorld);
     for (let y = 1; y < ph - 1; y += 2) {
+      const wy = oyWorld + (y + 0.5) / pxPerWorld;
+      const nearYEdge = wy <= edgeMarginW || wy >= WORLD.HEIGHT - edgeMarginW;
       const ro = y * pw;
       const hro = (y >> 1) * hw;
       for (let x = 1; x < pw - 1; x += 2) {
+        if (nearYEdge) continue;
+        const wx = oxWorld + (x + 0.5) / pxPerWorld;
+        if (wx <= edgeMarginW || wx >= WORLD.WIDTH - edgeMarginW) continue;
         const idx = ro + x;
         const v = land[idx];
         if (land[idx - 1] !== v || land[idx + 2] !== v || land[idx - pw] !== v || land[idx + pw * 2] !== v) {
@@ -27405,19 +27473,31 @@ function stepG9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, bu
     const chains = [];
     for (let k = 0; k < polys.length; k++) {
       const pts = polys[k].points, n = pts.length;
-      const ring = [];
+      let ring = [];
       let lx = -1e9, ly = -1e9;
       for (let i = 0; i < n; i++) {
-        const fx = (pts[i][0] - oxWorld) * pxPerWorld;
-        const fy = (pts[i][1] - oyWorld) * pxPerWorld;
-        if (i === 0 || Math.abs(fx - lx) + Math.abs(fy - ly) >= 0.85) {
+        const p0 = pts[i], p1 = pts[(i + 1) % n];
+        if (g9bIsWorldBboxEdgeSeg(p0, p1)) {
+          const fx = (p0[0] - oxWorld) * pxPerWorld, fy = (p0[1] - oyWorld) * pxPerWorld;
+          if (ring.length >= 1 && (fx !== lx || fy !== ly)) ring.push([fx, fy]);
+          if (ring.length >= 2) chains.push(ring);
+          ring = [];
+          lx = -1e9; ly = -1e9;
+          continue;
+        }
+        const fx = (p0[0] - oxWorld) * pxPerWorld;
+        const fy = (p0[1] - oyWorld) * pxPerWorld;
+        if (ring.length === 0 || Math.abs(fx - lx) + Math.abs(fy - ly) >= 0.85) {
           ring.push([fx, fy]);
           lx = fx; ly = fy;
         }
       }
-      if (ring.length >= 2) {
-        ring.push([ring[0][0], ring[0][1]]);
-        chains.push(ring);
+      if (ring.length >= 1) {
+        if (!g9bIsWorldBboxEdgeSeg(pts[n - 1], pts[0])) {
+          const fxF = (pts[0][0] - oxWorld) * pxPerWorld, fyF = (pts[0][1] - oyWorld) * pxPerWorld;
+          if (fxF !== lx || fyF !== ly) ring.push([fxF, fyF]);
+        }
+        if (ring.length >= 2) chains.push(ring);
       }
     }
     g9bPrebakeGeoState = {
@@ -27482,9 +27562,15 @@ function stepG9bBuildLandAndCoastRegion(pw, ph, oxWorld, oyWorld, pxPerWorld, bu
       dist.fill(INF);
       let hasBoundary = false;
       if (gs.hasLand) {
+        const edgeMarginW = Math.max(2, 3 / pxPerWorld);
         for (let y = 1; y < ph - 1; y += 2) {
+          const wy = oyWorld + (y + 0.5) / pxPerWorld;
+          const nearYEdge = wy <= edgeMarginW || wy >= WORLD.HEIGHT - edgeMarginW;
           const ro = y * pw, hro = (y >> 1) * hw;
           for (let x = 1; x < pw - 1; x += 2) {
+            if (nearYEdge) continue;
+            const wx = oxWorld + (x + 0.5) / pxPerWorld;
+            if (wx <= edgeMarginW || wx >= WORLD.WIDTH - edgeMarginW) continue;
             const idx = ro + x, v = land[idx];
             if (land[idx - 1] !== v || land[idx + 2] !== v || land[idx - pw] !== v || land[idx + pw * 2] !== v) {
               dist[hro + (x >> 1)] = 0;
@@ -27543,9 +27629,9 @@ function stepChartCachePrebake(budgetMs) {
       const oyW = cy - CHART_VIEW_CY / fit;
       const ppw = fit * vs;
       const key = `${cw}|${ch}|${ppw.toFixed(6)}|${Math.round(oxW * ppw)}|${Math.round(oyW * ppw)}`;
-      const mKey = `${cw}|${ch}|1`;
+      const mKey = `${cw}|${ch}|1|${ppw.toFixed(5)}|${Math.round(oxW * ppw) >> 2}|${Math.round(oyW * ppw) >> 2}`;
       if (!G9B_MOTTLE_SHEETS.has(mKey)) {
-        g9bGetNativeMottleSheets(cw, ch, true);
+        g9bGetNativeMottleSheets(cw, ch, true, oxW, oyW, ppw);
         return false;
       }
       if (!G9B_COAST_OVERLAY_CACHE.has(key)) {
@@ -28097,7 +28183,7 @@ function drawMinimap() {
   if (minimapCropKey !== cropKey) {
     minimapCropKey = cropKey;
     minimapCropCtx.imageSmoothingEnabled = false;
-    const mSheets = g9bGetNativeMottleSheets(cw, ch, zoom === "basin");
+    const mSheets = g9bGetNativeMottleSheets(cw, ch, zoom === "basin", wx0, wy0, cw / size.w);
     // 1) Native 1 px Bayer mottled parchment sea sheet (zero scaled checkerboard blocks!)
     minimapCropCtx.drawImage(mSheets.sea, 0, 0);
     if (isCoast && coastSpr) {
@@ -28347,10 +28433,13 @@ function drawChartScreen() {
 
   const cw = Math.max(32, Math.round(VIEW.W * vs));
   const ch = Math.max(32, Math.round(VIEW.H * vs));
-  const mKey = `${cw}|${ch}|1`;
+  const oxViewW = cv.cx - CHART_VIEW_CX / cv.scale;
+  const oyViewW = cv.cy - CHART_VIEW_CY / cv.scale;
+  const ppwView = cv.scale * vs;
+  const mKey = `${cw}|${ch}|1|${ppwView.toFixed(5)}|${Math.round(oxViewW * ppwView) >> 2}|${Math.round(oyViewW * ppwView) >> 2}`;
   const mAlready = G9B_MOTTLE_SHEETS.has(mKey);
-  const mSheets = g9bGetNativeMottleSheets(cw, ch, true);
-  // 1) Native 1 px Bayer mottled parchment sea sheet (zero scaled checkerboard blocks!)
+  const mSheets = g9bGetNativeMottleSheets(cw, ch, true, oxViewW, oyViewW, ppwView);
+  // 1) Native 1 px Bayer mottled parchment sea sheet aligned to world coordinates
   ctx.drawImage(mSheets.sea, 0, 0, VIEW.W, VIEW.H);
 
   const terrainReady = !!(TERRAIN && TERRAIN.cells && !TERRAIN.loading);
@@ -28375,9 +28464,9 @@ function drawChartScreen() {
   }
   // Solid 1 px ink coast at native chart resolution (the 1600 px basin cache is downscaled below 0.5x at fit)
   if (cv.scale < fit * 2.1) {
-    const oxW = cv.cx - CHART_VIEW_CX / cv.scale;
-    const oyW = cv.cy - CHART_VIEW_CY / cv.scale;
-    const ppw = cv.scale * vs;
+    const oxW = oxViewW;
+    const oyW = oyViewW;
+    const ppw = ppwView;
     let ov = null;
     if (freezeMode) {
       ov = g9bGetCoastOverlay(cw, ch, oxW, oyW, ppw);
@@ -28387,6 +28476,7 @@ function drawChartScreen() {
     if (ov) ctx.drawImage(ov, 0, 0, VIEW.W, VIEW.H);
   }
   // 3) Detail 512x512 tiles when zoomed past ~2.1x fit (<= 1 lazy bake/frame, 150 ms crossfade)
+  // Snap tile rect corners to exact physical scene pixels (1/vs) so neighbouring tiles share edges with zero 1 px gap/overlap!
   if (cv.scale >= fit * 2.1) {
     const nowMs = performance.now();
     const tl = chartScreenToWorld(0, 0);
@@ -28398,17 +28488,18 @@ function drawChartScreen() {
     const tx1 = Math.min(maxTX, Math.floor(br.x / G9B_TILE_WORLD));
     const ty1 = Math.min(maxTY, Math.floor(br.y / G9B_TILE_WORLD));
     for (let ty = ty0; ty <= ty1; ty++) {
+      const py0 = Math.round((CHART_VIEW_CY + (ty * G9B_TILE_WORLD - cv.cy) * cv.scale) * vs);
+      const py1 = Math.round((CHART_VIEW_CY + ((ty + 1) * G9B_TILE_WORLD - cv.cy) * cv.scale) * vs);
+      const dy = py0 / vs, dh = (py1 - py0) / vs;
+      const sym = Math.max(0, py0), shm = Math.min(ch, py1) - sym;
       for (let tx = tx0; tx <= tx1; tx++) {
         const entry = g9bGetDetailTile(tx, ty, true, nowMs);
         if (!entry) continue;
         const age = nowMs - entry.bornMs;
-        const dx = CHART_VIEW_CX + (tx * G9B_TILE_WORLD - cv.cx) * cv.scale;
-        const dy = CHART_VIEW_CY + (ty * G9B_TILE_WORLD - cv.cy) * cv.scale;
-        const dw = G9B_TILE_WORLD * cv.scale;
-        const dh = G9B_TILE_WORLD * cv.scale;
-        const sxm = Math.max(0, Math.round(dx * vs)), sym = Math.max(0, Math.round(dy * vs));
-        const swm = Math.min(cw, Math.round((dx + dw) * vs)) - sxm;
-        const shm = Math.min(ch, Math.round((dy + dh) * vs)) - sym;
+        const px0 = Math.round((CHART_VIEW_CX + (tx * G9B_TILE_WORLD - cv.cx) * cv.scale) * vs);
+        const px1 = Math.round((CHART_VIEW_CX + ((tx + 1) * G9B_TILE_WORLD - cv.cx) * cv.scale) * vs);
+        const dx = px0 / vs, dw = (px1 - px0) / vs;
+        const sxm = Math.max(0, px0), swm = Math.min(cw, px1) - sxm;
         if (age < 150) {
           ctx.save();
           ctx.globalAlpha = Math.max(0.08, age / 150);
@@ -50101,7 +50192,8 @@ function renderScene() {
     ctx.fillRect(0, 0, barW, hPx);
     ctx.fillRect(Math.round(SCREEN_W * sScene) - barW, 0, barW, hPx);
   } else if (state.screen !== "BATTLE") {
-    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillRect(0, 0, Math.round(SCREEN_W * sScene), Math.round(SCREEN_H * sScene));
   }
   applyGfxViewTransform();
 

@@ -31253,7 +31253,7 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
         ampPx: (1.2 + base.rng() * 1.2) * sc,
         flapRate: 3.7 + gi * 0.45,
         phase: gi * 1.9,
-        large: fine ? (gi !== 2) : false
+        large: fine ? (gi !== 2) : (gi === 0)
       });
     }
     dayScene = { frames: [f0, f1], rimMask: base.rimMask, shoreWaterY: base.shoreWaterY, waterTopPx: base.waterTopPx, campfire: base.campfire, lanterns: base.lanterns, coveShips, gulls, pw, ph, sc };
@@ -31950,13 +31950,8 @@ function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
   const key = mode + "|" + phase;
   const hit = G6_ANIM_SPRITE_CACHE.get(key);
   if (hit) return hit;
-  const outTbl = phase === "day" ? null : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day);
-  const col = (idx) => {
-    const u = GFX_PALETTE_U32[idx & 255];
-    if (!outTbl) return u;
-    const m = GFX_U32_TO_IDX.get(u);
-    return m !== undefined ? outTbl[m] : u;
-  };
+  ensureG6HarbourLuts();
+  const col = (idx) => GFX_PALETTE_U32[idx & 255];
   const makeSpr = (_tag, w, h, paintFn) => {
     const can = document.createElement("canvas");
     can.width = w;
@@ -31969,47 +31964,84 @@ function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
     return can;
   };
 
-  // Gulls: 2 sizes (3x2 and 5x2 px), 2-frame flapping, dark grey wings (222/224) with crisp white body (14)
+  // Gulls: 5-7 px wingspan, crisp light body + 1 px light wing-top highlight + dark wing tips (visible on blue, grey & dusk sky)
+  const gBody = phase === "dusk" ? 201 : 14;
+  const gHi   = phase === "dusk" ? 200 : 75;
+  const gShd  = phase === "dusk" ? 182 : 226;
+  const gTip  = phase === "dusk" ? 176 : 218;
   const gullSmall = [
-    makeSpr("gs0", 3, 2, (d) => { d[0] = col(222); d[2] = col(222); d[3 + 1] = col(14); }),
-    makeSpr("gs1", 3, 2, (d) => { d[1] = col(14); d[3 + 0] = col(222); d[3 + 2] = col(222); })
+    // 5x3 px wings-up M-arch: dark tips (0,4), 1 px light wing-top highlight (1,3), shaded under-wing + light body (2)
+    makeSpr("gs0", 5, 3, (d) => {
+      d[1] = col(gHi); d[3] = col(gHi);
+      d[5 + 0] = col(gTip); d[5 + 1] = col(gShd); d[5 + 2] = col(gBody); d[5 + 3] = col(gShd); d[5 + 4] = col(gTip);
+      d[10 + 2] = col(gShd);
+    }),
+    // 5x3 px wings-down sweep: light body + 1 px wing-top highlight, dark swept wing tips below
+    makeSpr("gs1", 5, 3, (d) => {
+      d[2] = col(gHi);
+      d[5 + 1] = col(gHi); d[5 + 2] = col(gBody); d[5 + 3] = col(gHi);
+      d[10 + 0] = col(gTip); d[10 + 1] = col(gShd); d[10 + 3] = col(gShd); d[10 + 4] = col(gTip);
+    })
   ];
   const gullLarge = [
-    makeSpr("gl0", 5, 2, (d) => {
-      d[0] = col(221); d[1] = col(225); d[3] = col(225); d[4] = col(221);
-      d[5 + 2] = col(14);
+    // 7x3 px wings-up M-arch: dark tips (0,6), 1 px light wing-top highlight (1..2, 4..5), 2 px light body + under-wing shade
+    makeSpr("gl0", 7, 3, (d) => {
+      d[1] = col(gHi); d[2] = col(gHi); d[4] = col(gHi); d[5] = col(gHi);
+      d[7 + 0] = col(gTip); d[7 + 1] = col(gShd); d[7 + 2] = col(gBody); d[7 + 3] = col(gBody); d[7 + 4] = col(gShd); d[7 + 5] = col(gShd); d[7 + 6] = col(gTip);
+      d[14 + 3] = col(gShd);
     }),
-    makeSpr("gl1", 5, 2, (d) => {
-      d[1] = col(225); d[2] = col(14); d[3] = col(225);
-      d[5 + 0] = col(221); d[5 + 4] = col(221);
+    // 7x3 px wings-down sweep: light body + 1 px wing-top highlight across shoulders, dark wing tips dipped
+    makeSpr("gl1", 7, 3, (d) => {
+      d[2] = col(gHi); d[3] = col(gBody); d[4] = col(gHi);
+      d[7 + 1] = col(gHi); d[7 + 2] = col(gShd); d[7 + 3] = col(gBody); d[7 + 4] = col(gShd); d[7 + 5] = col(gHi);
+      d[14 + 0] = col(gTip); d[14 + 1] = col(gShd); d[14 + 5] = col(gShd); d[14 + 6] = col(gTip);
     })
   ];
 
-  // Chimney smoke puffs: 4 fading stages (2..4 px) using Bayer dither so rising smoke dissolves cleanly
+  // Chimney smoke puffs: brighter white/pale-grey 2-4 px clusters (PALETTE[14/75/74/73]) rising & fading with Bayer dither
+  const sCols = phase === "dusk" ? [215, 214, 143, 187] : [14, 75, 74, 73];
+  const sShd  = phase === "dusk" ? [142, 187, 186, 231] : [74, 73, 72, 232];
   const puffs = [];
   const puffSpecs = [
-    { sz: fine ? 2 : 2, thresh: 15, cIdx: 74 },
-    { sz: fine ? 3 : 2, thresh: 12, cIdx: 73 },
-    { sz: fine ? 4 : 3, thresh: 8,  cIdx: 72 },
-    { sz: fine ? 4 : 3, thresh: 4,  cIdx: 70 }
+    { sz: fine ? 3 : 2, thresh: 16, hi: sCols[0], lo: sShd[0] },
+    { sz: fine ? 4 : 3, thresh: 13, hi: sCols[1], lo: sShd[1] },
+    { sz: fine ? 4 : 3, thresh: 9,  hi: sCols[2], lo: sShd[2] },
+    { sz: fine ? 4 : 4, thresh: 5,  hi: sCols[3], lo: sShd[3] }
   ];
   for (let s = 0; s < puffSpecs.length; s++) {
     const ps = puffSpecs[s];
     puffs.push(makeSpr("pf" + s, ps.sz, ps.sz, (d, w, h) => {
-      const uCol = col(ps.cIdx);
+      const uHi = col(ps.hi), uLo = col(ps.lo);
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          if (w >= 4 && ((x === 0 || x === w - 1) && (y === 0 || y === h - 1))) continue;
-          if (BAYER_4X4[((y & 3) << 2) | (x & 3)] < ps.thresh) d[y * w + x] = uCol;
+          if (w >= 3 && ((x === 0 || x === w - 1) && (y === 0 || y === h - 1))) continue;
+          if (BAYER_4X4[((y & 3) << 2) | (x & 3)] < ps.thresh) {
+            d[y * w + x] = (x + y <= ((w + h) >> 1) - 1) ? uHi : uLo;
+          }
         }
       }
     }));
   }
-  // Thin 1-2 px cooking-smoke wisp stages for Ottoman / Barbary / Greek ports
+  // Bright 2-3 px cooking-smoke puff clusters for Ottoman / Barbary / Greek ports, rising & fading with Bayer dither
   const wisps = [
-    makeSpr("ws0", 2, 2, (d) => { d[0] = col(74); d[3] = col(73); }),
-    makeSpr("ws1", 2, 3, (d) => { d[1] = col(73); d[2] = col(72); if (fine) d[5] = col(71); }),
-    makeSpr("ws2", 2, 3, (d) => { if (BAYER_4X4[0] < 8) d[0] = col(72); d[3] = col(70); })
+    makeSpr("ws0", fine ? 3 : 2, fine ? 3 : 2, (d, w, h) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (w >= 3 && (x === 0 || x === w - 1) && (y === 0 || y === h - 1)) continue;
+        d[y * w + x] = col(x === 0 || y === 0 ? sCols[0] : sCols[1]);
+      }
+    }),
+    makeSpr("ws1", 3, 3, (d) => {
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+        if ((x === 0 || x === 2) && (y === 0 || y === 2)) continue;
+        if (BAYER_4X4[((y & 3) << 2) | (x & 3)] < 12) d[y * 3 + x] = col(y === 0 ? sCols[1] : sCols[2]);
+      }
+    }),
+    makeSpr("ws2", fine ? 4 : 3, fine ? 4 : 3, (d, w, h) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if ((x === 0 || x === w - 1) && (y === 0 || y === h - 1)) continue;
+        if (BAYER_4X4[((y & 3) << 2) | (x & 3)] < 7) d[y * w + x] = col(sCols[3]);
+      }
+    })
   ];
 
   const bundle = { gullSmall, gullLarge, puffs, wisps };
@@ -34107,7 +34139,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
         ampPx: (1.2 + grng() * 1.4) * sc,
         flapRate: 3.6 + grng() * 1.3,
         phase: grng() * 6.28,
-        large: fine ? (gi % 2 === 0) : false
+        large: fine ? (gi % 2 === 0) : (gi === 0)
       });
     }
 
@@ -34398,20 +34430,21 @@ function drawG6BannerOverlayLife(ctx, ox, oy, pw, sc, now, phase, ships, chimney
     for (let i = 0; i < chimneys.length; i++) {
       const ch = chimneys[i];
       if (ch.wisp) {
-        for (let k = 0; k < 2; k++) {
-          const u = ((now + ch.phase + k * 1.5) % 3.0) / 3.0;
-          const stg = u < 0.34 ? 0 : (u < 0.70 ? 1 : 2);
-          const dx = Math.round(Math.sin(u * 6.28 + i) * sc + u * 2.0 * sc);
-          const dy = Math.round(u * 9.5 * sc);
-          ctx.drawImage(animSpr.wisps[stg], ox + ch.x + dx, oy + ch.y - dy);
-        }
-      } else {
         for (let k = 0; k < 3; k++) {
           const u = ((now + ch.phase + k * 1.0) % 3.0) / 3.0;
+          const stg = u < 0.34 ? 0 : (u < 0.68 ? 1 : 2);
+          const spr = animSpr.wisps[stg];
+          const dx = Math.round(Math.sin(u * 6.28 + i) * sc + u * 2.4 * sc);
+          const dy = Math.round(u * 10.0 * sc);
+          ctx.drawImage(spr, ox + ch.x + dx - (spr.width >> 1), oy + ch.y - dy - spr.height);
+        }
+      } else {
+        for (let k = 0; k < 4; k++) {
+          const u = ((now + ch.phase + k * 0.75) % 3.0) / 3.0;
           const stg = Math.min(3, (u * 4) | 0);
           const spr = animSpr.puffs[stg];
-          const dx = Math.round(u * 3.8 * sc + Math.sin(u * 5.0 + i) * 0.8 * sc);
-          const dy = Math.round(u * 10.5 * sc);
+          const dx = Math.round(u * 4.2 * sc + Math.sin(u * 5.2 + i) * 0.9 * sc);
+          const dy = Math.round(u * 11.5 * sc);
           ctx.drawImage(spr, ox + ch.x + dx - (spr.width >> 1), oy + ch.y - dy - spr.height);
         }
       }

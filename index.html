@@ -26754,6 +26754,7 @@ function clearG9bChartCaches() {
   chartCacheTerrainReady = false;
   chartPrebakeState = null;
   g9bPrebakeGeoState = null;
+  g9bChartFitPrebake = null;
   for (const v of G9B_COAST_OVERLAY_CACHE.values()) zeroCanvasBackingStore(v);
   G9B_COAST_OVERLAY_CACHE.clear();
   g9bCoastOverlay.key = "";
@@ -26969,35 +26970,79 @@ function g9bGetCoastOverlay(cw, ch, oxWorld, oyWorld, pxPerWorld) {
   return ov;
 }
 
-let g9bCoastOverlayPrebake = null;
-function stepG9bCoastOverlayPrebake(cw, ch, oxWorld, oyWorld, pxPerWorld, budgetMs) {
-  const key = `${cw}|${ch}|${pxPerWorld.toFixed(6)}|${Math.round(oxWorld * pxPerWorld)}|${Math.round(oyWorld * pxPerWorld)}`;
-  if (lruGet(G9B_COAST_OVERLAY_CACHE, key)) return lruGet(G9B_COAST_OVERLAY_CACHE, key);
-  if (!g9bCoastOverlayPrebake || g9bCoastOverlayPrebake.key !== key) {
-    const ov = document.createElement("canvas");
-    ov.width = cw; ov.height = ch;
-    const oc = ov.getContext("2d");
-    const img = oc.createImageData(cw, ch);
-    const u32 = new Uint32Array(img.data.buffer);
-    const chains = g9bBuildCoastOnlyChains(oxWorld, oyWorld, cw, ch, pxPerWorld);
-    g9bCoastOverlayPrebake = { key, cw, ch, ov, oc, img, u32, chains, cIdx: 0 };
-    return null;
-  }
-  const tk = g9bCoastOverlayPrebake;
+let g9bChartFitPrebake = null;
+function stepG9bChartFitPrebake(cw, ch, oxW, oyW, ppw, fine, budgetMs) {
+  const bKey = `chartfit|${cw}|${ch}|${ppw.toFixed(6)}|${Math.round(oxW * ppw)}|${Math.round(oyW * ppw)}|${terrainReadyFlag()}`;
+  const hit = lruGet(G9B_COAST_OVERLAY_CACHE, bKey);
+  if (hit) return hit;
   const t0 = performance.now();
-  const cDark = GFX_PALETTE_U32[251];
-  while (tk.cIdx < tk.chains.length && (performance.now() - t0) < budgetMs) {
-    const ring = tk.chains[tk.cIdx++];
-    for (let i = 0; i + 3 < ring.length; i += 2) {
-      g9bPlotLine(tk.u32, cw, ch, ring[i], ring[i + 1], ring[i + 2], ring[i + 3], cDark, false, 0);
-    }
+  if (!g9bChartFitPrebake || g9bChartFitPrebake.bKey !== bKey) {
+    const bc = document.createElement("canvas");
+    bc.width = cw; bc.height = ch;
+    const bCtx = bc.getContext("2d");
+    const bImg = bCtx.createImageData(cw, ch);
+    const bU32 = new Uint32Array(bImg.data.buffer);
+    g9bChartFitPrebake = { step: 0, bKey, cw, ch, oxW, oyW, ppw, fine, bc, bCtx, bImg, bU32, geo: null, rowCursor: 0 };
   }
-  if (tk.cIdx >= tk.chains.length) {
-    tk.oc.putImageData(tk.img, 0, 0);
-    lruSet(G9B_COAST_OVERLAY_CACHE, key, tk.ov, 4, (_k, v) => zeroCanvasBackingStore(v));
-    const doneOv = tk.ov;
-    g9bCoastOverlayPrebake = null;
-    return doneOv;
+  const tk = g9bChartFitPrebake;
+  while ((performance.now() - t0) < budgetMs) {
+    if (tk.step === 0) {
+      g9bDrawRhumbNetwork(tk.bU32, cw, ch, oxW, oyW, ppw);
+      tk.step = 1;
+    } else if (tk.step === 1) {
+      const rem = Math.max(0.5, budgetMs - (performance.now() - t0));
+      const geoOut = stepG9bBuildLandAndCoastRegion(cw, ch, oxW, oyW, ppw, rem);
+      if (geoOut) { tk.geo = geoOut; tk.rowCursor = 0; tk.step = tk.geo.hasPolys ? 2 : 3; }
+    } else if (tk.step === 2) {
+      const y0 = tk.rowCursor || 0;
+      const y1 = Math.min(ch, y0 + 240);
+      g9bRenderPortolanRegion(tk.bU32, cw, ch, oxW, oyW, ppw, tk.geo, "basin", y0, y1, false);
+      tk.rowCursor = y1;
+      if (tk.rowCursor >= ch) tk.step = 25;
+    } else if (tk.step === 25) {
+      g9bRenderPortolanRegion(tk.bU32, cw, ch, oxW, oyW, ppw, tk.geo, "basin", 0, 0, true);
+      tk.step = 3;
+    } else if (tk.step === 3) {
+      const sheet = g9bGetFullSheet(cw, ch);
+      const cDark = GFX_PALETTE_U32[251], cSepia = GFX_PALETTE_U32[252], cRed = GFX_PALETTE_U32[253], cGrn = GFX_PALETTE_U32[32];
+      const hubs = g9bGetBasinRoseHubs();
+      for (let i = 0; i < hubs.length; i++) {
+        const rx = (hubs[i][0] - oxW) * ppw, ry = (hubs[i][1] - oyW) * ppw;
+        if (rx >= -48 && rx <= cw + 48 && ry >= -48 && ry <= ch + 48) {
+          g9aDrawCompassRoseTop(tk.bU32, cw, ch, fine ? 2.6 : 1.5, sheet, null, { rx, ry, cDark, cSepia, cRed });
+        }
+      }
+      const put = (x, y, col) => {
+        const ix = Math.round(x), iy = Math.round(y);
+        if (ix >= 1 && ix < cw - 1 && iy >= 1 && iy < ch - 1) tk.bU32[iy * cw + ix] = col;
+      };
+      const seaDecor = [
+        { kind: "ship", lon: 28.6, lat: 33.4 },
+        { kind: "ship", lon: 2.5, lat: 56.4 },
+        { kind: "monster", lon: -10.4, lat: 36.2 }
+      ];
+      for (let i = 0; i < seaDecor.length; i++) {
+        const d = seaDecor[i];
+        const wp = projectLonLat(d.lon, d.lat);
+        const sx = Math.round((wp[0] - oxW) * ppw), sy = Math.round((wp[1] - oyW) * ppw);
+        if (sx < 24 || sx >= cw - 24 || sy < 24 || sy >= ch - 24) continue;
+        if (tk.geo && (tk.geo.land[sy * cw + sx] || tk.geo.dist[(sy >> 1) * tk.geo.hw + (sx >> 1)] < 18)) continue;
+        if (d.kind === "ship") g9aDrawTinyShip(put, tk.bU32, cw, ch, sheet.mask, sheet.burn, null, sx, sy, fine, cDark, cSepia, cRed);
+        else g9aDrawSeaMonster(put, sx, sy, fine, cDark, cSepia, cGrn);
+      }
+      const chains = g9bBuildCoastOnlyChains(oxW, oyW, cw, ch, ppw);
+      for (let c = 0; c < chains.length; c++) {
+        const ring = chains[c];
+        for (let i = 0; i + 3 < ring.length; i += 2) {
+          g9bPlotLine(tk.bU32, cw, ch, ring[i], ring[i + 1], ring[i + 2], ring[i + 3], cDark, false, 0);
+        }
+      }
+      tk.bCtx.putImageData(tk.bImg, 0, 0);
+      lruSet(G9B_COAST_OVERLAY_CACHE, bKey, tk.bc, 6, (_k, v) => zeroCanvasBackingStore(v));
+      const doneCan = tk.bc;
+      g9bChartFitPrebake = null;
+      return doneCan;
+    }
   }
   return null;
 }
@@ -27804,14 +27849,14 @@ function stepChartCachePrebake(budgetMs) {
       const oxW = cx - CHART_VIEW_CX / fit;
       const oyW = cy - CHART_VIEW_CY / fit;
       const ppw = fit * vs;
-      const key = `${cw}|${ch}|${ppw.toFixed(6)}|${Math.round(oxW * ppw)}|${Math.round(oyW * ppw)}`;
+      const bKey = `chartfit|${cw}|${ch}|${ppw.toFixed(6)}|${Math.round(oxW * ppw)}|${Math.round(oyW * ppw)}|${terrainReadyFlag()}`;
       const mKey = `${cw}|${ch}|1|${ppw.toFixed(5)}|${Math.round(oxW * ppw) >> 2}|${Math.round(oyW * ppw) >> 2}`;
       if (!G9B_MOTTLE_SHEETS.has(mKey)) {
         g9bGetNativeMottleSheets(cw, ch, true, oxW, oyW, ppw);
         return false;
       }
-      if (!G9B_COAST_OVERLAY_CACHE.has(key)) {
-        stepG9bCoastOverlayPrebake(cw, ch, oxW, oyW, ppw, Math.max(1.0, budgetMs));
+      if (!G9B_COAST_OVERLAY_CACHE.has(bKey)) {
+        stepG9bChartFitPrebake(cw, ch, oxW, oyW, ppw, sVal >= 1, Math.max(1.0, budgetMs));
         return false;
       }
     }
@@ -28693,60 +28738,30 @@ function drawChartScreen() {
     ? chartCacheCanvas
     : (freezeMode ? getChartCache() : null);
 
-  // 2) Basin portolan tier (transparent sea lets native 1 px paper show through; use native 1 px coast bake when downscaled < 1:1 so zero bilinear blur!)
+  // 2) Basin portolan tier (transparent sea lets native 1 px paper show through; prewarmed time-sliced native 1 px coast bake when < 2.1x fit so zero bilinear blur!)
   if (cv.scale < fit * 2.1) {
-    let basinCan = null;
     const ppw = ppwView;
     const bKey = `chartfit|${cw}|${ch}|${ppw.toFixed(6)}|${Math.round(oxViewW * ppw)}|${Math.round(oyViewW * ppw)}|${terrainReadyFlag()}`;
-    basinCan = lruGet(G9B_COAST_OVERLAY_CACHE, bKey);
+    let basinCan = lruGet(G9B_COAST_OVERLAY_CACHE, bKey);
     if (!basinCan) {
-      const bc = document.createElement("canvas");
-      bc.width = cw; bc.height = ch;
-      const bCtx = bc.getContext("2d");
-      const bImg = bCtx.createImageData(cw, ch);
-      const bU32 = new Uint32Array(bImg.data.buffer);
-      g9bDrawRhumbNetwork(bU32, cw, ch, oxViewW, oyViewW, ppw);
-      const geo = g9bBuildLandAndCoastRegion(cw, ch, oxViewW, oyViewW, ppw, false);
-      if (geo.hasPolys) g9bRenderPortolanRegion(bU32, cw, ch, oxViewW, oyViewW, ppw, geo, "basin");
-      const sheet = g9bGetFullSheet(cw, ch);
-      const cDark = GFX_PALETTE_U32[251], cSepia = GFX_PALETTE_U32[252], cRed = GFX_PALETTE_U32[253], cGrn = GFX_PALETTE_U32[32];
-      const hubs = g9bGetBasinRoseHubs();
-      for (let i = 0; i < hubs.length; i++) {
-        const rx = (hubs[i][0] - oxViewW) * ppw, ry = (hubs[i][1] - oyViewW) * ppw;
-        if (rx >= -48 && rx <= cw + 48 && ry >= -48 && ry <= ch + 48) {
-          g9aDrawCompassRoseTop(bU32, cw, ch, s >= 1 ? 2.6 : 1.5, sheet, null, { rx, ry, cDark, cSepia, cRed });
-        }
+      if (freezeMode) {
+        basinCan = stepG9bChartFitPrebake(cw, ch, oxViewW, oyViewW, ppw, s >= 1, 1e9);
+      } else {
+        const remB = Math.max(1.5, (mAlready ? 10.0 : 4.0) - (performance.now() - fStartMs));
+        basinCan = stepG9bChartFitPrebake(cw, ch, oxViewW, oyViewW, ppw, s >= 1, remB);
       }
-      const put = (x, y, col) => {
-        const ix = Math.round(x), iy = Math.round(y);
-        if (ix >= 1 && ix < cw - 1 && iy >= 1 && iy < ch - 1) bU32[iy * cw + ix] = col;
-      };
-      const seaDecor = [
-        { kind: "ship", lon: 28.6, lat: 33.4 },
-        { kind: "ship", lon: 2.5, lat: 56.4 },
-        { kind: "monster", lon: -10.4, lat: 36.2 }
-      ];
-      for (let i = 0; i < seaDecor.length; i++) {
-        const d = seaDecor[i];
-        const wp = projectLonLat(d.lon, d.lat);
-        const sx = Math.round((wp[0] - oxViewW) * ppw), sy = Math.round((wp[1] - oyViewW) * ppw);
-        if (sx < 24 || sx >= cw - 24 || sy < 24 || sy >= ch - 24) continue;
-        if (geo.land[sy * cw + sx] || geo.dist[(sy >> 1) * geo.hw + (sx >> 1)] < 18) continue;
-        if (d.kind === "ship") g9aDrawTinyShip(put, bU32, cw, ch, sheet.mask, sheet.burn, null, sx, sy, s >= 1, cDark, cSepia, cRed);
-        else g9aDrawSeaMonster(put, sx, sy, s >= 1, cDark, cSepia, cGrn);
-      }
-      const chains = g9bBuildCoastOnlyChains(oxViewW, oyViewW, cw, ch, ppw);
-      for (let c = 0; c < chains.length; c++) {
-        const ring = chains[c];
-        for (let i = 0; i + 3 < ring.length; i += 2) {
-          g9bPlotLine(bU32, cw, ch, ring[i], ring[i + 1], ring[i + 2], ring[i + 3], cDark, false, 0);
-        }
-      }
-      bCtx.putImageData(bImg, 0, 0);
-      basinCan = bc;
-      lruSet(G9B_COAST_OVERLAY_CACHE, bKey, basinCan, 6, (_k, v) => zeroCanvasBackingStore(v));
     }
-    ctx.drawImage(basinCan, 0, 0, VIEW.W, VIEW.H);
+    if (basinCan) {
+      ctx.drawImage(basinCan, 0, 0, VIEW.W, VIEW.H);
+    } else if (cache) {
+      ctx.drawImage(
+        cache,
+        CHART_VIEW_CX - cv.cx * cv.scale,
+        CHART_VIEW_CY - cv.cy * cv.scale,
+        WORLD.WIDTH * cv.scale,
+        WORLD.HEIGHT * cv.scale
+      );
+    }
   } else if (cache) {
     ctx.drawImage(
       cache,
@@ -31545,33 +31560,34 @@ function ensureG6HarbourLuts() {
     const isWater = (i >= 16 && i <= 26) || i === 33 || i === 42 || i === 46;
     let br, bg, bb;
     if (isWater) {
-      // Harbour sea reflects warm sunset sky (deep violet-indigo depths -> warm rose-amber shimmer)
+      // Harbour sea reflects warm sunset sky (deep violet-plum depths -> warm rose-amber shimmer)
       if (i === 42 || i === 46 || i === 26) {
-        br = Math.round(r * 0.34 + 242 * 0.66);
-        bg = Math.round(g * 0.36 + 150 * 0.64);
-        bb = Math.round(b * 0.42 + 126 * 0.58);
+        br = Math.round(r * 0.24 + 246 * 0.76);
+        bg = Math.round(g * 0.28 + 150 * 0.72);
+        bb = Math.round(b * 0.34 + 124 * 0.66);
       } else {
-        const w = Math.max(0, Math.min(1, (lum - 0.16) * 2.2));
-        br = Math.round(r * 0.42 + (78 + w * 96) * 0.58);
-        bg = Math.round(g * 0.44 + (50 + w * 46) * 0.56);
-        bb = Math.round(b * 0.56 + (96 + w * 28) * 0.44);
+        const w = Math.max(0, Math.min(1, (lum - 0.14) * 2.4));
+        br = Math.round(r * 0.26 + (98 + w * 108) * 0.74);
+        bg = Math.round(g * 0.28 + (42 + w * 54) * 0.72);
+        bb = Math.round(b * 0.44 + (108 + w * 32) * 0.56);
       }
     } else if (i >= 225 && i <= 235) {
-      // Far atmospheric hills / hazed silhouettes -> warm dusty rose-violet (never cool overcast grey!)
-      br = Math.round(r * 0.44 + 178 * 0.56);
-      bg = Math.round(g * 0.38 + 104 * 0.62);
-      bb = Math.round(b * 0.48 + 156 * 0.52);
+      // Far atmospheric hills / hazed silhouettes -> dusty sunset plum-violet (subdued, never neon magenta or cool grey!)
+      br = Math.round(r * 0.56 + 150 * 0.44);
+      bg = Math.round(g * 0.48 + 86 * 0.52);
+      bb = Math.round(b * 0.56 + 136 * 0.44);
     } else if (lum > 0.72) {
       // Lit walls / pale stone (outside west rim): warm sunset rose-apricot glow
       br = Math.round(r * 0.64 + 244 * 0.36);
       bg = Math.round(g * 0.54 + 152 * 0.46);
       bb = Math.round(b * 0.50 + 132 * 0.50);
     } else {
-      // East-facing shaded walls, roofs, foliage & hills: rich twilight violet shadow
-      const vMix = lum < 0.22 ? 0.30 : 0.44;
-      br = Math.round(r * (1 - vMix) + (116 + lum * 72) * vMix) * 0.86;
-      bg = Math.round(g * (1 - vMix) + (56 + lum * 48) * vMix) * 0.82;
-      bb = Math.round(b * (1 - vMix) + (134 + lum * 56) * vMix) * 0.88;
+      // East-facing shaded walls, roofs, quays & near hills: muted twilight plum-violet shadow
+      const isGreyish = Math.max(r, g, b) - Math.min(r, g, b) < 34;
+      const vMix = isGreyish ? 0.38 : (lum < 0.22 ? 0.28 : 0.40);
+      br = Math.round(r * (1 - vMix) + (108 + lum * 64) * vMix) * 0.85;
+      bg = Math.round(g * (1 - vMix) + (56 + lum * 44) * vMix) * 0.82;
+      bb = Math.round(b * (1 - vMix) + (122 + lum * 54) * vMix) * 0.88;
     }
     const baseIdx = nearestPaletteIndex(
       Math.max(0, Math.min(255, Math.round(br))),
@@ -32293,19 +32309,20 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   const skyH = waterTopPx;
   const ditherH = Math.max(3, sc * 3);
   if (phase === "dusk") {
-    // Warm sunset sky: deep violet at zenith -> rose-violet -> warm rose-coral -> glowing orange/amber at horizon
-    const b1 = Math.round(skyH * 0.22);
-    const b2 = Math.round(skyH * 0.44);
-    const b3 = Math.round(skyH * 0.66);
-    const b4 = Math.round(skyH * 0.84);
+    // Warm sunset sky: deep twilight violet at zenith -> muted plum-rose -> warm coral-rose -> glowing amber-orange at horizon
+    const b1 = Math.round(skyH * 0.24);
+    const b2 = Math.round(skyH * 0.46);
+    const b3 = Math.round(skyH * 0.68);
+    const b4 = Math.round(skyH * 0.85);
     ops.fillRectPx(0, 0, pw, skyH, 198);            // warm amber-orange at horizon (#FFBC6E)
     ops.fillRectPx(0, 0, pw, b4, 139);              // warm sunset coral-orange (#FF966D)
-    ops.fillRectPx(0, 0, pw, b3, 184);              // warm rose-orchid mid-sky (#D55FEA / rose blend)
+    ops.fillRectPx(0, 0, pw, b3, 137);              // warm rose mid-sky (#E46B46 / rose dithered with 181)
     ops.fillRectPx(0, 0, pw, b2, 180);              // rich dusk violet (#7B2296)
     ops.fillRectPx(0, 0, pw, b1, 178);              // deep twilight violet zenith (#501266)
     ops.fillBayerRectPx(0, b1 - (ditherH >> 1), pw, ditherH, 178, 180, 8);
-    ops.fillBayerRectPx(0, b2 - (ditherH >> 1), pw, ditherH, 180, 184, 8);
-    ops.fillBayerRectPx(0, b3 - (ditherH >> 1), pw, ditherH * 2, 184, 139, 9);
+    ops.fillBayerRectPx(0, b2 - ditherH, pw, ditherH * 2, 180, 182, 8);
+    ops.fillBayerRectPx(0, b2, pw, Math.max(2, b3 - b2), 182, 139, 7); // natural dusky rose-plum transition
+    ops.fillBayerRectPx(0, b3 - (ditherH >> 1), pw, ditherH, 137, 139, 8);
     ops.fillBayerRectPx(0, b4 - (ditherH >> 1), pw, ditherH, 139, 198, 8);
     ops.fillBayerRectPx(0, skyH - Math.max(2, sc * 2), pw, Math.max(2, sc * 2), 198, 199, 8);
   } else {
@@ -44474,11 +44491,11 @@ function buildG7PortraitRecipe(params) {
   const skin = Number.isInteger(p.skinOverride) ? Math.max(0, Math.min(4, p.skinOverride)) : pickF(skinPools[culture] || skinPools.venetian);
   const face = Math.floor(faceRng() * 4);
   const nose = Math.floor(faceRng() * 4);
-  // Female portraits get 5 distinct personality expression variants per seed (like male roles)
+  // Female portraits get 6 distinct personality expression variants per seed (without advancing male roleRng!)
   const mood = gender === "f"
     ? pick(["confident", "friendly", "stern", "sly", "wary", "fierce"])
     : resolveG7RoleMood(role);
-  const exprVar = Math.floor(roleRng() * 6); // 0..5 fine personality nuance (brow/lid/mouth offset)
+  const exprVar = gender === "f" ? Math.floor(roleRng() * 6) : 0;
 
   // Body build (0=slim, 1=average, 2=broad) & slight 3/4 turn (-1, 0, +1 for ~half the seeds)
   let build = 1;
@@ -45302,7 +45319,7 @@ function drawG7BustCostume(S, rec) {
   const ny = rec.gender === "f" ? -4 : 0;
   S.fillPoly160([
     [55 + tx * 0.4, 118 + ny], [105 + tx * 0.4, 118 + ny],
-    [shR, shYL + ny * 0.5], [Math.min(154, shR + 10), 188],
+    [shR, shYR + ny * 0.5], [Math.min(154, shR + 10), 188],
     [Math.max(6, shL - 10), 188], [shL, shYL + ny * 0.5]
   ], mainR, 2, 0);
 
@@ -45821,41 +45838,60 @@ function drawG7EyesAndNose(S, rec, s5, hairR, fx, chinUp) {
     }
   } else {
     // Fine (160x192): crisp sclera + dark iris/pupil + catchlight + role/personality brows & eyelid heights
-    const lidShift = rec.gender === "f" ? [0.0, 0.35, -0.25, 0.45, 0.15, 0.30][ev % 6] : 0;
-    const browDy = rec.gender === "f" ? [0.0, -0.5, 0.35, -0.25, 0.45, -0.35][ev % 6] : 0;
-    const browTilt = rec.gender === "f" ? [0.0, 0.35, -0.45, 0.55, -0.30, 0.20][ev % 6] : 0;
+  const isF = rec.gender === "f";
+  const lidShift = isF ? [0.0, 0.35, -0.25, 0.45, 0.15, 0.30][ev % 6] : 0;
+    const browDy = isF ? [0.0, -0.5, 0.35, -0.25, 0.45, -0.35][ev % 6] : 0;
+    const browTilt = isF ? [0.0, 0.35, -0.45, 0.55, -0.30, 0.20][ev % 6] : 0;
     for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
       const sgn = sideIdx === 0 ? -1 : 1;
       const ex = fx + sgn * 10.5;
       const ey = eyBase;
-      const narrow = Math.max(-0.2, (mood === "friendly" ? 0.45 : (mood === "sly" ? 0.35 : (mood === "stern" ? 0.2 : 0))) + lidShift * 0.5);
+      const narrow = isF
+        ? Math.max(-0.2, (mood === "friendly" ? 0.45 : (mood === "sly" ? 0.35 : (mood === "stern" ? 0.2 : 0))) + lidShift * 0.5)
+        : (mood === "friendly" ? 0.45 : 0);
       S.fillEllipse160(ex, ey, 4.6, 2.5 - narrow, [75, 74, 71, 68, s5[4]], 4, 0);
       S.fillEllipse160(ex + pupilShift, ey, 2.0, 2.0 - Math.max(0, narrow) * 0.4, [222, 219, 216, 216, 216], 4, 0);
       S.putPx(Math.round(ex + pupilShift - 0.8), Math.round(ey - 0.7), 75, 4, s5[4]); // catchlight
-      // Upper lid crease (varied eyelid height, leaves white visible on both sides of dark iris)
-      S.drawLine160(ex - 4.4, ey - 2.2 + narrow * 0.55, ex + 4.4, ey - 2.0 + narrow * 0.55, 0.65, s5[4], 4, s5[4]);
+      // Upper lid crease (varied eyelid height on women, exact baseline on men)
+      const lidMult = isF ? 0.55 : 0.5;
+      S.drawLine160(ex - 4.4, ey - 2.2 + narrow * lidMult, ex + 4.4, ey - 2.0 + narrow * lidMult, 0.65, s5[4], 4, s5[4]);
       if (mood === "friendly") {
         // Lifted lower lid + warm cheek highlight 1-2 px below eye
         S.drawLine160(ex - 3.5, ey + 2.2, ex + 3.5, ey + 2.0, 0.7, s5[0], 4, s5[4]);
       }
 
-      // Role & personality eyebrows in Fine mode (always >= 2-3 px skin gap above lid)
-      let inY, midY, outY, bThick = rec.gender === "f" ? 0.95 : 1.05;
-      if (mood === "friendly") {
+      // Role & personality eyebrows in Fine mode (always >= 2-3 px skin gap above lid; exact baseline on men)
+      let inY, midY, outY, bThick = isF ? 0.95 : 1.05;
+      if (!isF) {
+        if (mood === "friendly") {
+          inY = ey - 6.8; midY = ey - 7.8; outY = ey - 6.0; bThick = 0.95;
+        } else if (mood === "stern") {
+          inY = ey - 5.8; midY = ey - 6.0; outY = ey - 5.8; bThick = 1.25;
+        } else if (mood === "sly") {
+          if (sideIdx === 1) { inY = ey - 6.8; midY = ey - 8.2; outY = ey - 6.6; }
+          else               { inY = ey - 4.8; midY = ey - 5.2; outY = ey - 5.6; }
+        } else if (mood === "confident") {
+          inY = ey - 5.8; midY = ey - 6.5; outY = ey - 5.8;
+        } else if (mood === "wary") {
+          inY = ey - 5.4; midY = ey - 5.6; outY = ey - 5.2;
+        } else {
+          inY = ey - 4.0; midY = ey - 5.4; outY = ey - 6.8; bThick = 1.35;
+        }
+      } else if (mood === "friendly") {
         inY = ey - 6.8 + browDy; midY = ey - 7.8 + browDy; outY = ey - 6.0 + browDy; bThick = 0.92;
       } else if (mood === "stern") {
-        inY = ey - 5.5 + browDy; midY = ey - 5.9 + browDy; outY = ey - 5.8 - browTilt; bThick = rec.gender === "f" ? 1.05 : 1.25;
+        inY = ey - 5.5 + browDy; midY = ey - 5.9 + browDy; outY = ey - 5.8 - browTilt; bThick = 1.05;
       } else if (mood === "sly") {
         if (sideIdx === 1) { inY = ey - 6.8 + browDy; midY = ey - 8.2 + browDy; outY = ey - 6.6; }
         else               { inY = ey - 4.9 + browDy; midY = ey - 5.3 + browDy; outY = ey - 5.7; }
       } else if (mood === "confident") {
-        const asym = (rec.gender === "f" && sideIdx === 1) ? -0.55 : 0;
+        const asym = sideIdx === 1 ? -0.55 : 0;
         inY = ey - 5.8 + browDy; midY = ey - 6.7 + browDy + asym; outY = ey - 5.8 + browTilt * 0.5;
       } else if (mood === "wary") {
         inY = ey - 5.4 + browDy + browTilt * 0.4; midY = ey - 5.7 + browDy; outY = ey - 5.2 - browTilt * 0.4;
       } else {
         // fierce: lowered V-brows
-        inY = ey - 4.3 + browDy * 0.5; midY = ey - 5.6 + browDy * 0.5; outY = ey - 6.9; bThick = rec.gender === "f" ? 1.12 : 1.35;
+        inY = ey - 4.3 + browDy * 0.5; midY = ey - 5.6 + browDy * 0.5; outY = ey - 6.9; bThick = 1.12;
       }
       S.drawLine160(ex - sgn * 5.0, inY, ex, midY, bThick, hairR[2], 5, hairR[4]);
       S.drawLine160(ex, midY, ex + sgn * 5.2, outY, bThick * 0.9, hairR[1], 5, hairR[4]);
@@ -45994,12 +46030,18 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
     S.drawLine160(fx - 5.4, my - 0.6 + cBias * 0.4, fx, my + 0.4, 0.58, darkOpen, tM, s5[4]);
     S.drawLine160(fx, my + 0.4, fx + 5.4, my - 0.6 + cBias * 0.4, 0.58, darkOpen, tM, s5[4]);
   } else if (mood === "stern") {
-    const fwn = rec.gender === "f" ? Math.max(0.2, 0.55 + cBias * 0.6) : 0;
-    S.drawLine160(fx - 5.4, my - 0.9 + fwn, fx, my - 1.0, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx, my - 1.0, fx + 5.4, my - 0.9 + fwn, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx - 4.2, my + 1.3, fx + 4.2, my + 1.3, 0.85, lipLo, tM, s5[4]);
-    S.drawLine160(fx - 5.6, my + 0.2 + fwn, fx, my + 0.1, 0.58, darkOpen, tM, s5[4]);
-    S.drawLine160(fx, my + 0.1, fx + 5.6, my + 0.2 + fwn, 0.58, darkOpen, tM, s5[4]);
+    if (rec.gender === "f") {
+      const fwn = Math.max(0.2, 0.55 + cBias * 0.6);
+      S.drawLine160(fx - 5.4, my - 0.9 + fwn, fx, my - 1.0, 0.85, lipUp, tM, s5[4]);
+      S.drawLine160(fx, my - 1.0, fx + 5.4, my - 0.9 + fwn, 0.85, lipUp, tM, s5[4]);
+      S.drawLine160(fx - 4.2, my + 1.3, fx + 4.2, my + 1.3, 0.85, lipLo, tM, s5[4]);
+      S.drawLine160(fx - 5.6, my + 0.2 + fwn, fx, my + 0.1, 0.58, darkOpen, tM, s5[4]);
+      S.drawLine160(fx, my + 0.1, fx + 5.6, my + 0.2 + fwn, 0.58, darkOpen, tM, s5[4]);
+    } else {
+      S.drawLine160(fx - 5.4, my - 0.9, fx + 5.4, my - 0.9, 0.85, lipUp, tM, s5[4]);
+      S.drawLine160(fx - 4.2, my + 1.3, fx + 4.2, my + 1.3, 0.85, lipLo, tM, s5[4]);
+      S.drawLine160(fx - 5.6, my + 0.2, fx + 5.6, my + 0.2, 0.58, darkOpen, tM, s5[4]);
+    }
   } else {
     const dn = (mood === "fierce" ? 1.3 : 0.4) + cBias * 0.5;
     S.drawLine160(fx - 5.4, my - 0.9 + dn, fx, my - 1.1, 0.85, lipUp, tM, s5[4]);

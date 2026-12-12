@@ -3628,6 +3628,29 @@ function pickRegionalGoods(list, count, hash) {
   return out;
 }
 
+// Extra ports merged into PORTS after MAP_DATA ports are built (no MAP_DATA edit needed)
+const EXTRA_PORTS = [
+  {
+    id: "pest",
+    el: "Πέστη",
+    en: "Pest",
+    owner: "Ottoman",
+    river: "danube",
+    town: [19.058, 47.494],
+    anchor: [19.060, 47.4936],
+    size: 1,
+    noGovernor: true,
+    townSide: "east",
+    labelSide: "east",
+    produces: ["grain", "wine", "honey", "cheese"],
+    wants: ["cloth", "weapons", "timber"],
+    flavour: {
+      el: "Πέστη: μικρή οθωμανική ποτάμια πόλη στην ανατολική όχθη του Δούναβη, απέναντι από τη Βούδα.",
+      en: "Pest: a small Ottoman river town on the left bank of the Danube, across from Buda."
+    }
+  }
+];
+
 // Build the remaining PORTS from window.MAP_DATA.ports. The 31 hand-made
 // Aegean ports above keep their ids, sizes, goods and flavour untouched.
 function generatePortsFromMapData() {
@@ -3690,7 +3713,50 @@ function generatePortsFromMapData() {
         el: region.flavour.el.replace("{port}", elName),
         en: region.flavour.en.replace("{port}", enName)
       },
-      river: mp.river || undefined
+      river: mp.river || undefined,
+      labelSide: id === "buda" ? "west" : undefined
+    });
+  }
+
+  for (let i = 0; i < EXTRA_PORTS.length; i++) {
+    const ep = EXTRA_PORTS[i];
+    if (!ep || !ep.id || usedIds.has(ep.id)) continue;
+    usedIds.add(ep.id);
+    const townPt = projectLonLat(ep.town[0], ep.town[1]);
+    const anchorPt = projectLonLat(ep.anchor[0], ep.anchor[1]);
+    const region = getRegionForLonLat(ep.town[0], ep.town[1]);
+    const size = Math.max(1, Math.min(3, Number(ep.size) || 1));
+    const elName = ep.el || ep.en || ep.id;
+    const enName = ep.en || ep.el || ep.id;
+    PORTS.push({
+      id: ep.id,
+      mdId: ep.id,
+      period: enName,
+      modernEl: elName,
+      modernEn: enName,
+      name: { el: elName, en: enName },
+      x: Math.round(anchorPt[0] * 10) / 10,
+      y: Math.round(anchorPt[1] * 10) / 10,
+      seaX: Math.round(anchorPt[0] * 10) / 10,
+      seaY: Math.round(anchorPt[1] * 10) / 10,
+      townX: Math.round(townPt[0] * 10) / 10,
+      townY: Math.round(townPt[1] * 10) / 10,
+      owner: ep.owner || "Ottoman",
+      size: size,
+      prosperity: size,
+      produces: Array.isArray(ep.produces) ? ep.produces.slice() : ["grain", "wine"],
+      wants: Array.isArray(ep.wants) ? ep.wants.slice() : ["cloth", "weapons"],
+      garrison: size === 3 ? 95 : (size === 2 ? 55 : 30),
+      region: region.id,
+      flavour: ep.flavour || {
+        el: region.flavour.el.replace("{port}", elName),
+        en: region.flavour.en.replace("{port}", enName)
+      },
+      river: ep.river || undefined,
+      noGovernor: !!ep.noGovernor,
+      townSide: ep.townSide || undefined,
+      labelSide: ep.labelSide || undefined,
+      checkRiverAnchor: !!ep.river
     });
   }
 }
@@ -13905,7 +13971,7 @@ function getGovernorLetterOffer(port) {
 
 function openGovernorScreen() {
   const p = state.currentPort || state.nearPort;
-  if (!p || isHideoutPort(p)) return;
+  if (!p || isHideoutPort(p) || p.noGovernor) return;
   state.screen = "GOVERNOR";
   state.governorBtnIndex = 0;
   state.governorMsgKey = "";
@@ -13950,12 +14016,29 @@ function activateGovernorButton(idx) {
 
 function activatePortButton(idx) {
   state.portBtnIndex = idx;
-  const hideout = isHideoutPort(state.currentPort || state.nearPort);
+  const port = state.currentPort || state.nearPort;
+  const hideout = isHideoutPort(port);
   if (hideout) {
     if (idx === 0) openFenceScreen();
     else if (idx === 1) recruitHideoutCrew();
     else if (idx === 2) repairHullAtHideout();
     else if (idx === 3) openTavernScreen();
+    return;
+  }
+  if (port && port.noGovernor) {
+    if (idx === 0) {
+      openMarketScreen();
+    } else if (idx === 1) {
+      openTavernScreen();
+    } else if (idx === 2) {
+      if (getActiveShipOffer()) buyOfferedShip();
+      else repairHullAtShipyard();
+    } else if (idx === 3) {
+      state.screen = "MAP";
+      setPortNotice("");
+      clearHeldKeys();
+      playBeep(440, 0.06, 330);
+    }
     return;
   }
   if (idx === 0) {
@@ -15320,7 +15403,24 @@ function buildLandCollisionGrid() {
       continue;
     }
 
-    if (p.river) continue; // river anchors stay on the centre line
+    if (p.river) {
+      if (p.checkRiverAnchor && (!getRiverAt(p.x, p.y) || isHullOnLand(p.x, p.y))) {
+        let nudged = false;
+        for (let r = 1; r <= 12 && !nudged; r++) {
+          for (let a = 0; a < 16; a++) {
+            const ang = (a / 16) * Math.PI * 2;
+            const nx = Math.round((p.x + Math.cos(ang) * r) * 10) / 10;
+            const ny = Math.round((p.y + Math.sin(ang) * r) * 10) / 10;
+            if (getRiverAt(nx, ny) && !isHullOnLand(nx, ny)) {
+              p.x = nx; p.y = ny; p.seaX = nx; p.seaY = ny;
+              nudged = true;
+              break;
+            }
+          }
+        }
+      }
+      continue; // river anchors stay on the river water
+    }
     if (!isHullOnLand(p.x, p.y)) continue;
     let dx = p.x - p.rawTownX;
     let dy = p.y - p.rawTownY;
@@ -15408,7 +15508,15 @@ function buildLandCollisionGrid() {
     let prefX = p.rawTownX - p.rawAnchorX;
     let prefY = p.rawTownY - p.rawAnchorY;
     let prefLen = Math.hypot(prefX, prefY);
-    if (prefLen < 0.5) {
+    if (p.townSide === "east") {
+      prefX = 1;
+      prefY = 0;
+      prefLen = 1;
+    } else if (p.townSide === "west") {
+      prefX = -1;
+      prefY = 0;
+      prefLen = 1;
+    } else if (prefLen < 0.5) {
       prefX = p.rawTownX - ax;
       prefY = p.rawTownY - ay;
       prefLen = Math.hypot(prefX, prefY);
@@ -17156,7 +17264,7 @@ function updateSimulation(dt) {
     if (dy < -22 || dy > 22) continue;
     if (!isPortActive(p)) continue;
     const d = Math.hypot(dx, dy);
-    if (d <= closestDist) {
+    if (d < closestDist) {
       closestDist = d;
       closestPort = p;
     }
@@ -22958,8 +23066,16 @@ function drawPortLabels() {
       const faction = FACTIONS[getPortFaction(p)] || FACTIONS.ottoman;
       const label = getPortDisplayName(p, false);
       const r = getPortLabelRect(p, worldViewTop);
-      const lx = Math.max(3, Math.min(317 - r.w, Math.round((r.x - viewLeft) * z)));
-      const rawLy = Math.round((r.y - worldViewTop) * z + VIEW.Y);
+      let rawLx = Math.round((r.x - viewLeft) * z);
+      let rawLy = Math.round((r.y - worldViewTop) * z + VIEW.Y);
+      if (p.labelSide === "west") {
+        rawLx = Math.round(townS.x - r.w - 7);
+        rawLy = Math.round(townS.y - r.h * 0.5 - 3);
+      } else if (p.labelSide === "east") {
+        rawLx = Math.round(townS.x + 8);
+        rawLy = Math.round(townS.y - r.h * 0.5 + 1);
+      }
+      const lx = Math.max(3, Math.min(317 - r.w, rawLx));
       const ly = Math.max(34, Math.min(VIEW.Y + VIEW.H - r.h - 14, rawLy));
       const prio = (isNear ? 1000 : 0) + (hideout ? 0 : 100) + (p.size || 1) * 10;
       items.push({
@@ -33192,8 +33308,9 @@ const PORT_BTN_RECTS_5 = [
   { x: 190, y: 158, w: 52, h: 20 },
   { x: 246, y: 158, w: 52, h: 20 }
 ];
-function getPortButtonRects(hideout) {
-  return hideout ? PORT_BTN_RECTS : PORT_BTN_RECTS_5;
+function getPortButtonRects(hideout, port) {
+  const p = port || state.currentPort || state.nearPort;
+  return (hideout || (p && p.noGovernor)) ? PORT_BTN_RECTS : PORT_BTN_RECTS_5;
 }
 const GOV_BTN_RECTS_2 = [
   { x: 56,  y: 156, w: 108, h: 18 },
@@ -37981,13 +38098,14 @@ function drawPortScreen() {
 
   // 3. Description & Dossier Panel: tightened to fit the text + heading rule + compact icons row (goods produced, port size pips, faction relation bar) so there is zero empty dead space!
   drawRoundedPanel(28, 94, 264, 59, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
+  const noGov = !!(p && p.noGovernor);
   const nk = state.portNoticeKey || "";
   const isShipyardCtx = !hideout && (
     state.portBtnIndex === 2 ||
     nk === "SHIPYARD_FULL" || nk === "SHIPYARD_REPAIRED" ||
     nk === "SHIP_OFFER_WAITING" || nk === "SHIP_BOUGHT"
   );
-  const portSpeaker = hideout ? "pirate_chief" : (isShipyardCtx ? "shipwright" : "governor");
+  const portSpeaker = hideout ? "pirate_chief" : (isShipyardCtx ? "shipwright" : (noGov ? "merchant" : "governor"));
   const flavour = nk
     ? (state.portNoticeText || t(nk))
     : getPortFlavourText(p);
@@ -38023,12 +38141,13 @@ function drawPortScreen() {
     const prodMaxX = infoX + infoW - (wants.length > 0 ? 44 : 0);
     let prodRowY = r1Y;
     let prodRowCy = r1Cy;
-    for (let gi = 0; gi < prods.length && gi < 3; gi++) {
+    let row1EndX = gx;
+    for (let gi = 0; gi < prods.length && gi < 4; gi++) {
       const gid = prods[gi];
       const gName = getGoodName(gid);
       const nameW = measureTextWidth(ctx, gName, 4.5);
       const chipW = gIconW + 0.9 + nameW + 2.8;
-      if (gx > infoX + 0.1 && gx + chipW > prodMaxX) {
+      if (gx > infoX + 0.1 && gx + chipW > (prodRowY === r1Y ? prodMaxX : infoX + infoW)) {
         gx = infoX + 6.0;
         prodRowY += 6.2;
         prodRowCy += 6.2;
@@ -38037,8 +38156,9 @@ function drawPortScreen() {
       gx += gIconW + 0.9;
       drawText(ctx, gName, gx, prodRowY + 0.2, CPC.INK_BROWN, null, 4.5);
       gx += nameW + 2.8;
+      if (prodRowY === r1Y) row1EndX = gx;
     }
-    if (wants.length > 0 && prodRowY === r1Y && gx < infoX + infoW - 44) {
+    if (wants.length > 0 && row1EndX < infoX + infoW - 44) {
       let wx = infoX + infoW;
       for (let wi = Math.min(2, wants.length - 1); wi >= 0; wi--) {
         wx -= gIconW;
@@ -38047,7 +38167,7 @@ function drawPortScreen() {
       }
       const wLbl = `${t("WANTS")}:`;
       const wLblW = measureTextWidth(ctx, wLbl, 4.7, true);
-      if (wx - wLblW - 1.5 > gx + 2) {
+      if (wx - wLblW - 1.5 > row1EndX + 2) {
         drawText(ctx, wLbl, wx - wLblW - 1.5, r1Y + 0.1, CPC.FADED_RED, null, 4.7, true);
       }
     }
@@ -38089,19 +38209,26 @@ function drawPortScreen() {
     drawText(ctx, relValStr, barX + barW + 2.0, r2Y + 0.1, relVal < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.8);
   }
 
-  // 4. Action Buttons (kit style: 4 in hideouts, 5 in regular ports)
-  const btnRects = getPortButtonRects(hideout);
+  // 4. Action Buttons (kit style: 4 in hideouts or ports without governor, 5 in regular ports)
+  const btnRects = getPortButtonRects(hideout, p);
   const btnLabels = hideout
     ? [t("BTN_FENCE"), t("BTN_RECRUIT"), t("BTN_REPAIRS"), t("BTN_RUMOURS")]
-    : [
-      t("BTN_MARKET"),
-      t("BTN_TAVERN"),
-      getActiveShipOffer() ? t("BTN_BUY_SHIP") : t("BTN_SHIPYARD"),
-      t("BTN_GOVERNOR"),
-      t("BTN_LEAVE")
-    ];
-  const btnFont = hideout ? 6.0 : 5.3;
-  const btnMinFont = hideout ? 5.0 : 3.5;
+    : (noGov
+      ? [
+        t("BTN_MARKET"),
+        t("BTN_TAVERN"),
+        getActiveShipOffer() ? t("BTN_BUY_SHIP") : t("BTN_SHIPYARD"),
+        t("BTN_LEAVE")
+      ]
+      : [
+        t("BTN_MARKET"),
+        t("BTN_TAVERN"),
+        getActiveShipOffer() ? t("BTN_BUY_SHIP") : t("BTN_SHIPYARD"),
+        t("BTN_GOVERNOR"),
+        t("BTN_LEAVE")
+      ]);
+  const btnFont = (hideout || noGov) ? 5.6 : 5.3;
+  const btnMinFont = (hideout || noGov) ? 3.8 : 3.5;
   for (let i = 0; i < btnRects.length; i++) {
     const b = btnRects[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, btnFont, btnMinFont);

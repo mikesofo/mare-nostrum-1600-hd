@@ -35144,10 +35144,12 @@ function drawLogScreen() {
   drawRoundedPanel(14, outerY + 4, 292, outerH - 8, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.75, false);
 
   // Book left binding gutter + vertical rubric margin line
+  const gx0 = Math.round(15.5 * vs) / vs, gy0 = Math.round((outerY + 5.5) * vs) / vs;
+  const gw0 = Math.round(4.0 * vs) * pxV, gh0 = Math.round((outerH - 11) * vs) * pxV;
   ctx.fillStyle = PALETTE[70];
-  ctx.fillRect(15.5, outerY + 5.5, 4.0, outerH - 11);
+  ctx.fillRect(gx0, gy0, gw0, gh0);
   ctx.fillStyle = PALETTE[163];
-  ctx.fillRect(Math.round(21.5 * vs) / vs, outerY + 6, pxV, outerH - 12);
+  ctx.fillRect(Math.round(21.5 * vs) / vs, Math.round((outerY + 6) * vs) / vs, pxV, Math.round((outerH - 12) * vs) * pxV);
 
   // Header: Ship's Log title + Date ("Day N — 1600") in rubric + kit-styled tab pills on right
   drawText(ctx, t("LOG_TITLE"), 25, 13.5, CPC.FADED_RED, null, fTitle, true);
@@ -35173,8 +35175,10 @@ function drawLogScreen() {
   drawHeadingRule(24, 26, 274, CPC.SEPIA);
 
   const drawBookRule = (ry) => {
+    const rx0 = Math.round(24 * vs) / vs;
+    const rw0 = Math.round(274 * vs) * pxV;
     ctx.fillStyle = PALETTE[73];
-    ctx.fillRect(24, Math.round(ry * vs) / vs, 274, pxV);
+    ctx.fillRect(rx0, Math.round(ry * vs) / vs, rw0, pxV);
   };
 
   if (logTab === "CAPTAIN") {
@@ -35592,8 +35596,10 @@ function drawMarketScreen() {
   drawText(ctx, t("COL_HELD"), 299 - hdrHeldW, 39.0, CPC.FADED_RED, null, 5.3, true);
 
   // Thin ink header rule above row 0
+  const mktRx0 = Math.round(67 * vs) / vs;
+  const mktRw0 = Math.round(234 * vs) * pxV;
   ctx.fillStyle = CPC.SEPIA;
-  ctx.fillRect(67, Math.round(45.2 * vs) / vs, 234, pxV);
+  ctx.fillRect(mktRx0, Math.round(45.2 * vs) / vs, mktRw0, pxV);
 
   // Plain ledger price cell: small coin icon adjacent to right-aligned price text (no button box, no +/- sign)
   const coinScale = fine ? 0.64 : 0.56;
@@ -35608,8 +35614,10 @@ function drawMarketScreen() {
     drawUiIcon("coin", coinCx, cy, coinScale);
     drawText(ctx, pStr, tx, ty, active ? CPC.FADED_RED : CPC.INK_BROWN, null, rowF, active);
     if (active) {
+      const ux0 = Math.round((coinCx - coinSprW * 0.5) * vs) / vs;
+      const uw0 = Math.max(pxV * 2, Math.round(colRight * vs) / vs - ux0);
       ctx.fillStyle = CPC.FADED_RED;
-      ctx.fillRect(coinCx - coinSprW * 0.5, Math.round((ry + rowH - 1.3) * vs) / vs, colRight - (coinCx - coinSprW * 0.5), pxV);
+      ctx.fillRect(ux0, Math.round((ry + rowH - 1.3) * vs) / vs, uw0, pxV);
     }
   };
 
@@ -35637,13 +35645,15 @@ function drawMarketScreen() {
     if (isSelectedRow) {
       drawRoundedPanel(66.5, ry - 0.4, 235, rowH - 0.3, 2.0, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, true);
     } else if (i % 2 === 1) {
+      const sy0 = Math.round((ry - 0.4) * vs) / vs;
+      const sh0 = Math.round((rowH - 0.6) * vs) * pxV;
       ctx.fillStyle = PALETTE[73];
-      ctx.fillRect(67, ry - 0.4, 234, rowH - 0.6);
+      ctx.fillRect(mktRx0, sy0, mktRw0, sh0);
     }
 
     // Thin horizontal ink rule separating every ledger row
     ctx.fillStyle = PALETTE[71];
-    ctx.fillRect(67, Math.round((ry + rowH - 0.55) * vs) / vs, 234, pxV);
+    ctx.fillRect(mktRx0, Math.round((ry + rowH - 0.55) * vs) / vs, mktRw0, pxV);
 
     // Pixel goods icon + Good name
     drawGoodIcon(gId, 68.2 + iconLogicalW * 0.5, rowCy, iconMult);
@@ -35685,8 +35695,10 @@ function drawMarketScreen() {
   if (provSelected) {
     drawRoundedPanel(66.5, provY - 0.4, 235, rowH - 0.3, 2.0, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, true);
   } else if (provRowIdx % 2 === 1) {
+    const psy0 = Math.round((provY - 0.4) * vs) / vs;
+    const psh0 = Math.round((rowH - 0.6) * vs) * pxV;
     ctx.fillStyle = PALETTE[73];
-    ctx.fillRect(67, provY - 0.4, 234, rowH - 0.6);
+    ctx.fillRect(mktRx0, psy0, mktRw0, psh0);
   }
   drawGoodIcon("provisions", 68.2 + iconLogicalW * 0.5, provCy, iconMult);
   const provNameX = 68.2 + iconLogicalW + 1.6;
@@ -38334,7 +38346,7 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
   const fx = rect.x + 4;
   const fy = rect.y + 2.1;
   ctx.fillStyle = CPC.INK_BROWN;
-  ctx.fillRect(snap(fx), snap(fy - 0.3), pxV, 5.9);
+  ctx.fillRect(snap(fx), snap(fy - 0.3), pxV, Math.round(5.9 * vs) * pxV);
   drawPeriodFlag(fx + 0.4, fy + 0.4, {
     nationId: isPlayerDuelSide ? state.nation : null,
     factionId,
@@ -46994,9 +47006,14 @@ function drawG7PortraitGallery() {
   ctx.fillRect(0, 0, Math.round(SCREEN_W * s), Math.round(SCREEN_H * s));
   ctx.fillStyle = PALETTE[250];
   ctx.fillRect(Math.round(6 * s), Math.round(6 * s), Math.round((SCREEN_W - 12) * s), Math.round((SCREEN_H - 12) * s));
-  ctx.strokeStyle = PALETTE[252];
-  ctx.lineWidth = Math.max(1, Math.round(2 * s));
-  ctx.strokeRect(Math.round(8 * s), Math.round(8 * s), Math.round((SCREEN_W - 16) * s), Math.round((SCREEN_H - 16) * s));
+  const gBrd = Math.max(1, Math.round(2 * s));
+  const gx0 = Math.round(7 * s), gy0 = Math.round(7 * s);
+  const gw0 = Math.round(SCREEN_W * s) - gx0 * 2, gh0 = Math.round(SCREEN_H * s) - gy0 * 2;
+  ctx.fillStyle = PALETTE[252];
+  ctx.fillRect(gx0, gy0, gw0, gBrd);
+  ctx.fillRect(gx0, gy0 + gh0 - gBrd, gw0, gBrd);
+  ctx.fillRect(gx0, gy0, gBrd, gh0);
+  ctx.fillRect(gx0 + gw0 - gBrd, gy0, gBrd, gh0);
 
   // Header & controls queued via drawText at 1280x720 native transform
   ctx.save();
@@ -49336,9 +49353,13 @@ function drawG8c2Hud(s) {
   ctx.fillRect(x0 + px(2), y0 + px(2), pw - px(4), ph - px(4));
   ctx.fillStyle = CPC.AGED_PAPER;
   ctx.fillRect(x0 + px(4), y0 + px(4), pw - px(8), ph - px(8));
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.lineWidth = Math.max(1, px(1));
-  ctx.strokeRect(x0 + px(4) + 0.5, y0 + px(4) + 0.5, pw - px(9), ph - px(9));
+  const inB = Math.max(1, px(1));
+  const ix = x0 + px(4), iy = y0 + px(4), iw = pw - px(8), ih = ph - px(8);
+  ctx.fillStyle = CPC.SEPIA;
+  ctx.fillRect(ix, iy, iw, inB);
+  ctx.fillRect(ix, iy + ih - inB, iw, inB);
+  ctx.fillRect(ix, iy, inB, ih);
+  ctx.fillRect(ix + iw - inB, iy, inB, ih);
 
   // 1) Left: Detection Meter — wrought-iron lantern icon filling vertically from dark soot to bright flame + gauge bar
   const lx = x0 + px(12), ly = y0 + px(8);

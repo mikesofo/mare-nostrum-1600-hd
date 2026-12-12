@@ -35105,16 +35105,26 @@ function drawPortScreen() {
     drawText(ctx, prodLbl, gx, r1Y, CPC.SEPIA, null, 4.9, true);
     gx += measureTextWidth(ctx, prodLbl, 4.9, true) + 2.2;
     const prods = p.produces || [];
+    const wants = p.wants || [];
+    const prodMaxX = infoX + infoW - (wants.length > 0 ? 44 : 0);
+    let prodRowY = r1Y;
+    let prodRowCy = r1Cy;
     for (let gi = 0; gi < prods.length && gi < 3; gi++) {
       const gid = prods[gi];
-      drawGoodIcon(gid, gx + gIconW * 0.5, r1Cy, 0.96);
+      const gName = getGoodName(gid);
+      const nameW = measureTextWidth(ctx, gName, 4.5);
+      const chipW = gIconW + 0.9 + nameW + 2.8;
+      if (gx > infoX + 0.1 && gx + chipW > prodMaxX) {
+        gx = infoX + 6.0;
+        prodRowY += 6.2;
+        prodRowCy += 6.2;
+      }
+      drawGoodIcon(gid, gx + gIconW * 0.5, prodRowCy, 0.96);
       gx += gIconW + 0.9;
-      const gShort = fitTextEllipsis(ctx, getGoodName(gid), 25, 4.5);
-      drawText(ctx, gShort, gx, r1Y + 0.2, CPC.INK_BROWN, null, 4.5);
-      gx += measureTextWidth(ctx, gShort, 4.5) + 2.8;
+      drawText(ctx, gName, gx, prodRowY + 0.2, CPC.INK_BROWN, null, 4.5);
+      gx += nameW + 2.8;
     }
-    const wants = p.wants || [];
-    if (wants.length > 0 && gx < infoX + infoW - 44) {
+    if (wants.length > 0 && prodRowY === r1Y && gx < infoX + infoW - 44) {
       let wx = infoX + infoW;
       for (let wi = Math.min(2, wants.length - 1); wi >= 0; wi--) {
         wx -= gIconW;
@@ -35151,12 +35161,15 @@ function drawPortScreen() {
     const barCol = facKey === "malta" ? CPC.INDIGO_INK : ((facDef && facDef.color) || CPC.SEPIA);
     const relValStr = (relVal > 0 ? "+" : "") + String(relVal);
     const relValW = measureTextWidth(ctx, relValStr, 4.8);
-    const barW = 62;
+    const barW = 52;
     const barX = infoX + infoW - barW - relValW - 2.5;
-    const relLbl = fitTextEllipsis(ctx, t("FACTIONS")[facKey], 48, 4.6, true);
-    const relLblW = measureTextWidth(ctx, relLbl, 4.6, true);
-    if (barX - relLblW - 3 > infoX + 92) {
-      drawText(ctx, relLbl, barX - relLblW - 3.0, r2Y + 0.1, CPC.SEPIA, null, 4.6, true);
+    const relLblRaw = t("FACTIONS")[facKey];
+    const relLblSpace = Math.max(10, barX - 3.0 - (infoX + 92));
+    let relLblSize = 4.6;
+    while (relLblSize > 3.2 && measureTextWidth(ctx, relLblRaw, relLblSize, true) > relLblSpace) relLblSize -= 0.1;
+    const relLblW = measureTextWidth(ctx, relLblRaw, relLblSize, true);
+    if (relLblW <= relLblSpace) {
+      drawText(ctx, relLblRaw, barX - relLblW - 3.0, r2Y + 0.1, CPC.SEPIA, null, relLblSize, true);
     }
     drawRelationBar(barX, r2Cy - 2.5, barW, 5.0, relVal, barCol);
     drawText(ctx, relValStr, barX + barW + 2.0, r2Y + 0.1, relVal < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.8);
@@ -35367,9 +35380,12 @@ function drawLogScreen() {
           const faction = FACTIONS[fk];
           const rel = state.relations[fk] || 0;
           const cx = 25 + c * 138;
-          drawText(ctx, fitTextEllipsis(ctx, t("FACTIONS")[fk], 56, fCol), cx, rowY + 0.2, CPC.INK_BROWN, null, fCol);
+          const fName = t("FACTIONS")[fk];
+          let nameSize = fCol;
+          while (nameSize > 3.4 && measureTextWidth(ctx, fName, nameSize) > 68) nameSize -= 0.1;
+          drawText(ctx, fName, cx, rowY + 0.2, CPC.INK_BROWN, null, nameSize);
           const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
-          drawRelationBar(cx + 58, rowY + 1.0, 52, 4.4, rel, barColor);
+          drawRelationBar(cx + 70, rowY + 1.0, 40, 4.4, rel, barColor);
           const relStr = (rel > 0 ? "+" : "") + String(rel);
           drawText(ctx, relStr, cx + 112.5, rowY + 0.2, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fCol);
         }
@@ -35643,9 +35659,16 @@ function drawMarketScreen() {
   if (!hideout) drawGoldFlagFrame(mFlagX, mFlagY, mFlagW, mFlagH);
   drawPeriodFlag(mFlagX, mFlagY, { port: p, w: 48, h: 32, border: false, outline: hideout });
 
-  const titleRaw = `${state.marketFence ? t("HIDEOUT_FENCE_TITLE") : t("MARKET_TITLE")} — ${getPortDisplayName(p, false)}`;
-  const titleStr = fitTextEllipsis(ctx, titleRaw, mFlagX - 24, 7.8, true);
-  drawText(ctx, titleStr, 20, 17.8, CPC.FADED_RED, null, 7.8, true);
+  const titlePrefix = state.marketFence ? t("HIDEOUT_FENCE_TITLE") : t("MARKET_TITLE");
+  const marketPortName = getPortDisplayName(p, false);
+  const titleRaw = `${titlePrefix} — ${marketPortName}`;
+  const mTitleMaxW = mFlagX - 24;
+  if (measureTextWidth(ctx, titleRaw, 7.8, true) <= mTitleMaxW) {
+    drawText(ctx, titleRaw, 20, 17.8, CPC.FADED_RED, null, 7.8, true);
+  } else {
+    drawText(ctx, titlePrefix, 20, 15.6, CPC.FADED_RED, null, 6.4, true);
+    drawWrappedText(ctx, marketPortName, 20, 21.6, mTitleMaxW, 5.4, CPC.FADED_RED, null, 5.4, true);
+  }
   drawHeadingRule(20, 27.6, 280, CPC.SEPIA);
 
   const used = getCargoUsed();

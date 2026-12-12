@@ -258,21 +258,21 @@ const CONFIG = {
     rhine: {
       startKm: 0, endKm: 675, stepKm: 45, offsetKm: 20, defaultOwner: "hre",
       namesNorthToSouth: [
-        { en: "Emmerich", el: "Έμμεριχ" },
-        { en: "Kaiserswerth", el: "Καϊζερσβερτ" },
-        { en: "Zons", el: "Τσονς" },
-        { en: "Bonn", el: "Βόννη" },
-        { en: "Linz", el: "Λιντς" },
-        { en: "Andernach", el: "Άντερναχ" },
-        { en: "Koblenz", el: "Κόμπλεντς" },
-        { en: "Boppard", el: "Μπόπαρντ" },
-        { en: "St. Goar", el: "Σανκτ Γκόαρ" },
-        { en: "Kaub (Pfalzgrafenstein)", el: "Καουμπ (Πφαλτσγκραφενστάιν)", isIsland: true },
-        { en: "Bacharach", el: "Μπάχαραχ" },
-        { en: "Bingen", el: "Μπίνγκεν" },
-        { en: "Mainz", el: "Μάιντς" },
-        { en: "Germersheim", el: "Γκέρμερσχαϊμ" },
-        { en: "Breisach", el: "Μπράιζαχ" }
+        { en: "Emmerich", el: "Έμμεριχ", owner: "hre" },
+        { en: "Kaiserswerth", el: "Καϊζερσβερτ", owner: "hre" },
+        { en: "Zons", el: "Τσονς", owner: "hre" },
+        { en: "Bonn", el: "Βόννη", owner: "hre" },
+        { en: "Linz", el: "Λιντς", owner: "hre" },
+        { en: "Andernach", el: "Άντερναχ", owner: "hre" },
+        { en: "Koblenz", el: "Κόμπλεντς", owner: "hre" },
+        { en: "Boppard", el: "Μπόπαρντ", owner: "hre" },
+        { en: "St. Goar", el: "Σανκτ Γκόαρ", owner: "hre" },
+        { en: "Kaub (Pfalzgrafenstein)", el: "Καουμπ (Πφαλτσγκραφενστάιν)", isIsland: true, owner: "hre" },
+        { en: "Bacharach", el: "Μπάχαραχ", owner: "hre" },
+        { en: "Bingen", el: "Μπίνγκεν", owner: "hre" },
+        { en: "Mainz", el: "Μάιντς", owner: "hre" },
+        { en: "Germersheim", el: "Γκέρμερσχαϊμ", owner: "hre" },
+        { en: "Breisach", el: "Μπράιζαχ", owner: "hre" }
       ]
     },
     elbe: { startKm: 151, endKm: 672, stepKm: 100, offsetKm: 60, defaultOwner: "hre", riverEl: "Έλβα", riverEn: "Elbe" },
@@ -950,8 +950,8 @@ const STRINGS = {
     LOG_AUTOPAY_ON: "ΑΥΤ. ΔΑΣΜΟΙ: ΝΑΙ",
     LOG_AUTOPAY_OFF: "ΑΥΤ. ΔΑΣΜΟΙ: ΟΧΙ",
     LOG_TOLL_NONE: "Κανένας",
-    LOG_TOLL_PAID: "Πληρ. {gold}χρ. ({place}, {owner})",
-    LOG_TOLL_REFUSED: "Άρν. {gold}χρ. ({place}, {owner})",
+    LOG_TOLL_PAID: "Πληρ. {gold}χρ. ({place})",
+    LOG_TOLL_REFUSED: "Άρν. {gold}χρ. ({place})",
     RIVER_NAMES: { rhine: "Ρήνος", elbe: "Έλβας", danube: "Δούναβης" },
     RIVER_BANDITS_EVENT: "ΠΟΤΑΜΙΟΙ ΛΗΣΤΕΣ! ΠΗΡΑΝ {gold} ΧΡΥΣΑ ΚΑΙ ΕΣΠΑΣΑΝ ΤΗ ΓΑΣΤΡΑ ({hull}).",
     RIVER_BANDITS_EMPTY: "ΠΟΤΑΜΙΟΙ ΛΗΣΤΕΣ! ΔΕΝ ΒΡΗΚΑΝ ΧΡΥΣΑΦΙ, ΕΣΠΑΣΑΝ ΤΗ ΓΑΣΤΡΑ ({hull}).",
@@ -1546,8 +1546,8 @@ const STRINGS = {
     LOG_AUTOPAY_ON: "AUTO-PAY: ON",
     LOG_AUTOPAY_OFF: "AUTO-PAY: OFF",
     LOG_TOLL_NONE: "None",
-    LOG_TOLL_PAID: "Paid {gold}g ({place}, {owner})",
-    LOG_TOLL_REFUSED: "Refused {gold}g ({place}, {owner})",
+    LOG_TOLL_PAID: "Paid {gold}g ({place})",
+    LOG_TOLL_REFUSED: "Refused {gold}g ({place})",
     RIVER_NAMES: { rhine: "Rhine", elbe: "Elbe", danube: "Danube" },
     RIVER_BANDITS_EVENT: "RIVER BANDITS! THEY TOOK {gold} GOLD AND HOLED THE HULL ({hull}).",
     RIVER_BANDITS_EMPTY: "RIVER BANDITS! NO GOLD ABOARD, BUT THEY HOLED THE HULL ({hull}).",
@@ -4604,6 +4604,7 @@ function buildRiverTolls() {
         const tp = byNorth[i];
         tp.placeEl = spec.el;
         tp.placeEn = spec.en;
+        if (spec.owner) tp.owner = spec.owner;
         if (spec.isIsland) {
           tp.isIsland = true;
           tp.bankX = tp.x;
@@ -8089,6 +8090,7 @@ function getCargoValue() {
 
 function getRiverTollOwner(tp) {
   if (!tp) return "hre";
+  if (tp.owner) return tp.owner;
   if (tp.portId) {
     const p = PORTS.find((x) => x.id === tp.portId);
     if (p) return getPortFaction(p);
@@ -22932,6 +22934,40 @@ registerSprite("g4_toll_castle", {
   }
 });
 
+registerSprite("g4_kaub_island", {
+  w: 28,
+  h: 16,
+  draw(g, p, scale = 1) {
+    const fine = !!(p && p.fine) && scale >= 1;
+    const put = (x, y, w, h, col) => {
+      g.fillStyle = col;
+      g.fillRect(x, y, w, h);
+    };
+    if (fine) {
+      // Widened river channel around the island
+      put(4, 1, 20, 14, PALETTE[98]);
+      put(2, 3, 24, 10, PALETTE[98]);
+      put(1, 5, 26, 6, PALETTE[98]);
+      put(4, 2, 20, 12, PALETTE[22]);
+      put(2, 4, 24, 8, PALETTE[22]);
+      put(1, 6, 26, 4, PALETTE[22]);
+      // Small rocky/grassy island inside the river
+      put(7, 5, 14, 6, PALETTE[37]);
+      put(6, 6, 16, 4, PALETTE[37]);
+      put(8, 6, 12, 4, PALETTE[50]);
+      put(7, 7, 14, 2, PALETTE[50]);
+      put(9, 6, 10, 2, PALETTE[48]);
+      put(10, 7, 8, 1, PALETTE[75]);
+    } else {
+      put(2, 2, 24, 12, PALETTE[98]);
+      put(4, 2, 20, 12, PALETTE[22]);
+      put(2, 4, 24, 8, PALETTE[22]);
+      put(6, 6, 16, 4, PALETTE[37]);
+      put(8, 6, 12, 4, PALETTE[50]);
+    }
+  }
+});
+
 function drawRiverTollCastles() {
   if (!RIVER_TOLL_POINTS.length) return;
   const s = gfxScale();
@@ -22949,6 +22985,16 @@ function drawRiverTollCastles() {
     const tp = RIVER_TOLL_POINTS[i];
     const scr = worldToScreen(tp.bankX, tp.bankY);
     if (scr.x < -20 || scr.x > VIEW.W + 20 || scr.y < VIEW.Y - 20 || scr.y > VIEW.Y + VIEW.H + 20) continue;
+    if (tp.isIsland) {
+      const isl = getSprite("g4_kaub_island", { fine }, sprScale);
+      if (isl) {
+        const iw = isl.width / vs;
+        const ih = isl.height / vs;
+        const ix = Math.round(scr.x * vs - isl.width * 0.5) / vs;
+        const iy = Math.round(scr.y * vs - isl.height * 0.5) / vs;
+        ctx.drawImage(isl, ix, iy, iw, ih);
+      }
+    }
     const owner = getRiverTollOwner(tp);
     const flagCol = getFactionFlagColour(owner);
     const spr = getSprite("g4_toll_castle", { fine, flagCol, island: !!tp.isIsland, lit }, sprScale);
@@ -22956,7 +23002,7 @@ function drawRiverTollCastles() {
     const lw = spr.width / vs;
     const lh = spr.height / vs;
     const dx = Math.round(scr.x * vs - spr.width * 0.5) / vs;
-    const dy = Math.round(scr.y * vs - spr.height * (tp.isIsland ? 0.65 : 0.85)) / vs;
+    const dy = Math.round(scr.y * vs - spr.height * (tp.isIsland ? 0.85 : 0.85)) / vs;
     ctx.drawImage(spr, dx, dy, lw, lh);
   }
   ctx.restore();
@@ -39608,7 +39654,7 @@ function drawLogScreen() {
     LOG_AUTOPAY_RECT.y = entryYs[5] - 1.1;
     LOG_AUTOPAY_RECT.w = apW;
     LOG_AUTOPAY_RECT.h = 6.6;
-    const tollMaxW = Math.max(120, LOG_AUTOPAY_RECT.x - 28);
+    const tollMaxW = Math.max(120, LOG_AUTOPAY_RECT.x - 32);
     const tollLine = t("LOG_LAST_TOLL").replace("{text}", tollText);
     let fToll = Math.max(4.2, fBody - 0.4);
     const tollW = measureTextWidth(ctx, tollLine, fToll);

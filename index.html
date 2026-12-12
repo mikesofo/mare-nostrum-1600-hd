@@ -612,12 +612,12 @@ const CONFIG = {
     "malta", "tunis", "algeri", "genova", "livorno", "ragusa", "sich"
   ],
   SIEGE_CHECK_INTERVAL_DAYS: 30,
-  SIEGE_MONTHLY_CHANCE: 0.04,
+  SIEGE_MONTHLY_CHANCE: 0.06,
   SIEGE_RANGE: 400,                // world km between attacker port and target port
   SIEGE_MAX_ACTIVE: 3,
   SIEGE_MIN_DAYS: 60,
   SIEGE_MAX_DAYS: 120,
-  SIEGE_BASE: 0.35,
+  SIEGE_BASE: 0.40,
   SIEGE_STRENGTH_K: 0.001,
   SIEGE_LOSS_RANGE: 400,           // world km for recent naval losses affecting siege
   SIEGE_LOSS_PENALTY: 0.05,
@@ -630,6 +630,11 @@ const CONFIG = {
   SIEGE_BLOCKADE_KILL_EFFECT: 0.08,
   SIEGE_REWARD: 800,
   SIEGE_BLOCKADE_RADIUS_KM: 20,
+  SIEGE_FORTRESS_MALUS: 0.20,
+  SIEGE_FORTRESSES: [
+    "candia", "corfu", "zara", "cattaro", "famagosta", "dover", "plymouth",
+    "orano", "mers_el_kebir", "ceuta", "malvasia", "napoli_romania", "valletta", "gozo"
+  ],
   SIEGE_MAX_CAPTURES_PER_PAIR: 2,
   // War pairs allowed to besiege & capture ports; target town lon/lat must lie in a box.
   // Pairs not listed (e.g. malta|ottoman, barbary|venice, etc.) raid at sea only.
@@ -4224,8 +4229,31 @@ function syncMapAndPortsFromData() {
   }
 }
 
+let SIEGE_FORTRESS_SET = null;
+let SIEGE_MISSING_FORTRESSES = null;
+
+function initSiegeFortresses() {
+  const valid = new Set();
+  const missing = [];
+  const list = Array.isArray(CONFIG.SIEGE_FORTRESSES) ? CONFIG.SIEGE_FORTRESSES : [];
+  for (let i = 0; i < list.length; i++) {
+    const id = list[i];
+    if (PORTS.some((p) => p.id === id)) {
+      valid.add(id);
+    } else {
+      missing.push(id);
+    }
+  }
+  SIEGE_FORTRESS_SET = valid;
+  SIEGE_MISSING_FORTRESSES = missing;
+  if (missing.length) {
+    console.info("[SIEGE_FORTRESSES] Missing port ids skipped:", missing.join(", "));
+  }
+}
+
 syncMapAndPortsFromData();
 initPop1600Table();
+initSiegeFortresses();
 
 /* ==========================================================================
    2. 1600 OLD-BOOK SERIF TEXT RENDERER (EB Garamond "EBG", Greek & Latin)
@@ -6737,6 +6765,17 @@ function getSiegeNavalLossPenalty(siege) {
   return Math.max(0, ptsInRange * perPt);
 }
 
+function isPortSiegeFortress(portOrId) {
+  if (!SIEGE_FORTRESS_SET) initSiegeFortresses();
+  const id = typeof portOrId === "string" ? portOrId : (portOrId && portOrId.id);
+  return Boolean(id && SIEGE_FORTRESS_SET.has(id));
+}
+
+function getMissingSiegeFortresses() {
+  if (!SIEGE_MISSING_FORTRESSES) initSiegeFortresses();
+  return SIEGE_MISSING_FORTRESSES.slice();
+}
+
 function getSiegeSuccessChance(siege) {
   if (!siege) return 0.35;
   const base = Number(CONFIG.SIEGE_BASE) || 0.35;
@@ -6745,7 +6784,8 @@ function getSiegeSuccessChance(siege) {
   const helpAtt = Number(siege.help && siege.help.attacker) || 0;
   const helpDef = Number(siege.help && siege.help.defender) || 0;
   const lossPen = getSiegeNavalLossPenalty(siege);
-  return Math.max(0.05, Math.min(0.9, base + strDiff * k + helpAtt - helpDef - lossPen));
+  const fortMalus = isPortSiegeFortress(siege.portId) ? (Number(CONFIG.SIEGE_FORTRESS_MALUS) || 0.20) : 0;
+  return Math.max(0.05, Math.min(0.9, base + strDiff * k + helpAtt - helpDef - lossPen - fortMalus));
 }
 
 function recordFactionNavalLoss(factionId, x, y) {

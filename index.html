@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, MAP_LANDMARKS, getPortFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
    - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, G9A_MAP_CACHE, G9A_BAKE_STATS, g9aPickRosePos, g9aClampXToPaper, g9aTreasureHintLine, g9aComputeCartoucheLayout, getBakedTreasureFragment, drawTreasureFragment, G9A_GALLERY_STATE, toggleG9aMapGallery, handleG9aGalleryKey, drawG9aMapGallery, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
    - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, G8C1_FORT_CACHE_VER, getBattleHudFreeRect, getBattleArenaSeaRect, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, makeG8c1FortOps, g8c1DrawTopHouse, buildG8c1FortDayScene, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleHudCached, drawBattleHudUncached, drawBattleResultModal)
@@ -656,7 +656,48 @@ const CONFIG = {
       .forEach(function (pair) { setPair(pair[0], pair[1], -40); });
     setPair("Ottoman", "Venice", -20);
     return rel;
-  })()
+  })(),
+
+  // World relations between factions around 1600 (Step 7A).
+  WORLD_EVENT_MIN_DAYS: 60,
+  WORLD_EVENT_MAX_DAYS: 120,
+  WORLD_NEWS_MAX: 40,
+  WORLD_START_1600: {
+    war: [
+      ["spain", "england"], ["spain", "dutch"], ["sweden", "poland"], ["france", "savoy"],
+      ["hre", "ottoman"], ["wallachia", "ottoman"], ["cossacks", "ottoman"], ["cossacks", "crimea"],
+      ["spain", "ottoman"], ["malta", "ottoman"], ["tuscany", "ottoman"], ["venice", "corsairs"],
+      ["barbary", "spain"], ["barbary", "malta"], ["barbary", "tuscany"],
+      ["barbary", "genoa"], ["barbary", "papal"], ["barbary", "venice"]
+    ],
+    hostile: [
+      ["barbary", "france"], ["barbary", "england"], ["barbary", "dutch"], ["barbary", "denmark"],
+      ["barbary", "sweden"], ["barbary", "hansa"], ["barbary", "poland"],
+      ["venice", "hre"], ["ottoman", "genoa"], ["ottoman", "papal"], ["spain", "france"]
+    ],
+    peace: [
+      ["venice", "ottoman"], ["ottoman", "ragusa"], ["venice", "ragusa"],
+      ["spain", "ragusa"], ["venice", "spain"], ["venice", "france"]
+    ],
+    alliance: [
+      ["spain", "genoa"], ["spain", "malta"], ["spain", "hre"], ["spain", "papal"],
+      ["england", "dutch"], ["france", "ottoman"], ["ottoman", "barbary"],
+      ["ottoman", "crimea"], ["malta", "tuscany"], ["malta", "papal"]
+    ]
+  },
+  // Diplomatic bounds: swiss & ragusa never go below neutral; ottoman-barbary &
+  // ottoman-crimea never below peace; spain-ottoman never above hostile;
+  // malta-ottoman & malta-barbary always at war.
+  WORLD_LOCKS: {
+    factionMin: { swiss: "neutral", ragusa: "neutral" },
+    pairs: {
+      "barbary|ottoman": { min: "peace" },
+      "crimea|ottoman": { min: "peace" },
+      "ottoman|spain": { max: "hostile" },
+      "malta|ottoman": { min: "war", max: "war" },
+      "barbary|malta": { min: "war", max: "war" }
+    }
+  }
 };
 
 // === SECTION: STRINGS ===
@@ -4685,6 +4726,13 @@ function saveGame() {
     markets: state.markets,
     relations: state.relations,
     metFactions: state.metFactions,
+    world: state.world ? {
+      pairs: state.world.pairs,
+      nextEventDay: state.world.nextEventDay,
+      news: state.world.news,
+      lastSeenDay: state.world.lastSeenDay,
+      historyDone: state.world.historyDone
+    } : null,
     famousDefeated: state.famousDefeated,
     trophies: state.trophies,
     knownPorts: state.knownPorts,
@@ -4880,6 +4928,51 @@ function loadGame() {
     for (const k in data.metFactions) {
       if (data.metFactions[k] && FACTIONS[k]) state.metFactions[k] = true;
     }
+  }
+  if (data.world && typeof data.world === "object" && data.world.pairs && typeof data.world.pairs === "object") {
+    initWorld();
+    state.world.pairs = Object.create(null);
+    for (const k in data.world.pairs) {
+      const parts = String(k).split("|");
+      if (parts.length === 2 && FACTIONS[parts[0]] && FACTIONS[parts[1]] && parts[0] !== parts[1]) {
+        setWorldStatus(parts[0], parts[1], data.world.pairs[k], "", { silent: true, seed: true });
+      }
+    }
+    const savedNextEv = Number(data.world.nextEventDay);
+    state.world.nextEventDay = Number.isFinite(savedNextEv) && savedNextEv >= 1
+      ? Math.floor(savedNextEv)
+      : state.day + rollNextWorldEventDelay();
+    const savedLastSeen = Number(data.world.lastSeenDay);
+    state.world.lastSeenDay = Number.isFinite(savedLastSeen) && savedLastSeen >= 0
+      ? Math.floor(savedLastSeen)
+      : state.day;
+    state.world.news = [];
+    if (Array.isArray(data.world.news)) {
+      const cap = Math.max(1, Number(CONFIG.WORLD_NEWS_MAX) || 40);
+      for (let i = 0; i < data.world.news.length && state.world.news.length < cap; i++) {
+        const it = data.world.news[i];
+        if (!it || !FACTIONS[it.a] || !FACTIONS[it.b]) continue;
+        state.world.news.push({
+          day: Math.max(1, Math.floor(Number(it.day) || 1)),
+          a: it.a,
+          b: it.b,
+          from: WORLD_STATUS_ORDER.includes(it.from) ? it.from : "neutral",
+          to: WORLD_STATUS_ORDER.includes(it.to) ? it.to : "neutral",
+          key: String(it.key || ""),
+          historic: Boolean(it.historic)
+        });
+      }
+    }
+    state.world.historyDone = Object.create(null);
+    if (data.world.historyDone && typeof data.world.historyDone === "object") {
+      for (const hk in data.world.historyDone) {
+        if (data.world.historyDone[hk]) state.world.historyDone[hk] = true;
+      }
+    }
+  } else {
+    initWorld();
+    state.world.lastSeenDay = state.day;
+    state.world.nextEventDay = state.day + rollNextWorldEventDelay();
   }
   state.famousDefeated = Object.create(null);
   if (data.famousDefeated && typeof data.famousDefeated === "object") {
@@ -5457,6 +5550,7 @@ const state = {
   battle: null,
   battleResult: null,
   duel: null,              // transient duel state (never saved)
+  world: { pairs: Object.create(null), nextEventDay: 90, news: [], lastSeenDay: 1, historyDone: Object.create(null) },
   debugPortIndex: 0,
   debugFamousIndex: 0,
   debugTreasureIndex: 0,
@@ -5485,6 +5579,130 @@ function initRelations(nationId) {
   state.metFactions = Object.create(null);
   const homes = getNationHomePorts(id);
   markFactionMet(getPortFaction(homes[0] || getPlayerHomePort()));
+}
+
+// --- World inter-nation relations (Step 7A) ---
+const WORLD_STATUS_ORDER = ["war", "hostile", "neutral", "peace", "alliance"];
+
+function makeWorldPairKey(a, b) {
+  if (!a || !b || a === b) return "";
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+function getWorldLockBounds(a, b) {
+  let minIdx = 0;
+  let maxIdx = WORLD_STATUS_ORDER.length - 1;
+  const locks = CONFIG.WORLD_LOCKS;
+  if (locks) {
+    if (locks.factionMin) {
+      const fA = locks.factionMin[a];
+      const fB = locks.factionMin[b];
+      if (fA) minIdx = Math.max(minIdx, WORLD_STATUS_ORDER.indexOf(fA));
+      if (fB) minIdx = Math.max(minIdx, WORLD_STATUS_ORDER.indexOf(fB));
+    }
+    const pLock = locks.pairs && locks.pairs[makeWorldPairKey(a, b)];
+    if (pLock) {
+      if (pLock.min) minIdx = Math.max(minIdx, WORLD_STATUS_ORDER.indexOf(pLock.min));
+      if (pLock.max) maxIdx = Math.min(maxIdx, WORLD_STATUS_ORDER.indexOf(pLock.max));
+    }
+  }
+  if (minIdx > maxIdx) minIdx = maxIdx;
+  return { minIdx, maxIdx };
+}
+
+function clampWorldStatus(a, b, status) {
+  let idx = WORLD_STATUS_ORDER.indexOf(status);
+  if (idx < 0) idx = 2; // neutral
+  const bounds = getWorldLockBounds(a, b);
+  return WORLD_STATUS_ORDER[Math.max(bounds.minIdx, Math.min(bounds.maxIdx, idx))];
+}
+
+function getWorldStatus(a, b) {
+  if (!a || !b || !FACTIONS[a] || !FACTIONS[b]) return "neutral";
+  if (a === b) return "alliance";
+  const key = makeWorldPairKey(a, b);
+  const raw = (state.world && state.world.pairs && state.world.pairs[key]) || "neutral";
+  return clampWorldStatus(a, b, raw);
+}
+
+function setWorldStatus(a, b, status, reasonKey, opts) {
+  if (!a || !b || a === b || !FACTIONS[a] || !FACTIONS[b]) return false;
+  if (!state.world || !state.world.pairs) initWorld();
+  const next = clampWorldStatus(a, b, status);
+  const prev = getWorldStatus(a, b);
+  const key = makeWorldPairKey(a, b);
+  if (next === prev && !(opts && opts.seed)) {
+    if (next === "neutral") delete state.world.pairs[key];
+    else state.world.pairs[key] = next;
+    return false;
+  }
+  if (next === "neutral") delete state.world.pairs[key];
+  else state.world.pairs[key] = next;
+  if (!(opts && opts.silent) && reasonKey) {
+    if (typeof recordWorldNews === "function") {
+      recordWorldNews(a, b, prev, next, reasonKey, Boolean(opts && opts.historic));
+    }
+    if (typeof applyWorldStatusPlayerEffect === "function") {
+      applyWorldStatusPlayerEffect(a, b, prev, next);
+    }
+  }
+  return next !== prev;
+}
+
+function isAtWar(a, b) {
+  if (!a || !b || a === b) return false;
+  return getWorldStatus(a, b) === "war";
+}
+
+function getAllies(f) {
+  const res = [];
+  if (!f || !FACTIONS[f]) return res;
+  const keys = Object.keys(FACTIONS);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k !== f && getWorldStatus(f, k) === "alliance") res.push(k);
+  }
+  return res;
+}
+
+function getEnemies(f) {
+  const res = [];
+  if (!f || !FACTIONS[f]) return res;
+  const keys = Object.keys(FACTIONS);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k !== f && getWorldStatus(f, k) === "war") res.push(k);
+  }
+  return res;
+}
+
+function rollNextWorldEventDelay() {
+  const lo = Math.max(1, Math.floor(Number(CONFIG.WORLD_EVENT_MIN_DAYS) || 60));
+  const hi = Math.max(lo, Math.floor(Number(CONFIG.WORLD_EVENT_MAX_DAYS) || 120));
+  return lo + Math.floor(Math.random() * (hi - lo + 1));
+}
+
+function initWorld() {
+  const pairs = Object.create(null);
+  state.world = {
+    pairs,
+    nextEventDay: Math.max(1, (Number(state.day) || 1)) + rollNextWorldEventDelay(),
+    news: [],
+    lastSeenDay: Math.max(1, Number(state.day) || 1),
+    historyDone: Object.create(null)
+  };
+  const start = CONFIG.WORLD_START_1600 || {};
+  const statuses = ["war", "hostile", "peace", "alliance"];
+  for (let s = 0; s < statuses.length; s++) {
+    const st = statuses[s];
+    const list = start[st] || [];
+    for (let i = 0; i < list.length; i++) {
+      const pair = list[i];
+      if (pair && pair.length >= 2) {
+        setWorldStatus(pair[0], pair[1], st, "", { silent: true, seed: true });
+      }
+    }
+  }
 }
 
 function initCargo() {
@@ -10867,6 +11085,7 @@ function activateEncounterButton(idx) {
 initCargo();
 initMarkets();
 initRelations();
+initWorld();
 initSailorPools();
 initAiShips();
 
@@ -11922,6 +12141,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.battle = null;
   state.battleResult = null;
   state.day = 1;
+  initWorld();
   state.dayProgress = 0;
   state.dayClock = 0.30;
   state.debugTimeOverride = null;

@@ -32598,7 +32598,13 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     for (let py = topPx + 1; py <= waterTopPx; py++) {
       const bRow = (py & 3) << 2;
       const dens = Math.max(0, Math.min(16, Math.round(7 + slopeDer * 5.0 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 4)));
-      ops.setPx(px, py, BAYER_4X4[bRow | (px & 3)] < dens ? farShd : farLit);
+      if (culture === "greek") {
+        // Coherent banded hazed shading (no Bayer mesh on Candia's broad back hill)
+        const band = (py - topPx) / Math.max(6, waterTopPx - topPx);
+        ops.setPx(px, py, band + Math.sin(px * 0.11 + py * 0.42) * 0.03 > 0.70 ? farShd : farLit);
+      } else {
+        ops.setPx(px, py, BAYER_4X4[bRow | (px & 3)] < dens ? farShd : farLit);
+      }
       if (hillMask) hillMask[py * pw + px] = 1;
     }
   }
@@ -32615,7 +32621,12 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     for (let py = topPx + 1; py <= waterTopPx; py++) {
       const bRow = (py & 3) << 2;
       const dens = Math.max(0, Math.min(16, Math.round(5 + slopeDer * 5.5 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 5)));
-      ops.setPx(px, py, BAYER_4X4[bRow | (px & 3)] < dens ? midShd : midLit);
+      if (culture === "greek") {
+        const band = (py - topPx) / Math.max(6, waterTopPx - topPx);
+        ops.setPx(px, py, band + Math.sin(px * 0.09 + py * 0.38) * 0.04 > 0.62 ? midShd : midLit);
+      } else {
+        ops.setPx(px, py, BAYER_4X4[bRow | (px & 3)] < dens ? midShd : midLit);
+      }
       if (hillMask) hillMask[py * pw + px] = 1;
     }
   }

@@ -31572,7 +31572,7 @@ function ensureG6HarbourLuts() {
         bb = Math.round(b * 0.44 + (108 + w * 32) * 0.56);
       }
     } else if (i >= 225 && i <= 235) {
-      // Far atmospheric hills / hazed silhouettes -> dusty sunset plum-violet (subdued, never neon magenta or cool grey!)
+      // Far atmospheric hills / hazed silhouettes -> dusty sunset plum-violet
       br = Math.round(r * 0.56 + 150 * 0.44);
       bg = Math.round(g * 0.48 + 86 * 0.52);
       bb = Math.round(b * 0.56 + 136 * 0.44);
@@ -31582,12 +31582,12 @@ function ensureG6HarbourLuts() {
       bg = Math.round(g * 0.54 + 152 * 0.46);
       bb = Math.round(b * 0.50 + 132 * 0.50);
     } else {
-      // East-facing shaded walls, roofs, quays & near hills: muted twilight plum-violet shadow
+      // East-facing shaded walls, roofs, quays & near hills: muted twilight violet shadow (soft, low-saturation)
       const isGreyish = Math.max(r, g, b) - Math.min(r, g, b) < 34;
       const vMix = isGreyish ? 0.38 : (lum < 0.22 ? 0.28 : 0.40);
-      br = Math.round(r * (1 - vMix) + (108 + lum * 64) * vMix) * 0.85;
-      bg = Math.round(g * (1 - vMix) + (56 + lum * 44) * vMix) * 0.82;
-      bb = Math.round(b * (1 - vMix) + (122 + lum * 54) * vMix) * 0.88;
+      br = Math.round(r * (1 - vMix) + (104 + lum * 60) * vMix) * 0.87;
+      bg = Math.round(g * (1 - vMix) + (72 + lum * 46) * vMix) * 0.85;
+      bb = Math.round(b * (1 - vMix) + (118 + lum * 50) * vMix) * 0.90;
     }
     const baseIdx = nearestPaletteIndex(
       Math.max(0, Math.min(255, Math.round(br))),
@@ -31605,6 +31605,68 @@ function ensureG6HarbourLuts() {
       rimIdx = nearestPaletteIndex(Math.min(255, dr + 20), Math.min(255, dg + 12), Math.max(0, db - 10));
     }
     G6_DUSK_RIM_LUT[i] = GFX_PALETTE_U32[rimIdx];
+  }
+}
+
+// Dusk sea: reflect the soft sunset sky (warm peach/rose near horizon -> muted blue-violet
+// in the foreground) with a warm sun-glitter column and pale-peach wave highlights.
+function g6DuskSeaColor(idx, t, px, py, sunPx, sc) {
+  if (idx === 42 || idx === 46 || idx === 26) {
+    return t < 0.5 ? 214 : 199; // pale peach sparkle on crests
+  }
+  const dx = Math.abs(px - sunPx);
+  const colHalf = (2.5 + t * 12) * sc;
+  if (dx < colHalf) {
+    const dens = Math.max(0, 13 - Math.round(dx / Math.max(1, sc * 1.5)));
+    if (BAYER_4X4[((py & 3) << 2) | (px & 3)] < dens) return t < 0.30 ? 214 : 199;
+  }
+  let depth;
+  if (idx === 16 || idx === 17 || idx === 18 || idx === 19 || idx === 20) depth = 0.9;
+  else if (idx === 21) depth = 0.55;
+  else if (idx === 22) depth = 0.28;
+  else depth = 0.12;
+  const tt = Math.max(0, Math.min(1, t * 0.74 + depth * 0.26));
+  const ramp = [214, 199, 142, 140, 226, 205, 204];
+  const p = tt * (ramp.length - 1);
+  const i0 = Math.min(ramp.length - 2, Math.floor(p));
+  const frac = p - i0;
+  return BAYER_4X4[((py & 3) << 2) | (px & 3)] < Math.round(frac * 16) ? ramp[i0 + 1] : ramp[i0];
+}
+
+function g6DuskHillColor(idx) {
+  const rgb = GFX_PALETTE_RGB[idx];
+  const lum = (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) / 255;
+  if (lum >= 0.66) return 252; // warm brown sunlit slope (#8B3A3A)
+  if (lum >= 0.57) return 229; // light slate-violet (#8894B4)
+  if (lum >= 0.46) return 226; // mid slate-violet (#5E6987)
+  return 224;                  // dark slate-violet (#47506A)
+}
+
+function applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, hillMask, pw, ph, waterTopPx, unitW, sc) {
+  const waterH = Math.max(1, ph - waterTopPx);
+  const sunPx = Math.round(unitW * 0.30 * sc);
+  const isWaterIdx = (idx) => (idx >= 16 && idx <= 26) || idx === 33 || idx === 42 || idx === 46;
+  for (let i = 0; i < srcU32.length; i++) {
+    const v = srcU32[i];
+    if (v === 0) continue;
+    const idx = gfxU32ToIdxFast(v);
+    if (idx < 0) { outU32[i] = v; continue; }
+    if (hillMask && hillMask[i]) {
+      outU32[i] = GFX_PALETTE_U32[g6DuskHillColor(idx)];
+    } else if (isWaterIdx(idx) && i >= waterTopPx * pw) {
+      const px = i % pw, py = (i / pw) | 0;
+      const t = Math.max(0, Math.min(1, (py - waterTopPx) / waterH));
+      outU32[i] = GFX_PALETTE_U32[g6DuskSeaColor(idx, t, px, py, sunPx, sc)];
+    } else {
+      outU32[i] = outTbl[idx];
+    }
+  }
+  if (rimMask) {
+    for (let i = 0; i < rimMask.length; i++) {
+      if (!rimMask[i]) continue;
+      const idx = gfxU32ToIdxFast(srcU32[i]);
+      if (idx >= 0) outU32[i] = G6_DUSK_RIM_LUT[idx];
+    }
   }
 }
 
@@ -32169,13 +32231,14 @@ function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
   return bundle;
 }
 
-function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null) {
+function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) {
   const setPx = (x, y, idx) => {
     const ix = x | 0, iy = y | 0;
     if (ix < 0 || ix >= pw || iy < 0 || iy >= ph) return;
     const p = iy * pw + ix;
     u32[p] = GFX_PALETTE_U32[idx & 255];
     if (rimMask) rimMask[p] = 0;
+    if (hillMask) hillMask[p] = 0;
   };
   const markWestRimPx = (x, y0, y1) => {
     if (!rimMask) return;
@@ -32191,10 +32254,10 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null) {
     const c = GFX_PALETTE_U32[idx & 255];
     for (let y = ry0; y < ry1; y++) {
       const ro = y * pw;
-      if (rimMask) {
-        for (let x = rx0; x < rx1; x++) { u32[ro + x] = c; rimMask[ro + x] = 0; }
-      } else {
-        for (let x = rx0; x < rx1; x++) u32[ro + x] = c;
+      for (let x = rx0; x < rx1; x++) {
+        u32[ro + x] = c;
+        if (rimMask) rimMask[ro + x] = 0;
+        if (hillMask) hillMask[ro + x] = 0;
       }
     }
   };
@@ -32208,6 +32271,7 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null) {
       for (let x = rx0; x < rx1; x++) {
         u32[ro + x] = BAYER_4X4[bRow | (x & 3)] < dens16 ? cB : cA;
         if (rimMask) rimMask[ro + x] = 0;
+        if (hillMask) hillMask[ro + x] = 0;
       }
     }
   };
@@ -32309,22 +32373,42 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   const skyH = waterTopPx;
   const ditherH = Math.max(3, sc * 3);
   if (phase === "dusk") {
-    // Warm sunset sky: deep twilight violet at zenith -> muted plum-rose -> warm coral-rose -> glowing amber-orange at horizon
-    const b1 = Math.round(skyH * 0.24);
-    const b2 = Math.round(skyH * 0.46);
-    const b3 = Math.round(skyH * 0.68);
-    const b4 = Math.round(skyH * 0.85);
-    ops.fillRectPx(0, 0, pw, skyH, 198);            // warm amber-orange at horizon (#FFBC6E)
-    ops.fillRectPx(0, 0, pw, b4, 139);              // warm sunset coral-orange (#FF966D)
-    ops.fillRectPx(0, 0, pw, b3, 137);              // warm rose mid-sky (#E46B46 / rose dithered with 181)
-    ops.fillRectPx(0, 0, pw, b2, 180);              // rich dusk violet (#7B2296)
-    ops.fillRectPx(0, 0, pw, b1, 178);              // deep twilight violet zenith (#501266)
-    ops.fillBayerRectPx(0, b1 - (ditherH >> 1), pw, ditherH, 178, 180, 8);
-    ops.fillBayerRectPx(0, b2 - ditherH, pw, ditherH * 2, 180, 182, 8);
-    ops.fillBayerRectPx(0, b2, pw, Math.max(2, b3 - b2), 182, 139, 7); // natural dusky rose-plum transition
-    ops.fillBayerRectPx(0, b3 - (ditherH >> 1), pw, ditherH, 137, 139, 8);
-    ops.fillBayerRectPx(0, b4 - (ditherH >> 1), pw, ditherH, 139, 198, 8);
-    ops.fillBayerRectPx(0, skyH - Math.max(2, sc * 2), pw, Math.max(2, sc * 2), 198, 199, 8);
+    // Soft "old book" sunset: pale peach horizon -> warm amber -> dusty rose ->
+    // muted mauve -> soft slate-violet at the zenith. Low saturation, gentle Bayer blends.
+    const s1 = Math.round(skyH * 0.20);
+    const s2 = Math.round(skyH * 0.37);
+    const s3 = Math.round(skyH * 0.54);
+    const s4 = Math.round(skyH * 0.70);
+    const s5 = Math.round(skyH * 0.85);
+    const tH = ditherH * 2;
+    ops.fillRectPx(0, 0, pw, skyH, 214);            // pale peach at horizon (#FFE3CC)
+    ops.fillRectPx(0, 0, pw, s5, 199);              // warm amber (#FFD08A)
+    ops.fillRectPx(0, 0, pw, s4, 140);              // dusty rose (#FFAA85)
+    ops.fillRectPx(0, 0, pw, s3, 226);              // muted mauve / slate (#5E6987)
+    ops.fillRectPx(0, 0, pw, s2, 205);              // soft slate-violet (#415794)
+    ops.fillRectPx(0, 0, pw, s1, 203);              // deeper slate-violet zenith (#25335C)
+    ops.fillBayerRectPx(0, s1 - (tH >> 1), pw, tH, 203, 205, 8);
+    ops.fillBayerRectPx(0, s2 - (tH >> 1), pw, tH, 205, 226, 8);
+    ops.fillBayerRectPx(0, s3 - (tH >> 1), pw, tH, 226, 140, 8);
+    ops.fillBayerRectPx(0, s4 - (tH >> 1), pw, tH, 140, 199, 8);
+    ops.fillBayerRectPx(0, s5 - (tH >> 1), pw, tH, 199, 214, 8);
+    // Low western sun: small dithered warm glow just above the horizon
+    const sunUX = unitW * 0.30;
+    const cxp = Math.round(sunUX * sc), cyp = Math.round(waterTopPx - 6.5 * sc);
+    const rr = Math.max(2, Math.round(6 * sc));
+    for (let oy = -rr; oy <= rr; oy++) {
+      const py = cyp + oy;
+      if (py < 0 || py >= waterTopPx) continue;
+      for (let ox = -rr; ox <= rr; ox++) {
+        const d2 = ox * ox + oy * oy;
+        if (d2 > rr * rr) continue;
+        const dist = Math.sqrt(d2) / rr;
+        let c = 214;
+        if (dist < 0.52) c = 199;
+        else if (dist < 0.82 && BAYER_4X4[((py & 3) << 2) | ((cxp + ox) & 3)] < 8) c = 199;
+        ops.setPx(cxp + ox, py, c);
+      }
+    }
   } else {
     let skyCols, b1Frac = 0.25, b2Frac = 0.52, b3Frac = 0.78;
     if (phase === "dawn") {
@@ -32370,7 +32454,7 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   // Small crisp clouds with 1-shade underside (all cultures in day; subtle in dawn/dusk)
   const cloudCount = phase === "day" ? (isNorthSky ? 4 : 3) : 2;
   const cTop = phase === "day" ? 14 : (phase === "dawn" ? 215 : 199);
-  const cShd = phase === "day" ? 233 : (phase === "dawn" ? 232 : 182);
+  const cShd = phase === "day" ? 233 : (phase === "dawn" ? 232 : 226);
   for (let ci = 0; ci < cloudCount; ci++) {
     const span = (unitW - 95) / cloudCount;
     const cuX = 24 + ci * span + sRng() * Math.max(12, span * 0.42);
@@ -32384,7 +32468,7 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   }
 }
 
-function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, culture, isMalta, isVenice, isConst, isVillage, pop, hasSecondRidge, rng) {
+function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, culture, isMalta, isVenice, isConst, isVillage, pop, hasSecondRidge, rng, hillMask) {
   const isNorthHills = culture === "northern" || culture === "french";
   // Light daytime atmospheric hinterland + sunlit foreground hills (phase-remapped for dawn/dusk/night)
   let farLit = 232, farShd = 230, farOut = 228;
@@ -32468,10 +32552,13 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     const topPx = Math.max(2, Math.round(fy * sc));
     const slopeDer = farHillY(ux + 1.5) - farHillY(ux - 1.5);
     ops.setPx(px, topPx, farOut);
+    if (hillMask) hillMask[topPx * pw + px] = 1;
+    ops.markWestRimPx(px, topPx, topPx + 1);
     for (let py = topPx + 1; py <= waterTopPx; py++) {
       const bRow = (py & 3) << 2;
       const dens = Math.max(0, Math.min(16, Math.round(7 + slopeDer * 5.0 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 4)));
       ops.setPx(px, py, BAYER_4X4[bRow | (px & 3)] < dens ? farShd : farLit);
+      if (hillMask) hillMask[py * pw + px] = 1;
     }
   }
 
@@ -32482,10 +32569,13 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     const topPx = Math.max(3, Math.round(sy * sc));
     const slopeDer = slopeY(ux + 1.5) - slopeY(ux - 1.5);
     ops.setPx(px, topPx, midOut);
+    if (hillMask) hillMask[topPx * pw + px] = 1;
+    ops.markWestRimPx(px, topPx, topPx + (fine ? 2 : 1));
     for (let py = topPx + 1; py <= waterTopPx; py++) {
       const bRow = (py & 3) << 2;
       const dens = Math.max(0, Math.min(16, Math.round(5 + slopeDer * 5.5 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 5)));
       ops.setPx(px, py, BAYER_4X4[bRow | (px & 3)] < dens ? midShd : midLit);
+      if (hillMask) hillMask[py * pw + px] = 1;
     }
   }
   return { farHillY, slopeY };
@@ -34035,6 +34125,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
   if (!dayScene || dayScene.pw !== pw || dayScene.ph !== ph) {
     const u32 = new Uint32Array(pw * ph); // 0 = unpainted sky pixels
     const rimMask = new Uint8Array(pw * ph);
+    const hillMask = new Uint8Array(pw * ph);
     const reflectMask = new Uint8Array(pw);
     const shoreWaterY = new Int16Array(pw);
     const refOriginY = new Int16Array(pw);
@@ -34043,7 +34134,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       refOriginY[x] = waterTopPx - 1;
     }
 
-    const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask);
+    const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask, hillMask);
     const { setPx, fillRectPx, fillBayerRectPx, drawLine1Px } = ops;
 
     const faction = getPortFaction(p);
@@ -34161,7 +34252,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     } else {
       const { slopeY } = drawG6HarbourHills(
         ops, pw, sc, fine, unitW, waterTopU, waterTopPx,
-        bannerStyle, isMalta, isVenice, isConst, isVillage, pop, hasSecondRidge, rng
+        bannerStyle, isMalta, isVenice, isConst, isVillage, pop, hasSecondRidge, rng, hillMask
       );
 
       if (culture === "greek") {
@@ -34267,7 +34358,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     const mooredShips = buildG6PortShipList(p, portId, isRiver, isVillage, waterTopU, unitH, sceneWaterfrontRightU, sceneMoleW, sc);
     const frame0 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 0);
     const frame1 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 1);
-    dayScene = { frames: [frame0, frame1], rimMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, mooredShips, chimneys, gulls, sc };
+    dayScene = { frames: [frame0, frame1], rimMask, hillMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, mooredShips, chimneys, gulls, sc };
     lruSet(G6_BANNER_DAY_SCENES, sceneKey, dayScene, G6_BANNER_PORT_MAX, evictG6BannerScene);
   }
 
@@ -34291,6 +34382,8 @@ function getG6HarbourBannerEntry(p, vw, vh) {
         const v = srcU32[i];
         if (v !== 0) outU32[i] = v;
       }
+    } else if (phase === "dusk") {
+      applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, dayScene.hillMask, pw, ph, waterTopPx, unitW, sc);
     } else {
       let lastIn = -1, lastOut = 0;
       for (let i = 0; i < srcU32.length; i++) {
@@ -34303,15 +34396,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
         }
         outU32[i] = lastOut;
       }
-      if (phase === "dusk") {
-        // West-facing (left) walls get a 1-shade warm sunset rim
-        for (let i = 0; i < rimMask.length; i++) {
-          if (rimMask[i]) {
-            const idx = gfxU32ToIdxFast(srcU32[i]);
-            if (idx >= 0) outU32[i] = G6_DUSK_RIM_LUT[idx];
-          }
-        }
-      } else if (phase === "night") {
+      if (phase === "night") {
         // Post-remap warm 2x1 night windows, fortress lantern & short warm water reflection streaks
         const streakCols = [154, 153, 200, 198, 196];
         const drawWarmStreak = (wx, count, wideTop) => {
@@ -34454,6 +34539,8 @@ function stepG6BannerPrebake(port, budgetMs) {
       const srcU32 = dayScene.frames[fIdx];
       if (phase === "day") {
         for (let i = 0; i < srcU32.length; i++) if (srcU32[i] !== 0) outU32[i] = srcU32[i];
+      } else if (phase === "dusk") {
+        applyG6DuskToFrame(outU32, srcU32, outTbl, dayScene.rimMask, dayScene.hillMask, pw, ph, waterTopPx, unitW, sc);
       } else {
         let lastIn = -1, lastOut = 0;
         for (let i = 0; i < srcU32.length; i++) {
@@ -34466,15 +34553,7 @@ function stepG6BannerPrebake(port, budgetMs) {
           }
           outU32[i] = lastOut;
         }
-        if (phase === "dusk") {
-          const rimMask = dayScene.rimMask;
-          for (let i = 0; i < rimMask.length; i++) {
-            if (rimMask[i]) {
-              const idx = gfxU32ToIdxFast(srcU32[i]);
-              if (idx >= 0) outU32[i] = G6_DUSK_RIM_LUT[idx];
-            }
-          }
-        } else if (phase === "night") {
+        if (phase === "night") {
           const shoreWaterY = dayScene.shoreWaterY;
           const streakCols = [154, 153, 200, 198, 196];
           const drawWarmStreak = (wx, count, wideTop) => {

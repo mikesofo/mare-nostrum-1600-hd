@@ -463,6 +463,20 @@ const CONFIG = {
   DUEL_AI_GAP_MIN: 1.0,        // enemy pause between attacks (min seconds)
   DUEL_AI_GAP_MAX: 1.9,        // ... max seconds
   DUEL_AI_PARRY_CHANCE: 0.3,   // chance the enemy tries to parry a windup
+  DUEL_AI_REACT_MS: 90,        // enemy reaction delay to a player thrust (ms, /speed)
+  DUEL_AI_PARRY_BASE: 0.40,    // base chance the enemy parries a thrust, x aiSkill
+  DUEL_AI_READ_BASE: 0.45,     // chance the enemy guesses the line with no streak
+  DUEL_AI_READ_2: 0.80,        // ... after the same height twice in a row
+  DUEL_AI_READ_3: 0.95,        // ... after three or more in a row
+  DUEL_AI_SKILL: { merchant: 0.7, normal: 1.0, famous: 1.25 },
+  DUEL_AI_RIPOSTE_DELAY: 0.12, // pause before an enemy riposte thrust (seconds)
+  DUEL_RIPOSTE_TELEGRAPH_MS: 260, // shorter riposte wind-up (ms), still readable
+  DUEL_CHAIN_WINDOW: 0.65,     // a thrust this soon after the last raises the chain
+  DUEL_CHAIN_COST: 2,          // extra stamina per chain step
+  DUEL_CHAIN_COST_MAX: 12,     // cap on the extra stamina cost
+  DUEL_CHAIN_WINDUP_STEP: 0.12, // +12% windup per chain step
+  DUEL_CHAIN_WINDUP_MAX: 0.36, // cap on the windup growth (+36%)
+  DUEL_BLOCKED_OPEN_MS: 380,   // recovery of an attacker whose thrust was parried
   DUEL_HIT_FLASH: 0.06,        // 60 ms white flash on the struck fighter
   DUEL_HITSTOP_PARRY_MS: 50,   // 50 ms hit-stop freeze on a blade parry clash
   DUEL_HITSTOP_HIT_MS: 80,     // 80 ms hit-stop freeze on a landed hit
@@ -982,6 +996,7 @@ const STRINGS = {
     DUEL_ATTACK_HIGH: "ΨΗΛΑ",
     DUEL_ATTACK_MID: "ΜΕΣΑ",
     DUEL_ATTACK_LOW: "ΧΑΜΗΛΑ",
+    DUEL_READ_YOU: "Σε διάβασε!",
     DUEL_PARRY_HIGH: "ΨΗΛΑ",
     DUEL_PARRY_MID: "ΜΕΣΑ",
     DUEL_PARRY_LOW: "ΧΑΜΗΛΑ",
@@ -1467,6 +1482,7 @@ const STRINGS = {
     DUEL_ATTACK_HIGH: "HIGH",
     DUEL_ATTACK_MID: "MIDDLE",
     DUEL_ATTACK_LOW: "LOW",
+    DUEL_READ_YOU: "Read you!",
     DUEL_PARRY_HIGH: "HIGH",
     DUEL_PARRY_MID: "MIDDLE",
     DUEL_PARRY_LOW: "LOW",
@@ -8859,6 +8875,17 @@ function escapeSeaBattle() {
 // advantage meter and a small telegraphed AI. Nothing here is ever saved.
 const DUEL_HEIGHT_WORDS = ["DUEL_ATTACK_HIGH", "DUEL_ATTACK_MID", "DUEL_ATTACK_LOW"];
 
+// Small seeded PRNG (mulberry32) so every duel AI roll can be replayed in tests.
+function makeDuelRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return function () {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function createDuelFencer(factionId, speed, maxStamina) {
   const max = Math.max(20, Math.round(maxStamina || 100));
   return {
@@ -8872,6 +8899,16 @@ function createDuelFencer(factionId, speed, maxStamina) {
     flash: 0,
     guardHeight: 1,
     aiTimer: 0,
+    aiSkill: 1,
+    reactTimer: 0,
+    reactPending: false,
+    readChipOnParry: false,
+    nextTelegraphMs: 0,
+    forceRiposte: false,
+    blockedOpen: false,
+    chain: 0,
+    lastAttackAt: -999,
+    heightHistory: [],
     isPlayer: false,
     buffer: null,
     riposteUntil: 0,
@@ -8978,7 +9015,12 @@ function startDuel(enemyRef) {
   state.duel.enemy.shipId = state.duel.enemyShipId;
   state.duel.enemy.shipType = enemyShipType;
   state.duel.enemy.isMerchant = state.duel.enemyIsMerchant;
-  state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
+  state.duel.rng = makeDuelRng((Math.random() * 0xffffffff) >>> 0);
+  const skillCfg = CONFIG.DUEL_AI_SKILL || { merchant: 0.7, normal: 1.0, famous: 1.25 };
+  state.duel.enemy.aiSkill = state.duel.enemyIsMerchant
+    ? skillCfg.merchant
+    : (enemyFamousId ? skillCfg.famous : skillCfg.normal);
+  state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + state.duel.rng() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
   state.screen = "DUEL";
   clearHeldKeys();
   queueDuelFencerPrewarm(state.duel);
@@ -9124,14 +9166,24 @@ function startDuelAttack(fencer, height, telegraph) {
   const duel = state.duel;
   if (!duel || duel.phase !== "FIGHT") return false;
   if (fencer.attack || fencer.parry || fencer.recover > 0) return false;
-  if (fencer.stamina < CONFIG.DUEL_ATTACK_STAMINA) return false;
-  fencer.stamina = Math.max(0, fencer.stamina - CONFIG.DUEL_ATTACK_STAMINA);
+  // Fatigue: rapid repeat thrusts build a chain that costs more stamina and winds up slower.
+  const since = duel.elapsed - (Number.isFinite(fencer.lastAttackAt) ? fencer.lastAttackAt : -999);
+  const nextChain = since <= CONFIG.DUEL_CHAIN_WINDOW ? (fencer.chain || 0) + 1 : 0;
+  const extra = Math.min(CONFIG.DUEL_CHAIN_COST_MAX || 0, (CONFIG.DUEL_CHAIN_COST || 0) * nextChain);
+  const cost = CONFIG.DUEL_ATTACK_STAMINA + extra;
+  if (fencer.stamina < cost) return false;
+  fencer.chain = nextChain;
+  fencer.stamina = Math.max(0, fencer.stamina - cost);
+  fencer.lastAttackAt = duel.elapsed;
+  const grow = Math.min(CONFIG.DUEL_CHAIN_WINDUP_MAX || 0, (CONFIG.DUEL_CHAIN_WINDUP_STEP || 0) * nextChain);
+  const teleMs = fencer.nextTelegraphMs || CONFIG.DUEL_TELEGRAPH_MS;
+  fencer.nextTelegraphMs = 0;
   const riposte = fencer.riposteUntil > duel.elapsed;
   if (riposte) fencer.riposteUntil = 0;
   fencer.attack = {
     height,
     t: 0,
-    windup: (telegraph ? CONFIG.DUEL_TELEGRAPH_MS / 1000 : CONFIG.DUEL_ATTACK_WINDUP) / fencer.speed,
+    windup: ((telegraph ? teleMs / 1000 : CONFIG.DUEL_ATTACK_WINDUP) * (1 + grow)) / fencer.speed,
     telegraph,
     riposte,
     resolved: false
@@ -9139,6 +9191,14 @@ function startDuelAttack(fencer, height, telegraph) {
   fencer.guardHeight = height;
   duelSetClip(fencer, telegraph ? "telegraph" : "windup", height, fencer.attack.windup);
   if (!telegraph) playBeep(700, 0.03);
+  // A player thrust is a cue: remember the line and let the enemy react after a short delay.
+  if (fencer.isPlayer && !telegraph) {
+    fencer.heightHistory.push(height);
+    if (fencer.heightHistory.length > 4) fencer.heightHistory.shift();
+    const e = duel.enemy;
+    e.reactTimer = (CONFIG.DUEL_AI_REACT_MS / 1000) / (e.speed || 1);
+    e.reactPending = true;
+  }
   return true;
 }
 
@@ -9264,6 +9324,16 @@ function resolveDuelStrike(who, height) {
     defender.stamina = Math.max(0, defender.stamina - CONFIG.DUEL_CLASH_COST_PARRY);
     attacker.stamina = Math.max(0, attacker.stamina - CONFIG.DUEL_CLASH_COST_ATTACKER);
     defender.riposteUntil = duel.elapsed + CONFIG.DUEL_RIPOSTE_MS / 1000;
+    attacker.blockedOpen = true;
+    if (defender === duel.enemy) {
+      defender.aiTimer = CONFIG.DUEL_AI_RIPOSTE_DELAY;
+      defender.forceRiposte = true;
+      defender.nextTelegraphMs = CONFIG.DUEL_RIPOSTE_TELEGRAPH_MS;
+      if (defender.readChipOnParry) {
+        defender.readChipOnParry = false;
+        duel.chips.push({ x: defX, y: feetY - 98, text: "DUEL_READ_YOU", age: 0, duration: CONFIG.DUEL_CHIP_TIME, read: true });
+      }
+    }
     // Hold the parry blade snapped across the line during hit-stop, then recoil attacker
     duelSetClip(defender, "parryHold", height, 0.14);
     duelSetClip(attacker, "blocked", height, CONFIG.DUEL_BLOCK_RECOIL_MS / 1000);
@@ -9297,6 +9367,18 @@ function resolveDuelStrike(who, height) {
   if (defender.parry) {
     defender.parry = null;
     defender.recover = Math.max(defender.recover, 0.12);
+  }
+  // A clean hit during the defender's wind-up cancels that thrust (a lunge still trades).
+  let interruptedWindup = false;
+  if (defender.attack && defender.attack.t < defender.attack.windup) {
+    defender.attack = null;
+    interruptedWindup = true;
+  }
+  const rng = duel.rng || Math.random;
+  defender.recover = Math.max(defender.recover || 0, CONFIG.DUEL_HIT_REACT_MS / 1000);
+  if (interruptedWindup && defender === duel.enemy) {
+    defender.aiTimer = 0.3 + rng() * 0.2;
+    defender.reactPending = false;
   }
   const riposte = !!(attacker.attack && attacker.attack.riposte);
   if (riposte) attacker.riposteUntil = 0;
@@ -9412,9 +9494,15 @@ function tickDuelFencer(fencer, dt, who) {
       resolveDuelStrike(who, a.height);
       if (!state.duel || state.duel.phase !== "FIGHT") return;
       fencer.attack = null;
-      fencer.recover = Math.max(fencer.recover, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
+      let rec = CONFIG.DUEL_ATTACK_RECOVER;
+      if (fencer.blockedOpen) {
+        rec = CONFIG.DUEL_BLOCKED_OPEN_MS / 1000;
+        fencer.blockedOpen = false;
+      }
+      rec /= fencer.speed;
+      fencer.recover = Math.max(fencer.recover, rec);
       if (!duelClipActive(fencer, "blocked") && !duelClipActive(fencer, "hit") && !duelClipActive(fencer, "strikeHold")) {
-        duelSetClip(fencer, "recover", a.height, CONFIG.DUEL_ATTACK_RECOVER / fencer.speed);
+        duelSetClip(fencer, "recover", a.height, rec);
       }
     }
   }
@@ -9437,22 +9525,57 @@ function regenDuelStamina(fencer, dt) {
   fencer.stamina = Math.min(fencer.maxStamina, fencer.stamina + CONFIG.DUEL_STAMINA_REGEN * dt);
 }
 
+// The enemy guesses the player's line: a repeated height is much easier to read.
+function duelAiRead(duel) {
+  const rng = duel.rng || Math.random;
+  const hist = (duel.player && duel.player.heightHistory) || [];
+  const last = hist.length ? hist[hist.length - 1] : Math.floor(rng() * 3);
+  let streak = 1;
+  for (let i = hist.length - 2; i >= 0 && hist[i] === last; i--) streak++;
+  const chance = streak >= 3 ? CONFIG.DUEL_AI_READ_3
+    : streak === 2 ? CONFIG.DUEL_AI_READ_2
+    : CONFIG.DUEL_AI_READ_BASE;
+  if (rng() < chance) return { height: last, streak };
+  const others = [0, 1, 2].filter((h) => h !== last);
+  return { height: others[Math.floor(rng() * others.length)], streak };
+}
+
 function updateDuelEnemyAI(duel, dt) {
   const e = duel.enemy;
+  const rng = duel.rng || Math.random;
+  // Reaction to a player thrust was scheduled when that thrust started.
+  if (e.reactPending) {
+    e.reactTimer -= dt;
+    if (e.reactTimer <= 0) {
+      e.reactPending = false;
+      const p = duel.player;
+      if (!e.attack && !e.parry && e.recover <= 0 && p.attack && !p.attack.resolved) {
+        if (rng() < CONFIG.DUEL_AI_PARRY_BASE * (e.aiSkill || 1)) {
+          const read = duelAiRead(duel);
+          if (startDuelParry(e, read.height)) {
+            e.readChipOnParry = read.streak >= 3;
+            e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + rng() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
+            return;
+          }
+        }
+      }
+    }
+  }
   if (e.attack || e.parry || e.recover > 0) return;
   e.aiTimer -= dt;
   if (e.aiTimer > 0) return;
-  const p = duel.player;
-  if (p.attack && !p.attack.resolved && Math.random() < CONFIG.DUEL_AI_PARRY_CHANCE) {
-    let h = Math.floor(Math.random() * 3);
-    if (Math.random() < 0.6) h = p.attack.height;
-    if (startDuelParry(e, h)) {
-      e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
-      return;
+  // After a successful parry, riposte quickly with a shorter telegraph.
+  if (e.forceRiposte) {
+    e.forceRiposte = false;
+    if (startDuelAttack(e, Math.floor(rng() * 3), true)) {
+      e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + rng() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
+    } else {
+      e.aiTimer = 0.15;
     }
+    return;
   }
-  if (startDuelAttack(e, Math.floor(Math.random() * 3), true)) {
-    e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + Math.random() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
+  if (startDuelAttack(e, Math.floor(rng() * 3), true)) {
+    e.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + rng() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / e.speed;
   } else {
     e.aiTimer = 0.25;
   }
@@ -10348,8 +10471,139 @@ function getDuelBlade(fencer, poseInfo, facing) {
   };
 }
 
-function updateDuelSimulation(dt) {
-  const duel = state.duel;
+// --- Headless duel balance bot (debug only) ---
+function duelSimCreateDuel(seed, aiSkill) {
+  const player = createDuelFencer(
+    getPlayerFactionId(),
+    CONFIG.DUEL_FENCE_SPEED_BASE + 3 * CONFIG.DUEL_FENCE_SPEED_PER_POINT,
+    100
+  );
+  player.isPlayer = true;
+  player.anim.walkX = CONFIG.DUEL_PLAYER_X;
+  const enemy = createDuelFencer(
+    "corsairs",
+    CONFIG.DUEL_FENCE_SPEED_BASE + CONFIG.DUEL_ENEMY_SKILL * CONFIG.DUEL_FENCE_SPEED_PER_POINT,
+    100
+  );
+  enemy.anim.walkX = CONFIG.DUEL_ENEMY_X;
+  enemy.aiSkill = aiSkill;
+  const duel = {
+    practice: true,
+    phase: "FIGHT",
+    elapsed: 0,
+    advantage: 0,
+    result: null,
+    enemyFaction: "corsairs",
+    enemyFamousId: null,
+    enemyIsMerchant: false,
+    sparks: [],
+    whooshes: [],
+    chips: [],
+    hitStop: 0,
+    shakeTime: 0,
+    shakeDur: 0.14,
+    shakePx: 0,
+    animClock: 0,
+    animNowOverride: null,
+    rng: makeDuelRng(seed),
+    player,
+    enemy
+  };
+  enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + duel.rng() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / enemy.speed;
+  state.duel = duel;
+  return duel;
+}
+
+// One frame of scripted player input for the balance bot.
+function duelSimController(duel, strategy, ctrl) {
+  if (duel.phase !== "FIGHT") return;
+  const p = duel.player;
+  const e = duel.enemy;
+  if (e.attack && !e.attack.resolved && ctrl.enemyAtk !== e.attack) {
+    ctrl.enemyAtk = e.attack;
+    if (e.attack.telegraph) {
+      ctrl.parryPlan = {
+        height: e.attack.height,
+        earliest: duel.elapsed + 0.25,
+        strikeAt: duel.elapsed + Math.max(0, e.attack.windup - e.attack.t) + CONFIG.DUEL_ATTACK_LUNGE,
+        done: false
+      };
+    }
+  } else if (!e.attack && ctrl.parryPlan) {
+    ctrl.parryPlan = null;
+  }
+  const free = !p.attack && !p.parry && p.recover <= 0;
+  // Brace for a read telegraph: never start a new thrust while the plan is live.
+  if ((strategy === "parryOnly" || strategy === "mixed") && ctrl.parryPlan && !ctrl.parryPlan.done) {
+    if (free && duel.elapsed >= Math.max(ctrl.parryPlan.earliest, ctrl.parryPlan.strikeAt - 0.30)) {
+      const ok = ctrl.rng() < 0.70;
+      if (ok) startDuelParry(p, ctrl.parryPlan.height);
+      ctrl.parryPlan.done = true;
+    }
+    return;
+  }
+  if (!free) return;
+  if (strategy === "parryOnly") return;
+  if (p.stamina < CONFIG.DUEL_ATTACK_STAMINA) return;
+  if (strategy === "mixed" && p.riposteUntil <= duel.elapsed && duel.elapsed < (ctrl.nextAttackAt || 0)) return;
+  let h;
+  if (strategy === "spamHigh") {
+    h = 0;
+  } else if (strategy === "spamRandom") {
+    h = Math.floor(ctrl.rng() * 3);
+  } else {
+    const hist = ctrl.lastHeights;
+    const n = hist.length;
+    if (n >= 2 && hist[n - 1] === hist[n - 2]) {
+      const choices = [0, 1, 2].filter((x) => x !== hist[n - 1]);
+      h = choices[Math.floor(ctrl.rng() * choices.length)];
+    } else {
+      h = Math.floor(ctrl.rng() * 3);
+    }
+    hist.push(h);
+    if (hist.length > 3) hist.shift();
+  }
+  duelQueuePlayerInput(p, "attack", h);
+  if (strategy === "mixed") ctrl.nextAttackAt = duel.elapsed + 0.15 + ctrl.rng() * 0.15;
+}
+
+// Debug-only bot: runs n headless duels with a fixed 1/60 s step and returns win stats.
+function duelSimRun(strategy, n, seed, aiSkill) {
+  const totalN = Math.max(1, n || 1);
+  const skill = Number.isFinite(aiSkill) ? aiSkill : CONFIG.DUEL_AI_SKILL.normal;
+  const capHealth = state.captain ? state.captain.health : null;
+  let wins = 0;
+  let losses = 0;
+  let totalSeconds = 0;
+  for (let i = 0; i < totalN; i++) {
+    const duelSeed = (((seed >>> 0) + i * 2654435761) >>> 0);
+    const duel = duelSimCreateDuel(duelSeed, skill);
+    const ctrl = {
+      rng: makeDuelRng((duelSeed ^ 0x9e3779b9) >>> 0),
+      enemyAtk: null,
+      parryPlan: null,
+      lastHeights: []
+    };
+    const dt = 1 / 60;
+    let steps = 0;
+    const maxSteps = 60 * 150;
+    while (duel.phase === "FIGHT" && steps < maxSteps) {
+      duelSimController(duel, strategy, ctrl);
+      updateDuelSimulation(dt);
+      steps++;
+      if (state.duel !== duel) break;
+    }
+    if (duel.result && duel.result.winner === "PLAYER") wins++;
+    else losses++;
+    totalSeconds += duel.elapsed;
+    state.duel = null;
+  }
+  if (capHealth != null) state.captain.health = capHealth;
+  state.screen = "MAP";
+  return { wins, losses, avgSeconds: totalSeconds / totalN };
+}
+
+function updateDuelSimulation(dt) {  const duel = state.duel;
   if (!duel) {
     state.screen = "MAP";
     return;
@@ -44007,6 +44261,16 @@ function drawDuelChips(duel) {
     const p = clampDuel(ch.age / ch.duration, 0, 1);
     if (p >= 1) continue;
     const y = ch.y - p * 11;
+    if (ch.text) {
+      const label = t(ch.text);
+      const size = 5.2;
+      const tw = measureTextWidth(ctx, label, size, true);
+      ctx.save();
+      ctx.globalAlpha = p < 0.7 ? 1 : (1 - (p - 0.7) / 0.3);
+      drawText(ctx, label, ch.x - tw * 0.5, y, PALETTE[153], PALETTE[216], size, true);
+      ctx.restore();
+      continue;
+    }
     const text = `-${ch.amount}`;
     const size = ch.riposte ? 5.8 : 5.0;
     const tw = measureTextWidth(ctx, text, size, true);

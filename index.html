@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, MAP_LANDMARKS, getPortFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, WORLD_MONTH_OFFSETS, worldDateToDay, formatWorldDayDate, getWorldNewsFactionShort, formatWorldNewsText, recordWorldNews, getWorldStepReasonKey, checkHistoricalWorldEventsDaily, runRandomWorldEvent, updateWorldPoliticsDaily, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, WORLD_MONTH_OFFSETS, worldDateToDay, formatWorldDayDate, getWorldNewsFactionShort, formatWorldNewsText, recordWorldNews, applyWorldStatusPlayerEffect, getWorldStepReasonKey, checkHistoricalWorldEventsDaily, runRandomWorldEvent, updateWorldPoliticsDaily, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
    - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, G9A_MAP_CACHE, G9A_BAKE_STATS, g9aPickRosePos, g9aClampXToPaper, g9aTreasureHintLine, g9aComputeCartoucheLayout, getBakedTreasureFragment, drawTreasureFragment, G9A_GALLERY_STATE, toggleG9aMapGallery, handleG9aGalleryKey, drawG9aMapGallery, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
    - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, G8C1_FORT_CACHE_VER, getBattleHudFreeRect, getBattleArenaSeaRect, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, makeG8c1FortOps, g8c1DrawTopHouse, buildG8c1FortDayScene, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleHudCached, drawBattleHudUncached, drawBattleResultModal)
@@ -662,6 +662,12 @@ const CONFIG = {
   WORLD_EVENT_MIN_DAYS: 60,
   WORLD_EVENT_MAX_DAYS: 120,
   WORLD_NEWS_MAX: 40,
+  WORLD_WAR_REL: -25,
+  WORLD_PEACE_REL: 15,
+  WORLD_ALLIANCE_REL: 10,
+  WORLD_ATTACK_ENEMY_BONUS: 3,
+  WORLD_ATTACK_ALLY_PENALTY: 3,
+  WORLD_WAR_REFUSE_SHIFT: 20,
   WORLD_START_1600: {
     war: [
       ["spain", "england"], ["spain", "dutch"], ["sweden", "poland"], ["france", "savoy"],
@@ -5869,6 +5875,21 @@ function recordWorldNews(a, b, fromStatus, toStatus, key, historic) {
   }
 }
 
+function applyWorldStatusPlayerEffect(a, b, prevStatus, nextStatus) {
+  if (prevStatus === nextStatus || isPirateNation()) return;
+  const own = getPlayerFactionId();
+  if (!own || (a !== own && b !== own)) return;
+  const other = a === own ? b : a;
+  if (!other || other === own) return;
+  if (nextStatus === "war") {
+    adjustRelation(other, Number(CONFIG.WORLD_WAR_REL) || -25);
+  } else if (nextStatus === "peace" && WORLD_STATUS_ORDER.indexOf(prevStatus) < WORLD_STATUS_ORDER.indexOf("peace")) {
+    adjustRelation(other, Number(CONFIG.WORLD_PEACE_REL) || 15);
+  } else if (nextStatus === "alliance") {
+    adjustRelation(other, Number(CONFIG.WORLD_ALLIANCE_REL) || 10);
+  }
+}
+
 function getWorldStepReasonKey(fromStatus, toStatus) {
   if (toStatus === "war") return "EV_WAR";
   if (fromStatus === "war" && toStatus === "hostile") return "EV_TRUCE";
@@ -8908,17 +8929,30 @@ function applyAttackRelations(target) {
     addDisgrace(CONFIG.DISGRACE_VENETIAN);
     return -18;
   }
-  const hostile = (Number(state.relations[target.faction]) || 0) <= -20;
+  const hostile = isAtWar(ownFaction, target.faction) || (Number(state.relations[target.faction]) || 0) <= -20;
+  let ownDelta = 0;
   if (hostile) {
     adjustRelation(ownFaction, 8);
     adjustRelation(target.faction, -12);
-    return 8;
+    ownDelta = 8;
+  } else {
+    const delta = target.isMerchant ? -12 : -8;
+    adjustRelation(ownFaction, delta);
+    adjustRelation(target.faction, -14);
+    addDisgrace(CONFIG.DISGRACE_NEUTRAL);
+    ownDelta = delta;
   }
-  const delta = target.isMerchant ? -12 : -8;
-  adjustRelation(ownFaction, delta);
-  adjustRelation(target.faction, -14);
-  addDisgrace(CONFIG.DISGRACE_NEUTRAL);
-  return delta;
+  const enemyBonus = Number(CONFIG.WORLD_ATTACK_ENEMY_BONUS) || 3;
+  const allyPenalty = Number(CONFIG.WORLD_ATTACK_ALLY_PENALTY) || 3;
+  const enemies = getEnemies(target.faction);
+  for (let i = 0; i < enemies.length; i++) {
+    if (enemies[i] !== ownFaction) adjustRelation(enemies[i], enemyBonus);
+  }
+  const allies = getAllies(target.faction);
+  for (let i = 0; i < allies.length; i++) {
+    if (allies[i] !== ownFaction) adjustRelation(allies[i], -allyPenalty);
+  }
+  return ownDelta;
 }
 
 function startSeaBattle(aiShip) {
@@ -11548,7 +11582,10 @@ function openPortScreen(port) {
   markFactionMet(getPortFaction(port));
   // Hideouts and pirate-friendly havens welcome their crews; other hostile ports bar the harbour.
   const pirateHaven = isPirateNation() && isPirateFriendlyPort(port);
-  if (!hideout && !pirateHaven && state.relations[getPortFaction(port)] <= CONFIG.HOSTILE_REFUSE_AT) {
+  const portFac = getPortFaction(port);
+  const warShift = isAtWar(getPlayerFactionId(), portFac) ? (Number(CONFIG.WORLD_WAR_REFUSE_SHIFT) || 20) : 0;
+  const refuseThreshold = CONFIG.HOSTILE_REFUSE_AT + warShift;
+  if (!hideout && !pirateHaven && state.relations[portFac] <= refuseThreshold) {
     state.nearPort = port;
     state.hudNoticeKey = "PORT_REFUSED";
     state.hudNoticeText = t("PORT_REFUSED");

@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, MAP_LANDMARKS, getPortFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, WORLD_MONTH_OFFSETS, worldDateToDay, formatWorldDayDate, getWorldNewsFactionShort, formatWorldNewsText, recordWorldNews, getWorldStepReasonKey, checkHistoricalWorldEventsDaily, runRandomWorldEvent, updateWorldPoliticsDaily, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
    - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, G9A_MAP_CACHE, G9A_BAKE_STATS, g9aPickRosePos, g9aClampXToPaper, g9aTreasureHintLine, g9aComputeCartoucheLayout, getBakedTreasureFragment, drawTreasureFragment, G9A_GALLERY_STATE, toggleG9aMapGallery, handleG9aGalleryKey, drawG9aMapGallery, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
    - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, G8C1_FORT_CACHE_VER, getBattleHudFreeRect, getBattleArenaSeaRect, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, makeG8c1FortOps, g8c1DrawTopHouse, buildG8c1FortDayScene, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleHudCached, drawBattleHudUncached, drawBattleResultModal)
@@ -697,6 +697,55 @@ const CONFIG = {
       "malta|ottoman": { min: "war", max: "war" },
       "barbary|malta": { min: "war", max: "war" }
     }
+  },
+  WORLD_HISTORY_CHANCE: 0.75,
+  WORLD_VENICE_OTTOMAN_BREAK: 0.04,
+  WORLD_HISTORY: [
+    { key: "HIST_LYON",       year: 1601, month: 1,  a: "france",  b: "savoy",   to: "peace" },
+    { key: "HIST_LONDON",     year: 1604, month: 8,  a: "spain",   b: "england", to: "peace" },
+    { key: "HIST_ZSITVATOROK",year: 1606, month: 11, a: "hre",     b: "ottoman", to: "peace" },
+    { key: "HIST_TRUCE12",    year: 1609, month: 4,  a: "spain",   b: "dutch",   to: "peace" },
+    { key: "HIST_KALMAR",     year: 1611, month: 4,  a: "denmark", b: "sweden",  to: "war" },
+    { key: "HIST_KNARED",     year: 1613, month: 1,  a: "denmark", b: "sweden",  to: "peace" },
+    { key: "HIST_USKOK",      year: 1615, month: 1,  a: "venice",  b: "hre",     to: "war" },
+    { key: "HIST_MADRID",     year: 1617, month: 9,  a: "venice",  b: "hre",     to: "peace" }
+  ],
+  // Weights for random political shifts (neighbours and old rivals weigh more; default 1).
+  WORLD_EVENT_WEIGHTS: {
+    "france|spain": 8,
+    "england|spain": 7,
+    "dutch|spain": 7,
+    "hre|ottoman": 7,
+    "denmark|sweden": 8,
+    "poland|sweden": 8,
+    "france|savoy": 6,
+    "hre|venice": 7,
+    "corsairs|venice": 6,
+    "ottoman|tuscany": 5,
+    "genoa|ottoman": 4,
+    "ottoman|papal": 4,
+    "barbary|spain": 6,
+    "barbary|venice": 6,
+    "barbary|france": 5,
+    "barbary|genoa": 5,
+    "barbary|tuscany": 5,
+    "barbary|papal": 5,
+    "dutch|england": 5,
+    "france|ottoman": 4,
+    "cossacks|ottoman": 6,
+    "cossacks|crimea": 6,
+    "ottoman|wallachia": 5,
+    "denmark|hansa": 5,
+    "hansa|sweden": 5,
+    "genoa|savoy": 5,
+    "genoa|venice": 4,
+    "spain|venice": 4,
+    "france|venice": 4,
+    "england|france": 5,
+    "barbary|morocco": 4,
+    "morocco|spain": 5,
+    "ottoman|poland": 5,
+    "crimea|poland": 5
   }
 };
 
@@ -1006,6 +1055,37 @@ const STRINGS = {
     TREASURE_DIRS: ["βόρεια", "βορειοανατολικά", "ανατολικά", "νοτιοανατολικά", "νότια", "νοτιοδυτικά", "δυτικά", "βορειοδυτικά"],
     LOG_TAB_CAPTAIN: "ΚΑΠΕΤΑΝΙΟΣ",
     LOG_TAB_MAPS: "ΧΑΡΤΕΣ",
+    LOG_TAB_NEWS: "ΝΕΑ",
+    NEWS_TITLE: "ΝΕΑ ΑΠΟ ΤΗ ΘΑΛΑΣΣΑ",
+    NEWS_CONTINUE: "ENTER: ΣΥΝΕΧΕΙΑ",
+    LOG_AT_WAR_WITH: "Σε πόλεμο με:",
+    LOG_AT_WAR_NONE: "Κανέναν",
+    LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
+    MONTHS_SHORT: ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μαϊ", "Ιουν", "Ιουλ", "Αυγ", "Σεπ", "Οκτ", "Νοε", "Δεκ"],
+    NEWS_FACTIONS: {
+      venice: "Βενετία", ottoman: "Οθωμανοί", crimea: "Κριμαία", wallachia: "Βλαχία",
+      barbary: "Βαρβαρία", morocco: "Μαρόκο", spain: "Ισπανία", france: "Γαλλία",
+      england: "Αγγλία", scotland: "Σκωτία", dutch: "Ολλανδία", hre: "Αψβούργοι",
+      hansa: "Χάνσα", denmark: "Δανία", sweden: "Σουηδία", poland: "Πολωνία",
+      prussia: "Προυσία", genoa: "Γένοβα", savoy: "Σαβοΐα", tuscany: "Τοσκάνη",
+      papal: "Πάπας", italian_duchies: "Δουκάτα", ragusa: "Ραγούζα", malta: "Μάλτα",
+      maniots: "Μανιάτες", corsairs: "Κουρσάροι", georgia: "Γεωργία", cossacks: "Κοζάκοι", swiss: "Ελβετία"
+    },
+    WORLD_NEWS: {
+      HIST_LYON: "Συνθήκη της Λυών: {a} & {b} σε ειρήνη.",
+      HIST_LONDON: "Συνθήκη του Λονδίνου: {a} & {b} σε ειρήνη.",
+      HIST_ZSITVATOROK: "Ειρήνη του Ζιτβατόροκ: {a} & {b} σε ειρήνη.",
+      HIST_TRUCE12: "Δωδεκαετής Ανακωχή: {a} & {b} σε ειρήνη.",
+      HIST_KALMAR: "Πόλεμος του Κάλμαρ: {a} & {b} σε πόλεμο!",
+      HIST_KNARED: "Συνθήκη του Κνέρεντ: {a} & {b} σε ειρήνη.",
+      HIST_USKOK: "Πόλεμος των Ουσκόκων: {a} & {b} σε πόλεμο!",
+      HIST_MADRID: "Ειρήνη της Μαδρίτης: {a} & {b} σε ειρήνη.",
+      EV_WAR: "Κήρυξη πολέμου: {a} & {b} σε πόλεμο!",
+      EV_TRUCE: "Ανακωχή στη θάλασσα: {a} & {b}.",
+      EV_PEACE: "Συνθήκη ειρήνης: {a} & {b}.",
+      EV_ALLIANCE: "Συμμαχία: {a} & {b} ενώνουν στόλους.",
+      EV_BREAK: "Ρήξη σχέσεων: {a} & {b} ψυχραίνονται."
+    },
     LOG_MAPS_HINT: "T:ΚΛΕΙΣΙΜΟ  ←/→:ΚΑΡΤΕΛΕΣ",
     LOG_RELICS: "ΚΕΙΜΗΛΙΑ: {count} ({value} δουκάτα)",
     TREASURE_DIG_PROMPT: "R:ΑΝΑΣΚΑΦΗ ΣΤΗΝ ΑΚΤΗ",
@@ -1492,6 +1572,37 @@ const STRINGS = {
     TREASURE_DIRS: ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"],
     LOG_TAB_CAPTAIN: "CAPTAIN",
     LOG_TAB_MAPS: "MAPS",
+    LOG_TAB_NEWS: "NEWS",
+    NEWS_TITLE: "NEWS FROM THE SEA",
+    NEWS_CONTINUE: "ENTER: CONTINUE",
+    LOG_AT_WAR_WITH: "At war with:",
+    LOG_AT_WAR_NONE: "None",
+    LOG_NO_NEWS: "No political news has reached the seas yet.",
+    MONTHS_SHORT: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    NEWS_FACTIONS: {
+      venice: "Venice", ottoman: "Ottomans", crimea: "Crimea", wallachia: "Wallachia",
+      barbary: "Barbary", morocco: "Morocco", spain: "Spain", france: "France",
+      england: "England", scotland: "Scotland", dutch: "Dutch", hre: "Habsburgs",
+      hansa: "Hansa", denmark: "Denmark", sweden: "Sweden", poland: "Poland",
+      prussia: "Prussia", genoa: "Genoa", savoy: "Savoy", tuscany: "Tuscany",
+      papal: "Papal States", italian_duchies: "Duchies", ragusa: "Ragusa", malta: "Malta",
+      maniots: "Maniots", corsairs: "Corsairs", georgia: "Georgia", cossacks: "Cossacks", swiss: "Swiss"
+    },
+    WORLD_NEWS: {
+      HIST_LYON: "Treaty of Lyon: {a} & {b} make peace.",
+      HIST_LONDON: "Treaty of London: {a} & {b} make peace.",
+      HIST_ZSITVATOROK: "Peace of Zsitvatorok: {a} & {b} make peace.",
+      HIST_TRUCE12: "Twelve Years' Truce: {a} & {b} make peace.",
+      HIST_KALMAR: "Kalmar War: {a} & {b} at war!",
+      HIST_KNARED: "Treaty of Knared: {a} & {b} make peace.",
+      HIST_USKOK: "Uskok War: {a} & {b} at war!",
+      HIST_MADRID: "Peace of Madrid: {a} & {b} make peace.",
+      EV_WAR: "Declaration of war: {a} & {b} at war!",
+      EV_TRUCE: "Truce at sea: {a} & {b}.",
+      EV_PEACE: "Peace treaty: {a} & {b} make peace.",
+      EV_ALLIANCE: "Alliance: {a} & {b} join fleets.",
+      EV_BREAK: "Relations cool: {a} & {b} break off."
+    },
     LOG_MAPS_HINT: "T:CLOSE  ←/→:TABS",
     LOG_RELICS: "RELICS: {count} ({value} gold)",
     TREASURE_DIG_PROMPT: "R:LANDING PARTY",
@@ -5702,6 +5813,139 @@ function initWorld() {
         setWorldStatus(pair[0], pair[1], st, "", { silent: true, seed: true });
       }
     }
+  }
+}
+
+const WORLD_MONTH_OFFSETS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+
+function worldDateToDay(year, month) {
+  const y = Math.max(1600, Math.floor(Number(year) || 1600));
+  const m = Math.max(1, Math.min(12, Math.floor(Number(month) || 1)));
+  return 1 + (y - 1600) * CONFIG.DAYS_PER_YEAR + WORLD_MONTH_OFFSETS[m - 1];
+}
+
+function formatWorldDayDate(day) {
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  const year = 1600 + Math.floor((d - 1) / CONFIG.DAYS_PER_YEAR);
+  const dayInYear = ((d - 1) % CONFIG.DAYS_PER_YEAR);
+  let mIdx = 0;
+  for (let i = 11; i >= 0; i--) {
+    if (dayInYear >= WORLD_MONTH_OFFSETS[i]) { mIdx = i; break; }
+  }
+  const months = t("MONTHS_SHORT") || [];
+  return `${months[mIdx] || (mIdx + 1)} ${year}`;
+}
+
+function getWorldNewsFactionShort(id) {
+  const shortMap = t("NEWS_FACTIONS");
+  if (shortMap && shortMap[id]) return shortMap[id];
+  const fullMap = t("FACTIONS");
+  return (fullMap && fullMap[id]) || id;
+}
+
+function formatWorldNewsText(item) {
+  if (!item) return "";
+  const templates = t("WORLD_NEWS") || {};
+  const tpl = templates[item.key] || "{a} — {b}";
+  return tpl
+    .replace("{a}", getWorldNewsFactionShort(item.a))
+    .replace("{b}", getWorldNewsFactionShort(item.b));
+}
+
+function recordWorldNews(a, b, fromStatus, toStatus, key, historic) {
+  if (!state.world) initWorld();
+  const cap = Math.max(1, Math.floor(Number(CONFIG.WORLD_NEWS_MAX) || 40));
+  state.world.news.push({
+    day: Math.max(1, Math.floor(Number(state.day) || 1)),
+    a,
+    b,
+    from: fromStatus,
+    to: toStatus,
+    key: String(key || ""),
+    historic: Boolean(historic)
+  });
+  if (state.world.news.length > cap) {
+    state.world.news.splice(0, state.world.news.length - cap);
+  }
+}
+
+function getWorldStepReasonKey(fromStatus, toStatus) {
+  if (toStatus === "war") return "EV_WAR";
+  if (fromStatus === "war" && toStatus === "hostile") return "EV_TRUCE";
+  if (toStatus === "peace" && WORLD_STATUS_ORDER.indexOf(fromStatus) < WORLD_STATUS_ORDER.indexOf("peace")) return "EV_PEACE";
+  if (toStatus === "alliance") return "EV_ALLIANCE";
+  if (WORLD_STATUS_ORDER.indexOf(toStatus) < WORLD_STATUS_ORDER.indexOf(fromStatus)) return "EV_BREAK";
+  return "EV_PEACE";
+}
+
+function checkHistoricalWorldEventsDaily() {
+  if (!state.world) initWorld();
+  if (!state.world.historyDone) state.world.historyDone = Object.create(null);
+  const list = CONFIG.WORLD_HISTORY || [];
+  const chance = Number.isFinite(Number(CONFIG.WORLD_HISTORY_CHANCE)) ? Number(CONFIG.WORLD_HISTORY_CHANCE) : 0.75;
+  for (let i = 0; i < list.length; i++) {
+    const ev = list[i];
+    if (!ev || state.world.historyDone[ev.key]) continue;
+    const targetDay = worldDateToDay(ev.year, ev.month);
+    if (state.day < targetDay) continue;
+    state.world.historyDone[ev.key] = true;
+    if (Math.random() < chance) {
+      setWorldStatus(ev.a, ev.b, ev.to, ev.key, { historic: true });
+    }
+  }
+  // Venice-Ottoman fragile 1573 peace: small annual chance to break one step toward hostile.
+  const breakChanceYear = Math.max(0, Number(CONFIG.WORLD_VENICE_OTTOMAN_BREAK) || 0);
+  if (breakChanceYear > 0 && getWorldStatus("venice", "ottoman") === "peace") {
+    const dailyBreak = breakChanceYear / CONFIG.DAYS_PER_YEAR;
+    if (Math.random() < dailyBreak) {
+      setWorldStatus("venice", "ottoman", "neutral", "EV_BREAK", { historic: false });
+    }
+  }
+}
+
+function runRandomWorldEvent() {
+  if (!state.world) initWorld();
+  const fKeys = Object.keys(FACTIONS);
+  const weights = CONFIG.WORLD_EVENT_WEIGHTS || {};
+  const candidates = [];
+  let totalW = 0;
+  for (let i = 0; i < fKeys.length; i++) {
+    for (let j = i + 1; j < fKeys.length; j++) {
+      const a = fKeys[i], b = fKeys[j];
+      const key = makeWorldPairKey(a, b);
+      // Venice-Ottoman peace break is governed by WORLD_VENICE_OTTOMAN_BREAK so it stays fragile/controlled.
+      if (key === "ottoman|venice" && getWorldStatus(a, b) === "peace") continue;
+      const cur = getWorldStatus(a, b);
+      const curIdx = WORLD_STATUS_ORDER.indexOf(cur);
+      const bounds = getWorldLockBounds(a, b);
+      const steps = [];
+      if (curIdx - 1 >= bounds.minIdx) steps.push(WORLD_STATUS_ORDER[curIdx - 1]);
+      if (curIdx + 1 <= bounds.maxIdx) steps.push(WORLD_STATUS_ORDER[curIdx + 1]);
+      if (steps.length === 0) continue;
+      let w = Number(weights[key]);
+      if (!Number.isFinite(w) || w <= 0) w = cur !== "neutral" ? 2.5 : 0.35;
+      totalW += w;
+      candidates.push({ a, b, cur, steps, w });
+    }
+  }
+  if (candidates.length === 0 || totalW <= 0) return false;
+  let r = Math.random() * totalW;
+  let pick = candidates[candidates.length - 1];
+  for (let i = 0; i < candidates.length; i++) {
+    r -= candidates[i].w;
+    if (r <= 0) { pick = candidates[i]; break; }
+  }
+  const nextStatus = pick.steps[Math.floor(Math.random() * pick.steps.length)];
+  const reasonKey = getWorldStepReasonKey(pick.cur, nextStatus);
+  return setWorldStatus(pick.a, pick.b, nextStatus, reasonKey, { historic: false });
+}
+
+function updateWorldPoliticsDaily() {
+  if (!state.world) initWorld();
+  checkHistoricalWorldEventsDaily();
+  if (state.day >= state.world.nextEventDay) {
+    runRandomWorldEvent();
+    state.world.nextEventDay = state.day + rollNextWorldEventDelay();
   }
 }
 
@@ -14910,6 +15154,7 @@ function settleDailyUpkeep() {
   refillSailorPoolsDaily();
   updateCaptainDaily();
   payLandIncomeIfDue();
+  updateWorldPoliticsDaily();
 
   const dailyFood = getDailyFoodRations();
   const dailyGoldCost = getDailyTotalGoldCost();

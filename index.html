@@ -42941,6 +42941,21 @@ function bakeG8bPlayerDeckLayer(u32, pw, ph, sc, fine, st) {
   }
   drawLine1Px(topLU * sc, deckTopU * sc, topRU * sc, deckTopU * sc, out);
 
+  // Small open boat: three thwarts (rowing benches) athwart the half-width planks
+  if (fam === "small") {
+    for (let bi = 0; bi < 3; bi++) {
+      const byU = deckTopU + 12 + bi * 15;
+      const tf = (byU - deckTopU) / Math.max(1, deckBotU - deckTopU);
+      const rowL = Math.round(topLU + (botLU - topLU) * tf) + 12;
+      const rowR = Math.round(topRU + (botRU - topRU) * tf) - 12;
+      if (rowR - rowL < 20) continue;
+      drawBoxU(rowL, byU, rowR - rowL, 4.5, 121, 116, out, false, false);
+      drawLine1Px(rowL * sc, byU * sc, rowR * sc, byU * sc, out);
+      drawBoxU(rowL + 8, byU + 4.5, 4, 3, 116, 112, out, false, false);
+      drawBoxU(rowR - 12, byU + 4.5, 4, 3, 116, 112, out, false, false);
+    }
+  }
+
   // Family-specific deck structures
   if (fam === "galley") {
     // Central raised corsia gangway running into the distance (vpU = 288) with lighter planks, PLUS rowing benches & oar looms on both sides!

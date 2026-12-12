@@ -317,6 +317,11 @@ const CONFIG = {
   PERK_GRAIN_MULT: 1.20,       // Poland: grain sells for +20%
   ADRIATIC_BOX: [12.0, 39.0, 19.5, 46.0], // lonMin, latMin, lonMax, latMax
   SOUND_TOLL_GOLD: 50,         // base Sound Toll (Step 7); Denmark pays none
+  SOUND_TOLL_CARGO_PCT: 0.02,  // Sound Toll cargo value fraction
+  SOUND_TOLL_HUNT_DAYS: 20,    // days Danish warships hunt after Sound Toll refusal
+  SOUND_TOLL_REFUSE_REP: 15,   // Denmark relation loss on Sound Toll refusal
+  SOUND_TOLL_SHOT_HULL: 8,     // Kronborg cannon shot hull damage on refusal
+  SOUND_TOLL_PATROL_COUNT: 3,  // Danish warships patrolling the Sound during war with Denmark-Norway
   START_MORALE: 100,           // ordinary starting crew morale (862829e baseline)
   MANIOT_MORALE_GAIN_MULT: 1.25, // Maniots: morale gains are 25% stronger
 
@@ -908,6 +913,11 @@ const STRINGS = {
     RIVER_TOLL_REFUSED_HUD: "Άρνηση δασμού ({owner} -{rep}).",
     RIVER_TOLL_SHOT_HUD: "Κανονιά από το φυλάκιο! Σκάφος -{hull}.",
     TOLL_HOSTILE_HUD: "{owner}: εχθρικοί μετά από {n} αρνήσεις δασμών!",
+    SOUND_TOLL_TITLE: "ΔΙΟΔΙΑ ΤΟΥ ΠΟΡΘΜΟΥ",
+    SOUND_TOLL_ASK: "ΔΙΟΔΙΑ ΤΟΥ ΠΟΡΘΜΟΥ: η Δανία ζητά {gold} χρυσά στην Ελσινόρη.",
+    SOUND_TOLL_SHOT_HUD: "Κανονιά από το Κρόνμποργκ! Σκάφος -{hull}. Δανικά πολεμικά σε καταδιώκουν!",
+    SOUND_TOLL_WAR_HUD: "Πόλεμος με Δανία-Νορβηγία! Δανικά πολεμικά περιπολούν τον Πορθμό.",
+    SOUND_WAR_ATTACK_HUD: "Δανικό πολεμικό επιτίθεται!",
     BTN_PAY: "ΠΛΗΡΩΣΕ",
     BTN_REFUSE: "ΑΡΝΗΣΟΥ",
     LOG_LAST_TOLL: "ΤΕΛ. ΔΑΣΜΟΣ: {text}",
@@ -1492,6 +1502,11 @@ const STRINGS = {
     RIVER_TOLL_REFUSED_HUD: "Refused toll ({owner} -{rep}).",
     RIVER_TOLL_SHOT_HUD: "Cannon shot from the toll post! Hull -{hull}.",
     TOLL_HOSTILE_HUD: "{owner} turned hostile after {n} toll refusals!",
+    SOUND_TOLL_TITLE: "SOUND TOLL",
+    SOUND_TOLL_ASK: "SOUND TOLL: Denmark asks {gold} gold at Elsinore.",
+    SOUND_TOLL_SHOT_HUD: "Shot from Kronborg! Hull -{hull}. Danish warships are hunting you!",
+    SOUND_TOLL_WAR_HUD: "At war with Denmark-Norway! Danish warships patrol the Sound.",
+    SOUND_WAR_ATTACK_HUD: "Danish warship attacks on sight!",
     BTN_PAY: "PAY",
     BTN_REFUSE: "REFUSE",
     LOG_LAST_TOLL: "LAST TOLL: {text}",
@@ -5515,7 +5530,8 @@ function saveGame() {
     mapDug: state.mapDug,
     relics: state.relics,
     tollRefusals: state.tollRefusals,
-    lastTollLog: state.lastTollLog
+    lastTollLog: state.lastTollLog,
+    soundHuntUntilDay: state.soundHuntUntilDay
   };
   savePref(SAVE_KEY, JSON.stringify(data));
   return true;
@@ -5912,6 +5928,10 @@ function loadGame() {
     : (data.lastNearPortId || (nPort ? nPort.id : null));
   markPortKnown(state.lastNearPortId);
 
+  const savedSoundHunt = Number(data.soundHuntUntilDay);
+  state.soundHuntUntilDay = Number.isFinite(savedSoundHunt) && savedSoundHunt >= state.day
+    ? Math.floor(savedSoundHunt)
+    : 0;
   state.tollModal = null;
   state.tollBtnIndex = 0;
   state.tollNotice = "";
@@ -5919,6 +5939,7 @@ function loadGame() {
   state._lastTollRiver = "";
   state._lastTollKm = NaN;
   state._recentTollId = "";
+  state._recentSoundGateId = "";
   state._prevShipX = state.ship.x;
   state._prevShipY = state.ship.y;
   clampShipToWorld();
@@ -6467,6 +6488,7 @@ const state = {
   encounterNoticeKey: "",
   tollRefusals: Object.create(null), // saved: factionId -> array of refusal days within 1 year
   lastTollLog: null,                 // saved: { kind, placeEl, placeEn, owner, gold, paid, day }
+  soundHuntUntilDay: 0,              // saved: day until Sound Toll hunters pursue player
   tollModal: null,                   // transient: active toll choice prompt
   tollBtnIndex: 0,
   tollNotice: "",
@@ -6474,6 +6496,7 @@ const state = {
   _lastTollRiver: "",
   _lastTollKm: NaN,
   _recentTollId: "",
+  _recentSoundGateId: "",
   _prevShipX: NaN,
   _prevShipY: NaN,
   battle: null,
@@ -14650,6 +14673,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.uiFlashes = [];
   state.tollRefusals = Object.create(null);
   state.lastTollLog = null;
+  state.soundHuntUntilDay = 0;
   state.tollModal = null;
   state.tollBtnIndex = 0;
   state.tollNotice = "";
@@ -14657,6 +14681,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state._lastTollRiver = "";
   state._lastTollKm = NaN;
   state._recentTollId = "";
+  state._recentSoundGateId = "";
   state._prevShipX = startX;
   state._prevShipY = startY;
   clampShipToWorld();

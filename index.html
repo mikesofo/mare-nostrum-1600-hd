@@ -42558,55 +42558,56 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
       crewSpots.push({ vx: 48 / 1.8, vy: (waistTop - fH - 2) / 1.8, lean: true });
     }
     if (look === "fluyt") {
-      // Fluyt: narrow, tall rounded tumblehome stern rising smoothly out of the hull sheer (ochre/dark wood, small flat transom & carved taffrail!)
-      const stnRight = 574, stnH = 44, stnTopY = waistTop - stnH;
-      const fLit = 150, fMid = 118, fShd = 115, fDeep = 113; // ochre & dark brown hull wood (never salmon/pink)
+      // Fluyt: narrow rounded-tumblehome stern castle in dark oak; small transom with two lit
+      // windows, carved taffrail and poop lantern. Cream paint is confined to the sheer band.
+      const stnH = 50, stnTopY = waistTop - stnH;
+      const dLit = 118, dMid = 115, dShd = 114, dDeep = 113, dOut = 112;
+      const stnCurve = (u) => Math.pow(1 - u, 0.65); // 0 at taffrail, 1 at waist: narrow top, full beam below
       for (let r = 0; r <= stnH; r++) {
-        const t = r / stnH; // 0 = narrow top taffrail, 1 = broad waist junction
-        const ease = t * t * (3 - 2 * t);
-        const xLeft = 516 - ease * 118;   // rises smoothly in curved sheer from waist x=398 up to narrow tower x=516
-        const xRight = 562 + Math.sin(t * Math.PI * 0.72) * 14; // rounded pear belly below, tumblehome inward to 562 at top
+        const u = r / stnH;
+        const curve = stnCurve(u);
+        const xLeft = 452 + 46 * curve;
+        const xRight = 574 - 9 * curve;
         const py = Math.round((stnTopY + r) * sc);
         if (py < 0 || py >= bgH) continue;
         const px0 = Math.max(0, Math.round(xLeft * sc)), px1 = Math.min(pw - 1, Math.round(xRight * sc));
         const w = Math.max(1, px1 - px0);
         for (let x = px0; x <= px1; x++) {
-          if (x === px0 || x === px1 || r === 0) { setPx(x, py, out); continue; }
+          if (x === px0 || x === px1 || r === 0) { setPx(x, py, dOut); continue; }
           const f = litLeft ? (x - px0) / w : (px1 - x) / w;
-          setPx(x, py, f < 0.24 ? fLit : (f < 0.64 ? fMid : (f < 0.88 ? fShd : fDeep)));
+          setPx(x, py, f < 0.26 ? dLit : (f < 0.68 ? dMid : (f < 0.90 ? dShd : dDeep)));
         }
       }
-      // Horizontal clinker/plank strakes & mouldings following the stern sheer
-      for (let sr = 9; sr < stnH - 3; sr += 8) {
-        const t = sr / stnH, ease = t * t * (3 - 2 * t);
-        const sx0 = 516 - ease * 118 + 2, sx1 = 562 + Math.sin(t * Math.PI * 0.72) * 14 - 2;
-        drawLine1Px(sx0 * sc, (stnTopY + sr) * sc, sx1 * sc, (stnTopY + sr) * sc, out);
-        if (fine) drawLine1Px(sx0 * sc, (stnTopY + sr + 1) * sc, sx1 * sc, (stnTopY + sr + 1) * sc, 149);
+      // Plank strakes following the tumblehome
+      for (let sr = 8; sr < stnH - 2; sr += 8) {
+        const curve = stnCurve(sr / stnH);
+        const sx0 = 452 + 46 * curve + 2, sx1 = 574 - 9 * curve - 2;
+        drawLine1Px(sx0 * sc, (stnTopY + sr) * sc, sx1 * sc, (stnTopY + sr) * sc, dOut);
       }
-      // Stepped sheer rail moulding sweeping up from waist to the stern tower
-      for (let r = 0; r < stnH; r++) {
-        const t = r / stnH, ease = t * t * (3 - 2 * t);
-        const xL = 516 - ease * 118;
-        fillRectPx(xL * sc, (stnTopY + r) * sc, 3.5 * sc, 2 * sc, out);
-        fillRectPx((xL + 1) * sc, (stnTopY + r) * sc, 2.5 * sc, sc, 151);
-      }
-      // Small flat upper transom panel + carved ochre/gilt taffrail crest (hec-bord)
-      drawBoxU(520, stnTopY + 5, 40, 18, 117, 114, out, false, false);
-      drawBoxU(514, stnTopY - 4, 50, 5.5, 151, 147, out, false, false);
-      drawBoxU(524, stnTopY - 8, 30, 4.5, 152, 148, out, false, false); // carved taffrail arch
-      // Small leaded cabin windows in the narrow upper transom
+      // Painted cream sheer band: the only cream on the stern
+      const bandR = Math.round(stnH * 0.46), bandCurve = stnCurve(bandR / stnH);
+      const bandX0 = 452 + 46 * bandCurve + 2, bandX1 = 574 - 9 * bandCurve - 2;
+      fillRectPx(bandX0 * sc, (stnTopY + bandR) * sc, (bandX1 - bandX0) * sc, 4 * sc, 150);
+      drawLine1Px(bandX0 * sc, (stnTopY + bandR) * sc, bandX1 * sc, (stnTopY + bandR) * sc, 148);
+      drawLine1Px(bandX0 * sc, (stnTopY + bandR + 4) * sc, bandX1 * sc, (stnTopY + bandR + 4) * sc, dOut);
+      // Small flat upper transom with two lit cabin windows
+      drawBoxU(506, stnTopY + 5, 58, 20, 117, 114, dOut, fine, false);
       const winCol = (st.phase === "night" || st.phase === "dusk") ? 60 : 219;
-      for (let wi = 0; wi < 3; wi++) {
-        drawBoxU(524 + wi * 11, stnTopY + 9, 7, 9, winCol, out, out, false, false);
-        if (fine) drawLine1Px((527.5 + wi * 11) * sc, (stnTopY + 9) * sc, (527.5 + wi * 11) * sc, (stnTopY + 18) * sc, out);
+      drawBoxU(518, stnTopY + 10, 9, 9, winCol, dOut, dOut, false, false);
+      drawBoxU(543, stnTopY + 10, 9, 9, winCol, dOut, dOut, false, false);
+      if (fine) {
+        drawLine1Px(522.5 * sc, (stnTopY + 10) * sc, 522.5 * sc, (stnTopY + 19) * sc, dOut);
+        drawLine1Px(547.5 * sc, (stnTopY + 10) * sc, 547.5 * sc, (stnTopY + 19) * sc, dOut);
       }
-      drawBoxU(196, waistTop - 7, 96, 5.5, 119, 115, out, false, false); // flush cargo hatch coaming
-      // Iron bracket & stern poop lantern mounted above taffrail
-      drawLine1Px(558 * sc, (stnTopY - 4) * sc, 565 * sc, (stnTopY - 12) * sc, out);
-      drawBoxU(561, stnTopY - 18, 8, 9, 152, 147, out, false, false);
-      fillRectPx(563 * sc, (stnTopY - 16) * sc, 4 * sc, 5 * sc, 60);
-      lanterns.push({ ux: 565, uy: stnTopY - 13 });
-      flagStaffX = 539; flagStaffTopY = Math.max(66, stnTopY - 26); flagStaffBotY = stnTopY - 7;
+      drawBoxU(196, waistTop - 7, 96, 5.5, 119, 115, dOut, false, false); // flush cargo hatch coaming
+      // Carved gilt taffrail crest & poop lantern above it
+      drawBoxU(500, stnTopY - 5, 66, 6, 151, 147, dOut, false, false);
+      drawBoxU(510, stnTopY - 9, 46, 5, 152, 148, dOut, false, false);
+      drawLine1Px(558 * sc, (stnTopY - 5) * sc, 565 * sc, (stnTopY - 14) * sc, dOut);
+      drawBoxU(561, stnTopY - 20, 8, 9, 152, 147, dOut, false, false);
+      fillRectPx(563 * sc, (stnTopY - 18) * sc, 4 * sc, 5 * sc, 60);
+      lanterns.push({ ux: 565, uy: stnTopY - 15 });
+      flagStaffX = 528; flagStaffTopY = Math.max(66, stnTopY - 28); flagStaffBotY = stnTopY - 8;
       crewSpots.push(
         { vx: 112 / 1.8, vy: (waistTop - 3) / 1.8, lean: true },
         { vx: 224 / 1.8, vy: (waistTop - 3) / 1.8, lean: true },

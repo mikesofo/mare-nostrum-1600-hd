@@ -5918,6 +5918,7 @@ function loadGame() {
     }
   }
   if (typeof syncAllSiegeBlockadeShips === "function") syncAllSiegeBlockadeShips();
+  if (typeof syncSoundTollWarships === "function") syncSoundTollWarships();
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
@@ -8093,10 +8094,15 @@ function activateTollButton(idx) {
     state.ship.hull = Math.max(1, state.ship.hull - hullDmg);
     spawnWorldCannonSmoke(tm.shotX ?? state.ship.x, tm.shotY ?? state.ship.y);
     spawnWorldCannonSmoke(state.ship.x, state.ship.y);
-    notice = t("RIVER_TOLL_SHOT_HUD").replace("{hull}", String(hullDmg));
+    notice = t(tm.kind === "sound" ? "SOUND_TOLL_SHOT_HUD" : "RIVER_TOLL_SHOT_HUD").replace("{hull}", String(hullDmg));
     playArcadeSound("cannon");
   } else {
     playArcadeSound("warning");
+  }
+  if (tm.spawnSoundHunters) {
+    const huntDays = Number(CONFIG.SOUND_TOLL_HUNT_DAYS) || 20;
+    state.soundHuntUntilDay = Math.max(state.soundHuntUntilDay || 0, state.day + huntDays);
+    spawnSoundTollHunters(2);
   }
   if (turnedHostile) {
     notice = t("TOLL_HOSTILE_HUD")
@@ -8165,8 +8171,177 @@ function checkFixedRiverTolls() {
     });
     return true;
   }
-  state._prevShipX = cx;
-  state._prevShipY = cy;
+  return false;
+}
+
+let SOUND_TOLL_GATES_CACHE = null;
+function getSoundTollGates() {
+  if (SOUND_TOLL_GATES_CACHE) return SOUND_TOLL_GATES_CACHE;
+  const eA = projectLonLat(12.58, 56.04);
+  const eB = projectLonLat(12.74, 56.04);
+  const kPos = projectLonLat(12.61, 56.04);
+  const bA = projectLonLat(10.78, 55.32);
+  const bB = projectLonLat(11.20, 55.32);
+  SOUND_TOLL_GATES_CACHE = [
+    {
+      id: "elsinore",
+      ax: eA[0], ay: eA[1], bx: eB[0], by: eB[1],
+      midX: (eA[0] + eB[0]) * 0.5, midY: (eA[1] + eB[1]) * 0.5,
+      kronborgX: kPos[0], kronborgY: kPos[1],
+      placeEl: "Ελσινόρη", placeEn: "Elsinore"
+    },
+    {
+      id: "great_belt",
+      ax: bA[0], ay: bA[1], bx: bB[0], by: bB[1],
+      midX: (bA[0] + bB[0]) * 0.5, midY: (bA[1] + bB[1]) * 0.5,
+      kronborgX: kPos[0], kronborgY: kPos[1],
+      placeEl: "Μέγας Βέλτος", placeEn: "Great Belt"
+    }
+  ];
+  return SOUND_TOLL_GATES_CACHE;
+}
+
+function getSoundTollFee() {
+  const base = getSoundTollGold();
+  if (base <= 0) return 0;
+  const pct = Number(CONFIG.SOUND_TOLL_CARGO_PCT) || 0.02;
+  return Math.max(1, Math.round(base + pct * getCargoValue()));
+}
+
+function getSoundPatrolWaypoints() {
+  return [
+    projectLonLat(12.66, 55.98),
+    projectLonLat(12.65, 56.07),
+    projectLonLat(12.71, 55.86)
+  ];
+}
+
+function createSoundWarship(lonLat, opts = {}) {
+  const pt = projectLonLat(lonLat[0], lonLat[1]);
+  let sx = pt[0], sy = pt[1];
+  if (typeof isHullOnLand === "function" && isHullOnLand(sx, sy, 0)) {
+    const cph = PORTS.find((p) => p.id === "copenaghen");
+    if (cph) { sx = cph.seaX; sy = cph.seaY; }
+  }
+  const type = opts.type || "pinnace";
+  const spec = SHIPS[type] || SHIPS.pinnace;
+  return {
+    id: nextAiShipId++,
+    faction: "denmark",
+    type,
+    isMerchant: false,
+    x: sx,
+    y: sy,
+    angle: Math.atan2(state.ship.y - sy, state.ship.x - sx),
+    speed: spec.maxSpeed * 0.7,
+    hull: spec.maxHull,
+    crew: Math.round(spec.maxCrew * 0.9),
+    cargoGood: "weapons",
+    cargoQty: 2,
+    targetPortId: "copenaghen",
+    targetX: opts.targetX ?? state.ship.x,
+    targetY: opts.targetY ?? state.ship.y,
+    sailLevel: 3,
+    cooldown: 0,
+    attackOnSight: true,
+    soundHunterUntilDay: opts.soundHunterUntilDay || 0,
+    soundPatrol: !!opts.soundPatrol,
+    patrolIdx: opts.patrolIdx || 0
+  };
+}
+
+function spawnSoundTollHunters(count = 2) {
+  const existing = state.aiShips.filter((ai) => ai && ai.soundHunterUntilDay > 0);
+  const spots = [[12.66, 55.98], [12.65, 56.07], [12.70, 55.85]];
+  for (let i = existing.length; i < count; i++) {
+    const ship = createSoundWarship(spots[i % spots.length], {
+      type: i % 2 === 0 ? "pinnace" : "galleon_small",
+      soundHunterUntilDay: state.soundHuntUntilDay || (state.day + (Number(CONFIG.SOUND_TOLL_HUNT_DAYS) || 20))
+    });
+    ship.cooldown = 1.5;
+    state.aiShips.push(ship);
+  }
+}
+
+function ensureSoundPatrolWarships(count = Number(CONFIG.SOUND_TOLL_PATROL_COUNT) || 3) {
+  if (!isAtWar(getPlayerFactionId(), "denmark")) return;
+  const existing = state.aiShips.filter((ai) => ai && ai.soundPatrol);
+  const spots = [[12.66, 55.96], [12.65, 56.07], [12.71, 55.86]];
+  const wps = getSoundPatrolWaypoints();
+  for (let i = existing.length; i < count; i++) {
+    const wp = wps[(i + 1) % wps.length];
+    const ship = createSoundWarship(spots[i % spots.length], {
+      type: i === 0 ? "galleon_small" : "pinnace",
+      soundPatrol: true,
+      patrolIdx: (i + 1) % wps.length,
+      targetX: wp[0],
+      targetY: wp[1]
+    });
+    state.aiShips.push(ship);
+  }
+}
+
+function syncSoundTollWarships() {
+  if (state.soundHuntUntilDay > 0 && state.day <= state.soundHuntUntilDay) {
+    spawnSoundTollHunters(2);
+  }
+  if (isAtWar(getPlayerFactionId(), "denmark")) {
+    const kPos = projectLonLat(12.61, 56.04);
+    if (Math.hypot(state.ship.x - kPos[0], state.ship.y - kPos[1]) < 450) {
+      ensureSoundPatrolWarships();
+    }
+  }
+}
+
+function checkSoundToll() {
+  if (state.screen !== "MAP") return false;
+  const cx = state.ship.x;
+  const cy = state.ship.y;
+  const px = Number.isFinite(state._prevShipX) ? state._prevShipX : cx;
+  const py = Number.isFinite(state._prevShipY) ? state._prevShipY : cy;
+  const gates = getSoundTollGates();
+  if (isAtWar(getPlayerFactionId(), "denmark") && Math.hypot(cx - gates[0].midX, cy - gates[0].midY) < 420) {
+    ensureSoundPatrolWarships();
+  }
+  if (state._recentSoundGateId) {
+    const rec = gates.find((g) => g.id === state._recentSoundGateId);
+    if (!rec || Math.abs(cy - rec.midY) > 14) {
+      state._recentSoundGateId = "";
+    }
+  }
+  if (px === cx && py === cy) return false;
+  for (let i = 0; i < gates.length; i++) {
+    const g = gates[i];
+    if (g.id === state._recentSoundGateId) continue;
+    if (!segmentsIntersect2D(px, py, cx, cy, g.ax, g.ay, g.bx, g.by)) continue;
+    state._recentSoundGateId = g.id;
+    state._prevShipX = cx;
+    state._prevShipY = cy;
+    if (isAtWar(getPlayerFactionId(), "denmark")) {
+      ensureSoundPatrolWarships();
+      state.hudNoticeText = t("SOUND_TOLL_WAR_HUD");
+      state.hudNoticeUntil = performance.now() + 4200;
+      playArcadeSound("warning");
+      return false;
+    }
+    const fee = getSoundTollFee();
+    if (fee <= 0) return false; // Danish captain pays nothing
+    openTollModal({
+      kind: "sound",
+      tollId: g.id,
+      owner: "denmark",
+      fee,
+      placeEl: g.placeEl,
+      placeEn: g.placeEn,
+      shotX: g.kronborgX,
+      shotY: g.kronborgY,
+      refuseRep: CONFIG.SOUND_TOLL_REFUSE_REP || 15,
+      shotChance: 1.0,
+      shotHull: CONFIG.SOUND_TOLL_SHOT_HULL || 8,
+      spawnSoundHunters: true
+    });
+    return true;
+  }
   return false;
 }
 
@@ -11248,7 +11423,7 @@ function resolveSeaBattle(outcome) {
       }
       const famousIdx = state.aiShips.indexOf(ref);
       if (famousIdx >= 0) state.aiShips.splice(famousIdx, 1);
-    } else if (ref && ref.blockade) {
+    } else if (ref && (ref.blockade || ref.soundHunterUntilDay || ref.soundPatrol)) {
       const bIdx = state.aiShips.indexOf(ref);
       if (bIdx >= 0) state.aiShips.splice(bIdx, 1);
     } else if (ref) {
@@ -17019,10 +17194,35 @@ function updateAiShips(dt) {
     const distToTarget = Math.hypot(dx, dy);
 
     const famousDef = ai.famousId ? getFamousCaptain(ai.famousId) : null;
-    if (ai.blockade && ai.siegePortId) {
+    if (ai.soundHunterUntilDay) {
+      if (state.day > ai.soundHunterUntilDay) {
+        state.aiShips.splice(i, 1);
+        i--;
+        continue;
+      }
+      ai.targetX = state.ship.x;
+      ai.targetY = state.ship.y;
+    } else if (ai.soundPatrol) {
+      if (!isAtWar(getPlayerFactionId(), "denmark")) {
+        state.aiShips.splice(i, 1);
+        i--;
+        continue;
+      }
+      const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
+      if (distPlayer < 150 && !getRiverAt(state.ship.x, state.ship.y)) {
+        ai.targetX = state.ship.x;
+        ai.targetY = state.ship.y;
+      } else if (distToTarget < 14) {
+        const wps = getSoundPatrolWaypoints();
+        ai.patrolIdx = ((ai.patrolIdx || 0) + 1) % wps.length;
+        ai.targetX = wps[ai.patrolIdx][0];
+        ai.targetY = wps[ai.patrolIdx][1];
+      }
+    } else if (ai.blockade && ai.siegePortId) {
       const bPort = PORTS.find((p) => p.id === ai.siegePortId);
       if (!bPort || !getActiveSiege(ai.siegePortId)) {
         state.aiShips.splice(i, 1);
+        i--;
         continue;
       }
       const maxKm = Number(CONFIG.SIEGE_BLOCKADE_RADIUS_KM) || 20;
@@ -17078,12 +17278,17 @@ function updateAiShips(dt) {
     } else {
       // Turn away from coast and pick a fresh destination
       ai.angle = normalizeAngle(ai.angle + Math.PI * 0.65);
-      if (ai.blockade && ai.siegePortId) {
+      if (ai.soundPatrol) {
+        const wps = getSoundPatrolWaypoints();
+        ai.patrolIdx = ((ai.patrolIdx || 0) + 1) % wps.length;
+        ai.targetX = wps[ai.patrolIdx][0];
+        ai.targetY = wps[ai.patrolIdx][1];
+      } else if (ai.blockade && ai.siegePortId) {
         const bPort = PORTS.find((p) => p.id === ai.siegePortId);
         if (bPort) pickBlockadePatrolTarget(ai, bPort);
       } else if (famousDef) {
         pickFamousPatrolTarget(ai);
-      } else {
+      } else if (!ai.soundHunterUntilDay) {
         const altPort = pickRandomDestPort(ai.targetPortId);
         ai.targetPortId = altPort.id;
         ai.targetX = altPort.seaX;
@@ -17091,11 +17296,17 @@ function updateAiShips(dt) {
       }
     }
 
-    // Trigger encounter panel when player gets close while sailing
-    if (state.screen === "MAP" && state.ship.sailLevel > 0 && ai.cooldown <= 0 &&
-        !getRiverAt(state.ship.x, state.ship.y)) {
+    // Trigger encounter panel (or immediate battle if attackOnSight) when player gets close
+    if (state.screen === "MAP" && ai.cooldown <= 0 && !getRiverAt(state.ship.x, state.ship.y) &&
+        (state.ship.sailLevel > 0 || ai.attackOnSight)) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
       if (distToPlayer < CONFIG.ENCOUNTER_RADIUS) {
+        if (ai.attackOnSight) {
+          state.hudNoticeText = t("SOUND_WAR_ATTACK_HUD");
+          state.hudNoticeUntil = performance.now() + 3000;
+          startSeaBattle(ai);
+          return;
+        }
         openEncounterScreen(ai);
         return;
       }
@@ -17706,6 +17917,9 @@ function updateSimulation(dt) {
   clampShipToWorld();
   if (state.debugEscorts && state.debugEscorts.length) recordEscortBreadcrumb();
   if (checkFixedRiverTolls()) return;
+  if (checkSoundToll()) return;
+  state._prevShipX = state.ship.x;
+  state._prevShipY = state.ship.y;
 
   // 5b. Open Atlantic / North Sea: oared ships without a seagoing hull are
   // caught by squalls. Warn once on entering, then roll for hull damage.

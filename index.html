@@ -314,6 +314,16 @@ const CONFIG = {
   DISGRACE_VENETIAN: 2,       // disgrace for attacking a Venetian ship
   DISGRACE_NEUTRAL: 1,        // disgrace for attacking a neutral ship
 
+  // Letters of marque & piracy (Step 7B).
+  LETTER_LEGAL_REP: 6,            // issuer relation bonus on legal target attack
+  PIRACY_REP: 20,                 // target relation loss on piracy attack
+  PIRACY_ALLY_REP: 6,             // ally relation loss on piracy attack
+  LETTER_DISCOVER_CHANCE: 0.05,   // every 30 days if holding enemy letters
+  LETTER_DISCOVER_PORT_CHANCE: 0.12, // on entering port of either conflicting issuer
+  LETTER_DISCOVER_INTERVAL_DAYS: 30,
+  LETTER_DISCOVER_REP: 15,        // relation penalty to both issuers on discovery
+  LETTER_REVOKE_REL: -10,         // auto-revoke letter if issuer relation falls below this
+
   // Promotion ceremony & rewards (Step 5B). Index follows VENICE_RANKS.
   PROMOTION_PORT_IDS: ["candia", "canea", "corfu", "zante"], // Venice joins in Step 6
   RANK_REWARDS: [
@@ -1094,7 +1104,10 @@ const STRINGS = {
       EV_EASE: "Οι σχέσεις βελτιώνονται: {a} & {b}.",
       EV_PEACE: "Συνθήκη ειρήνης: {a} & {b}.",
       EV_ALLIANCE: "Συμμαχία: {a} & {b} ενώνουν στόλους.",
-      EV_BREAK: "Ρήξη σχέσεων: {a} & {b} ψυχραίνονται."
+      EV_BREAK: "Ρήξη σχέσεων: {a} & {b} ψυχραίνονται.",
+      EV_PIRACY: "Πειρατεία κατά πλοίου ({b})!",
+      EV_LETTER_DISCOVERED: "Διπλές επιστολές ({a} & {b}): ανακλήθηκε {a}.",
+      EV_LETTER_REVOKED: "Ανάκληση επιστολής καταδρομής: {a}."
     },
     LOG_MAPS_HINT: "T:ΚΛΕΙΣΙΜΟ  ←/→:ΚΑΡΤΕΛΕΣ",
     LOG_RELICS: "ΚΕΙΜΗΛΙΑ: {count} ({value} δουκάτα)",
@@ -1114,6 +1127,8 @@ const STRINGS = {
     PORT_REFUSED: "Ο λιμενάρχης αρνείται την είσοδο. Η φήμη σου εδώ είναι πολύ κακή.",
     MARKET_PLACEHOLDER: "Οι έμποροι ετοιμάζουν τους πάγκους τους στο λιμάνι.",
     ENCOUNTER_TITLE: "ΠΛΟΙΟ ΣΤΟΝ ΟΡΙΖΟΝΤΑ!",
+    ENCOUNTER_LAWFUL: "ΝΟΜΙΜΗ ΛΕΙΑ ({issuer})",
+    ENCOUNTER_PIRACY: "ΠΕΙΡΑΤΕΙΑ!",
     BTN_ATTACK: "ΕΠΙΘΕΣΗ",
     BTN_SAIL_AWAY: "ΑΠΟΜΑΚΡΥΝΣΗ",
     ATTACK_PLACEHOLDER: "Τα κανόνια γεμίζουν για ναυμαχία! (Η μάχη έρχεται στο επόμενο βήμα)",
@@ -1617,7 +1632,10 @@ const STRINGS = {
       EV_EASE: "Relations ease: {a} & {b}.",
       EV_PEACE: "Peace treaty: {a} & {b} make peace.",
       EV_ALLIANCE: "Alliance: {a} & {b} join fleets.",
-      EV_BREAK: "Relations cool: {a} & {b} break off."
+      EV_BREAK: "Relations cool: {a} & {b} break off.",
+      EV_PIRACY: "Piracy against {b}!",
+      EV_LETTER_DISCOVERED: "Double letters ({a} & {b}): {a} revoked.",
+      EV_LETTER_REVOKED: "Letter of marque revoked: {a}."
     },
     LOG_MAPS_HINT: "T:CLOSE  ←/→:TABS",
     LOG_RELICS: "RELICS: {count} ({value} gold)",
@@ -1637,6 +1655,8 @@ const STRINGS = {
     PORT_REFUSED: "The harbour master refuses entry. Your reputation here is far too low.",
     MARKET_PLACEHOLDER: "The harbour merchants are opening their stalls.",
     ENCOUNTER_TITLE: "SAIL ON THE HORIZON!",
+    ENCOUNTER_LAWFUL: "LAWFUL PRIZE ({issuer})",
+    ENCOUNTER_PIRACY: "PIRACY!",
     BTN_ATTACK: "ATTACK",
     BTN_SAIL_AWAY: "SAIL AWAY",
     ATTACK_PLACEHOLDER: "Decks cleared and cannons loaded! (Sea battle coming in the next step)",
@@ -3635,6 +3655,82 @@ function getLetterOfMarqueText(issuerOrNation = state.nation) {
   };
 }
 
+function showLetterNotice(item) {
+  if (!item || typeof formatWorldNewsText !== "function") return;
+  state.hudNoticeKey = "";
+  state.hudNoticeText = formatWorldNewsText(item);
+  state.hudNoticeUntil = performance.now() + 4500;
+  playArcadeSound("warning");
+}
+
+function checkLetterRevocations() {
+  if (!state.letters || typeof state.letters !== "object") return [];
+  const limit = Number.isFinite(Number(CONFIG.LETTER_REVOKE_REL)) ? Number(CONFIG.LETTER_REVOKE_REL) : -10;
+  const held = getHeldLetterIssuers();
+  const revoked = [];
+  const own = getPlayerFactionId();
+  for (let i = 0; i < held.length; i++) {
+    const issuer = held[i];
+    const rel = Number(state.relations && state.relations[issuer]) || 0;
+    if (rel < limit) {
+      delete state.letters[issuer];
+      revoked.push(issuer);
+      const b = (own && FACTIONS[own]) ? own : issuer;
+      if (typeof recordWorldNews === "function") {
+        recordWorldNews(issuer, b, "neutral", "war", "EV_LETTER_REVOKED", false);
+      }
+      showLetterNotice({ a: issuer, b, from: "neutral", to: "war", key: "EV_LETTER_REVOKED" });
+    }
+  }
+  return revoked;
+}
+
+function getConflictingLetterPairs(filterIssuer = null) {
+  const held = getHeldLetterIssuers();
+  const pairs = [];
+  for (let i = 0; i < held.length; i++) {
+    for (let j = i + 1; j < held.length; j++) {
+      const a = held[i], b = held[j];
+      if (filterIssuer && a !== filterIssuer && b !== filterIssuer) continue;
+      const st = getWorldStatus(a, b);
+      if (st === "war" || st === "hostile") pairs.push([a, b]);
+    }
+  }
+  return pairs;
+}
+
+function maybeDiscoverEnemyLetters(filterIssuer = null, chanceOverride = null) {
+  const pairs = getConflictingLetterPairs(filterIssuer);
+  if (pairs.length === 0) return null;
+  const chance = Number.isFinite(Number(chanceOverride))
+    ? Number(chanceOverride)
+    : (Number(CONFIG.LETTER_DISCOVER_CHANCE) || 0.05);
+  if (chance <= 0 || Math.random() >= chance) return null;
+  const pair = pairs[Math.floor(Math.random() * pairs.length)];
+  const a = pair[0], b = pair[1];
+  const relA = Number(state.relations && state.relations[a]) || 0;
+  const relB = Number(state.relations && state.relations[b]) || 0;
+  const own = getPlayerFactionId();
+  let revoked = a, kept = b;
+  if (relB < relA) {
+    revoked = b;
+    kept = a;
+  } else if (relA === relB && a === own && b !== own) {
+    revoked = b;
+    kept = a;
+  }
+  delete state.letters[revoked];
+  const newsItem = { day: state.day, a: revoked, b: kept, from: "neutral", to: "war", key: "EV_LETTER_DISCOVERED", historic: false };
+  if (typeof recordWorldNews === "function") {
+    recordWorldNews(revoked, kept, "neutral", "war", "EV_LETTER_DISCOVERED", false);
+  }
+  const pen = Number(CONFIG.LETTER_DISCOVER_REP) || 15;
+  adjustRelation(a, -pen);
+  adjustRelation(b, -pen);
+  showLetterNotice(newsItem);
+  return { discovered: true, a, b, revoked, kept };
+}
+
 // Sighting a hideout from the deck reveals it on the chart and minimap.
 function updateHideoutSightings() {
   const r = CONFIG.HIDEOUT_SIGHT_PX;
@@ -4921,6 +5017,7 @@ function saveGame() {
     relations: state.relations,
     metFactions: state.metFactions,
     letters: state.letters,
+    lastLetterCheckDay: state.lastLetterCheckDay,
     world: state.world ? {
       pairs: state.world.pairs,
       pairLockUntil: state.world.pairLockUntil,
@@ -5185,6 +5282,10 @@ function loadGame() {
       state.letters[issuer] = { day: Number.isFinite(ld) ? Math.max(1, Math.min(state.day, Math.floor(ld))) : 1 };
     }
   }
+  const savedLastLetterCheck = Number(data.lastLetterCheckDay);
+  state.lastLetterCheckDay = Number.isFinite(savedLastLetterCheck) && savedLastLetterCheck >= 1
+    ? Math.min(state.day, Math.floor(savedLastLetterCheck))
+    : state.day;
   state.famousDefeated = Object.create(null);
   if (data.famousDefeated && typeof data.famousDefeated === "object") {
     for (const id in data.famousDefeated) {
@@ -5745,6 +5846,7 @@ const state = {
   relations: Object.create(null),
   metFactions: Object.create(null),
   letters: { venice: { day: 1 } },
+  lastLetterCheckDay: 1,
   logScroll: 0,
   logTab: "CAPTAIN",           // transient: captain log, maps or news tab
   newsScroll: 0,               // transient: scroll offset in the News tab
@@ -6577,6 +6679,7 @@ function adjustRelation(factionId, delta) {
   }
   markFactionMet(factionId);
   state.relations[factionId] = Math.max(-100, Math.min(100, state.relations[factionId] + delta));
+  if (delta < 0 && typeof checkLetterRevocations === "function") checkLetterRevocations();
 }
 
 // === SECTION: FAMOUS ===
@@ -9167,8 +9270,9 @@ function drawG9aMapGallery() {
 }
 
 // === SECTION: BATTLE ===
-// Relation shift for attacking a ship, always against the player's own faction.
-// Enemy shipping pleases the nation; own-faction and neutral shipping costs standing.
+// Relation shift for attacking a ship.
+// Own-faction attacks always incur treason penalty + disgrace; pirate nations keep their existing behaviour;
+// non-pirate attacks require a matching letter of marque or count as piracy.
 function applyAttackRelations(target) {
   const ownFaction = getPlayerFactionId();
   if (!target || !ownFaction) return 0;
@@ -9177,28 +9281,64 @@ function applyAttackRelations(target) {
     addDisgrace(CONFIG.DISGRACE_VENETIAN);
     return -18;
   }
-  const hostile = isAtWar(ownFaction, target.faction) || (Number(state.relations[target.faction]) || 0) <= -20;
-  let ownDelta = 0;
-  if (hostile) {
-    adjustRelation(ownFaction, 8);
+  if (isPirateNation()) {
+    const hostile = isAtWar(ownFaction, target.faction) || (Number(state.relations[target.faction]) || 0) <= -20;
+    let ownDelta = 0;
+    if (hostile) {
+      adjustRelation(ownFaction, 8);
+      adjustRelation(target.faction, -12);
+      ownDelta = 8;
+    } else {
+      const delta = target.isMerchant ? -12 : -8;
+      adjustRelation(ownFaction, delta);
+      adjustRelation(target.faction, -14);
+      addDisgrace(CONFIG.DISGRACE_NEUTRAL);
+      ownDelta = delta;
+    }
+    const enemyBonus = Number(CONFIG.WORLD_ATTACK_ENEMY_BONUS) || 3;
+    const allyPenalty = Number(CONFIG.WORLD_ATTACK_ALLY_PENALTY) || 3;
+    const enemies = getEnemies(target.faction);
+    for (let i = 0; i < enemies.length; i++) {
+      if (enemies[i] !== ownFaction) adjustRelation(enemies[i], enemyBonus);
+    }
+    const allies = getAllies(target.faction);
+    for (let i = 0; i < allies.length; i++) {
+      if (allies[i] !== ownFaction) adjustRelation(allies[i], -allyPenalty);
+    }
+    return ownDelta;
+  }
+
+  const issuer = getMatchingLetterIssuer(target.faction);
+  if (issuer) {
+    const legalRep = Number(CONFIG.LETTER_LEGAL_REP) || 6;
+    adjustRelation(issuer, legalRep);
     adjustRelation(target.faction, -12);
-    ownDelta = 8;
-  } else {
-    const delta = target.isMerchant ? -12 : -8;
-    adjustRelation(ownFaction, delta);
-    adjustRelation(target.faction, -14);
-    addDisgrace(CONFIG.DISGRACE_NEUTRAL);
-    ownDelta = delta;
+    const enemyBonus = Number(CONFIG.WORLD_ATTACK_ENEMY_BONUS) || 3;
+    const allyPenalty = Number(CONFIG.WORLD_ATTACK_ALLY_PENALTY) || 3;
+    const enemies = getEnemies(target.faction);
+    for (let i = 0; i < enemies.length; i++) {
+      if (enemies[i] !== ownFaction && enemies[i] !== issuer) adjustRelation(enemies[i], enemyBonus);
+    }
+    const allies = getAllies(target.faction);
+    for (let i = 0; i < allies.length; i++) {
+      if (allies[i] !== ownFaction) adjustRelation(allies[i], -allyPenalty);
+    }
+    return issuer === ownFaction ? legalRep : 0;
   }
-  const enemyBonus = Number(CONFIG.WORLD_ATTACK_ENEMY_BONUS) || 3;
-  const allyPenalty = Number(CONFIG.WORLD_ATTACK_ALLY_PENALTY) || 3;
-  const enemies = getEnemies(target.faction);
-  for (let i = 0; i < enemies.length; i++) {
-    if (enemies[i] !== ownFaction) adjustRelation(enemies[i], enemyBonus);
-  }
+
+  // Piracy: no letter covers the target.
+  const piracyRep = Number(CONFIG.PIRACY_REP) || 20;
+  const piracyAllyRep = Number(CONFIG.PIRACY_ALLY_REP) || 6;
+  const ownDelta = target.isMerchant ? -12 : -8;
+  adjustRelation(target.faction, -piracyRep);
   const allies = getAllies(target.faction);
   for (let i = 0; i < allies.length; i++) {
-    if (allies[i] !== ownFaction) adjustRelation(allies[i], -allyPenalty);
+    if (allies[i] !== ownFaction && allies[i] !== target.faction) adjustRelation(allies[i], -piracyAllyRep);
+  }
+  adjustRelation(ownFaction, ownDelta);
+  addDisgrace(CONFIG.DISGRACE_NEUTRAL);
+  if (typeof recordWorldNews === "function") {
+    recordWorldNews(ownFaction, target.faction, "neutral", "war", "EV_PIRACY", false);
   }
   return ownDelta;
 }
@@ -11886,6 +12026,9 @@ function openPortScreen(port) {
   }
   saveGame(); // autosave on entering any port
   playArcadeSound("portArrive");
+  if (!hideout && portFac) {
+    maybeDiscoverEnemyLetters(portFac, Number(CONFIG.LETTER_DISCOVER_PORT_CHANCE) || 0.12);
+  }
   if (!maybeOpenPortNewsPanel("PORT") && !hideout) {
     maybeStartPromotion(port);
   }
@@ -12674,6 +12817,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.battle = null;
   state.battleResult = null;
   state.day = 1;
+  state.lastLetterCheckDay = 1;
   initWorld();
   state.dayProgress = 0;
   state.dayClock = 0.30;
@@ -15471,6 +15615,11 @@ function settleDailyUpkeep() {
   updateCaptainDaily();
   payLandIncomeIfDue();
   updateWorldPoliticsDaily();
+  checkLetterRevocations();
+  if (state.day - (Number(state.lastLetterCheckDay) || 1) >= (Number(CONFIG.LETTER_DISCOVER_INTERVAL_DAYS) || 30)) {
+    state.lastLetterCheckDay = state.day;
+    maybeDiscoverEnemyLetters(null, Number(CONFIG.LETTER_DISCOVER_CHANCE) || 0.05);
+  }
 
   const dailyFood = getDailyFoodRations();
   const dailyGoldCost = getDailyTotalGoldCost();
@@ -37338,10 +37487,20 @@ function drawEncounterModal() {
 
   drawText(ctx, fitTextEllipsis(ctx, topLabel, colW, 7.0, true), colX, 51.5, CPC.FADED_RED, null, 7.0, true);
   drawText(ctx, fitTextEllipsis(ctx, `${t("OWNER")}: ${factionName}`, colW, 5.8), colX, 61.2, CPC.INK_BROWN, null, 5.8);
-  drawHeadingRule(colX, 69.2, colW, CPC.SEPIA);
+  let ruleY = 69.2;
+  if (!isPirateNation()) {
+    const legalIssuer = getMatchingLetterIssuer(ai.faction);
+    const legalText = legalIssuer
+      ? t("ENCOUNTER_LAWFUL").replace("{issuer}", t("FACTIONS")[legalIssuer] || legalIssuer)
+      : t("ENCOUNTER_PIRACY");
+    const legalCol = legalIssuer ? PALETTE[84] : CPC.FADED_RED;
+    drawText(ctx, fitTextEllipsis(ctx, legalText, colW, 5.3, true), colX, 68.5, legalCol, null, 5.3, true);
+    ruleY = 76.2;
+  }
+  drawHeadingRule(colX, ruleY, colW, CPC.SEPIA);
 
   if (famousDef) {
-    drawText(ctx, t("FAMOUS_TAG"), colX, 72.0, CPC.SEPIA, null, 5.0, true);
+    drawText(ctx, t("FAMOUS_TAG"), colX, ruleY + 2.3, CPC.SEPIA, null, 5.0, true);
     const bioWords = String(famousDef.bio[state.lang] || famousDef.bio.en || "").split(" ");
     const bioLines = [];
     let cursor = 0;
@@ -37358,20 +37517,23 @@ function drawEncounterModal() {
     if (cursor < bioWords.length && bioLines.length) {
       bioLines[bioLines.length - 1] = bioLines[bioLines.length - 1].replace(/[\s,.;:·]+$/, "") + "...";
     }
+    const bioY0 = ruleY + 8.8;
     for (let i = 0; i < bioLines.length; i++) {
-      drawText(ctx, bioLines[i], colX, 79.2 + i * 6.5, CPC.INK_BROWN, null, 4.8);
+      drawText(ctx, bioLines[i], colX, bioY0 + i * 6.0, CPC.INK_BROWN, null, 4.8);
     }
-    drawRoundedPanel(38, 106.2, 244, 11.2, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7, false);
-    drawUiIcon("hull", 43, 111.8, 0.8);
-    drawText(ctx, fitTextEllipsis(ctx, hullLine, 230, 5.5), 48, 108.6, CPC.INK_BROWN, null, 5.5);
+    const hullBoxY = isPirateNation() ? 106.2 : 102.0;
+    drawRoundedPanel(38, hullBoxY, 244, 11.2, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7, false);
+    drawUiIcon("hull", 43, hullBoxY + 5.6, 0.8);
+    drawText(ctx, fitTextEllipsis(ctx, hullLine, 230, 5.5), 48, hullBoxY + 2.4, CPC.INK_BROWN, null, 5.5);
   } else {
-    drawRoundedPanel(colX, 73.5, colW, 18.5, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7, false);
-    drawUiIcon("hull", colX + 5.0, 80.5, 0.8);
-    drawWrappedText(ctx, hullLine, colX + 10.0, 76.5, colW - 14, 7.0, CPC.INK_BROWN, null, 5.6);
+    const hullBoxY = isPirateNation() ? 73.5 : 80.0;
+    drawRoundedPanel(colX, hullBoxY, colW, 18.5, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7, false);
+    drawUiIcon("hull", colX + 5.0, hullBoxY + 7.0, 0.8);
+    drawWrappedText(ctx, hullLine, colX + 10.0, hullBoxY + 3.0, colW - 14, 7.0, CPC.INK_BROWN, null, 5.6);
   }
 
   if (state.encounterNoticeKey) {
-    drawWrappedText(ctx, t(state.encounterNoticeKey), 38, famousDef ? 119.2 : 108.5, 244, 6.8, CPC.FADED_RED, null, 5.3);
+    drawWrappedText(ctx, t(state.encounterNoticeKey), 38, famousDef ? (isPirateNation() ? 119.2 : 116.2) : 108.5, 244, 6.8, CPC.FADED_RED, null, 5.3);
   }
 
   drawHeadingRule(38, 134.5, 244, CPC.SEPIA);

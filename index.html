@@ -405,6 +405,18 @@ const CONFIG = {
   MISSION_CARGO_MIN_DELIVER_RATIO: 0.75, // must deliver >= 75% of cargo units
   MISSION_SILVER_GOLD_MULT: 1.5,         // higher reward for Seville -> Antwerp silver
   MISSION_SILVER_AMBUSH: 0.5,            // forced privateer encounter chance on Seville -> Antwerp
+  ESCORT_MIN_KM: 200,
+  ESCORT_MAX_KM: 900,
+  ESCORT_KEEP_KM: 6,                     // merchant follows within this distance
+  ESCORT_LOST_KM: 25,                    // farther than this for > 2 days -> merchant taken
+  ESCORT_LOST_DAYS: 2,
+  ESCORT_ARRIVE_KM: 12,                  // merchant arrival radius around destination port
+  ESCORT_MAX_SPEED: 34,                  // speed cap so player cannot outrun at full sail
+  ESCORT_AMBUSH_DAILY: 0.08,             // daily forced ambush chance during escort
+  ESCORT_AMBUSH_MAX: 2,
+  ESCORT_GOLD_BASE: 100,
+  ESCORT_GOLD_PER_KM: 0.2,
+  ESCORT_REP: 8,
   MISSION_RIVER_ROUTES: [
     { id: "elbe_salt",     fromPort: "amburgo",  toPort: "praga",   cargoId: "salt",   cargoKey: "MISSION_CARGO_SALT",   titleKey: "MISSION_ROUTE_ELBE_SALT",     units: 18, river: true },
     { id: "rhine_wine",    fromPort: "magonza",  toPort: "colonia", cargoId: "wine",   cargoKey: "MISSION_CARGO_WINE",   titleKey: "MISSION_ROUTE_RHINE_WINE",    units: 20, river: true },
@@ -1152,6 +1164,7 @@ const STRINGS = {
     GOV_MISSION_CARGO_LINE: "Φορτίο: {cargo} ({units} τ.)",
     GOV_MISSION_TITLE_COURIER: "ΕΠΕΙΓΟΝΤΑ ΕΓΓΡΑΦΑ",
     GOV_MISSION_TITLE_CARGO: "ΚΡΑΤΙΚΟ ΦΟΡΤΙΟ",
+    GOV_MISSION_TITLE_ESCORT: "ΣΥΝΟΔΕΙΑ ΕΜΠΟΡΙΚΟΥ",
     MISSION_ROUTE_ELBE_SALT: "ΑΛΑΤΙ ΓΙΑ ΤΗΝ ΠΡΑΓΑ",
     MISSION_ROUTE_RHINE_WINE: "ΚΡΑΣΙ ΓΙΑ ΤΗΝ ΚΟΛΩΝΙΑ",
     MISSION_ROUTE_VISTULA_GRAIN: "ΣΙΤΑΡΙ ΓΙΑ ΤΟ ΔΑΝΤΣΙΓΚ",
@@ -1171,6 +1184,13 @@ const STRINGS = {
     MISSION_FAIL_LOST_CARGO: "Χάθηκε μεγάλο μέρος του φορτίου! -{rep} φήμη με {faction}.",
     MISSION_FAIL_ABANDON: "Εγκατέλειψες την αποστολή! -{rep} φήμη με {faction}.",
     MISSION_SILVER_AMBUSH_NOTICE: "Ενέδρα κουρσάρου! Εχθρικό πλοίο κυνηγά το φορτίο ασημιού!",
+    MISSION_ESCORT_AMBUSH_NOTICE: "ΕΝΕΔΡΑ ΣΤΗ ΣΥΝΟΔΕΙΑ! Εχθρικό πλοίο επιτίθεται στο εμπορικό!",
+    MISSION_ESCORT_AMBUSH_WON: "Απέκρουσες την ενέδρα! Το εμπορικό είναι ασφαλές.",
+    MISSION_ESCORT_FAR_WARN: "Απομακρύνθηκες από το εμπορικό ({km} χλμ.)! Γύρνα πίσω!",
+    MISSION_ESCORT_WAIT: "Περίμενε έξω από το λιμάνι να φτάσει και το εμπορικό!",
+    MISSION_FAIL_ESCORT_CAPTURED: "Το εμπορικό έπεσε στα χέρια εχθρών! -{rep} φήμη με {faction}.",
+    MISSION_FAIL_ESCORT_LOST: "Εγκατέλειψες το εμπορικό και αιχμαλωτίστηκε! -{rep} φήμη με {faction}.",
+    LOG_ESCORT_STATUS: "Συνοδεία: {km} χλμ. (ενέδρες {won}/{max})",
     GOV_HEADER_TITLES: {
       candia: "ΔΟΥΚΑΣ ΤΟΥ ΧΑΝΔΑΚΑ",
       venice: "ΠΡΟΒΛΕΠΤΗΣ",
@@ -1200,6 +1220,11 @@ const STRINGS = {
       "{title} διατάσσει ποτάμια νηοπομπή για κρατικό φορτίο.",
       "Το φορτίο πρέπει να φτάσει παρά τους δασμούς και τα ρεύματα.",
       "{title} σου αναθέτει αυτή την ειδική αποστολή."
+    ],
+    MISSION_ESCORT_VARIANTS: [
+      "{title} ζητά να συνοδεύσεις αυτό το εμπορικό με ασφάλεια.",
+      "Πειρατές παραμονεύουν· προστάτεψε το εμπορικό ως το λιμάνι.",
+      "{title} εμπιστεύεται την ασφάλεια του εμπορικού στο σκάφος σου."
     ],
     LOG_LETTER_NO_ENEMIES: "χωρίς εχθρούς τώρα",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:ΕΠΙΣΤΟΛΕΣ",
@@ -1815,6 +1840,7 @@ const STRINGS = {
     GOV_MISSION_CARGO_LINE: "Cargo: {cargo} ({units} u.)",
     GOV_MISSION_TITLE_COURIER: "SEALED DISPATCHES",
     GOV_MISSION_TITLE_CARGO: "STATE CARGO",
+    GOV_MISSION_TITLE_ESCORT: "ESCORT MERCHANT",
     MISSION_ROUTE_ELBE_SALT: "SALT FOR PRAGUE",
     MISSION_ROUTE_RHINE_WINE: "WINE FOR COLOGNE",
     MISSION_ROUTE_VISTULA_GRAIN: "GRAIN FOR DANZIG",
@@ -1834,6 +1860,13 @@ const STRINGS = {
     MISSION_FAIL_LOST_CARGO: "Too much mission cargo lost! -{rep} rep with {faction}.",
     MISSION_FAIL_ABANDON: "Mission abandoned! -{rep} rep with {faction}.",
     MISSION_SILVER_AMBUSH_NOTICE: "Privateer ambush! An enemy warship hunts your silver cargo!",
+    MISSION_ESCORT_AMBUSH_NOTICE: "ESCORT AMBUSH! An enemy vessel attacks the merchant!",
+    MISSION_ESCORT_AMBUSH_WON: "Ambush repelled! The merchant sails on safely.",
+    MISSION_ESCORT_FAR_WARN: "You drifted too far from the merchant ({km} km)! Turn back!",
+    MISSION_ESCORT_WAIT: "Wait outside harbour until the merchant reaches port too!",
+    MISSION_FAIL_ESCORT_CAPTURED: "The merchant was captured! -{rep} rep with {faction}.",
+    MISSION_FAIL_ESCORT_LOST: "You left the merchant behind and it was taken! -{rep} rep with {faction}.",
+    LOG_ESCORT_STATUS: "Escort: {km} km (ambushes {won}/{max})",
     GOV_HEADER_TITLES: {
       candia: "DUCA DI CANDIA",
       venice: "PROVVEDITORE",
@@ -1863,6 +1896,11 @@ const STRINGS = {
       "{title} orders a convoy of state cargo.",
       "Through tolls and currents, this cargo must arrive safely.",
       "{title} entrusts this special consignment to your hull."
+    ],
+    MISSION_ESCORT_VARIANTS: [
+      "{title} asks you to escort this merchant safely.",
+      "Corsairs prowl these waters; guard the merchant to port.",
+      "{title} entrusts this merchant vessel to your protection."
     ],
     LOG_LETTER_NO_ENEMIES: "no enemies now",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:LETTERS",
@@ -5831,7 +5869,7 @@ function saveGame() {
     lastTollLog: state.lastTollLog,
     soundHuntUntilDay: state.soundHuntUntilDay,
     autoPayRiverTolls: Boolean(state.autoPayRiverTolls),
-    mission: state.mission,
+    mission: (typeof serializeMissionForSave === "function") ? serializeMissionForSave() : state.mission,
     portMissionOffers: state.portMissionOffers
   };
   savePref(SAVE_KEY, JSON.stringify(data));
@@ -6261,21 +6299,31 @@ function loadGame() {
   state.mission = null;
   if (data.mission && typeof data.mission === "object" && data.mission.status === "ACTIVE" &&
       FACTIONS[data.mission.issuer] &&
-      PORTS.some((p) => p.id === data.mission.fromPort) &&
-      PORTS.some((p) => p.id === data.mission.toPort)) {
+      PORTS.some((p) => p.id === data.mission.fromPort)) {
     const m = data.mission;
+    const mType = ["courier", "cargo", "escort", "hunt", "blockade"].includes(m.type) ? m.type : "courier";
     const mc = m.cargo && typeof m.cargo === "object" ? {
       id: String(m.cargo.id || ""),
       labelKey: String(m.cargo.labelKey || ""),
       units: Math.max(0, Math.floor(Number(m.cargo.units) || 0)),
       startUnits: Math.max(1, Math.floor(Number(m.cargo.startUnits || m.cargo.units) || 1))
     } : null;
+    const esc = m.escort && typeof m.escort === "object" ? {
+      x: Number(m.escort.x),
+      y: Number(m.escort.y),
+      angle: Number(m.escort.angle) || 0,
+      type: SHIPS[m.escort.type] ? m.escort.type : "nave",
+      faction: FACTIONS[m.escort.faction] ? m.escort.faction : m.issuer,
+      hull: Math.max(1, Math.floor(Number(m.escort.hull) || 80)),
+      maxHull: Math.max(1, Math.floor(Number(m.escort.maxHull) || 100)),
+      crew: Math.max(1, Math.floor(Number(m.escort.crew) || 30))
+    } : null;
     state.mission = {
       id: String(m.id || "m_loaded"),
-      type: m.type === "cargo" ? "cargo" : "courier",
+      type: mType,
       issuer: m.issuer,
       fromPort: m.fromPort,
-      toPort: m.toPort,
+      toPort: m.toPort && PORTS.some((p) => p.id === m.toPort) ? m.toPort : m.fromPort,
       startDay: Math.max(1, Math.floor(Number(m.startDay) || 1)),
       deadlineDay: Math.max(1, Math.floor(Number(m.deadlineDay) || state.day + 10)),
       reward: {
@@ -6283,13 +6331,19 @@ function loadGame() {
         rep: Math.max(0, Math.floor(Number(m.reward && m.reward.rep) || 0))
       },
       cargo: mc,
-      titleKey: String(m.titleKey || (m.type === "cargo" ? "GOV_MISSION_TITLE_CARGO" : "GOV_MISSION_TITLE_COURIER")),
+      escort: esc,
+      escortShipId: null,
+      escortFarDays: Math.max(0, Math.floor(Number(m.escortFarDays) || 0)),
+      ambushCount: Math.max(0, Math.floor(Number(m.ambushCount) || 0)),
+      ambushWon: Math.max(0, Math.floor(Number(m.ambushWon) || 0)),
+      titleKey: String(m.titleKey || (mType === "cargo" ? "GOV_MISSION_TITLE_CARGO" : "GOV_MISSION_TITLE_COURIER")),
       variant: Math.max(0, Math.floor(Number(m.variant) || 0)),
       routeId: m.routeId ? String(m.routeId) : null,
       silverAmbush: Boolean(m.silverAmbush),
       ambushChecked: Boolean(m.ambushChecked),
       status: "ACTIVE"
     };
+    if (typeof syncMissionAiShipsOnLoad === "function") syncMissionAiShipsOnLoad();
   }
   state.portMissionOffers = Object.create(null);
   if (data.portMissionOffers && typeof data.portMissionOffers === "object") {
@@ -7992,6 +8046,7 @@ function debugAdvanceWorldDays(days) {
   for (let i = 0; i < n; i++) {
     state.day++;
     updateWorldPoliticsDaily();
+    if (typeof updateMissionsDaily === "function") updateMissionsDaily();
   }
   return state.world ? state.world.news.slice() : [];
 }
@@ -11799,9 +11854,13 @@ function loseCargoAndGold(goldFraction, cargoFraction) {
   return { lostGold, totalLostCargo };
 }
 
-function checkMissionLossAfterDefeat() {
+function checkMissionLossAfterDefeat(enemyRef = null) {
   const m = state.mission;
   if (!m || m.status !== "ACTIVE") return false;
+  if (m.type === "escort" && enemyRef && enemyRef.escortAmbush) {
+    failActiveMission("MISSION_FAIL_ESCORT_CAPTURED");
+    return true;
+  }
   if (m.type === "courier") {
     failActiveMission("MISSION_FAIL_LOST_LETTER");
     return true;
@@ -11817,6 +11876,11 @@ function checkMissionLossAfterDefeat() {
 }
 
 function surrenderAtSea() {
+  const ref = state.battle && state.battle.enemy ? state.battle.enemy.ref : null;
+  if (ref && ref.escortAmbush) {
+    const rIdx = state.aiShips.indexOf(ref);
+    if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
+  }
   loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
   state.battle = null;
   state.encounterShip = null;
@@ -11825,7 +11889,7 @@ function surrenderAtSea() {
   state.hudNoticeText = t("SURRENDERED");
   state.hudNoticeUntil = performance.now() + 2000;
   state.screen = "MAP";
-  checkMissionLossAfterDefeat();
+  checkMissionLossAfterDefeat(ref);
   clearHeldKeys();
   playArcadeSound("warning");
 }
@@ -11913,9 +11977,15 @@ function resolveSeaBattle(outcome) {
       }
       const famousIdx = state.aiShips.indexOf(ref);
       if (famousIdx >= 0) state.aiShips.splice(famousIdx, 1);
-    } else if (ref && (ref.blockade || ref.soundHunterUntilDay || ref.soundPatrol || ref.silverPrivateer)) {
+    } else if (ref && (ref.blockade || ref.soundHunterUntilDay || ref.soundPatrol || ref.silverPrivateer || ref.escortAmbush)) {
       const bIdx = state.aiShips.indexOf(ref);
       if (bIdx >= 0) state.aiShips.splice(bIdx, 1);
+      if (ref.escortAmbush && state.mission && state.mission.type === "escort" && state.mission.id === ref.escortMissionId) {
+        state.mission.ambushWon = (Number(state.mission.ambushWon) || 0) + 1;
+        state.hudNoticeKey = "MISSION_ESCORT_AMBUSH_WON";
+        state.hudNoticeText = t("MISSION_ESCORT_AMBUSH_WON");
+        state.hudNoticeUntil = performance.now() + 3400;
+      }
     } else if (ref) {
       // Replace defeated AI ship at a distant random port
       const respawnOrigin = pickRandomDestPort(candiaPort.id);
@@ -11945,16 +12015,23 @@ function resolveSeaBattle(outcome) {
     summary.cargoDelta = -lost.totalLostCargo;
     summary.crewDelta = state.crew - oldCrew;
 
-    if (ref) {
+    if (ref && ref.escortAmbush) {
+      const rIdx = state.aiShips.indexOf(ref);
+      if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
+    } else if (ref) {
       ref.cooldown = 9.0;
       ref.hull = Math.max(20, b.enemy.hull);
       ref.crew = Math.max(10, b.enemy.crew);
     }
-    checkMissionLossAfterDefeat();
+    checkMissionLossAfterDefeat(ref);
     playArcadeSound("warning");
   } else {
     // ESCAPE: nothing gained or lost
-    if (ref) {
+    if (ref && ref.escortAmbush) {
+      const rIdx = state.aiShips.indexOf(ref);
+      if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
+      checkMissionLossAfterDefeat(ref);
+    } else if (ref) {
       ref.cooldown = 7.0;
       ref.hull = b.enemy.hull;
       ref.crew = b.enemy.crew;
@@ -14026,7 +14103,11 @@ function activateEncounterButton(idx) {
     }
     startSeaBattle(state.encounterShip);
   } else if (idx === 1) {
-    if (state.encounterShip) {
+    const fleeEscAmbush = Boolean(state.encounterShip && state.encounterShip.escortAmbush);
+    if (fleeEscAmbush) {
+      const eIdx = state.aiShips.indexOf(state.encounterShip);
+      if (eIdx >= 0) state.aiShips.splice(eIdx, 1);
+    } else if (state.encounterShip) {
       state.encounterShip.cooldown = CONFIG.BATTLE_ESCAPE_COOLDOWN;
     }
     state.encounterShip = null;
@@ -14035,7 +14116,12 @@ function activateEncounterButton(idx) {
     state.encounterNoticeIsOk = false;
     state.screen = "MAP";
     clearHeldKeys();
-    playBeep(440, 0.05, 330);
+    if (fleeEscAmbush) {
+      failActiveMission("MISSION_FAIL_ESCORT_CAPTURED");
+      saveGame();
+    } else {
+      playBeep(440, 0.05, 330);
+    }
   } else if (idx === 2 && canSupplyBlockadeFleet(state.encounterShip)) {
     supplyBlockadeFleet(state.encounterShip);
   }
@@ -15138,6 +15224,7 @@ function getMissionCargoLabel(cargo) {
 function getMissionTitleText(m) {
   if (!m) return "";
   if (m.titleKey && STRINGS[state.lang][m.titleKey]) return t(m.titleKey);
+  if (m.type === "escort") return t("GOV_MISSION_TITLE_ESCORT");
   return m.type === "cargo" ? t("GOV_MISSION_TITLE_CARGO") : t("GOV_MISSION_TITLE_COURIER");
 }
 
@@ -15169,12 +15256,112 @@ function getMissionFlavorText(m) {
   const toName = toP ? getPortDisplayName(toP, false) : String(m.toPort || "");
   const arrKey = m.routeId
     ? "MISSION_RIVER_VARIANTS"
-    : (m.type === "cargo" ? "MISSION_CARGO_VARIANTS" : "MISSION_COURIER_VARIANTS");
+    : (m.type === "escort" ? "MISSION_ESCORT_VARIANTS"
+      : (m.type === "cargo" ? "MISSION_CARGO_VARIANTS" : "MISSION_COURIER_VARIANTS"));
   const list = t(arrKey) || [];
   const idx = Math.max(0, Math.floor(Number(m.variant) || 0)) % Math.max(1, list.length);
   const tpl = list[idx] || "{title}: {port}";
   const govTitle = getGovernorTitleText(m.issuer, idx);
   return tpl.replace("{title}", govTitle).replace("{port}", toName);
+}
+
+function chooseEscortMerchantType(factionId) {
+  if (factionId === "ottoman" || factionId === "crimea") return "karamursel";
+  if (factionId === "dutch" || factionId === "hansa" || factionId === "denmark" || factionId === "sweden") return "fluyt";
+  if (factionId === "england" || factionId === "scotland") return "bertone";
+  if (factionId === "venice" || factionId === "genoa" || factionId === "tuscany") return "polacca";
+  return "nave";
+}
+
+function findMissionEscortShip(m = state.mission) {
+  if (!m || m.type !== "escort") return null;
+  for (let i = 0; i < state.aiShips.length; i++) {
+    const ai = state.aiShips[i];
+    if (ai && ai.escortMissionId === m.id && !ai.escortAmbush) return ai;
+  }
+  return null;
+}
+
+function removeMissionAiShips(missionId) {
+  if (!missionId) return;
+  for (let i = state.aiShips.length - 1; i >= 0; i--) {
+    const ai = state.aiShips[i];
+    if (ai && (ai.escortMissionId === missionId || ai.huntMissionId === missionId)) {
+      state.aiShips.splice(i, 1);
+    }
+  }
+}
+
+function spawnMissionEscortShip(m) {
+  if (!m || m.type !== "escort") return null;
+  const existing = findMissionEscortShip(m);
+  if (existing) return existing;
+  const fromP = PORTS.find((p) => p.id === m.fromPort);
+  const toP = PORTS.find((p) => p.id === m.toPort);
+  const snap = m.escort;
+  const mType = (snap && snap.type && SHIPS[snap.type]) ? snap.type : chooseEscortMerchantType(m.issuer);
+  const spec = SHIPS[mType] || SHIPS.nave;
+  let sx = (snap && Number.isFinite(snap.x)) ? snap.x : (fromP ? fromP.seaX : state.ship.x);
+  let sy = (snap && Number.isFinite(snap.y)) ? snap.y : (fromP ? fromP.seaY : state.ship.y);
+  if (isHullOnLand(sx, sy, 0) && fromP) {
+    sx = fromP.seaX;
+    sy = fromP.seaY;
+  }
+  const ai = {
+    id: nextAiShipId++,
+    faction: (snap && snap.faction) || m.issuer,
+    type: mType,
+    isMerchant: true,
+    escortMissionId: m.id,
+    x: sx,
+    y: sy,
+    angle: (snap && Number.isFinite(snap.angle)) ? snap.angle : (toP ? Math.atan2(toP.seaY - sy, toP.seaX - sx) : state.ship.angle),
+    speed: 0,
+    hull: (snap && snap.hull) || spec.maxHull,
+    maxHull: (snap && snap.maxHull) || spec.maxHull,
+    crew: (snap && snap.crew) || Math.round(spec.maxCrew * 0.7),
+    gold: 0,
+    cargoGood: "grain",
+    cargoQty: 10,
+    targetPortId: m.toPort,
+    targetX: state.ship.x,
+    targetY: state.ship.y,
+    sailLevel: 2,
+    cooldown: 0
+  };
+  state.aiShips.push(ai);
+  m.escortShipId = ai.id;
+  return ai;
+}
+
+function serializeMissionForSave() {
+  const m = state.mission;
+  if (!m) return null;
+  const copy = Object.assign({}, m);
+  if (m.type === "escort") {
+    const esc = findMissionEscortShip(m);
+    if (esc) {
+      copy.escort = {
+        x: Math.round(esc.x * 10) / 10,
+        y: Math.round(esc.y * 10) / 10,
+        angle: esc.angle,
+        type: esc.type,
+        faction: esc.faction,
+        hull: esc.hull,
+        maxHull: esc.maxHull,
+        crew: esc.crew
+      };
+    }
+  }
+  return copy;
+}
+
+function syncMissionAiShipsOnLoad() {
+  const m = state.mission;
+  if (!m || m.status !== "ACTIVE") return;
+  if (m.type === "escort") {
+    spawnMissionEscortShip(m);
+  }
 }
 
 function computeMissionDeadlineDays(fromPort, toPort, isRiverLeg) {
@@ -15231,35 +15418,70 @@ function generatePortMissionOffer(port) {
   const allies = getAllies(fac);
   const minKm = Number(CONFIG.MISSION_COURIER_MIN_KM) || 150;
   const maxKm = Number(CONFIG.MISSION_COURIER_MAX_KM) || 1200;
+  const escMinKm = Number(CONFIG.ESCORT_MIN_KM) || 200;
+  const escMaxKm = Number(CONFIG.ESCORT_MAX_KM) || 900;
 
-  const findCandidates = (courierOnly) => {
+  const findCandidates = (mode) => {
     const out = [];
+    const lo = mode === "escort" ? escMinKm : minKm;
+    const hi = mode === "escort" ? escMaxKm : maxKm;
     for (let i = 0; i < PORTS.length; i++) {
       const q = PORTS[i];
       if (!q || q.id === port.id || !isPortActive(q) || isHideoutPort(q)) continue;
-      if (!canRiver && !isInlandRiverPort(port) && isInlandRiverPort(q)) continue;
+      if (mode === "escort") {
+        if (isInlandRiverPort(port) || isInlandRiverPort(q)) continue;
+      } else if (!canRiver && !isInlandRiverPort(port) && isInlandRiverPort(q)) {
+        continue;
+      }
       const qFac = getPortFaction(q);
-      if (courierOnly) {
+      if (mode === "courier") {
         if (qFac !== fac && !allies.includes(qFac)) continue;
       } else {
         if (isAtWar(fac, qFac)) continue;
         if ((state.relations[qFac] || 0) <= CONFIG.HOSTILE_REFUSE_AT) continue;
       }
       const km = worldKmBetween(port.x, port.y, q.x, q.y);
-      if (km >= minKm && km <= maxKm) out.push({ port: q, km });
+      if (km >= lo && km <= hi) out.push({ port: q, km });
     }
     return out;
   };
 
-  let courierCands = findCandidates(true);
-  let cargoCands = findCandidates(false);
-  let pickType = (courierCands.length && cargoCands.length)
-    ? (Math.random() < 0.5 ? "courier" : "cargo")
-    : (courierCands.length ? "courier" : (cargoCands.length ? "cargo" : ""));
+  let courierCands = findCandidates("courier");
+  let cargoCands = findCandidates("cargo");
+  let escortCands = isInlandRiverPort(port) ? [] : findCandidates("escort");
+  const poolTypes = [];
+  if (courierCands.length) poolTypes.push("courier");
+  if (cargoCands.length) poolTypes.push("cargo");
+  if (escortCands.length) poolTypes.push("escort");
+  let pickType = poolTypes.length ? poolTypes[Math.floor(Math.random() * poolTypes.length)] : "";
   if (port.id === "candia" && state.day <= 5 && !(state.deeds && state.deeds.missionsDone) && courierCands.length) {
     pickType = "courier";
   }
   if (!pickType) return null;
+
+  if (pickType === "escort") {
+    const majorEsc = escortCands.filter((c) => getPortImportance(c.port) >= 2);
+    const ePool = majorEsc.length ? majorEsc : escortCands;
+    const chosen = ePool[Math.floor(Math.random() * ePool.length)];
+    const estDays = Math.max(1, Math.ceil(chosen.km / 40));
+    const deadlineDays = Math.max(Number(CONFIG.MISSION_MIN_DAYS) || 6, Math.ceil(estDays * 1.75));
+    const gold = Math.round((CONFIG.ESCORT_GOLD_BASE || 100) + (CONFIG.ESCORT_GOLD_PER_KM || 0.2) * chosen.km);
+    return {
+      id: `m_${port.id}_esc_${state.day}_${chosen.port.id}`,
+      type: "escort",
+      issuer: fac,
+      fromPort: port.id,
+      toPort: chosen.port.id,
+      estDays,
+      deadlineDays,
+      reward: { gold, rep: Number(CONFIG.ESCORT_REP) || 8 },
+      cargo: null,
+      titleKey: "GOV_MISSION_TITLE_ESCORT",
+      variant: Math.floor(Math.random() * 3),
+      routeId: null,
+      silverAmbush: false
+    };
+  }
 
   if (pickType === "courier") {
     let chosen = null;
@@ -15384,6 +15606,11 @@ function acceptPortMission() {
       units: off.cargo.units,
       startUnits: off.cargo.units
     } : null,
+    escort: null,
+    escortShipId: null,
+    escortFarDays: 0,
+    ambushCount: 0,
+    ambushWon: 0,
     titleKey: off.titleKey || "",
     variant: off.variant || 0,
     routeId: off.routeId || null,
@@ -15391,6 +15618,9 @@ function acceptPortMission() {
     ambushChecked: false,
     status: "ACTIVE"
   };
+  if (state.mission.type === "escort") {
+    spawnMissionEscortShip(state.mission);
+  }
   markPortKnown(off.toPort);
   state.governorMsgKey = "";
   state.governorBtnIndex = 0;
@@ -15423,6 +15653,7 @@ function failActiveMission(reasonKey = "MISSION_FAIL_LATE") {
   adjustRelation(m.issuer, -pen);
   const facName = (t("FACTIONS") && t("FACTIONS")[m.issuer]) || m.issuer;
   const msg = t(reasonKey).replace("{rep}", String(pen)).replace("{faction}", facName);
+  removeMissionAiShips(m.id);
   state.mission = null;
   state.portMissionOffers = Object.create(null);
   state.hudNoticeKey = reasonKey;
@@ -15454,6 +15685,7 @@ function completeActiveMission() {
     .replace("{gold}", String(gold))
     .replace("{rep}", String(rep))
     .replace("{faction}", facName);
+  removeMissionAiShips(m.id);
   state.mission = null;
   state.portMissionOffers = Object.create(null);
   addGoldFloat(gold, 160, 80);
@@ -15474,6 +15706,19 @@ function checkMissionOnPortEnter(port) {
     saveGame();
     return true;
   }
+  if (m.type === "escort") {
+    const esc = findMissionEscortShip(m);
+    const arriveKm = Number(CONFIG.ESCORT_ARRIVE_KM) || 12;
+    const distPortKm = esc ? worldKmBetween(esc.x, esc.y, port.seaX, port.seaY) : 9999;
+    const distPlayerKm = esc ? worldKmBetween(esc.x, esc.y, state.ship.x, state.ship.y) : 9999;
+    if (!esc || (distPortKm > arriveKm && distPlayerKm > (Number(CONFIG.ESCORT_KEEP_KM) || 6) * 1.5)) {
+      setPortNotice("MISSION_ESCORT_WAIT", t("MISSION_ESCORT_WAIT"));
+      return false;
+    }
+    completeActiveMission();
+    saveGame();
+    return true;
+  }
   if (m.type === "cargo" && m.cargo) {
     const minNeed = Math.ceil(m.cargo.startUnits * (Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO) || 0.75));
     if (m.cargo.units < minNeed) {
@@ -15485,6 +15730,93 @@ function checkMissionOnPortEnter(port) {
   completeActiveMission();
   saveGame();
   return true;
+}
+
+function updateMissionsDaily() {
+  const m = state.mission;
+  if (!m || m.status !== "ACTIVE") return;
+  if (m.type === "escort") {
+    if (state.day > m.deadlineDay) {
+      failActiveMission("MISSION_FAIL_LATE");
+      return;
+    }
+    const esc = findMissionEscortShip(m) || spawnMissionEscortShip(m);
+    if (esc) {
+      const distKm = worldKmBetween(esc.x, esc.y, state.ship.x, state.ship.y);
+      const lostKm = Number(CONFIG.ESCORT_LOST_KM) || 25;
+      if (distKm > lostKm) {
+        m.escortFarDays = (Number(m.escortFarDays) || 0) + 1;
+        if (m.escortFarDays > (Number(CONFIG.ESCORT_LOST_DAYS) || 2)) {
+          failActiveMission("MISSION_FAIL_ESCORT_LOST");
+          return;
+        }
+        state.hudNoticeKey = "MISSION_ESCORT_FAR_WARN";
+        state.hudNoticeText = t("MISSION_ESCORT_FAR_WARN").replace("{km}", String(Math.round(distKm)));
+        state.hudNoticeUntil = performance.now() + 3600;
+        playArcadeSound("warning");
+      } else {
+        m.escortFarDays = 0;
+      }
+    }
+  }
+}
+
+function maybeTriggerEscortAmbush() {
+  const m = state.mission;
+  if (!m || m.status !== "ACTIVE" || m.type !== "escort") return false;
+  if (state.screen !== "MAP" || getRiverAt(state.ship.x, state.ship.y)) return false;
+  const maxAmbush = Number(CONFIG.ESCORT_AMBUSH_MAX) || 2;
+  if ((Number(m.ambushCount) || 0) >= maxAmbush) return false;
+  const chance = Number(CONFIG.ESCORT_AMBUSH_DAILY);
+  if (Math.random() >= (Number.isFinite(chance) ? chance : 0.08)) return false;
+  const pool = ["corsairs", "barbary"];
+  const enemies = getEnemies(m.issuer);
+  for (let i = 0; i < enemies.length; i++) {
+    if (!pool.includes(enemies[i])) pool.push(enemies[i]);
+  }
+  const fac = pool[Math.floor(Math.random() * pool.length)] || "corsairs";
+  const types = (fac === "corsairs" || fac === "barbary") ? ["fusta", "galiot", "brigantine"] : ["galiot", "pinnace", "galley"];
+  const type = types[Math.floor(Math.random() * types.length)] || "galiot";
+  const spec = SHIPS[type] || SHIPS.galiot;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 10 + Math.random() * 4;
+    const nx = state.ship.x + Math.cos(a) * r;
+    const ny = state.ship.y + Math.sin(a) * r;
+    if (nx < 8 || nx > WORLD.WIDTH - 8 || ny < 8 || ny > WORLD.HEIGHT - 8) continue;
+    if (isHullOnLand(nx, ny, a)) continue;
+    m.ambushCount = (Number(m.ambushCount) || 0) + 1;
+    const ai = {
+      id: nextAiShipId++,
+      faction: fac,
+      type,
+      isMerchant: false,
+      escortAmbush: true,
+      escortMissionId: m.id,
+      x: nx,
+      y: ny,
+      angle: Math.atan2(state.ship.y - ny, state.ship.x - nx),
+      speed: spec.maxSpeed * 0.65,
+      hull: spec.maxHull,
+      maxHull: spec.maxHull,
+      crew: Math.round(spec.maxCrew * 0.9),
+      gold: 60 + Math.floor(Math.random() * 70),
+      cargoGood: "weapons",
+      cargoQty: 5,
+      targetPortId: m.toPort,
+      targetX: state.ship.x,
+      targetY: state.ship.y,
+      sailLevel: 2,
+      cooldown: 0
+    };
+    state.aiShips.push(ai);
+    openEncounterScreen(ai);
+    state.encounterNoticeKey = "MISSION_ESCORT_AMBUSH_NOTICE";
+    state.encounterNoticeText = t("MISSION_ESCORT_AMBUSH_NOTICE");
+    state.encounterNoticeIsOk = false;
+    return true;
+  }
+  return false;
 }
 
 function openGovernorScreen() {
@@ -18100,7 +18432,15 @@ function updateAiShips(dt) {
     const distToTarget = Math.hypot(dx, dy);
 
     const famousDef = ai.famousId ? getFamousCaptain(ai.famousId) : null;
-    if (ai.soundHunterUntilDay) {
+    if (ai.escortMissionId && !ai.escortAmbush) {
+      if (!state.mission || state.mission.status !== "ACTIVE" || state.mission.type !== "escort" || state.mission.id !== ai.escortMissionId) {
+        state.aiShips.splice(i, 1);
+        i--;
+        continue;
+      }
+      ai.targetX = state.ship.x;
+      ai.targetY = state.ship.y;
+    } else if (ai.soundHunterUntilDay) {
       if (state.day > ai.soundHunterUntilDay) {
         state.aiShips.splice(i, 1);
         i--;
@@ -18160,18 +18500,33 @@ function updateAiShips(dt) {
 
     const windRes = computeWindEfficiency(ai.angle, state.wind.angle);
     const windEff = windRes.factor;
-    if (distToTarget < 26) {
-      ai.sailLevel = 1; // reefed to half sail when approaching port/waypoint
-    } else if (spec.hasOars && windRes.key === "POS_HEAD") {
-      ai.sailLevel = 0; // galleys furl sails and pull on oars directly into a headwind
-    } else if (ai.isMerchant) {
-      ai.sailLevel = windEff > 0.55 ? 3 : 2;
+    if (ai.escortMissionId && !ai.escortAmbush) {
+      const distPlayerKm = worldKmBetween(ai.x, ai.y, state.ship.x, state.ship.y);
+      const keepKm = Number(CONFIG.ESCORT_KEEP_KM) || 6;
+      const latFac = getLatitudeSpeedFactor(ai.x, ai.y);
+      const maxEscSpeed = (Number(CONFIG.ESCORT_MAX_SPEED) || 34) * latFac;
+      if (distPlayerKm <= keepKm * 0.45) {
+        ai.sailLevel = state.ship.sailLevel > 0 ? 1 : 0;
+        ai.speed = Math.min(maxEscSpeed, Math.max(0, state.ship.speed * 0.72));
+      } else {
+        ai.sailLevel = distPlayerKm > keepKm ? 3 : 2;
+        const escWind = Math.max(0.65, windEff);
+        ai.speed = Math.min(maxEscSpeed, spec.maxSpeed * 0.85 * escWind * latFac);
+      }
     } else {
-      ai.sailLevel = 3;
+      if (distToTarget < 26) {
+        ai.sailLevel = 1; // reefed to half sail when approaching port/waypoint
+      } else if (spec.hasOars && windRes.key === "POS_HEAD") {
+        ai.sailLevel = 0; // galleys furl sails and pull on oars directly into a headwind
+      } else if (ai.isMerchant) {
+        ai.sailLevel = windEff > 0.55 ? 3 : 2;
+      } else {
+        ai.sailLevel = 3;
+      }
+      const aiSailFrac = ai.sailLevel === 0 ? 0.45 : [0, 0.45, 0.78, 1.0][ai.sailLevel];
+      const eff = spec.hasOars ? Math.max(0.32, windEff * aiSailFrac) : Math.max(0.18, windEff * aiSailFrac);
+      ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff * getLatitudeSpeedFactor(ai.x, ai.y);
     }
-    const aiSailFrac = ai.sailLevel === 0 ? 0.45 : [0, 0.45, 0.78, 1.0][ai.sailLevel];
-    const eff = spec.hasOars ? Math.max(0.32, windEff * aiSailFrac) : Math.max(0.18, windEff * aiSailFrac);
-    ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff * getLatitudeSpeedFactor(ai.x, ai.y);
 
     const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
     const ny = ai.y + Math.sin(ai.angle) * ai.speed * dt;
@@ -18181,6 +18536,23 @@ function updateAiShips(dt) {
     if (!isHullOnLand(nx, ny, ai.angle) && !aiRiverBlocked) {
       ai.x = nx;
       ai.y = ny;
+    } else if (ai.escortMissionId && !ai.escortAmbush) {
+      // Escort merchant steers around headlands/islands toward the player
+      let moved = false;
+      const offs = [0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.85, -1.85];
+      for (let oi = 0; oi < offs.length; oi++) {
+        const tryAng = normalizeAngle(desiredAngle + offs[oi]);
+        const tx = ai.x + Math.cos(tryAng) * ai.speed * dt;
+        const ty = ai.y + Math.sin(tryAng) * ai.speed * dt;
+        if (!isHullOnLand(tx, ty, tryAng) && !(!canShipEnterRiver(ai.type) && getRiverAt(tx, ty))) {
+          ai.angle = tryAng;
+          ai.x = tx;
+          ai.y = ty;
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) ai.angle = normalizeAngle(ai.angle + Math.PI * 0.65);
     } else {
       // Turn away from coast and pick a fresh destination
       ai.angle = normalizeAngle(ai.angle + Math.PI * 0.65);
@@ -18203,7 +18575,7 @@ function updateAiShips(dt) {
     }
 
     // Trigger encounter panel (or immediate battle if attackOnSight) when player gets close
-    if (state.screen === "MAP" && ai.cooldown <= 0 && !getRiverAt(state.ship.x, state.ship.y) &&
+    if (!(ai.escortMissionId && !ai.escortAmbush) && state.screen === "MAP" && ai.cooldown <= 0 && !getRiverAt(state.ship.x, state.ship.y) &&
         (state.ship.sailLevel > 0 || ai.attackOnSight)) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
       if (distToPlayer < CONFIG.ENCOUNTER_RADIUS) {
@@ -18654,6 +19026,7 @@ function settleDailyUpkeep() {
   updateCaptainDaily();
   payLandIncomeIfDue();
   updateWorldPoliticsDaily();
+  if (typeof updateMissionsDaily === "function") updateMissionsDaily();
   checkLetterRevocations();
   if (state.day - (Number(state.lastLetterCheckDay) || 1) >= (Number(CONFIG.LETTER_DISCOVER_INTERVAL_DAYS) || 30)) {
     state.lastLetterCheckDay = state.day;
@@ -18888,6 +19261,8 @@ function updateSimulation(dt) {
       if (getRiverAt(state.ship.x, state.ship.y)) {
         maybeRiverEvent();
       } else if (maybeTriggerSilverAmbush()) {
+        return;
+      } else if (maybeTriggerEscortAmbush()) {
         return;
       } else if (state.day >= state.nextEncounterDay) {
         // Guaranteed ocean encounter every 2-4 days of sailing
@@ -29504,7 +29879,18 @@ function drawAiShips() {
       ctx.fill();
       ctx.stroke();
 
-      if (ai.famousId) {
+    if (ai.escortMissionId && !ai.escortAmbush) {
+      const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
+      const bx = Math.round(s.x * vs) / vs;
+      const by = Math.round((s.y - 7.5 * z) * vs) / vs;
+      ctx.fillStyle = PALETTE[112];
+      ctx.fillRect(bx - pxV * 2, by - pxV * 2, pxV * 5, pxV * 5);
+      ctx.fillStyle = PALETTE[5];
+      ctx.fillRect(bx - pxV, by - pxV, pxV * 3, pxV * 3);
+      ctx.fillStyle = CPC.BRIGHT_YELLOW;
+      ctx.fillRect(bx, by, pxV, pxV);
+    }
+    if (ai.famousId) {
         ctx.fillStyle = CPC.MUTED_GOLD;
         ctx.strokeStyle = PALETTE[216];
         ctx.lineWidth = 0.9;
@@ -33390,6 +33776,22 @@ function drawMinimap() {
     }
   }
   if (state.mission && state.mission.status === "ACTIVE") {
+    if (state.mission.type === "escort") {
+      const esc = findMissionEscortShip(state.mission);
+      if (esc) {
+        const es = minimapWorldToScreen(esc.x, esc.y, mx, my, mw, mh);
+        if (es.x >= mx - 3 && es.x <= mx + mw + 3 && es.y >= my - 3 && es.y <= my + mh + 3) {
+          const ex = Math.round(es.x / pxUnit) * pxUnit;
+          const ey = Math.round(es.y / pxUnit) * pxUnit;
+          ctx.fillStyle = CPC.INK_BROWN;
+          ctx.fillRect(ex - pxUnit * 2, ey - pxUnit * 2, pxUnit * 5, pxUnit * 5);
+          ctx.fillStyle = PALETTE[5];
+          ctx.fillRect(ex - pxUnit, ey - pxUnit, pxUnit * 3, pxUnit * 3);
+          ctx.fillStyle = CPC.BRIGHT_YELLOW;
+          ctx.fillRect(ex, ey, pxUnit, pxUnit);
+        }
+      }
+    }
     const mp = PORTS.find((p) => p.id === state.mission.toPort);
     if (mp) {
       const ms = minimapWorldToScreen(mp.x, mp.y, mx, my, mw, mh);
@@ -40707,6 +41109,14 @@ function drawLogScreen() {
         .replace("{rep}", String(m.reward.rep));
       if (m.cargo) {
         metaLine += `  ·  ${getMissionCargoLabel(m.cargo)} (${m.cargo.units})`;
+      } else if (m.type === "escort") {
+        const esc = findMissionEscortShip(m);
+        const escKm = esc ? Math.round(worldKmBetween(esc.x, esc.y, state.ship.x, state.ship.y)) : 0;
+        const escTxt = t("LOG_ESCORT_STATUS")
+          .replace("{km}", String(escKm))
+          .replace("{won}", String(Number(m.ambushWon) || 0))
+          .replace("{max}", String(Number(CONFIG.ESCORT_AMBUSH_MAX) || 2));
+        metaLine += `  ·  ${escTxt}`;
       }
       drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fSmall - 0.7), 30, missionBoxY + 10.0, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall - 0.7);
       drawUiButton(LOG_ABANDON_RECT.x, LOG_ABANDON_RECT.y, LOG_ABANDON_RECT.w, LOG_ABANDON_RECT.h, abLbl, false, fAb, 3.6);

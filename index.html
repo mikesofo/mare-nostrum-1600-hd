@@ -20297,23 +20297,35 @@ function drawPortLabels() {
 
   resolvePortLabelOverlaps(items);
 
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const snapP = (v) => Math.round(v * vs) / vs;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    ctx.save();
-    ctx.globalAlpha = it.isNear ? 0.92 : 0.78;
-    traceRoundedRect(it.lx, it.ly, it.w, it.h, 3);
-    ctx.fillStyle = it.isNear ? CPC.PARCHMENT : CPC.AGED_PAPER;
-    ctx.fill();
-    ctx.lineWidth = 0.7;
-    ctx.strokeStyle = it.isNear ? CPC.FADED_RED : CPC.SEPIA;
-    ctx.stroke();
-    ctx.restore();
+    const x0 = snapP(it.lx), y0 = snapP(it.ly);
+    const w0 = Math.max(pxV * 6, snapP(it.lx + it.w) - x0);
+    const h0 = Math.max(pxV * 5, snapP(it.ly + it.h) - y0);
+    const bgCol = it.isNear ? CPC.PARCHMENT : CPC.AGED_PAPER;
+    const brdCol = it.isNear ? CPC.FADED_RED : CPC.SEPIA;
+    // Chamfered 1 px pixel-art parchment pill (opaque PALETTE colours, zero globalAlpha / AA stroke)
+    ctx.fillStyle = bgCol;
+    ctx.fillRect(x0 + pxV, y0 + pxV, w0 - pxV * 2, h0 - pxV * 2);
+    ctx.fillStyle = brdCol;
+    ctx.fillRect(x0 + pxV, y0, w0 - pxV * 2, pxV);
+    ctx.fillRect(x0 + pxV, y0 + h0 - pxV, w0 - pxV * 2, pxV);
+    ctx.fillRect(x0, y0 + pxV, pxV, h0 - pxV * 2);
+    ctx.fillRect(x0 + w0 - pxV, y0 + pxV, pxV, h0 - pxV * 2);
 
-    // Small faction dot
+    // Crisp pixel-stamped faction dot with 1 px ink rim
+    const dotCx = snapP(it.lx + 4);
+    const dotCy = snapP(it.ly + it.h * 0.5);
+    const dr = s >= 1 ? 4 : 2;
+    ctx.fillStyle = CPC.INK_BROWN;
+    ctx.fillRect(dotCx - dr * pxV, dotCy - (dr - 1) * pxV, dr * 2 * pxV, (dr * 2 - 2) * pxV);
+    ctx.fillRect(dotCx - (dr - 1) * pxV, dotCy - dr * pxV, (dr * 2 - 2) * pxV, dr * 2 * pxV);
     ctx.fillStyle = it.faction.color;
-    ctx.beginPath();
-    ctx.arc(it.lx + 4, it.ly + it.h * 0.5, 1.4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(dotCx - (dr - 1) * pxV, dotCy - (dr - 1) * pxV, (dr * 2 - 2) * pxV, (dr * 2 - 2) * pxV);
 
     const textColor = it.isNear ? CPC.FADED_RED : CPC.INK_BROWN;
     drawText(ctx, it.label, it.lx + it.padX + 4, it.ly + 1.5, textColor, CPC.PARCHMENT, it.fontSize, true);
@@ -24654,16 +24666,13 @@ function drawAiShips() {
 
       drawOaredShipWaterFx(s.x, s.y + bob, ai.angle, lookId, wakeStage, z, undefined, true);
       drawOaredShipSprite(s.x, s.y + bob, ai.angle, lookId, oarState, sailStage, leeSide, penIdx, z, state.wind.angle, flapPhase, ai.faction);
+      const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
       const mOff = getShipMainmastOffset(lookId) * z;
-      const mx = s.x + Math.cos(ai.angle) * mOff;
-      const my = s.y + bob + Math.sin(ai.angle) * mOff;
-      const topY = my - 1.5 * z;
-      ctx.strokeStyle = PALETTE[112];
-      ctx.lineWidth = 0.55;
-      ctx.beginPath();
-      ctx.moveTo(mx, my);
-      ctx.lineTo(mx, topY);
-      ctx.stroke();
+      const mx = Math.round((s.x + Math.cos(ai.angle) * mOff) * vs) / vs;
+      const my = Math.round((s.y + bob + Math.sin(ai.angle) * mOff) * vs) / vs;
+      const topY = Math.round((my - 1.5 * z) * vs) / vs;
+      ctx.fillStyle = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE || "day");
+      ctx.fillRect(mx, topY, pxV, Math.max(pxV, my - topY));
       drawPeriodFlag(mx, topY, {
         factionId: ai.faction,
         shipType: ai.type,
@@ -24685,16 +24694,13 @@ function drawAiShips() {
 
       drawOaredShipWaterFx(s.x, s.y + bob, ai.angle, lookId, wakeStage, z, undefined, true);
       drawSailShipSprite(s.x, s.y + bob, ai.angle, lookId, sailStage, leeSide, penIdx, z, state.wind.angle, flapPhase);
+      const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
       const mOff = getShipMainmastOffset(lookId) * z;
-      const mx = s.x + Math.cos(ai.angle) * mOff;
-      const my = s.y + bob + Math.sin(ai.angle) * mOff;
-      const topY = my - 1.6 * z;
-      ctx.strokeStyle = PALETTE[112];
-      ctx.lineWidth = 0.55;
-      ctx.beginPath();
-      ctx.moveTo(mx, my);
-      ctx.lineTo(mx, topY);
-      ctx.stroke();
+      const mx = Math.round((s.x + Math.cos(ai.angle) * mOff) * vs) / vs;
+      const my = Math.round((s.y + bob + Math.sin(ai.angle) * mOff) * vs) / vs;
+      const topY = Math.round((my - 1.6 * z) * vs) / vs;
+      ctx.fillStyle = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE || "day");
+      ctx.fillRect(mx, topY, pxV, Math.max(pxV, my - topY));
       drawPeriodFlag(mx, topY, {
         factionId: ai.faction,
         shipType: ai.type,
@@ -24983,16 +24989,13 @@ function drawFleetEscorts() {
       continue;
     }
 
+    const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
     const mOff = getShipMainmastOffset(lookId) * escScale;
-    const mx = scr.x + Math.cos(ep.angle) * mOff;
-    const my = scr.y + bob + Math.sin(ep.angle) * mOff;
-    const topY = my - 1.45 * escScale;
-    ctx.strokeStyle = PALETTE[112];
-    ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    ctx.moveTo(mx, my);
-    ctx.lineTo(mx, topY);
-    ctx.stroke();
+    const mx = Math.round((scr.x + Math.cos(ep.angle) * mOff) * vs) / vs;
+    const my = Math.round((scr.y + bob + Math.sin(ep.angle) * mOff) * vs) / vs;
+    const topY = Math.round((my - 1.45 * escScale) * vs) / vs;
+    ctx.fillStyle = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE || "day");
+    ctx.fillRect(mx, topY, pxV, Math.max(pxV, my - topY));
     drawPeriodFlag(mx, topY, {
       nationId: state.nation,
       factionId: pFac,
@@ -25038,6 +25041,34 @@ function drawPlayerShip() {
   const oaredDef = OARED_SHIP_LOOKS[lookId];
   const sailDef = SAIL_SHIP_LOOKS[lookId];
 
+  // Subtle golden pixel-stamped selection ring around the player's ship on the map (zero anti-aliased strokes)
+  const drawPlayerSelectionRing = (cx, cy) => {
+    const sM = gfxScale();
+    const vs = VIEW_SCALE * sM;
+    const pxV = 1 / vs;
+    const fineM = sM >= 1;
+    const pulse = (Math.floor(now * 2.5) & 1) === 1;
+    const cMain = remapPaletteHexForPhase(pulse ? 153 : 152, GFX_ACTIVE_PHASE || "day");
+    const cDark = remapPaletteHexForPhase(251, GFX_ACTIVE_PHASE || "day");
+    const rx = Math.max(4, Math.round(7.4 * z * (fineM ? 2.4 : 1.2)));
+    const ry = Math.max(3, Math.round(5.0 * z * (fineM ? 2.4 : 1.2)));
+    const ox = Math.round(cx * vs);
+    const oy = Math.round(cy * vs);
+    const steps = fineM ? 20 : 12;
+    for (let i = 0; i < steps; i++) {
+      const th = a + (i / steps) * Math.PI * 2;
+      const dxL = Math.cos(th) * rx, dyL = Math.sin(th) * ry;
+      const px = ox + Math.round(dxL * cos - dyL * sin);
+      const py = oy + Math.round(dxL * sin + dyL * cos);
+      if (fineM) {
+        ctx.fillStyle = cDark;
+        ctx.fillRect((px + 1) * pxV, (py + 1) * pxV, pxV, pxV);
+      }
+      ctx.fillStyle = cMain;
+      ctx.fillRect(px * pxV, py * pxV, pxV, pxV);
+    }
+  };
+
   if (oaredDef) {
     if (shipWakeTrail.length) shipWakeTrail.length = 0;
     const bobOffset = Math.sin(now * 3.6) * 0.25 * z;
@@ -25049,18 +25080,16 @@ function drawPlayerShip() {
     const leeSide = getShipLeeSide(a, state.wind.angle);
     const penIdx = getOaredPennantIndex(getPlayerFactionId(), state.nation, null);
 
+    drawPlayerSelectionRing(s.x, s.y + bobOffset);
     drawOaredShipWaterFx(s.x, s.y + bobOffset, a, lookId, wakeStage, z, undefined, true);
     drawOaredShipSprite(s.x, s.y + bobOffset, a, lookId, oarState, sailStage, leeSide, penIdx, z, state.wind.angle, undefined, getPlayerFactionId());
+    const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
     const mOff = getShipMainmastOffset(lookId) * z;
-    const mx = s.x + cos * mOff;
-    const my = s.y + bobOffset + sin * mOff;
-    const topY = my - 1.5 * z;
-    ctx.strokeStyle = PALETTE[112];
-    ctx.lineWidth = 0.55;
-    ctx.beginPath();
-    ctx.moveTo(mx, my);
-    ctx.lineTo(mx, topY);
-    ctx.stroke();
+    const mx = Math.round((s.x + cos * mOff) * vs) / vs;
+    const my = Math.round((s.y + bobOffset + sin * mOff) * vs) / vs;
+    const topY = Math.round((my - 1.5 * z) * vs) / vs;
+    ctx.fillStyle = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE || "day");
+    ctx.fillRect(mx, topY, pxV, Math.max(pxV, my - topY));
     drawPeriodFlag(mx, topY, {
       nationId: state.nation,
       factionId: getPlayerFactionId(),
@@ -25082,18 +25111,16 @@ function drawPlayerShip() {
     const leeSide = getShipLeeSide(a, state.wind.angle);
     const penIdx = getOaredPennantIndex(getPlayerFactionId(), state.nation, null);
 
+    drawPlayerSelectionRing(s.x, s.y + bobOffset);
     drawOaredShipWaterFx(s.x, s.y + bobOffset, a, lookId, wakeStage, z, undefined, true);
     drawSailShipSprite(s.x, s.y + bobOffset, a, lookId, sailStage, leeSide, penIdx, z, state.wind.angle);
+    const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
     const mOff = getShipMainmastOffset(lookId) * z;
-    const mx = s.x + cos * mOff;
-    const my = s.y + bobOffset + sin * mOff;
-    const topY = my - 1.6 * z;
-    ctx.strokeStyle = PALETTE[112];
-    ctx.lineWidth = 0.55;
-    ctx.beginPath();
-    ctx.moveTo(mx, my);
-    ctx.lineTo(mx, topY);
-    ctx.stroke();
+    const mx = Math.round((s.x + cos * mOff) * vs) / vs;
+    const my = Math.round((s.y + bobOffset + sin * mOff) * vs) / vs;
+    const topY = Math.round((my - 1.6 * z) * vs) / vs;
+    ctx.fillStyle = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE || "day");
+    ctx.fillRect(mx, topY, pxV, Math.max(pxV, my - topY));
     drawPeriodFlag(mx, topY, {
       nationId: state.nation,
       factionId: getPlayerFactionId(),
@@ -25670,7 +25697,7 @@ function drawHeadingRule(x, y, w, color = CPC.SEPIA) {
   const fw = fl.width * pxV;
   const fh = fl.height * pxV;
   const cx = snap(x0 + rw * 0.5);
-  const gapHalf = fw * 0.5 + pxV;
+  const gapHalf = (fl.width >> 1) * pxV + pxV;
 
   // Top dark ink rule + lower thin sepia rule flanking the central fleuron
   ctx.fillStyle = color === CPC.FADED_RED ? CPC.FADED_RED : CPC.INK_BROWN;
@@ -25688,7 +25715,7 @@ function drawHeadingRule(x, y, w, color = CPC.SEPIA) {
 
   const prevSm = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(fl, snap(cx - fw * 0.5), snap(y0 + pxV - fh * 0.5), fw, fh);
+  ctx.drawImage(fl, cx - (fl.width >> 1) * pxV, y0 + pxV - (fl.height >> 1) * pxV, fw, fh);
   ctx.imageSmoothingEnabled = prevSm;
 }
 
@@ -26164,15 +26191,15 @@ function drawUiIcon(name, cx, cy, scaleMult = 1) {
   const fine = s >= 1;
   const vs = VIEW_SCALE * s;
   const spr = g10aGetIconSprite(name, fine);
-  const wV = (spr.width / vs) * scaleMult;
-  const hV = (spr.height / vs) * scaleMult;
+  const wV = spr.width / vs;
+  const hV = spr.height / vs;
   const dx = Math.round((cx - wV * 0.5) * vs) / vs;
   const dy = Math.round((cy - hV * 0.5) * vs) / vs;
   const prevSm = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(spr, dx, dy, wV, hV);
   ctx.imageSmoothingEnabled = prevSm;
-  return wV;
+  return wV * scaleMult;
 }
 
 function drawCoinIcon(cx, cy, r = 2.0) {
@@ -26801,13 +26828,13 @@ function g9bGetNativeMottleSheets(pw, ph, vignette, oxWorld = 0, oyWorld = 0, px
   g9bFillPortolanPaper(seaU32, pw, ph, rxWorld, ryWorld, effPpw, vignette, true);
   seaCtx.putImageData(seaImg, 0, 0);
 
-  // Sparse 1 px Bayer warm grain overlay (#E6C79C at ~12% density) evaluated in world coordinates
+  // Sparse 1 px Bayer warm grain overlay (opaque #E6C79C pixels at ~12% density) evaluated in world coordinates
   const ovC = document.createElement("canvas");
   ovC.width = pw; ovC.height = ph;
   const ovCtx = ovC.getContext("2d");
   const ovImg = ovCtx.createImageData(pw, ph);
   const ovU32 = new Uint32Array(ovImg.data.buffer);
-  const lDark = GFX_PALETTE_U32[77]; // #E6C79C
+  const lDark = GFX_PALETTE_U32[77]; // #E6C79C (opaque!)
   const invPpw = 1 / Math.max(1e-6, effPpw);
   const bxOff = Math.round(rxWorld * effPpw) & 3;
   const byOff = Math.round(ryWorld * effPpw) & 3;
@@ -28090,7 +28117,48 @@ function g9bDrawHeadingPixelShip(targetCtx, cx, cy, angleRad, pxUnit, sizeMode) 
   targetCtx.imageSmoothingEnabled = false;
   const wScene = spr.width * pxUnit;
   const hScene = spr.height * pxUnit;
-  targetCtx.drawImage(spr, Math.round(cx / pxUnit) * pxUnit - wScene * 0.5, Math.round(cy / pxUnit) * pxUnit - hScene * 0.5, wScene, hScene);
+  const halfX = (spr.width >> 1) * pxUnit;
+  const halfY = (spr.height >> 1) * pxUnit;
+  targetCtx.drawImage(spr, Math.round(cx / pxUnit) * pxUnit - halfX, Math.round(cy / pxUnit) * pxUnit - halfY, wScene, hScene);
+  targetCtx.imageSmoothingEnabled = prevSm;
+}
+
+const G9B_PORT_DOT_CACHE = new Map();
+function g9bDrawPortDotStamp(targetCtx, cx, cy, rPx, fillHex, centerPip, pxUnit) {
+  const rad = Math.max(1, Math.round(rPx));
+  const key = `${rad}|${fillHex}|${centerPip ? 1 : 0}`;
+  let spr = G9B_PORT_DOT_CACHE.get(key);
+  if (!spr) {
+    const dim = rad * 2 + 3;
+    const mid = rad + 1;
+    const c = document.createElement("canvas");
+    c.width = dim;
+    c.height = dim;
+    const cc = c.getContext("2d");
+    const img = cc.createImageData(dim, dim);
+    const u32 = new Uint32Array(img.data.buffer);
+    const cInk = GFX_PALETTE_U32[251];
+    const fillIdx = PALETTE.indexOf(fillHex);
+    const cFill = GFX_PALETTE_U32[fillIdx >= 0 ? fillIdx : 252];
+    const rOuter = rad + 0.45;
+    const rInner = Math.max(0.5, rad - 0.65);
+    for (let y = 0; y < dim; y++) {
+      for (let x = 0; x < dim; x++) {
+        const d = Math.hypot(x - mid, y - mid);
+        if (d <= rInner) u32[y * dim + x] = cFill;
+        else if (d <= rOuter) u32[y * dim + x] = cInk;
+      }
+    }
+    if (centerPip) u32[mid * dim + mid] = cInk;
+    cc.putImageData(img, 0, 0);
+    spr = c;
+    G9B_PORT_DOT_CACHE.set(key, spr);
+  }
+  const prevSm = targetCtx.imageSmoothingEnabled;
+  targetCtx.imageSmoothingEnabled = false;
+  const wS = spr.width * pxUnit, hS = spr.height * pxUnit;
+  const halfX = (spr.width >> 1) * pxUnit, halfY = (spr.height >> 1) * pxUnit;
+  targetCtx.drawImage(spr, Math.round(cx / pxUnit) * pxUnit - halfX, Math.round(cy / pxUnit) * pxUnit - halfY, wS, hS);
   targetCtx.imageSmoothingEnabled = prevSm;
 }
 
@@ -28323,14 +28391,18 @@ function drawMinimap() {
 
   // Ornate 2-3 px parchment & ink pixel frame around the minimap (snapped to physical pixels)
   const snapM = (v) => Math.round(v / pxUnit) * pxUnit;
-  const fx0 = snapM(mx - pad), fy0 = snapM(my - pad);
-  const fw0 = snapM(mw + pad * 2), fh0 = snapM(mh + pad * 2);
+  const mx0 = snapM(mx), my0 = snapM(my);
+  const cw = Math.max(16, Math.round(mw * vs));
+  const ch = Math.max(16, Math.round(mh * vs));
+  const mw0 = cw * pxUnit, mh0 = ch * pxUnit;
+  const fx0 = mx0 - pad, fy0 = my0 - pad;
+  const fw0 = mw0 + pad * 2, fh0 = mh0 + pad * 2;
   ctx.fillStyle = CPC.PARCHMENT;
   ctx.fillRect(fx0, fy0, fw0, fh0);
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(mx, my, mw, mh);
+  ctx.rect(mx0, my0, mw0, mh0);
   ctx.clip();
 
   const zoom = getMinimapZoomLevel();
@@ -28341,8 +28413,6 @@ function drawMinimap() {
   const useNativeBake = isCoast || zoom === "local" || !fine;
   const vc = getMinimapViewCenter(mw, mh);
   const size = { w: vc.w, h: vc.h };
-  const cw = Math.max(16, Math.round(mw * vs));
-  const ch = Math.max(16, Math.round(mh * vs));
   const qStep = cw / size.w;
   const vcQX = Math.round(vc.cx * qStep);
   const vcQY = Math.round(vc.cy * qStep);
@@ -28406,21 +28476,25 @@ function drawMinimap() {
   }
   const prevSm = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(minimapCropCanvas, mx, my, mw, mh);
+  ctx.drawImage(minimapCropCanvas, mx0, my0, mw0, mh0);
   ctx.imageSmoothingEnabled = prevSm;
 
-  // Camera viewport box in thin indigo ink (at coast zoom, hide if larger than 70% of the minimap)
+  // Camera viewport box in thin 1 px indigo ink (at coast zoom, hide if larger than 70% of the minimap)
   const mapZoom = getMapZoom();
   const camTL = minimapWorldToScreen(state.camera.x - VIEW.W / (2 * mapZoom), state.camera.y - VIEW.H / (2 * mapZoom), mx, my, mw, mh);
   const camW = (VIEW.W / mapZoom / size.w) * mw;
   const camH = (VIEW.H / mapZoom / size.h) * mh;
   if (!isCoast || (camW <= mw * 0.70 && camH <= mh * 0.70)) {
-    ctx.strokeStyle = CPC.INDIGO_INK;
-    ctx.lineWidth = Math.max(pxUnit, 0.42 * hs);
-    ctx.strokeRect(camTL.x, camTL.y, camW, camH);
+    const cx0 = snapM(camTL.x), cy0 = snapM(camTL.y);
+    const cw0 = Math.max(pxUnit * 2, snapM(camW)), ch0 = Math.max(pxUnit * 2, snapM(camH));
+    ctx.fillStyle = CPC.INDIGO_INK;
+    ctx.fillRect(cx0, cy0, cw0, pxUnit);
+    ctx.fillRect(cx0, cy0 + ch0 - pxUnit, cw0, pxUnit);
+    ctx.fillRect(cx0, cy0, pxUnit, ch0);
+    ctx.fillRect(cx0 + cw0 - pxUnit, cy0, pxUnit, ch0);
   }
 
-  // Known ports only; region/basin use crisp 2 px dots (capitals 3 px)
+  // Known ports only; region/basin use crisp 2 px dots (capitals 3 px); coast/local use pre-baked pixel disc stamps
   const isWideMm = zoom === "region" || zoom === "basin";
   const dotStroke = pxUnit;
   const baseDotR = isWideMm ? pxUnit : Math.max(pxUnit * 1.4, 1.3 * hs);
@@ -28437,8 +28511,6 @@ function drawMinimap() {
     candidates.push({ s: ps, p, imp: getPortImportance(p) });
   }
   candidates.sort((a, b) => (b.imp - a.imp) || ((b.p.size || 0) - (a.p.size || 0)));
-  ctx.strokeStyle = CPC.INK_BROWN;
-  ctx.lineWidth = dotStroke;
   for (let c = 0; c < candidates.length; c++) {
     const ps = candidates[c].s;
     const gx = Math.floor(ps.x / minGap);
@@ -28477,11 +28549,7 @@ function drawMinimap() {
       }
     } else {
       const rPort = candidates[c].imp >= 3 ? capDotR : baseDotR;
-      ctx.fillStyle = colFill;
-      ctx.beginPath();
-      ctx.arc(ps.x, ps.y, rPort, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      g9bDrawPortDotStamp(ctx, ps.x, ps.y, rPort / pxUnit, colFill, false, pxUnit);
     }
   }
 
@@ -28489,19 +28557,21 @@ function drawMinimap() {
   const roseSpr = g9bGetMiniCompassSprite(s >= 1, false);
   const prevSm2 = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(roseSpr, mx + pxUnit, my + pxUnit, roseSpr.width * pxUnit, roseSpr.height * pxUnit);
+  ctx.drawImage(roseSpr, mx0 + pxUnit, my0 + pxUnit, roseSpr.width * pxUnit, roseSpr.height * pxUnit);
   ctx.imageSmoothingEnabled = prevSm2;
 
   const zMap = t("MINIMAP_ZOOM");
   const zLabel = (zMap && zMap[zoom]) || zoom.toUpperCase();
   const zFs = 3.35;
   const zW = measureTextWidth(ctx, zLabel, zFs);
+  const zx0 = mx0 + pxUnit, zy0 = snapM(my0 + mh0 - 4.4);
+  const zw0 = Math.max(pxUnit * 6, snapM(zW + 2.2)), zh0 = Math.max(pxUnit * 4, (my0 + mh0) - zy0);
   ctx.fillStyle = CPC.PARCHMENT;
-  ctx.fillRect(mx + pxUnit, my + mh - 4.4, zW + 2.2, 4.2);
+  ctx.fillRect(zx0, zy0, zw0, zh0);
   ctx.fillStyle = CPC.SEPIA;
-  ctx.fillRect(mx + pxUnit, my + mh - 4.4, zW + 2.2, pxUnit);
-  ctx.fillRect(mx + pxUnit + zW + 2.2 - pxUnit, my + mh - 4.4, pxUnit, 4.2);
-  drawText(ctx, zLabel, mx + 1.2, my + mh - 4.1, CPC.INK_BROWN, null, zFs);
+  ctx.fillRect(zx0, zy0, zw0, pxUnit);
+  ctx.fillRect(zx0 + zw0 - pxUnit, zy0, pxUnit, zh0);
+  drawText(ctx, zLabel, mx0 + 1.2, my0 + mh0 - 4.1, CPC.INK_BROWN, null, zFs);
 
   // Player ship drawn LAST (above camera box, ports, rose & label) at its clamped minimap screen position
   const shipMm = minimapWorldToScreen(state.ship.x, state.ship.y, mx, my, mw, mh);
@@ -28509,7 +28579,7 @@ function drawMinimap() {
 
   ctx.restore();
 
-  g9bDrawOrnatePixelBorder(ctx, mx - pad, my - pad, mw + pad * 2, mh + pad * 2, pxUnit, framePx - 1, false);
+  g9bDrawOrnatePixelBorder(ctx, fx0, fy0, fw0, fh0, pxUnit, framePx - 1, false);
 }
 
 const CHART_VIEW_CX = VIEW.W * 0.5;
@@ -28623,8 +28693,61 @@ function drawChartScreen() {
     ? chartCacheCanvas
     : (freezeMode ? getChartCache() : null);
 
-  // 2) Basin portolan tier (transparent sea lets native 1 px paper show through)
-  if (cache) {
+  // 2) Basin portolan tier (transparent sea lets native 1 px paper show through; use native 1 px coast bake when downscaled < 1:1 so zero bilinear blur!)
+  if (cv.scale < fit * 2.1) {
+    let basinCan = null;
+    const ppw = ppwView;
+    const bKey = `chartfit|${cw}|${ch}|${ppw.toFixed(6)}|${Math.round(oxViewW * ppw)}|${Math.round(oyViewW * ppw)}|${terrainReadyFlag()}`;
+    basinCan = lruGet(G9B_COAST_OVERLAY_CACHE, bKey);
+    if (!basinCan) {
+      const bc = document.createElement("canvas");
+      bc.width = cw; bc.height = ch;
+      const bCtx = bc.getContext("2d");
+      const bImg = bCtx.createImageData(cw, ch);
+      const bU32 = new Uint32Array(bImg.data.buffer);
+      g9bDrawRhumbNetwork(bU32, cw, ch, oxViewW, oyViewW, ppw);
+      const geo = g9bBuildLandAndCoastRegion(cw, ch, oxViewW, oyViewW, ppw, false);
+      if (geo.hasPolys) g9bRenderPortolanRegion(bU32, cw, ch, oxViewW, oyViewW, ppw, geo, "basin");
+      const sheet = g9bGetFullSheet(cw, ch);
+      const cDark = GFX_PALETTE_U32[251], cSepia = GFX_PALETTE_U32[252], cRed = GFX_PALETTE_U32[253], cGrn = GFX_PALETTE_U32[32];
+      const hubs = g9bGetBasinRoseHubs();
+      for (let i = 0; i < hubs.length; i++) {
+        const rx = (hubs[i][0] - oxViewW) * ppw, ry = (hubs[i][1] - oyViewW) * ppw;
+        if (rx >= -48 && rx <= cw + 48 && ry >= -48 && ry <= ch + 48) {
+          g9aDrawCompassRoseTop(bU32, cw, ch, s >= 1 ? 2.6 : 1.5, sheet, null, { rx, ry, cDark, cSepia, cRed });
+        }
+      }
+      const put = (x, y, col) => {
+        const ix = Math.round(x), iy = Math.round(y);
+        if (ix >= 1 && ix < cw - 1 && iy >= 1 && iy < ch - 1) bU32[iy * cw + ix] = col;
+      };
+      const seaDecor = [
+        { kind: "ship", lon: 28.6, lat: 33.4 },
+        { kind: "ship", lon: 2.5, lat: 56.4 },
+        { kind: "monster", lon: -10.4, lat: 36.2 }
+      ];
+      for (let i = 0; i < seaDecor.length; i++) {
+        const d = seaDecor[i];
+        const wp = projectLonLat(d.lon, d.lat);
+        const sx = Math.round((wp[0] - oxViewW) * ppw), sy = Math.round((wp[1] - oyViewW) * ppw);
+        if (sx < 24 || sx >= cw - 24 || sy < 24 || sy >= ch - 24) continue;
+        if (geo.land[sy * cw + sx] || geo.dist[(sy >> 1) * geo.hw + (sx >> 1)] < 18) continue;
+        if (d.kind === "ship") g9aDrawTinyShip(put, bU32, cw, ch, sheet.mask, sheet.burn, null, sx, sy, s >= 1, cDark, cSepia, cRed);
+        else g9aDrawSeaMonster(put, sx, sy, s >= 1, cDark, cSepia, cGrn);
+      }
+      const chains = g9bBuildCoastOnlyChains(oxViewW, oyViewW, cw, ch, ppw);
+      for (let c = 0; c < chains.length; c++) {
+        const ring = chains[c];
+        for (let i = 0; i + 3 < ring.length; i += 2) {
+          g9bPlotLine(bU32, cw, ch, ring[i], ring[i + 1], ring[i + 2], ring[i + 3], cDark, false, 0);
+        }
+      }
+      bCtx.putImageData(bImg, 0, 0);
+      basinCan = bc;
+      lruSet(G9B_COAST_OVERLAY_CACHE, bKey, basinCan, 6, (_k, v) => zeroCanvasBackingStore(v));
+    }
+    ctx.drawImage(basinCan, 0, 0, VIEW.W, VIEW.H);
+  } else if (cache) {
     ctx.drawImage(
       cache,
       CHART_VIEW_CX - cv.cx * cv.scale,
@@ -28632,19 +28755,6 @@ function drawChartScreen() {
       WORLD.WIDTH * cv.scale,
       WORLD.HEIGHT * cv.scale
     );
-  }
-  // Solid 1 px ink coast at native chart resolution (the 1600 px basin cache is downscaled below 0.5x at fit)
-  if (cv.scale < fit * 2.1) {
-    const oxW = oxViewW;
-    const oyW = oyViewW;
-    const ppw = ppwView;
-    let ov = null;
-    if (freezeMode) {
-      ov = g9bGetCoastOverlay(cw, ch, oxW, oyW, ppw);
-    } else if (mAlready || (performance.now() - fStartMs) < 10.0) {
-      ov = stepG9bCoastOverlayPrebake(cw, ch, oxW, oyW, ppw, Math.max(0.5, 10.0 - (performance.now() - fStartMs)));
-    }
-    if (ov) ctx.drawImage(ov, 0, 0, VIEW.W, VIEW.H);
   }
   // 3) Detail 512x512 tiles when zoomed past ~2.1x fit (<= 1 lazy bake/frame, 150 ms crossfade)
   // Snap tile rect corners to exact physical scene pixels (1/vs) so neighbouring tiles share edges with zero 1 px gap/overlap!
@@ -28666,40 +28776,35 @@ function drawChartScreen() {
       for (let tx = tx0; tx <= tx1; tx++) {
         const entry = g9bGetDetailTile(tx, ty, true, nowMs);
         if (!entry) continue;
-        const age = nowMs - entry.bornMs;
         const px0 = Math.round((CHART_VIEW_CX + (tx * G9B_TILE_WORLD - cv.cx) * cv.scale) * vs);
         const px1 = Math.round((CHART_VIEW_CX + ((tx + 1) * G9B_TILE_WORLD - cv.cx) * cv.scale) * vs);
         const dx = px0 / vs, dw = (px1 - px0) / vs;
         const sxm = Math.max(0, px0), swm = Math.min(cw, px1) - sxm;
-        if (age < 150) {
-          ctx.save();
-          ctx.globalAlpha = Math.max(0.08, age / 150);
-          if (swm > 0 && shm > 0) ctx.drawImage(mSheets.sea, sxm, sym, swm, shm, sxm / vs, sym / vs, swm / vs, shm / vs);
-          ctx.drawImage(entry.canvas, dx, dy, dw, dh);
-          ctx.restore();
-        } else {
-          if (swm > 0 && shm > 0) ctx.drawImage(mSheets.sea, sxm, sym, swm, shm, sxm / vs, sym / vs, swm / vs, shm / vs);
-          ctx.drawImage(entry.canvas, dx, dy, dw, dh);
-        }
+        if (swm > 0 && shm > 0) ctx.drawImage(mSheets.sea, sxm, sym, swm, shm, sxm / vs, sym / vs, swm / vs, shm / vs);
+        ctx.drawImage(entry.canvas, dx, dy, dw, dh);
       }
     }
   }
-  // 4) Sparse 1 px native Bayer warm grain overlay
+  // 4) Sparse 1 px native Bayer warm grain overlay (blitted with smoothing strictly OFF)
   ctx.drawImage(mSheets.overlay, 0, 0, VIEW.W, VIEW.H);
-  ctx.imageSmoothingEnabled = prevSm;
+  const snapC = (v) => Math.round(v * vs) / vs;
 
-  // 3) Camera viewport box in thin indigo ink
+  // 3) Camera viewport box in thin 1 px indigo ink
   const mapZoom = getMapZoom();
   const camTL = chartWorldToScreen(state.camera.x - VIEW.W / (2 * mapZoom), state.camera.y - VIEW.H / (2 * mapZoom));
   const camW = (VIEW.W / mapZoom) * cv.scale;
   const camH = (VIEW.H / mapZoom) * cv.scale;
   if (camTL.x + camW > 4 && camTL.x < VIEW.W - 4 && camTL.y + camH > 12 && camTL.y < VIEW.H - 12) {
-    ctx.strokeStyle = CPC.INDIGO_INK;
-    ctx.lineWidth = Math.max(pxUnit, 0.45);
-    ctx.strokeRect(camTL.x, camTL.y, Math.max(1.6, camW), Math.max(1.2, camH));
+    const cx0 = snapC(camTL.x), cy0 = snapC(camTL.y);
+    const cw0 = Math.max(pxUnit * 2, snapC(camW)), ch0 = Math.max(pxUnit * 2, snapC(camH));
+    ctx.fillStyle = CPC.INDIGO_INK;
+    ctx.fillRect(cx0, cy0, cw0, pxUnit);
+    ctx.fillRect(cx0, cy0 + ch0 - pxUnit, cw0, pxUnit);
+    ctx.fillRect(cx0, cy0, pxUnit, ch0);
+    ctx.fillRect(cx0 + cw0 - pxUnit, cy0, pxUnit, ch0);
   }
 
-  // 4) Known ports: radius scales smoothly with zoom (zoomed out: 2.5 px regular / 4 px capitals in Fine; grows to current size zoomed in)
+  // 4) Known ports: pre-baked pixel disc stamps (zero anti-aliased arc/stroke)
   const zoomT = Math.max(0, Math.min(1, (cv.scale / fit - 1) / 3.5));
   const minRegR = s >= 1 ? (2.5 * pxUnit) : (1.5 * pxUnit);
   const minCapR = s >= 1 ? (4.0 * pxUnit) : (2.2 * pxUnit);
@@ -28732,17 +28837,8 @@ function drawChartScreen() {
     const isMajor = imp >= 3 || (p.size || 1) >= 3;
     const faction = FACTIONS[getPortFaction(p)];
     const rMark = imp >= 3 ? rCapBase : (isMajor ? rLargeBase : rRegBase);
-    ctx.fillStyle = (faction && faction.color) || CPC.SEPIA;
-    ctx.strokeStyle = CPC.INK_BROWN;
-    ctx.lineWidth = Math.max(pxUnit, 0.35 + 0.20 * zoomT);
-    ctx.beginPath();
-    ctx.arc(ps.x, ps.y, rMark, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    if (imp >= 3 && zoomT > 0.35) {
-      ctx.fillStyle = CPC.INK_BROWN;
-      ctx.fillRect(ps.x - pxUnit * 0.5, ps.y - pxUnit * 0.5, pxUnit, pxUnit);
-    }
+    const fillHex = (faction && faction.color) || CPC.SEPIA;
+    g9bDrawPortDotStamp(ctx, ps.x, ps.y, rMark / pxUnit, fillHex, imp >= 3 && zoomT > 0.35, pxUnit);
     if (!showLabels) continue;
     const label = getPortDisplayName(p, false);
     const fs = isMajor ? 4.45 : 4.05;
@@ -28771,7 +28867,7 @@ function drawChartScreen() {
   }
 
   // Aged-paper border matte so outer double rule & flourishes sit over clean margin
-  const mBand = 4.6;
+  const mBand = snapC(4.6);
   ctx.fillStyle = CPC.AGED_PAPER;
   ctx.fillRect(0, 0, VIEW.W, mBand);
   ctx.fillRect(0, VIEW.H - mBand, VIEW.W, mBand);
@@ -28779,12 +28875,13 @@ function drawChartScreen() {
   ctx.fillRect(VIEW.W - mBand, 0, mBand, VIEW.H);
 
   // 6) Ornate pixel outer frame (double rule + corner flourishes + mid-edge diamonds)
-  g9bDrawOrnatePixelBorder(ctx, 2.5, 2.5, VIEW.W - 5, VIEW.H - 5, pxUnit, s >= 1 ? 3 : 2, false);
+  const bIn = snapC(2.5);
+  g9bDrawOrnatePixelBorder(ctx, bIn, bIn, VIEW.W - bIn * 2, VIEW.H - bIn * 2, pxUnit, s >= 1 ? 3 : 2, false);
   ctx.fillStyle = PALETTE[164];
-  ctx.fillRect(VIEW.W * 0.5 - pxUnit, 2.5 + pxUnit, pxUnit * 2, pxUnit * 2);
-  ctx.fillRect(VIEW.W * 0.5 - pxUnit, VIEW.H - 2.5 - pxUnit * 3, pxUnit * 2, pxUnit * 2);
-  ctx.fillRect(2.5 + pxUnit, VIEW.H * 0.5 - pxUnit, pxUnit * 2, pxUnit * 2);
-  ctx.fillRect(VIEW.W - 2.5 - pxUnit * 3, VIEW.H * 0.5 - pxUnit, pxUnit * 2, pxUnit * 2);
+  ctx.fillRect(snapC(VIEW.W * 0.5) - pxUnit, bIn + pxUnit, pxUnit * 2, pxUnit * 2);
+  ctx.fillRect(snapC(VIEW.W * 0.5) - pxUnit, VIEW.H - bIn - pxUnit * 3, pxUnit * 2, pxUnit * 2);
+  ctx.fillRect(bIn + pxUnit, snapC(VIEW.H * 0.5) - pxUnit, pxUnit * 2, pxUnit * 2);
+  ctx.fillRect(VIEW.W - bIn - pxUnit * 3, snapC(VIEW.H * 0.5) - pxUnit, pxUnit * 2, pxUnit * 2);
 
   // 7) Title cartouche with thin double frame ("Mare Nostrum · MDC" crest + localized CHART_TITLE)
   const title = t("CHART_TITLE");
@@ -28819,25 +28916,24 @@ function drawChartScreen() {
     const boxX = VIEW.W - 28 - boxW;
     const boxY = VIEW.H - 31.5;
     g9bDrawOrnatePixelBorder(ctx, boxX, boxY, boxW, boxH, pxUnit, 1, true);
-    const bx = boxX + (boxW - barW) * 0.5;
-    const by = boxY + 2.2;
-    const barH = 2.1;
+    const bx = snapC(boxX + (boxW - barW) * 0.5);
+    const by = snapC(boxY + 2.2);
+    const segW = Math.max(pxUnit * 2, snapC(barW / 4));
+    const totW = segW * 4;
+    const barH = Math.max(pxUnit * 3, snapC(2.1));
+    ctx.fillStyle = CPC.INK_BROWN;
+    ctx.fillRect(bx - pxUnit, by - pxUnit, totW + pxUnit * 2, barH + pxUnit * 2);
     for (let k = 0; k < 4; k++) {
       ctx.fillStyle = (k & 1) === 0 ? CPC.INK_BROWN : CPC.PARCHMENT;
-      ctx.fillRect(bx + (k * barW) / 4, by, barW / 4, barH);
+      ctx.fillRect(bx + k * segW, by, segW, barH);
     }
-    ctx.strokeStyle = CPC.INK_BROWN;
-    ctx.lineWidth = pxUnit;
-    ctx.strokeRect(bx, by, barW, barH);
     drawText(ctx, lgLabel, boxX + (boxW - lgW) * 0.5, by + barH + 0.6, CPC.SEPIA, null, lgFs, true);
   }
 
   const roseSpr = g9bGetMiniCompassSprite(s >= 1, true);
-  const prevSm2 = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
   const rw = roseSpr.width * pxUnit, rh = roseSpr.height * pxUnit;
-  ctx.drawImage(roseSpr, VIEW.W - 7.5 - rw, VIEW.H - 20.5 - rh, rw, rh);
-  ctx.imageSmoothingEnabled = prevSm2;
+  ctx.drawImage(roseSpr, snapC(VIEW.W - 7.5 - rw), snapC(VIEW.H - 20.5 - rh), rw, rh);
+  ctx.imageSmoothingEnabled = prevSm;
 
   // 9) Footer legend restyled with thin double ink frame
   const knownText = t("CHART_KNOWN").replace("{n}", String(getKnownPortCount()));
@@ -30014,90 +30110,98 @@ function drawNationFlag(x, y, w, h, flag, nationId) {
   drawPeriodFlag(x, y, { nationId: nationId || "venice", w: pw, h: ph, border: false });
 }
 
+const G10B_NATION_MAP_CACHE = new Map();
 function drawNationHomeMap(rect, homes, selectedPort) {
   drawRoundedPanel(rect.x, rect.y, rect.w, rect.h, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7);
-  const inner = { x: rect.x + 3, y: rect.y + 3, w: rect.w - 6, h: rect.h - 6 };
+  const s = gfxScale();
+  const fine = s >= 1;
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const snapN = (v) => Math.round(v * vs) / vs;
+  const ix0 = snapN(rect.x + 2.5), iy0 = snapN(rect.y + 2.5);
+  const iw0 = Math.max(pxV * 12, snapN(rect.x + rect.w - 2.5) - ix0);
+  const ih0 = Math.max(pxV * 12, snapN(rect.y + rect.h - 2.5) - iy0);
+  const cw = Math.round(iw0 * vs), ch = Math.round(ih0 * vs);
 
-  ctx.save();
-  traceRoundedRect(inner.x - 1, inner.y - 1, inner.w + 2, inner.h + 2, 1.5);
-  ctx.clip();
+  const pId = selectedPort ? (selectedPort.id || "candia") : "none";
+  const key = `${pId}|${cw}|${ch}|${fine ? 1 : 0}`;
+  let spr = G10B_NATION_MAP_CACHE.get(key);
+  if (!spr) {
+    const can = document.createElement("canvas");
+    can.width = cw;
+    can.height = ch;
+    const cc = can.getContext("2d");
+    const img = cc.createImageData(cw, ch);
+    const u32 = new Uint32Array(img.data.buffer);
+    const cSea = GFX_PALETTE_U32[22];
+    const cLand = GFX_PALETTE_U32[50];
+    const cSepia = GFX_PALETTE_U32[252];
+    const cGrat = GFX_PALETTE_U32[24]; // subtle palette-pure graticule over PALETTE[22] sea & PALETTE[255] over land
+    const cGratLand = GFX_PALETTE_U32[255];
+    u32.fill(cSea);
 
-  // Sea under the local chart.
-  ctx.fillStyle = PALETTE[22];
-  ctx.fillRect(inner.x - 1, inner.y - 1, inner.w + 2, inner.h + 2);
+    if (selectedPort) {
+      const baseX = Number.isFinite(selectedPort.seaX) ? selectedPort.seaX : selectedPort.x;
+      const baseY = Number.isFinite(selectedPort.seaY) ? selectedPort.seaY : selectedPort.y;
+      const span = 1700;
+      const ppw = cw / span;
+      const oxW = baseX - (cw * 0.5) / ppw;
+      const oyW = baseY - (ch * 0.5) / ppw;
+      const geo = g9bBuildLandAndCoastRegion(cw, ch, oxW, oyW, ppw, false);
+      if (geo.hasPolys) {
+        for (let i = 0; i < cw * ch; i++) {
+          if (geo.land[i]) u32[i] = cLand;
+        }
+        const chains = g9bBuildCoastOnlyChains(oxW, oyW, cw, ch, ppw);
+        for (let c = 0; c < chains.length; c++) {
+          const ring = chains[c];
+          for (let i = 0; i + 3 < ring.length; i += 2) {
+            g9bPlotLine(u32, cw, ch, ring[i], ring[i + 1], ring[i + 2], ring[i + 3], cSepia, false, 0);
+          }
+        }
+      }
+      // Crisp dotted palette-pure graticule lines (zero globalAlpha)
+      for (let i = 1; i < 4; i++) {
+        const gx = Math.round(cw * (i / 4));
+        for (let y = 1; y < ch - 1; y += 2) {
+          u32[y * cw + gx] = (geo.hasPolys && geo.land[y * cw + gx]) ? cGratLand : cGrat;
+        }
+      }
+      for (let i = 1; i < 3; i++) {
+        const gy = Math.round(ch * (i / 3));
+        for (let x = 1; x < cw - 1; x += 2) {
+          u32[gy * cw + x] = (geo.hasPolys && geo.land[gy * cw + x]) ? cGratLand : cGrat;
+        }
+      }
+    }
+    // 1 px sepia inner frame
+    for (let x = 0; x < cw; x++) { u32[x] = cSepia; u32[(ch - 1) * cw + x] = cSepia; }
+    for (let y = 0; y < ch; y++) { u32[y * cw] = cSepia; u32[y * cw + cw - 1] = cSepia; }
+    cc.putImageData(img, 0, 0);
+    spr = can;
+    G10B_NATION_MAP_CACHE.set(key, spr);
+  }
+
+  const prevSm = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spr, ix0, iy0, iw0, ih0);
+  ctx.imageSmoothingEnabled = prevSm;
 
   if (selectedPort) {
     const baseX = Number.isFinite(selectedPort.seaX) ? selectedPort.seaX : selectedPort.x;
     const baseY = Number.isFinite(selectedPort.seaY) ? selectedPort.seaY : selectedPort.y;
-    const span = 1700;
-    const scale = inner.w / span;
-    const toX = (wx) => inner.x + inner.w * 0.5 + (wx - baseX) * scale;
-    const toY = (wy) => inner.y + inner.h * 0.5 + (wy - baseY) * scale;
-    const wxMin = baseX - inner.w * 0.5 / scale;
-    const wxMax = baseX + inner.w * 0.5 / scale;
-    const wyMin = baseY - inner.h * 0.5 / scale;
-    const wyMax = baseY + inner.h * 0.5 / scale;
-
-    // Real coastline polygons around the selected harbour, drawn like an old chart.
-    ctx.fillStyle = PALETTE[50];
-    ctx.strokeStyle = CPC.SEPIA;
-    ctx.lineWidth = 0.55;
-    ctx.lineJoin = "round";
-    for (let i = 0; i < COAST_POLYGONS.length; i++) {
-      const poly = COAST_POLYGONS[i];
-      if (poly.maxX < wxMin || poly.minX > wxMax || poly.maxY < wyMin || poly.minY > wyMax) continue;
-      const pts = poly.points;
-      if (!pts || pts.length < 2) continue;
-      ctx.beginPath();
-      ctx.moveTo(toX(pts[0][0]), toY(pts[0][1]));
-      for (let k = 1; k < pts.length; k++) ctx.lineTo(toX(pts[k][0]), toY(pts[k][1]));
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Other home harbours in view and the selected harbour marker.
+    const scale = iw0 / 1700;
+    const toX = (wx) => ix0 + iw0 * 0.5 + (wx - baseX) * scale;
+    const toY = (wy) => iy0 + ih0 * 0.5 + (wy - baseY) * scale;
     for (let i = 0; i < homes.length; i++) {
       const p = homes[i];
       const hx = toX(Number.isFinite(p.seaX) ? p.seaX : p.x);
       const hy = toY(Number.isFinite(p.seaY) ? p.seaY : p.y);
-      if (hx < inner.x || hx > inner.x + inner.w || hy < inner.y || hy > inner.y + inner.h) continue;
-      ctx.fillStyle = CPC.INK_BROWN;
-      ctx.beginPath();
-      ctx.arc(hx, hy, 0.8, 0, Math.PI * 2);
-      ctx.fill();
+      if (hx < ix0 + pxV * 3 || hx > ix0 + iw0 - pxV * 3 || hy < iy0 + pxV * 3 || hy > iy0 + ih0 - pxV * 3) continue;
+      g9bDrawPortDotStamp(ctx, hx, hy, fine ? 2 : 1, CPC.INK_BROWN, false, pxV);
     }
-    const spX = toX(baseX);
-    const spY = toY(baseY);
-    ctx.fillStyle = CPC.BRIGHT_YELLOW;
-    ctx.strokeStyle = CPC.DARK_RED;
-    ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    ctx.arc(spX, spY, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    g9bDrawPortDotStamp(ctx, toX(baseX), toY(baseY), fine ? 6 : 3, CPC.BRIGHT_YELLOW, false, pxV);
   }
-
-  // Faint old-paper graticule on top of the chart.
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.globalAlpha = 0.22;
-  ctx.lineWidth = 0.25;
-  for (let i = 1; i < 4; i++) {
-    const gx = inner.x + inner.w * (i / 4);
-    ctx.beginPath();
-    ctx.moveTo(gx, inner.y);
-    ctx.lineTo(gx, inner.y + inner.h);
-    ctx.stroke();
-  }
-  for (let i = 1; i < 3; i++) {
-    const gy = inner.y + inner.h * (i / 3);
-    ctx.beginPath();
-    ctx.moveTo(inner.x, gy);
-    ctx.lineTo(inner.x + inner.w, gy);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  ctx.restore();
 }
 
 function drawNationScreen() {
@@ -34736,8 +34840,8 @@ function drawGoodIcon(goodId, cx, cy, scaleMult = 1) {
   const fine = s >= 1;
   const spr = g10bGetGoodIconSprite(goodId, fine);
   const vs = VIEW_SCALE * s;
-  const dw = (spr.width / vs) * scaleMult;
-  const dh = (spr.height / vs) * scaleMult;
+  const dw = spr.width / vs;
+  const dh = spr.height / vs;
   const dx = Math.round((cx - dw * 0.5) * vs) / vs;
   const dy = Math.round((cy - dh * 0.5) * vs) / vs;
   const prev = ctx.imageSmoothingEnabled;
@@ -34823,13 +34927,19 @@ function drawPortScreen() {
   drawRoundedPanel(18, 12, 284, 174, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
   const arriveRem = state.portArriveAnimUntil - performance.now();
   if (arriveRem > 0) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(0.85, (arriveRem / 700) * 0.85);
-    traceRoundedRect(19.5, 13.5, 281, 171, 5.5);
-    ctx.strokeStyle = CPC.MUTED_GOLD;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
+    // Opaque palette gold border flash on port arrival (3-stage gold step fade, zero globalAlpha / AA stroke)
+    const frac = Math.min(1, arriveRem / 700);
+    const goldCol = frac > 0.62 ? PALETTE[153] : (frac > 0.30 ? PALETTE[151] : CPC.MUTED_GOLD);
+    const snapV = (v) => Math.round(v * vs) / vs;
+    const bx = snapV(19.5), by = snapV(13.5);
+    const bw = snapV(281), bh = snapV(171);
+    const th = s >= 1 ? pxV * 3 : pxV * 2;
+    const chm = s >= 1 ? pxV * 3 : pxV * 2;
+    ctx.fillStyle = goldCol;
+    ctx.fillRect(bx + chm, by, bw - chm * 2, th);
+    ctx.fillRect(bx + chm, by + bh - th, bw - chm * 2, th);
+    ctx.fillRect(bx, by + chm, th, bh - chm * 2);
+    ctx.fillRect(bx + bw - th, by + chm, th, bh - chm * 2);
   }
 
   // 1. Header: 48x32 Period Flag in thin gold frame, Port Name (italic rubric), Owner Faction & Port Size + fleuron rule
@@ -34853,17 +34963,11 @@ function drawPortScreen() {
   const vx = 28, vy = 39, vw = 264, vh = 52;
   drawRoundedPanel(vx, vy, vw, vh, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA);
 
-  ctx.save();
-  traceRoundedRect(vx + 1, vy + 1, vw - 2, vh - 2, 3.5);
-  ctx.clip();
-
   if (hideout) {
     drawHideoutCove(vx, vy, vw, vh);
   } else {
     drawG6HarbourBanner(p, vx, vy, vw, vh);
   }
-
-  ctx.restore();
 
   // 3. Description & Dossier Panel: tightened to fit the text + heading rule + compact icons row (goods produced, port size pips, faction relation bar) so there is zero empty dead space!
   drawRoundedPanel(28, 94, 264, 59, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
@@ -34936,10 +35040,12 @@ function drawPortScreen() {
     for (let k = 0; k < 3; k++) {
       const px0 = Math.round((infoX + 5.8 + k * 3.6) * vs) / vs;
       const py0 = Math.round((r2Cy - 2.1) * vs) / vs;
+      const pipW = Math.round(2.8 * vs) * pxV;
+      const pipH = Math.round(4.2 * vs) * pxV;
       ctx.fillStyle = CPC.INK_BROWN;
-      ctx.fillRect(px0, py0, 2.8, 4.2);
+      ctx.fillRect(px0, py0, pipW, pipH);
       ctx.fillStyle = k < pSize ? PALETTE[152] : CPC.PARCHMENT;
-      ctx.fillRect(px0 + pxV, py0 + pxV, 2.8 - pxV * 2, 4.2 - pxV * 2);
+      ctx.fillRect(px0 + pxV, py0 + pxV, pipW - pxV * 2, pipH - pxV * 2);
     }
     drawText(ctx, fitTextEllipsis(ctx, sizeLabel, 78, 4.7), infoX + 17.8, r2Y + 0.1, CPC.INK_BROWN, null, 4.7);
 
@@ -34976,26 +35082,31 @@ function drawPortScreen() {
 }
 
 function drawRelationBar(x, y, w, h, value, color) {
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const snapR = (v) => Math.round(v * vs) / vs;
   const v = Math.max(-100, Math.min(100, value));
-  traceRoundedRect(x, y, w, h, 2);
+  const x0 = snapR(x), y0 = snapR(y);
+  const w0 = Math.max(pxV * 6, snapR(x + w) - x0);
+  const h0 = Math.max(pxV * 4, snapR(y + h) - y0);
+  // Chamfered 1 px pixel-art bar frame (opaque PALETTE fills, zero AA stroke)
   ctx.fillStyle = CPC.AGED_PAPER;
-  ctx.fill();
-  ctx.strokeStyle = CPC.SEPIA;
-  ctx.lineWidth = 0.7;
-  ctx.stroke();
+  ctx.fillRect(x0 + pxV, y0 + pxV, w0 - pxV * 2, h0 - pxV * 2);
+  ctx.fillStyle = CPC.SEPIA;
+  ctx.fillRect(x0 + pxV, y0, w0 - pxV * 2, pxV);
+  ctx.fillRect(x0 + pxV, y0 + h0 - pxV, w0 - pxV * 2, pxV);
+  ctx.fillRect(x0, y0 + pxV, pxV, h0 - pxV * 2);
+  ctx.fillRect(x0 + w0 - pxV, y0 + pxV, pxV, h0 - pxV * 2);
 
-  const mid = x + w * 0.5;
-  const px = x + ((v + 100) / 200) * w;
+  const mid = snapR(x0 + w0 * 0.5);
+  const px = snapR(x0 + pxV + ((v + 100) / 200) * (w0 - pxV * 2));
   ctx.fillStyle = color;
-  if (px >= mid) ctx.fillRect(mid, y + 0.6, Math.max(0, px - mid), h - 1.2);
-  else ctx.fillRect(px, y + 0.6, Math.max(0, mid - px), h - 1.2);
+  if (px >= mid) ctx.fillRect(mid, y0 + pxV, Math.max(0, px - mid), h0 - pxV * 2);
+  else ctx.fillRect(px, y0 + pxV, Math.max(0, mid - px), h0 - pxV * 2);
 
-  ctx.beginPath();
-  ctx.moveTo(mid, y);
-  ctx.lineTo(mid, y + h);
-  ctx.strokeStyle = CPC.INK_BROWN;
-  ctx.lineWidth = 0.6;
-  ctx.stroke();
+  ctx.fillStyle = CPC.INK_BROWN;
+  ctx.fillRect(mid, y0, pxV, h0);
 }
 
 function drawLogScreen() {
@@ -36889,16 +37000,12 @@ function drawG8c1BattleFort(fort) {
 
   // 4) Flagstaff + animated owner period flag (or bigger clearly visible 2-frame WHITE flag at damage 3)
   if (entry.flagPos) {
-    const bx = entry.flagPos.vx;
-    const by = entry.flagPos.vy;
+    const bx = snap(entry.flagPos.vx);
+    const by = snap(entry.flagPos.vy);
     const poleH = dmg >= 3 ? 7.2 : 5.6;
-    const topY = by - poleH;
-    ctx.strokeStyle = remapPaletteHexForPhase(112, ph);
-    ctx.lineWidth = Math.max(pxV, 0.55);
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(bx, topY);
-    ctx.stroke();
+    const topY = snap(by - poleH);
+    ctx.fillStyle = remapPaletteHexForPhase(112, ph);
+    ctx.fillRect(bx, topY, pxV, Math.max(pxV, by - topY));
     const ownerMap = {
       venetian: "venice", ottoman: "ottoman", barbary: "barbary",
       northern: "dutch", iberian: "spain", maltese: "malta", greek: "maniots"
@@ -36927,17 +37034,21 @@ function drawG8c1BattleFort(fort) {
   ctx.restore();
 }
 
-// Small old-map corner ornaments in the parchment palette marking the four corners of the active arena sea rect
+// Small old-map corner ornaments in the parchment palette marking the four corners of the active arena sea rect (opaque pixel-stamped)
 function drawBattleArenaCornerOrnaments(enterHighlight = false, fort = null) {
   const s = gfxScale();
+  const fine = s >= 1;
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
+  const snapB = (v) => Math.round(v * vs) / vs;
   const ph = GFX_ACTIVE_PHASE || "day";
   const inkCol = enterHighlight ? CPC.FADED_RED : remapPaletteHexForPhase(252, ph);   // SEPIA
   const goldCol = enterHighlight ? CPC.MUTED_GOLD : remapPaletteHexForPhase(255, ph); // MUTED_GOLD
   const papCol = remapPaletteHexForPhase(249, ph);                                    // PARCHMENT
   const ageCol = remapPaletteHexForPhase(250, ph);                                    // AGED_PAPER
-  const arm = 7.5; // ~27 px subtle old-chart L-bracket arm
+  const armPx = Math.round(7.5 * vs);
+  const inOffPx = fine ? 4 : 2;
+  const inArmPx = Math.max(4, armPx - (fine ? 6 : 3));
   const sr = getBattleArenaSeaRect(fort);
   const corners = [
     [sr.x0, sr.y0,  1,  1],
@@ -36945,50 +37056,45 @@ function drawBattleArenaCornerOrnaments(enterHighlight = false, fort = null) {
     [sr.x0, sr.y1,  1, -1],
     [sr.x1, sr.y1, -1, -1]
   ];
-  ctx.save();
-  ctx.lineCap = "square";
-  ctx.lineJoin = "miter";
   for (let i = 0; i < corners.length; i++) {
-    const [cx, cy, dx, dy] = corners[i];
-    // Outer sepia chart rule + inner parallel aged-gold rule
-    ctx.strokeStyle = inkCol;
-    ctx.lineWidth = pxV * (s >= 1 ? 1.5 : 1.0);
-    ctx.beginPath();
-    ctx.moveTo(cx + dx * arm, cy);
-    ctx.lineTo(cx, cy);
-    ctx.lineTo(cx, cy + dy * arm);
-    ctx.stroke();
+    const [rawCx, rawCy, dx, dy] = corners[i];
+    const cx = snapB(rawCx), cy = snapB(rawCy);
+    const th = fine ? 2 : 1;
+    // Outer sepia chart L-bracket (pixel-aligned fillRects, zero AA stroke)
+    ctx.fillStyle = inkCol;
+    const hx0 = dx > 0 ? cx : (cx - armPx * pxV);
+    const vy0 = dy > 0 ? cy : (cy - armPx * pxV);
+    ctx.fillRect(hx0, dy > 0 ? cy : (cy - (th - 1) * pxV), armPx * pxV, th * pxV);
+    ctx.fillRect(dx > 0 ? cx : (cx - (th - 1) * pxV), vy0, th * pxV, armPx * pxV);
 
-    ctx.strokeStyle = goldCol;
-    ctx.lineWidth = pxV;
-    ctx.beginPath();
-    ctx.moveTo(cx + dx * (arm - 1.8), cy + dy * 1.1);
-    ctx.lineTo(cx + dx * 1.1, cy + dy * 1.1);
-    ctx.lineTo(cx + dx * 1.1, cy + dy * (arm - 1.8));
-    ctx.stroke();
+    // Inner parallel aged-gold L-bracket
+    ctx.fillStyle = goldCol;
+    const ix = cx + dx * inOffPx * pxV;
+    const iy = cy + dy * inOffPx * pxV;
+    ctx.fillRect(dx > 0 ? ix : (ix - (inArmPx - 1) * pxV), iy, inArmPx * pxV, pxV);
+    ctx.fillRect(ix, dy > 0 ? iy : (iy - (inArmPx - 1) * pxV), pxV, inArmPx * pxV);
 
-    // Small parchment-and-gold compass-fleuron diamond at the corner vertex + terminal finials
-    const rD = 1.45;
-    ctx.fillStyle = ageCol;
-    ctx.strokeStyle = inkCol;
-    ctx.lineWidth = pxV;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - rD);
-    ctx.lineTo(cx + rD, cy);
-    ctx.lineTo(cx, cy + rD);
-    ctx.lineTo(cx - rD, cy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Pixel-stamped compass-fleuron diamond at corner vertex (Manhattan |qx|+|qy| <= dR)
+    const dR = fine ? 5 : 3;
+    for (let qy = -dR; qy <= dR; qy++) {
+      const span = dR - Math.abs(qy);
+      const rowY = cy + qy * pxV;
+      ctx.fillStyle = inkCol;
+      ctx.fillRect(cx - span * pxV, rowY, pxV, pxV);
+      if (span > 0) ctx.fillRect(cx + span * pxV, rowY, pxV, pxV);
+      if (span > 1) {
+        ctx.fillStyle = ageCol;
+        ctx.fillRect(cx - (span - 1) * pxV, rowY, (span * 2 - 1) * pxV, pxV);
+      }
+    }
     ctx.fillStyle = papCol;
-    ctx.fillRect(cx - pxV * 0.5, cy - pxV * 0.5, pxV, pxV);
+    ctx.fillRect(cx, cy, pxV, pxV);
 
     // Tiny fleur-de-lis / scroll ticks at arm ends
     ctx.fillStyle = goldCol;
-    ctx.fillRect(cx + dx * arm - pxV, cy - pxV, pxV * 2, pxV * 2);
-    ctx.fillRect(cx - pxV, cy + dy * arm - pxV, pxV * 2, pxV * 2);
+    ctx.fillRect(cx + dx * armPx * pxV - pxV, cy - pxV, pxV * 2, pxV * 2);
+    ctx.fillRect(cx - pxV, cy + dy * armPx * pxV - pxV, pxV * 2, pxV * 2);
   }
-  ctx.restore();
 }
 
 // G5b cached pixel-art smoke cluster sprite: 3-6 merged warm-grey blobs (max ~16 px in Fine, half in Retro),
@@ -37667,14 +37773,19 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
     const staffDy = -Math.sin(angle) * (0.9 + flagW * 0.04) - (1.4 + flagH * 0.12);
     const fx = sx + staffDx;
     const fy = sy + staffDy;
-    ctx.save();
-    ctx.strokeStyle = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE);
-    ctx.lineWidth = 0.55;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(fx, fy);
-    ctx.stroke();
-    ctx.restore();
+    const sB = gfxScale();
+    const vsB = VIEW_SCALE * sB;
+    const pxVB = 1 / vsB;
+    const staffCol = remapPaletteHexForPhase(112, GFX_ACTIVE_PHASE);
+    const sxPx = Math.round(sx * vsB), syPx = Math.round(sy * vsB);
+    const fxPx = Math.round(fx * vsB), fyPx = Math.round(fy * vsB);
+    const stepsB = Math.max(1, Math.max(Math.abs(fxPx - sxPx), Math.abs(fyPx - syPx)));
+    ctx.fillStyle = staffCol;
+    for (let st = 0; st <= stepsB; st++) {
+      const lx = Math.round(sxPx + ((fxPx - sxPx) * st) / stepsB);
+      const ly = Math.round(syPx + ((fyPx - syPx) * st) / stepsB);
+      ctx.fillRect(lx * pxVB, ly * pxVB, pxVB, pxVB);
+    }
 
     const wCos = Math.cos(state.wind.angle);
     const flipLeft = wCos < 0;

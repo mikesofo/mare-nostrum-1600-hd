@@ -275,14 +275,41 @@ const CONFIG = {
         { en: "Breisach", el: "Μπράιζαχ", owner: "hre" }
       ]
     },
-    elbe: { startKm: 151, endKm: 672, stepKm: 100, offsetKm: 60, defaultOwner: "hre", riverEl: "Έλβα", riverEn: "Elbe" },
+    elbe: {
+      startKm: 151, endKm: 672, stepKm: 100, offsetKm: 60, defaultOwner: "hre", riverEl: "Έλβα", riverEn: "Elbe",
+      namesNorthToSouth: [
+        { en: "Lauenburg", el: "Λάουενμπουργκ", owner: "hre" },
+        { en: "Dömitz", el: "Ντέμιτς", owner: "hre" },
+        { en: "Tangermünde", el: "Τάνγκερμύντε", owner: "hre" },
+        { en: "Magdeburg", el: "Μαγδεβούργο", owner: "hre" },
+        { en: "Wittenberg", el: "Βίτενμπεργκ", owner: "hre" },
+        { en: "Meissen", el: "Μάισεν", owner: "hre" }
+      ]
+    },
     danube: {
       namedPorts: ["vienna", "presburgo", "komarom", "buda", "belgrado"],
       stepKm: 150,
       minGapKm: 120,
       defaultOwner: "hre",
       riverEl: "Δούναβη",
-      riverEn: "Danube"
+      riverEn: "Danube",
+      namesWestToEast: [
+        { en: "Passau", el: "Πασσάου" },
+        { en: "Aschach", el: "Άσαχ" },
+        { en: "Linz", el: "Λιντς" },
+        { en: "Stein", el: "Στάιν" },
+        { en: "Vienna", el: "Βιέννη" },
+        { en: "Pressburg", el: "Πρεσβούργο" },
+        { en: "Komárom", el: "Κόμαρομ" },
+        { en: "Buda", el: "Βούδα" },
+        { en: "Mohács", el: "Μόχατς" },
+        { en: "Belgrade", el: "Βελιγράδι" },
+        { en: "Vidin", el: "Βιδίνιο" },
+        { en: "Nikopol", el: "Νικόπολη" },
+        { en: "Rusçuk", el: "Ρούσε" },
+        { en: "Silistra", el: "Σιλίστρα" },
+        { en: "Brăila", el: "Βραΐλα" }
+      ]
     }
   },
   RIVER_BANDIT_MIN: 6,        // bandit loot range in gold
@@ -956,6 +983,7 @@ const STRINGS = {
     RIVER_TOLL_EVENT: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ: ΟΙ ΦΥΛΑΚΕΣ ΠΗΡΑΝ {gold} ΧΡΥΣΑ.",
     RIVER_TOLL_EMPTY: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ: ΑΔΕΙΟ ΠΟΥΓΚΙ, ΣΕ ΑΦΗΣΑΝ ΜΕ ΦΩΝΕΣ.",
     RIVER_TOLL_TITLE: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ",
+    RIVER_CUSTOMS_TITLE: "ΠΟΤΑΜΙΟ ΤΕΛΩΝΕΙΟ",
     RIVER_TOLL_ASK: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ: {owner} ζητά {gold} χρυσά.",
     RIVER_TOLL_PLACE: "Τελωνείο: {place}",
     RIVER_TOLL_NO_GOLD: "Δεν έχεις αρκετό χρυσό ({gold})!",
@@ -1135,7 +1163,7 @@ const STRINGS = {
     MARKET_LOCKED_CARGO: "ΚΛΕΙΔΩΜΕΝΟ: {cargo} ({units} τ.)",
     LOG_MISSION_TITLE: "ΑΠΟΣΤΟΛΗ",
     LOG_MISSION_NONE: "Καμία ενεργή αποστολή",
-    LOG_MISSION_META: "Προορισμός: {port}  ·  {days} ημ.  ·  {gold}χρ./+{rep}φ.",
+    LOG_MISSION_META: "Προορισμός: {port}  ·  {date} ({days} ημ.)  ·  {gold}χρ./+{rep}φ.",
     LOG_MISSION_OVERDUE: "ΕΚΠΡΟΘΕΣΜΗ",
     MISSION_COMPLETE_NOTICE: "Αποστολή εξετελέσθη! +{gold} χρ., +{rep} φήμη ({faction}).",
     MISSION_FAIL_LATE: "Εκπρόθεσμη αποστολή! -{rep} φήμη με {faction}.",
@@ -1143,6 +1171,15 @@ const STRINGS = {
     MISSION_FAIL_LOST_CARGO: "Χάθηκε μεγάλο μέρος του φορτίου! -{rep} φήμη με {faction}.",
     MISSION_FAIL_ABANDON: "Εγκατέλειψες την αποστολή! -{rep} φήμη με {faction}.",
     MISSION_SILVER_AMBUSH_NOTICE: "Ενέδρα κουρσάρου! Εχθρικό πλοίο κυνηγά το φορτίο ασημιού!",
+    GOV_HEADER_TITLES: {
+      candia: "ΔΟΥΚΑΣ ΤΟΥ ΧΑΝΔΑΚΑ",
+      venice: "ΠΡΟΒΛΕΠΤΗΣ",
+      ottoman: "ΣΑΝΤΖΑΚΜΠΕΗΣ",
+      spain_viceroy: "ΑΝΤΙΒΑΣΙΛΕΑΣ",
+      spain: "ΚΥΒΕΡΝΗΤΗΣ",
+      malta: "ΜΕΓΑΛΟΣ ΜΑΓΙΣΤΡΟΣ",
+      default: "ΔΙΟΙΚΗΤΗΣ"
+    },
     GOV_TITLES: {
       venice: ["Ο Προνοητής", "Ο Ρέκτορας"],
       ottoman: ["Ο Σαντζάκμπεης", "Ο Καδής"],
@@ -1150,19 +1187,19 @@ const STRINGS = {
       default: ["Ο Διοικητής", "Ο Διοικητής"]
     },
     MISSION_COURIER_VARIANTS: [
-      "{title} ζητά να παραδοθούν σφραγισμένα έγγραφα. Προορισμός: {port}.",
-      "Εμπιστευτικές διαταγές αναμένουν ασφαλή πλου. Προορισμός: {port}.",
-      "{title} εμπιστεύεται αυτόν τον φάκελο στο πλοίο σου. Προορισμός: {port}."
+      "{title} ζητά να παραδοθούν σφραγισμένα έγγραφα.",
+      "Εμπιστευτικές διαταγές αναμένουν ασφαλή πλου.",
+      "{title} εμπιστεύεται αυτόν τον φάκελο στο πλοίο σου."
     ],
     MISSION_CARGO_VARIANTS: [
-      "{title} χρειάζεται ασφαλή μεταφορά σφραγισμένου φορτίου. Προορισμός: {port}.",
-      "Κρατική αποστολή προμηθειών χωρίς καθυστέρηση. Προορισμός: {port}.",
-      "{title} ναυλώνει το αμπάρι σου για επίσημο φορτίο. Προορισμός: {port}."
+      "{title} χρειάζεται ασφαλή μεταφορά σφραγισμένου φορτίου.",
+      "Κρατική αποστολή προμηθειών χωρίς καθυστέρηση.",
+      "{title} ναυλώνει το αμπάρι σου για επίσημο φορτίο."
     ],
     MISSION_RIVER_VARIANTS: [
-      "{title} διατάσσει ποτάμια νηοπομπή για κρατικό φορτίο. Προορισμός: {port}.",
-      "Το φορτίο πρέπει να φτάσει παρά τους δασμούς και τα ρεύματα. Προορισμός: {port}.",
-      "{title} σου αναθέτει αυτή την ειδική αποστολή. Προορισμός: {port}."
+      "{title} διατάσσει ποτάμια νηοπομπή για κρατικό φορτίο.",
+      "Το φορτίο πρέπει να φτάσει παρά τους δασμούς και τα ρεύματα.",
+      "{title} σου αναθέτει αυτή την ειδική αποστολή."
     ],
     LOG_LETTER_NO_ENEMIES: "χωρίς εχθρούς τώρα",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:ΕΠΙΣΤΟΛΕΣ",
@@ -1609,6 +1646,7 @@ const STRINGS = {
     RIVER_TOLL_EVENT: "RIVER TOLL: THE WATCH TOOK {gold} GOLD TO LET YOU PASS.",
     RIVER_TOLL_EMPTY: "RIVER TOLL: AN EMPTY PURSE; THEY LET YOU PASS WITH CURSES.",
     RIVER_TOLL_TITLE: "RIVER TOLL",
+    RIVER_CUSTOMS_TITLE: "RIVER CUSTOMS",
     RIVER_TOLL_ASK: "RIVER TOLL: {owner} asks {gold} gold.",
     RIVER_TOLL_PLACE: "Toll post: {place}",
     RIVER_TOLL_NO_GOLD: "Not enough gold ({gold})!",
@@ -1788,7 +1826,7 @@ const STRINGS = {
     MARKET_LOCKED_CARGO: "LOCKED: {cargo} ({units} u.)",
     LOG_MISSION_TITLE: "MISSION",
     LOG_MISSION_NONE: "No active mission",
-    LOG_MISSION_META: "Dest: {port}  ·  {days}d left  ·  {gold}g/+{rep}rep",
+    LOG_MISSION_META: "Dest: {port}  ·  {date} ({days}d)  ·  {gold}g/+{rep}rep",
     LOG_MISSION_OVERDUE: "OVERDUE",
     MISSION_COMPLETE_NOTICE: "Mission complete! +{gold}g, +{rep} rep ({faction}).",
     MISSION_FAIL_LATE: "Mission overdue! -{rep} rep with {faction}.",
@@ -1796,6 +1834,15 @@ const STRINGS = {
     MISSION_FAIL_LOST_CARGO: "Too much mission cargo lost! -{rep} rep with {faction}.",
     MISSION_FAIL_ABANDON: "Mission abandoned! -{rep} rep with {faction}.",
     MISSION_SILVER_AMBUSH_NOTICE: "Privateer ambush! An enemy warship hunts your silver cargo!",
+    GOV_HEADER_TITLES: {
+      candia: "DUCA DI CANDIA",
+      venice: "PROVVEDITORE",
+      ottoman: "SANCAK BEY",
+      spain_viceroy: "VIRREY",
+      spain: "GOBERNADOR",
+      malta: "GRAND MASTER",
+      default: "GOVERNOR"
+    },
     GOV_TITLES: {
       venice: ["The Provveditore", "The Rettore"],
       ottoman: ["The Sancak bey", "The Kadı"],
@@ -1803,19 +1850,19 @@ const STRINGS = {
       default: ["The Governor", "The Governor"]
     },
     MISSION_COURIER_VARIANTS: [
-      "{title} needs these sealed dispatches delivered to {port}.",
-      "Urgent correspondence awaits a swift vessel to {port}.",
-      "{title} entrusts these confidential orders bound for {port}."
+      "{title} needs these sealed dispatches delivered promptly.",
+      "Urgent correspondence awaits a swift vessel.",
+      "{title} entrusts these confidential orders to your ship."
     ],
     MISSION_CARGO_VARIANTS: [
-      "{title} requires sealed state cargo carried safely to {port}.",
-      "Official supplies must reach {port} without delay.",
-      "{title} charters your hold for a sealed cargo run to {port}."
+      "{title} requires sealed state cargo carried safely.",
+      "Official supplies must be delivered without delay.",
+      "{title} charters your hold for a sealed cargo run."
     ],
     MISSION_RIVER_VARIANTS: [
-      "{title} orders a convoy of state cargo bound for {port}.",
-      "Through tolls and currents, this cargo must reach {port}.",
-      "{title} entrusts this special consignment to your hull for {port}."
+      "{title} orders a convoy of state cargo.",
+      "Through tolls and currents, this cargo must arrive safely.",
+      "{title} entrusts this special consignment to your hull."
     ],
     LOG_LETTER_NO_ENEMIES: "no enemies now",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:LETTERS",
@@ -4754,6 +4801,15 @@ function buildRiverTolls() {
           tp.bankY = tp.y;
         }
       }
+    } else if (Array.isArray(rule.namesWestToEast) && rule.namesWestToEast.length) {
+      const byWest = riverPoints.slice().sort((a, b) => a.km - b.km);
+      for (let i = 0; i < byWest.length && i < rule.namesWestToEast.length; i++) {
+        const spec = rule.namesWestToEast[i];
+        const tp = byWest[i];
+        tp.placeEl = spec.el;
+        tp.placeEn = spec.en;
+        if (spec.owner) tp.owner = spec.owner;
+      }
     }
 
     // Disambiguate any duplicate displayed names along the river
@@ -6998,7 +7054,7 @@ function worldDateToDay(year, month) {
   return 1 + (y - 1600) * CONFIG.DAYS_PER_YEAR + WORLD_MONTH_OFFSETS[m - 1];
 }
 
-function formatWorldDayDate(day) {
+function formatWorldDayDate(day, includeDay = false) {
   const d = Math.max(1, Math.floor(Number(day) || 1));
   const year = 1600 + Math.floor((d - 1) / CONFIG.DAYS_PER_YEAR);
   const dayInYear = ((d - 1) % CONFIG.DAYS_PER_YEAR);
@@ -7007,7 +7063,12 @@ function formatWorldDayDate(day) {
     if (dayInYear >= WORLD_MONTH_OFFSETS[i]) { mIdx = i; break; }
   }
   const months = t("MONTHS_SHORT") || [];
-  return `${months[mIdx] || (mIdx + 1)} ${year}`;
+  const mLabel = months[mIdx] || (mIdx + 1);
+  if (includeDay) {
+    const dayOfMonth = (dayInYear - WORLD_MONTH_OFFSETS[mIdx]) + 1;
+    return `${dayOfMonth} ${mLabel} ${year}`;
+  }
+  return `${mLabel} ${year}`;
 }
 
 function getWorldNewsFactionShort(id) {
@@ -15078,6 +15139,22 @@ function getMissionTitleText(m) {
   if (!m) return "";
   if (m.titleKey && STRINGS[state.lang][m.titleKey]) return t(m.titleKey);
   return m.type === "cargo" ? t("GOV_MISSION_TITLE_CARGO") : t("GOV_MISSION_TITLE_COURIER");
+}
+
+function getGovernorHeaderTitle(port, factionId) {
+  const map = t("GOV_HEADER_TITLES") || {};
+  const fac = factionId || (port ? getPortFaction(port) : "");
+  const pid = port ? port.id : "";
+  if (pid === "candia") return map.candia || t("GOV_TITLE");
+  if (pid === "malta") return map.malta || t("GOV_TITLE");
+  if (fac === "venice") return map.venice || t("GOV_TITLE");
+  if (fac === "ottoman") return map.ottoman || t("GOV_TITLE");
+  if (fac === "spain") {
+    return (pid === "napoli_city" || pid === "palermo")
+      ? (map.spain_viceroy || map.spain || t("GOV_TITLE"))
+      : (map.spain || t("GOV_TITLE"));
+  }
+  return map.default || t("GOV_TITLE");
 }
 
 function getGovernorTitleText(factionId, variant = 0) {
@@ -34009,14 +34086,21 @@ function drawHUDUncached() {
   if (state.mission && state.mission.status === "ACTIVE") {
     const mp = PORTS.find((p) => p.id === state.mission.toPort);
     const destName = mp ? getPortDisplayName(mp, false) : String(state.mission.toPort || "");
-    const mDate = formatWorldDayDate(state.mission.deadlineDay);
+    const mDate = formatWorldDayDate(state.mission.deadlineDay, true);
     const mMsg = t("HUD_MISSION").replace("{port}", destName).replace("{date}", mDate);
     const overdue = state.day > state.mission.deadlineDay;
     const mY = warnMsg ? (warnY + warnH + Math.max(1.5, 2.5 * hs)) : warnY;
-    const mW = Math.min(maxHudW, Math.ceil(icW + icGap + measureTextWidth(ctx, mMsg, fSub) + padX * 2));
+    let fMiss = fSub;
+    const measureMiss = (fs) => padX * 2 + icW + icGap + measureTextWidth(ctx, mMsg, fs);
+    let rawMissW = measureMiss(fMiss);
+    if (rawMissW > maxHudW) {
+      fMiss = Math.max(3.6, fMiss * ((maxHudW - padX * 2 - icW - icGap) / Math.max(20, rawMissW - padX * 2 - icW - icGap)));
+      rawMissW = measureMiss(fMiss);
+    }
+    const mW = Math.min(maxHudW, Math.ceil(rawMissW));
     drawRoundedPanel(3, mY, mW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, overdue ? CPC.FADED_RED : CPC.MUTED_GOLD, hs);
     drawUiIcon("compass", 3 + padX + icW * 0.5, mY + warnH * 0.5, icMult);
-    drawText(ctx, fitTextEllipsis(ctx, mMsg, mW - padX * 2 - icW - icGap, fSub), 3 + padX + icW + icGap, mY + (warnH - fSub) * 0.5 - 0.35, overdue ? CPC.FADED_RED : CPC.INK_BROWN, null, fSub);
+    drawText(ctx, fitTextEllipsis(ctx, mMsg, mW - padX * 2 - icW - icGap, fMiss), 3 + padX + icW + icGap, mY + (warnH - fMiss) * 0.5 - 0.35, overdue ? CPC.FADED_RED : CPC.INK_BROWN, null, fMiss);
   }
 
   // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
@@ -40158,8 +40242,15 @@ function drawGovernorScreen() {
   drawGoldFlagFrame(28, 20.0, fW, fH);
   drawPeriodFlag(28, 20.0, { port: p, w: 48, h: 32, border: false });
   const hdrX = 28 + fW + 4.0;
-  const hdrTitle = fitTextEllipsis(ctx, `${t("GOV_TITLE")} — ${getPortDisplayName(p, true)}`, 290 - hdrX, 8.2, true);
-  drawText(ctx, hdrTitle, hdrX, 17.5, CPC.FADED_RED, null, 8.2, true);
+  const hdrMaxW = 290 - hdrX;
+  const rawHdrTitle = `${getGovernorHeaderTitle(p, fac)} — ${getPortDisplayName(p, true)}`;
+  let hdrFont = 8.2;
+  const hdrW = measureTextWidth(ctx, rawHdrTitle, hdrFont, true);
+  if (hdrW > hdrMaxW && hdrW > 0) {
+    hdrFont = Math.max(5.2, hdrFont * (hdrMaxW / hdrW));
+  }
+  const hdrTitle = fitTextEllipsis(ctx, rawHdrTitle, hdrMaxW, hdrFont, true);
+  drawText(ctx, hdrTitle, hdrX, 17.5 + (8.2 - hdrFont) * 0.45, CPC.FADED_RED, null, hdrFont, true);
   drawText(ctx, fitTextEllipsis(ctx, `${t("OWNER")}: ${facName}`, 290 - hdrX, 5.5), hdrX, 28.0, CPC.INK_BROWN, null, 5.5);
   drawHeadingRule(28, 37.5, 264, CPC.SEPIA);
 
@@ -40250,7 +40341,7 @@ function drawGovernorScreen() {
       const am = mOffer.mission;
       const toP = PORTS.find((q) => q.id === am.toPort);
       const destName = toP ? getPortDisplayName(toP, false) : String(am.toPort || "");
-      const msg = t("GOV_MISSION_ACTIVE").replace("{port}", destName).replace("{date}", formatWorldDayDate(am.deadlineDay));
+      const msg = t("GOV_MISSION_ACTIVE").replace("{port}", destName).replace("{date}", formatWorldDayDate(am.deadlineDay, true));
       drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(am), 252, 5.6, true), 34, 107.0, CPC.FADED_RED, null, 5.6, true);
       drawWrappedText(ctx, msg, 34, 115.5, 252, 6.8, CPC.INK_BROWN, null, 5.1);
     } else if (mOffer.state === "LOW_REL") {
@@ -40266,7 +40357,7 @@ function drawGovernorScreen() {
       const mo = mOffer.offer;
       const toP = PORTS.find((q) => q.id === mo.toPort);
       const destName = toP ? getPortDisplayName(toP, false) : String(mo.toPort || "");
-      const dlDate = formatWorldDayDate(state.day + mo.deadlineDays);
+      const dlDate = formatWorldDayDate(state.day + mo.deadlineDays, true);
       drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(mo), 252, 5.6, true), 34, 105.6, CPC.FADED_RED, null, 5.6, true);
       drawWrappedText(ctx, getMissionFlavorText(mo), 34, 113.0, 252, 5.7, CPC.INK_BROWN, null, 4.7);
       const destLine = t("GOV_MISSION_DEST_LINE")
@@ -40610,6 +40701,7 @@ function drawLogScreen() {
       drawText(ctx, fitTextEllipsis(ctx, titleLine, mMaxW, fSmall - 0.2, true), 30, missionBoxY + 2.4, CPC.FADED_RED, null, fSmall - 0.2, true);
       let metaLine = t("LOG_MISSION_META")
         .replace("{port}", destName)
+        .replace("{date}", formatWorldDayDate(m.deadlineDay, true))
         .replace("{days}", daysTxt)
         .replace("{gold}", String(m.reward.gold))
         .replace("{rep}", String(m.reward.rep));
@@ -41354,10 +41446,11 @@ function drawTollModal() {
   const tm = state.tollModal;
   if (!tm) return;
   const isSound = tm.kind === "sound";
+  const isOttomanCustoms = !isSound && tm.owner === "ottoman";
   const px = isSound ? 56 : 40, py = 52, pw = isSound ? 208 : 240, ph = 86;
   drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
-  const titleStr = t(isSound ? "SOUND_TOLL_TITLE" : "RIVER_TOLL_TITLE");
+  const titleStr = t(isSound ? "SOUND_TOLL_TITLE" : (isOttomanCustoms ? "RIVER_CUSTOMS_TITLE" : "RIVER_TOLL_TITLE"));
   drawUiIcon("coin", px + 11, py + 11.2, 0.9);
   const titleW = measureTextWidth(ctx, titleStr, 7.2, true);
   drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.2, true);

@@ -606,7 +606,7 @@ const CONFIG = {
 
   // Sieges & port capture (Step 7C)
   SIEGE_LOCKED_PORTS: [
-    "venezia", "constantinople", "siviglia", "lisbona", "napoli", "napoli_city",
+    "venezia", "constantinople", "siviglia", "lisbona", "napoli_city",
     "parigi", "londra", "amsterdam", "copenaghen", "stoccolma", "lubecca", "danzica",
     "vienna", "praga", "varsavia", "roma", "firenze", "cairo", "edirne",
     "malta", "tunis", "algeri", "genova", "livorno", "ragusa", "sich"
@@ -633,7 +633,7 @@ const CONFIG = {
   SIEGE_FORTRESS_MALUS: 0.20,
   SIEGE_FORTRESSES: [
     "candia", "corfu", "zara", "cattaro", "famagosta", "dover", "plymouth",
-    "orano", "mers_el_kebir", "ceuta", "malvasia", "napoli_romania", "valletta", "gozo"
+    "orano", "mers_el_kebir", "ceuta", "malvasia", "napoli", "valletta", "gozo"
   ],
   SIEGE_MAX_CAPTURES_PER_PAIR: 2,
   // War pairs allowed to besiege & capture ports; target town lon/lat must lie in a box.
@@ -649,8 +649,8 @@ const CONFIG = {
     "barbary|spain": [[-6, 35, 11, 39.5]],
     "barbary|malta": [[14, 35.9, 14.6, 36.1]],
     "dutch|spain": [[2.5, 50.5, 6.5, 53]],
-    "england|spain": [[-10.5, 50, 2, 52.5]],
-    "france|spain": [[-2, 42, 4, 43.6], [2, 50, 3.5, 51.2]],
+    "england|spain": [[-10.5, 51.3, -6.0, 52.5]],
+    "france|spain": [[-2.0, 43.2, -1.3, 43.6], [2, 50, 3.5, 51.2]],
     "france|savoy": [[5.5, 43.6, 8, 46.5]],
     "poland|sweden": [[20, 54.5, 29, 60]],
     "denmark|sweden": [[10.5, 55.3, 19, 59.5]],
@@ -2366,7 +2366,7 @@ const LARGE_PORT_IDS = {
 // G4a: Fortified capitals and major seats (drawn with walls and castle/citadel)
 const CAPITAL_PORT_IDS = {
   venezia: 1, candia: 1, constantinople: 1, algeri: 1, tunis: 1, cairo: 1, alessandria: 1,
-  rodi: 1, amsterdam: 1, londra: 1, parigi: 1, siviglia: 1, lisbona: 1, napoli: 1,
+  rodi: 1, amsterdam: 1, londra: 1, parigi: 1, siviglia: 1, lisbona: 1,
   napoli_city: 1, genova: 1, roma: 1, firenze: 1, malta: 1, copenaghen: 1, stoccolma: 1,
   danzica: 1, amburgo: 1, anversa: 1, vienna: 1, praga: 1, buda: 1, ragusa: 1,
   palermo: 1, barcellona: 1
@@ -22698,28 +22698,42 @@ function drawPorts() {
   ctx.restore();
 }
 
-function drawMiniCrossedSwords(cx, cy, pxUnit, r = 3) {
+function drawMiniCrossedSwords(cx, cy, pxUnit, r = 3, haloCol = null) {
   const sx = Math.round(cx / pxUnit) * pxUnit;
   const sy = Math.round(cy / pxUnit) * pxUnit;
+  // Optional bright outer halo so small marks pop over stippled coastlines on the Europe chart
+  if (haloCol) {
+    ctx.fillStyle = haloCol;
+    for (let k = -r; k <= r; k++) {
+      ctx.fillRect(sx + (k - 2) * pxUnit, sy + (k - 1) * pxUnit, pxUnit * 5, pxUnit * 3);
+      ctx.fillRect(sx + (k - 2) * pxUnit, sy - (k + 1) * pxUnit, pxUnit * 5, pxUnit * 3);
+    }
+  }
   // Dark ink outline around both blades for contrast on parchment sea & tan land
-  ctx.fillStyle = PALETTE[112];
+  ctx.fillStyle = PALETTE[216];
   for (let k = -r; k <= r; k++) {
     ctx.fillRect(sx + (k - 1) * pxUnit, sy + k * pxUnit, pxUnit * 3, pxUnit);
     ctx.fillRect(sx + (k - 1) * pxUnit, sy - k * pxUnit, pxUnit * 3, pxUnit);
     ctx.fillRect(sx + k * pxUnit, sy + (k - 1) * pxUnit, pxUnit, pxUnit * 3);
     ctx.fillRect(sx + k * pxUnit, sy - (k + 1) * pxUnit, pxUnit, pxUnit * 3);
   }
-  // Pale steel blades
+  // Pale steel blades with bright edge glint
   ctx.fillStyle = PALETTE[234];
   for (let k = -r; k <= r; k++) {
     ctx.fillRect(sx + k * pxUnit, sy + k * pxUnit, pxUnit, pxUnit);
     ctx.fillRect(sx + k * pxUnit, sy - k * pxUnit, pxUnit, pxUnit);
   }
+  ctx.fillStyle = PALETTE[14];
+  ctx.fillRect(sx, sy, pxUnit, pxUnit);
+  ctx.fillRect(sx - r * pxUnit, sy - r * pxUnit, pxUnit, pxUnit);
+  ctx.fillRect(sx + r * pxUnit, sy - r * pxUnit, pxUnit, pxUnit);
   // Crimson crossguards & gold pommels
   const g = Math.max(1, r - 1);
   ctx.fillStyle = PALETTE[164];
-  ctx.fillRect(sx - g * pxUnit, sy + (g - 1) * pxUnit, pxUnit * 2, pxUnit);
-  ctx.fillRect(sx + (g - 1) * pxUnit, sy + (g - 1) * pxUnit, pxUnit * 2, pxUnit);
+  ctx.fillRect(sx - (g + 1) * pxUnit, sy + (g - 1) * pxUnit, pxUnit * 3, pxUnit);
+  ctx.fillRect(sx + (g - 1) * pxUnit, sy + (g - 1) * pxUnit, pxUnit * 3, pxUnit);
+  ctx.fillRect(sx - (g - 1) * pxUnit, sy + g * pxUnit, pxUnit, pxUnit);
+  ctx.fillRect(sx + (g - 1) * pxUnit, sy + g * pxUnit, pxUnit, pxUnit);
   ctx.fillStyle = PALETTE[151];
   ctx.fillRect(sx - r * pxUnit, sy + r * pxUnit, pxUnit, pxUnit);
   ctx.fillRect(sx + r * pxUnit, sy + r * pxUnit, pxUnit, pxUnit);
@@ -22731,90 +22745,122 @@ function drawSiegeMarker(tx, ty, fine, now) {
   const pxV = 1 / vs;
   const snapR = (v) => Math.round(v * vs) / vs;
   const step = pxV;
-  // Camp base positioned beside the town flank so buildings & port flag stay unobstructed (14x14 Fine, 8x8 Retro)
-  const cx = snapR(tx + (fine ? 7.4 : 7.6));
-  const cy = snapR(ty + 0.5);
-  const put = (dx, dy, w, h, col) => {
-    ctx.fillStyle = col;
+  const phase = (typeof GFX_ACTIVE_PHASE !== "undefined" && GFX_ACTIVE_PHASE) || "day";
+  const pCol = (idx) => (phase === "day" ? PALETTE[idx] : remapPaletteHexForPhase(idx, phase));
+  // Camp positioned beside the town flank (~24 px wide in Fine, ~13 px wide in Retro)
+  const cx = snapR(tx + (fine ? 8.8 : 9.0));
+  const cy = snapR(ty + 0.6);
+  const put = (dx, dy, w, h, colIdx) => {
+    ctx.fillStyle = pCol(colIdx);
     ctx.fillRect(cx + dx * step, cy + dy * step, w * step, h * step);
   };
   const wDir = Math.cos(state.wind.angle) >= 0 ? 1 : -1;
-  const phase = Math.floor(now * 1.2) % 4;
+  const driftT = now * 0.9;
 
-  // Slowly drifting grey smoke column rising cleanly above the camp & crossed swords
-  const smX = cx - (fine ? 2 : 1) * step;
-  const smY = cy - (fine ? 6 : 4) * step;
+  // Darker grey smoke column 2-3x taller than the camp, drifting slowly downwind
+  const smX = cx - (fine ? 1 : 0) * step;
+  const smY = cy - (fine ? 9 : 5) * step;
+  // Campfire glow at smoke base
   ctx.fillStyle = PALETTE[194];
+  ctx.fillRect(smX - (fine ? step : 0), smY + step, step * (fine ? 3 : 2), step);
+  ctx.fillStyle = PALETTE[152];
   ctx.fillRect(smX, smY, step * (fine ? 2 : 1), step);
-  const driftPx = wDir * (phase === 3 ? 2 : (phase >= 1 ? 1 : 0));
+
   const puffs = fine
     ? [
-        { dy: 5, dx: 0, w: 3, h: 2, col: PALETTE[244] },
-        { dy: 8, dx: driftPx, w: 4, h: 2, col: PALETTE[245] },
-        { dy: 11, dx: driftPx + wDir, w: 4, h: 2, col: PALETTE[246] },
-        { dy: 14, dx: driftPx + wDir * 2, w: 3, h: 2, col: PALETTE[247] },
-        { dy: 17, dx: driftPx + wDir * 2, w: 2, h: 1, col: PALETTE[248] }
+        { dy: 3,  spd: 0.3, w: 3, h: 2, out: 237, col: 239 },
+        { dy: 7,  spd: 0.7, w: 4, h: 3, out: 238, col: 240 },
+        { dy: 11, spd: 1.2, w: 5, h: 3, out: 238, col: 241 },
+        { dy: 15, spd: 1.7, w: 5, h: 3, out: 239, col: 242 },
+        { dy: 20, spd: 2.3, w: 6, h: 3, out: 240, col: 243 },
+        { dy: 24, spd: 3.0, w: 5, h: 3, out: 241, col: 244 },
+        { dy: 28, spd: 3.8, w: 4, h: 2, out: 241, col: 245 }
       ]
     : [
-        { dy: 3, dx: 0, w: 2, h: 1, col: PALETTE[244] },
-        { dy: 5, dx: driftPx, w: 2, h: 2, col: PALETTE[246] },
-        { dy: 7, dx: driftPx + wDir, w: 2, h: 1, col: PALETTE[248] }
+        { dy: 2,  spd: 0.4, w: 2, h: 2, out: 237, col: 240 },
+        { dy: 5,  spd: 1.0, w: 3, h: 2, out: 238, col: 241 },
+        { dy: 9,  spd: 1.7, w: 3, h: 2, out: 239, col: 242 },
+        { dy: 12, spd: 2.4, w: 3, h: 2, out: 240, col: 243 },
+        { dy: 15, spd: 3.1, w: 2, h: 1, out: 241, col: 244 }
       ];
   for (let i = 0; i < puffs.length; i++) {
     const pf = puffs[i];
-    const px0 = smX + pf.dx * step;
-    const py0 = smY - (pf.dy + (phase & 1)) * step;
-    ctx.fillStyle = PALETTE[240];
-    ctx.fillRect(px0 - step, py0, (pf.w + 2) * step, pf.h * step);
-    ctx.fillStyle = pf.col;
+    const bob = Math.round((Math.sin(driftT * 1.4 + i * 0.9) + 1) * 0.5);
+    const sway = Math.round(pf.spd + Math.sin(driftT + i * 0.7) * 0.8);
+    const px0 = smX + wDir * sway * step - Math.floor(pf.w * 0.5) * step;
+    const py0 = smY - (pf.dy + bob) * step;
+    ctx.fillStyle = pCol(pf.out);
+    ctx.fillRect(px0 - step, py0 - step, (pf.w + 2) * step, (pf.h + 2) * step);
+    ctx.fillStyle = pCol(pf.col);
     ctx.fillRect(px0, py0, pf.w * step, pf.h * step);
   }
 
   if (fine) {
-    // 14x14 Fine pixel siege camp: two peaked canvas tents + crimson pennants + crossed swords
-    put(-7, 0, 14, 1, PALETTE[112]); // camp ground outline
-    // Left tent (-7..-1, -5..0)
-    put(-7, -2, 7, 2, PALETTE[112]);
-    put(-6, -3, 5, 1, PALETTE[112]);
-    put(-5, -4, 3, 1, PALETTE[112]);
-    put(-4, -5, 1, 1, PALETTE[112]);
-    put(-6, -2, 2, 2, PALETTE[249]);
-    put(-5, -3, 1, 1, PALETTE[249]);
-    put(-4, -4, 1, 1, PALETTE[249]);
-    put(-2, -2, 1, 2, PALETTE[250]);
-    put(-3, -3, 1, 1, PALETTE[250]);
-    put(-4, -2, 2, 2, PALETTE[112]); // dark doorway
-    put(-4, -6, 1, 1, PALETTE[164]); // crimson roof pennant
+    // 24 px Fine pixel siege camp: two peaked canvas tents + crimson pennants + crossed swords
+    put(-12, 0, 24, 1, 112); // camp ground line
+    // Left soldier tent (-12..-2, -8..0)
+    put(-12, -4, 10, 4, 112);
+    put(-11, -5, 8, 1, 112);
+    put(-10, -6, 6, 1, 112);
+    put(-9, -7, 4, 1, 112);
+    put(-8, -8, 2, 1, 112);
+    put(-11, -4, 4, 4, 249);
+    put(-10, -5, 3, 1, 249);
+    put(-9, -6, 2, 1, 249);
+    put(-8, -7, 1, 1, 249);
+    put(-7, -4, 4, 4, 250);
+    put(-7, -5, 3, 1, 250);
+    put(-7, -6, 2, 1, 250);
+    put(-8, -3, 2, 3, 112); // dark tent entrance
+    put(-8, -10, 1, 2, 112); // flagpole
+    put(-7, -10, 2, 1, 164); // crimson pennant
 
-    // Right commander pavilion (0..+6, -6..0)
-    put(0, -3, 7, 3, PALETTE[112]);
-    put(1, -4, 5, 1, PALETTE[112]);
-    put(2, -5, 3, 1, PALETTE[112]);
-    put(3, -6, 1, 1, PALETTE[112]);
-    put(1, -3, 2, 3, PALETTE[75]);
-    put(2, -4, 1, 1, PALETTE[249]);
-    put(3, -5, 1, 1, PALETTE[249]);
-    put(4, -3, 2, 3, PALETTE[250]);
-    put(4, -4, 1, 1, PALETTE[250]);
-    put(3, -2, 1, 2, PALETTE[112]); // dark doorway
-    put(3, -7, 1, 1, PALETTE[112]); // pennant pole
-    put(4, -8, 2, 1, PALETTE[164]); // crimson pennant
-    put(4, -7, 1, 1, PALETTE[253]);
+    // Right commander pavilion (0..+11, -10..0)
+    put(0, -5, 12, 5, 112);
+    put(1, -6, 10, 1, 112);
+    put(2, -7, 8, 1, 112);
+    put(3, -8, 6, 1, 112);
+    put(4, -9, 4, 1, 112);
+    put(5, -10, 2, 1, 112);
+    put(1, -5, 4, 5, 75);
+    put(2, -6, 3, 1, 249);
+    put(3, -7, 2, 1, 249);
+    put(4, -8, 1, 1, 249);
+    put(5, -9, 1, 1, 249);
+    put(6, -5, 5, 5, 250);
+    put(6, -6, 4, 1, 250);
+    put(6, -7, 3, 1, 250);
+    put(6, -8, 2, 1, 250);
+    put(6, -9, 1, 1, 250);
+    put(3, -5, 1, 5, 164); // crimson pavilion stripe
+    put(8, -5, 1, 5, 164);
+    put(5, -3, 2, 3, 112); // dark doorway
+    put(5, -13, 1, 3, 112); // flagpole
+    put(6, -13, 3, 2, 164); // crimson banner
+    put(6, -12, 2, 1, 253);
 
-    // Crossed swords centered right above the two tents (spans dy -13..-5 -> 14x14 icon)
-    drawMiniCrossedSwords(cx - step * 0.5, cy - step * 9, step, 4);
+    // Crossed swords centered cleanly above the camp (13x13 px)
+    drawMiniCrossedSwords(cx, cy - step * 16, step, 5);
   } else {
-    // 8x8 Retro pixel siege camp: two small tents + crossed swords
-    put(-4, 0, 8, 1, PALETTE[112]);
-    put(-4, -2, 4, 2, PALETTE[112]);
-    put(-3, -3, 2, 1, PALETTE[112]);
-    put(-3, -2, 2, 2, PALETTE[249]);
-    put(-2, -3, 1, 1, PALETTE[164]);
-    put(0, -2, 4, 2, PALETTE[112]);
-    put(1, -3, 2, 1, PALETTE[112]);
-    put(1, -2, 2, 2, PALETTE[75]);
-    put(2, -3, 1, 1, PALETTE[164]);
-    drawMiniCrossedSwords(cx, cy - step * 5, step, 2);
+    // 13 px Retro pixel siege camp: two tents + crimson pennants + crossed swords
+    put(-6, 0, 13, 1, 112);
+    // Left tent (-6..-1, -4..0)
+    put(-6, -3, 6, 3, 112);
+    put(-5, -4, 4, 1, 112);
+    put(-5, -3, 2, 3, 249);
+    put(-3, -3, 2, 3, 250);
+    put(-4, -2, 1, 2, 112);
+    put(-4, -5, 2, 1, 164);
+    // Right pavilion (1..6, -5..0)
+    put(1, -4, 6, 4, 112);
+    put(2, -5, 4, 1, 112);
+    put(2, -4, 2, 4, 75);
+    put(4, -4, 2, 4, 250);
+    put(3, -2, 1, 2, 112);
+    put(3, -6, 1, 1, 112);
+    put(4, -6, 2, 1, 164);
+    // Crossed swords (9x9 Retro px)
+    drawMiniCrossedSwords(cx, cy - step * 9, step, 3);
   }
 }
 
@@ -31339,7 +31385,7 @@ function drawMinimap() {
 
   // Small crossed-swords mark on the minimap for every active siege
   if (Array.isArray(state.sieges) && state.sieges.length) {
-    const sr = s >= 1 ? 3 : 2;
+    const sr = s >= 1 ? 4 : 2;
     for (let si = 0; si < state.sieges.length; si++) {
       const sg = state.sieges[si];
       if (!sg) continue;
@@ -31636,7 +31682,7 @@ function drawChartScreen() {
 
   // Small crossed-swords mark on the portolan chart for every active siege
   if (Array.isArray(state.sieges) && state.sieges.length) {
-    const sr = s >= 1 ? 4 : 3;
+    const sr = s >= 1 ? 4 : 2;
     for (let si = 0; si < state.sieges.length; si++) {
       const sg = state.sieges[si];
       if (!sg) continue;
@@ -31644,7 +31690,7 @@ function drawChartScreen() {
       if (!sp) continue;
       const ss = chartWorldToScreen(sp.x, sp.y);
       if (ss.x < 4 || ss.x > VIEW.W - 4 || ss.y < 12 || ss.y > VIEW.H - 12) continue;
-      drawMiniCrossedSwords(ss.x, ss.y, pxUnit, sr);
+      drawMiniCrossedSwords(ss.x, ss.y - pxUnit * (s >= 1 ? 5 : 3), pxUnit, sr, PALETTE[249]);
     }
   }
 

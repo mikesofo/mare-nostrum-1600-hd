@@ -963,6 +963,26 @@ const CONFIG = {
     "denmark|sweden": 3, "poland|sweden": 3, "denmark|hansa": 2, "hansa|sweden": 1,
     "dutch|hansa": 1, "denmark|dutch": 1,
     "poland|prussia": 1, "hre|poland": 1, "crimea|poland": 2, "cossacks|poland": 1, "cossacks|crimea": 2
+  },
+
+  // City population keyframes (thousands by year; 1600 value comes from POP1600 when present)
+  POP_KEYS: {
+    smyrna:      { 1600: 5,   1640: 38,  1660: 65 },
+    amsterdam:   { 1600: 48,  1650: 165 },
+    londra:      { 1600: 187, 1650: 410 },
+    parigi:      { 1600: 245, 1650: 455 },
+    lisbona:     { 1600: 100, 1650: 170 },
+    rouen:       { 1600: 65,  1610: 69,  1648: 89 },
+    anversa:     { 1600: 47,  1612: 54,  1620: 66,  1640: 54 },
+    livorno:     { 1600: 4,   1650: 12 },
+    marsiglia:   { 1600: 38,  1650: 66 },
+    genova:      { 1600: 63,  1650: 90,  1656: 90,  1658: 45 },
+    algeri:      { 1600: 75,  1620: 100 },
+    siviglia:    { 1600: 126, 1648: 126, 1650: 60 },
+    napoli_city: { 1600: 240, 1630: 300, 1656: 365, 1657: 140, 1688: 187 },
+    venezia:     { 1600: 151, 1624: 142, 1633: 102, 1650: 134 },
+    palermo:     { 1600: 105, 1650: 129 },
+    valencia:    { 1600: 65,  1650: 52 }
   }
 };
 
@@ -1134,6 +1154,7 @@ const STRINGS = {
     PAUSED_TITLE: "ΠΑΥΣΗ ΠΛΟΥ",
     PAUSED_HINT: "ΠΑΤΗΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
     PORT_SIZES: ["", "ΜΙΚΡΟ ΛΙΜΑΝΙ", "ΜΕΣΑΙΟ ΛΙΜΑΝΙ", "ΜΕΓΑΛΟ ΛΙΜΑΝΙ"],
+    PORT_POPULATION: "Πληθυσμός: {pop}",
     BTN_MARKET: "ΑΓΟΡΑ",
     BTN_SHIPYARD: "ΝΑΥΠΗΓΕΙΟ",
     BTN_TAVERN: "ΤΑΒΕΡΝΑ",
@@ -1833,6 +1854,7 @@ const STRINGS = {
     PAUSED_TITLE: "VOYAGE PAUSED",
     PAUSED_HINT: "PRESS P OR ESC TO RESUME",
     PORT_SIZES: ["", "SMALL PORT", "MEDIUM PORT", "LARGE PORT"],
+    PORT_POPULATION: "Population: {pop}",
     BTN_MARKET: "MARKET",
     BTN_SHIPYARD: "SHIPYARD",
     BTN_TAVERN: "TAVERN",
@@ -2929,6 +2951,88 @@ function initPop1600Table() {
 function getPortPop1600(port) {
   if (!port) return 0;
   return POP1600[port.id] || 0;
+}
+
+const POP_KEYS_TABLE = Object.create(null);
+const MISSING_POP_KEY_IDS = [];
+
+function initPopKeysTable() {
+  const byId = Object.create(null);
+  for (let i = 0; i < PORTS.length; i++) byId[PORTS[i].id] = PORTS[i];
+  const raw = CONFIG.POP_KEYS || {};
+  for (const id in raw) {
+    if (!byId[id]) {
+      console.warn("[POP_KEYS] port id not found in PORTS:", id);
+      MISSING_POP_KEY_IDS.push(id);
+      continue;
+    }
+    const entry = raw[id] || {};
+    const frames = [];
+    const base1600 = POP1600[id];
+    const hasBase1600 = Number.isFinite(Number(base1600)) && Number(base1600) > 0;
+    for (const yStr in entry) {
+      const yr = Number(yStr);
+      const val = Number(entry[yStr]);
+      if (!Number.isFinite(yr) || !Number.isFinite(val)) continue;
+      frames.push({ year: yr, pop: (yr === 1600 && hasBase1600) ? Number(base1600) : val });
+    }
+    if (hasBase1600 && !frames.some((f) => f.year === 1600)) {
+      frames.push({ year: 1600, pop: Number(base1600) });
+    }
+    frames.sort((a, b) => a.year - b.year);
+    if (frames.length) POP_KEYS_TABLE[id] = frames;
+  }
+}
+
+function computePortPop(portOrId, year = getCurrentYear()) {
+  const id = typeof portOrId === "string" ? portOrId : (portOrId && portOrId.id);
+  if (!id) return 0;
+  const frames = POP_KEYS_TABLE[id];
+  if (!frames || !frames.length) return POP1600[id] || 0;
+  if (year <= frames[0].year) return frames[0].pop;
+  const last = frames[frames.length - 1];
+  if (year >= last.year) return last.pop;
+  for (let i = 0; i < frames.length - 1; i++) {
+    const a = frames[i], b = frames[i + 1];
+    if (year >= a.year && year <= b.year) {
+      const span = b.year - a.year;
+      if (span <= 0) return b.pop;
+      const frac = (year - a.year) / span;
+      return a.pop + (b.pop - a.pop) * frac;
+    }
+  }
+  return last.pop;
+}
+
+function updatePortPopulations() {
+  const year = getCurrentYear();
+  if (!state.portPop || typeof state.portPop !== "object") {
+    state.portPop = Object.create(null);
+  }
+  for (const id in POP1600) {
+    state.portPop[id] = computePortPop(id, year);
+  }
+  for (const id in POP_KEYS_TABLE) {
+    state.portPop[id] = computePortPop(id, year);
+  }
+  state.portPopYear = year;
+}
+
+function getPortPop(port) {
+  if (!port || !port.id) return 0;
+  const year = getCurrentYear();
+  if (!state.portPop || state.portPopYear !== year) {
+    updatePortPopulations();
+  }
+  const cached = state.portPop[port.id];
+  if (Number.isFinite(cached)) return cached;
+  return computePortPop(port.id, year);
+}
+
+function formatPortPopulation(popThousands) {
+  const k = Math.max(1, Math.round(Number(popThousands) || 0));
+  const sep = state.lang === "el" ? "." : ",";
+  return "~" + String(k * 1000).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }
 
 // G4a: Fixed coastal landmarks (lighthouses, Cycladic windmills, strait fortresses)
@@ -4983,6 +5087,7 @@ function buildRiverTolls() {
 syncMapAndPortsFromData();
 buildRiverTolls();
 initPop1600Table();
+initPopKeysTable();
 initSiegeFortresses();
 
 /* ==========================================================================
@@ -5957,6 +6062,8 @@ function saveGame() {
     lastSiegeCheckDay: state.lastSiegeCheckDay,
     siegeCaptureHistory: state.siegeCaptureHistory,
     extraPromoPorts: state.extraPromoPorts,
+    portPop: state.portPop,
+    portPopYear: state.portPopYear,
     world: state.world ? {
       pairs: state.world.pairs,
       pairLockUntil: state.world.pairLockUntil,
@@ -6368,6 +6475,18 @@ function loadGame() {
   }
   if (typeof syncAllSiegeBlockadeShips === "function") syncAllSiegeBlockadeShips();
   if (typeof syncSoundTollWarships === "function") syncSoundTollWarships();
+  state.portPop = Object.create(null);
+  if (data.portPop && typeof data.portPop === "object") {
+    for (const pid in data.portPop) {
+      const val = Number(data.portPop[pid]);
+      if (Number.isFinite(val) && val >= 0) state.portPop[pid] = val;
+    }
+  }
+  const savedPopYear = Number(data.portPopYear);
+  state.portPopYear = Number.isFinite(savedPopYear) ? savedPopYear : -1;
+  if (state.portPopYear !== getCurrentYear() || !Object.keys(state.portPop).length) {
+    updatePortPopulations();
+  }
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
@@ -7037,6 +7156,8 @@ const state = {
   lastSiegeCheckDay: 1,
   siegeCaptureHistory: Object.create(null),
   extraPromoPorts: [],
+  portPop: Object.create(null),
+  portPopYear: 1600,
   logScroll: 0,
   logTab: "CAPTAIN",           // transient: captain log, maps or news tab
   newsScroll: 0,               // transient: scroll offset in the News tab
@@ -7478,8 +7599,9 @@ function runRandomWorldEvent() {
 
 function updateWorldPoliticsDaily() {
   if (!state.world) initWorld();
-  if (((state.day - 1) % CONFIG.DAYS_PER_YEAR) === 0 && typeof syncFamousCaptainsActiveYears === "function") {
-    syncFamousCaptainsActiveYears();
+  if (((state.day - 1) % CONFIG.DAYS_PER_YEAR) === 0) {
+    if (typeof updatePortPopulations === "function") updatePortPopulations();
+    if (typeof syncFamousCaptainsActiveYears === "function") syncFamousCaptainsActiveYears();
   }
   checkHistoricalWorldEventsDaily();
   if (state.day >= state.world.nextEventDay) {
@@ -16676,6 +16798,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.day = 1;
   state.lastLetterCheckDay = 1;
   initWorld();
+  updatePortPopulations();
   state.dayProgress = 0;
   state.dayClock = 0.30;
   state.debugTimeOverride = null;
@@ -41216,9 +41339,9 @@ function drawPortScreen() {
   } else {
     const gIconW = (g10bGetGoodIconSprite("wine", s >= 1).width / vs) * 0.96;
 
-    // Dossier Row 1 (y ~ 125.5): Goods Produced with pixel icons & names + Goods Wanted icons on right
-    const r1Y = 123.0;
-    const r1Cy = 125.8;
+    // Dossier Row 1 (y ~ 121.6): Goods Produced with pixel icons & names + Goods Wanted icons on right
+    const r1Y = 121.6;
+    const r1Cy = 124.4;
     let gx = infoX;
     const prodLbl = `${t("PRODUCES")}:`;
     drawText(ctx, prodLbl, gx, r1Y, CPC.SEPIA, null, 4.9, true);
@@ -41259,9 +41382,9 @@ function drawPortScreen() {
       }
     }
 
-    // Dossier Row 2 (y ~ 139.5): Port Size (icon + 3 pips + size label) on left + Faction Relation via drawRelationBar on right
-    const r2Y = 137.2;
-    const r2Cy = 140.0;
+    // Dossier Row 2 (y ~ 136.0): Port Size (icon + 3 pips + size label) on left + Faction Relation via drawRelationBar on right
+    const r2Y = 136.0;
+    const r2Cy = 138.8;
     drawUiIcon("cargo", infoX + 2.0, r2Cy, 0.85);
     const pSize = Math.max(1, Math.min(3, p.size || 1));
     for (let k = 0; k < 3; k++) {
@@ -41294,6 +41417,14 @@ function drawPortScreen() {
     }
     drawRelationBar(barX, r2Cy - 2.5, barW, 5.0, relVal, barCol);
     drawText(ctx, relValStr, barX + barW + 2.0, r2Y + 0.1, relVal < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.8);
+
+    // Dossier Row 3 (y ~ 144.8): Port population (rounded to thousands)
+    const r3Y = 144.8;
+    const popVal = getPortPop(p);
+    if (popVal > 0) {
+      const popText = t("PORT_POPULATION").replace("{pop}", formatPortPopulation(popVal));
+      drawText(ctx, fitTextEllipsis(ctx, popText, infoW - 50, 4.7), infoX, r3Y, CPC.INK_BROWN, null, 4.7);
+    }
   }
 
   // 4. Action Buttons (kit style: 4 in hideouts or ports without governor, 5 in regular ports)

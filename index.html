@@ -630,6 +630,29 @@ const CONFIG = {
   SIEGE_BLOCKADE_KILL_EFFECT: 0.08,
   SIEGE_REWARD: 800,
   SIEGE_BLOCKADE_RADIUS_KM: 20,
+  SIEGE_MAX_CAPTURES_PER_PAIR: 2,
+  // War pairs allowed to besiege & capture ports; target town lon/lat must lie in a box.
+  // Pairs not listed (e.g. malta|ottoman, barbary|venice, etc.) raid at sea only.
+  SIEGE_FRONTS: {
+    "hre|ottoman": [[16, 45.5, 20.5, 48.5]],
+    "ottoman|wallachia": [[22, 43.5, 30, 46]],
+    "cossacks|ottoman": [[29, 44, 40, 48]],
+    "cossacks|crimea": [[29, 44, 40, 48]],
+    "ottoman|poland": [[26, 45.5, 31, 49]],
+    "ottoman|spain": [[12, 36.5, 22, 42]],
+    "ottoman|venice": [[13, 34.5, 29, 46]],
+    "barbary|spain": [[-6, 35, 11, 39.5]],
+    "barbary|malta": [[14, 35.9, 14.6, 36.1]],
+    "dutch|spain": [[2.5, 50.5, 6.5, 53]],
+    "england|spain": [[-10.5, 50, 2, 52.5]],
+    "france|spain": [[-2, 42, 4, 43.6], [2, 50, 3.5, 51.2]],
+    "france|savoy": [[5.5, 43.6, 8, 46.5]],
+    "poland|sweden": [[20, 54.5, 29, 60]],
+    "denmark|sweden": [[10.5, 55.3, 19, 59.5]],
+    "hre|venice": [[13, 44.5, 15.5, 46]],
+    "corsairs|venice": [[14, 44.5, 15.5, 45.5]],
+    "france|hre": [[4, 47, 8.5, 50]]
+  },
   SIEGE_NAVY_WEIGHT: {
     ottoman: 6, spain: 6, venice: 4, dutch: 4, england: 3, france: 3,
     barbary: 2, genoa: 2, tuscany: 2, malta: 2, hansa: 2, denmark: 2, sweden: 2, poland: 2, hre: 2,
@@ -5174,6 +5197,7 @@ function saveGame() {
     navalLossSpots: state.navalLossSpots,
     warTornPorts: state.warTornPorts,
     lastSiegeCheckDay: state.lastSiegeCheckDay,
+    siegeCaptureHistory: state.siegeCaptureHistory,
     extraPromoPorts: state.extraPromoPorts,
     world: state.world ? {
       pairs: state.world.pairs,
@@ -5549,6 +5573,15 @@ function loadGame() {
   state.lastSiegeCheckDay = Number.isFinite(savedSiegeCheck) && savedSiegeCheck >= 1
     ? Math.min(state.day, Math.floor(savedSiegeCheck))
     : state.day;
+  state.siegeCaptureHistory = Object.create(null);
+  if (data.siegeCaptureHistory && typeof data.siegeCaptureHistory === "object") {
+    for (const pk in data.siegeCaptureHistory) {
+      const arr = data.siegeCaptureHistory[pk];
+      if (!Array.isArray(arr)) continue;
+      const clean = arr.map((d) => Math.floor(Number(d))).filter((d) => Number.isFinite(d) && d >= 1 && d <= state.day);
+      if (clean.length) state.siegeCaptureHistory[pk] = clean;
+    }
+  }
   state.extraPromoPorts = [];
   if (Array.isArray(data.extraPromoPorts)) {
     for (let i = 0; i < data.extraPromoPorts.length; i++) {
@@ -6103,6 +6136,7 @@ const state = {
   navalLossSpots: [],
   warTornPorts: Object.create(null),
   lastSiegeCheckDay: 1,
+  siegeCaptureHistory: Object.create(null),
   extraPromoPorts: [],
   logScroll: 0,
   logTab: "CAPTAIN",           // transient: captain log, maps or news tab
@@ -6567,6 +6601,101 @@ function isPortWarTorn(portId) {
   return until > (Number(state.day) || 1);
 }
 
+function getPortTownLonLat(port) {
+  if (!port) return [0, 0];
+  const tx = port.townX !== undefined ? port.townX : port.x;
+  const ty = port.townY !== undefined ? port.townY : port.y;
+  return worldToLonLat(tx, ty);
+}
+
+function getSiegeFrontBoxes(fa, fb) {
+  const fronts = CONFIG.SIEGE_FRONTS;
+  if (!fronts || !fa || !fb) return null;
+  const key = makeWorldPairKey(fa, fb);
+  return fronts[key] || null;
+}
+
+function isPortInSiegeFront(port, fa, fb) {
+  const boxes = getSiegeFrontBoxes(fa, fb);
+  if (!boxes || !boxes.length || !port) return false;
+  const ll = getPortTownLonLat(port);
+  const lon = ll[0], lat = ll[1];
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]) return true;
+  }
+  return false;
+}
+
+// Sea basins touched by a coastal port (empty for inland river ports).
+function getPortSeaBasins(port) {
+  if (!port || isInlandRiverPort(port)) return [];
+  const ll = getPortTownLonLat(port);
+  const lon = ll[0], lat = ll[1];
+  const basins = [];
+  if (lon >= 27.2 && lat >= 41.2) basins.push("black_sea");
+  if (lon >= 9.4 && lat >= 53.3 && !(lon < 12.5 && lat > 58.2)) basins.push("baltic");
+  if (lon >= 8.0 && lon <= 13.5 && lat >= 55.0 && lat <= 60.5) basins.push("north_sea");
+  if (lat >= 50.8 && lon >= -2.5 && lon <= 10.5) basins.push("north_sea");
+  if (lat >= 48.0 && lon <= 2.7) basins.push("atlantic_channel");
+  if (lat < 48.0 && (lon <= -5.2 || (lat >= 43.0 && lon <= -0.5))) basins.push("atlantic_channel");
+  if (lon >= -5.6 && lon <= 21.0 && lat >= 30.0 && lat <= 44.6 && !(lat >= 43.0 && lon <= -0.5)) {
+    const isAdriaticItaly = (lon > 12.2 && lat > 40.2 && !(lon < 15.8 && lat < 42.2));
+    const isEastOfSicily = (lon > 15.8 && lat > 35.5);
+    if (!isAdriaticItaly && !isEastOfSicily) basins.push("west_central_med");
+  }
+  if (lon >= 12.0 && lon <= 20.3 && lat >= 39.5 && lat <= 46.0 && !(lon < 15.8 && lat < 42.2)) {
+    basins.push("adriatic");
+  }
+  if (lon >= 14.8 && lon <= 22.8 && lat >= 35.5 && lat <= 40.6) basins.push("ionian");
+  if (lon >= 22.3 && lat >= 30.0 && lat <= 41.4) basins.push("aegean_levant");
+  if (port.id === "cerigo" && !basins.includes("ionian")) basins.push("ionian");
+  if (port.id === "constantinople") {
+    if (!basins.includes("aegean_levant")) basins.push("aegean_levant");
+    if (!basins.includes("black_sea")) basins.push("black_sea");
+  }
+  return basins;
+}
+
+function canSiegeFromBase(base, target, rangeKm) {
+  if (!base || !target) return false;
+  if (worldKmBetween(base.x, base.y, target.x, target.y) > rangeKm) return false;
+  if (isInlandRiverPort(target)) {
+    return Boolean(base.river);
+  }
+  if (isInlandRiverPort(base)) return false;
+  const aBasins = getPortSeaBasins(base);
+  const bBasins = getPortSeaBasins(target);
+  for (let i = 0; i < aBasins.length; i++) {
+    if (bBasins.includes(aBasins[i])) return true;
+  }
+  return false;
+}
+
+function getPairRecentCaptureCount(fa, fb) {
+  if (!state.siegeCaptureHistory) return 0;
+  const key = makeWorldPairKey(fa, fb);
+  const arr = state.siegeCaptureHistory[key];
+  if (!Array.isArray(arr) || !arr.length) return 0;
+  const cutoff = (Number(state.day) || 1) - 10 * CONFIG.DAYS_PER_YEAR;
+  let count = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] > cutoff) count++;
+  }
+  return count;
+}
+
+function recordPairCapture(fa, fb) {
+  if (!state.siegeCaptureHistory) state.siegeCaptureHistory = Object.create(null);
+  const key = makeWorldPairKey(fa, fb);
+  const day = Math.max(1, Math.floor(Number(state.day) || 1));
+  const cutoff = day - 10 * CONFIG.DAYS_PER_YEAR;
+  const prev = Array.isArray(state.siegeCaptureHistory[key]) ? state.siegeCaptureHistory[key] : [];
+  const next = prev.filter((d) => d > cutoff);
+  next.push(day);
+  state.siegeCaptureHistory[key] = next;
+}
+
 function getFactionOwnedPortCount(factionId) {
   let count = 0;
   for (let i = 0; i < PORTS.length; i++) {
@@ -6696,6 +6825,7 @@ function resolveSiege(siege, won, liftedByPeace) {
     state.portOwners[siege.portId] = siege.attacker;
     if (!state.warTornPorts) state.warTornPorts = Object.create(null);
     state.warTornPorts[siege.portId] = (Number(state.day) || 1) + (Number(CONFIG.SIEGE_WARTORN_DAYS) || 60);
+    recordPairCapture(siege.attacker, siege.defender);
     const market = state.markets && state.markets[siege.portId];
     if (market) {
       for (const gId in market) {
@@ -6809,16 +6939,22 @@ function updateSiegesDaily() {
 
   const chance = Number(CONFIG.SIEGE_MONTHLY_CHANCE) || 0.04;
   const rangeKm = Number(CONFIG.SIEGE_RANGE) || 400;
+  const maxPairCaps = Math.max(1, Number(CONFIG.SIEGE_MAX_CAPTURES_PER_PAIR) || 2);
   const fKeys = Object.keys(FACTIONS);
 
-  // Cache owned ports per faction for fast distance checks
+  // Cache current targets and original-1600 bases (captured ports never serve as bases)
   const portsByFac = Object.create(null);
+  const basesByFac = Object.create(null);
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
     if (!isPortActive(p) || isHideoutPort(p)) continue;
     const f = getPortFaction(p);
     if (!portsByFac[f]) portsByFac[f] = [];
     portsByFac[f].push(p);
+    if (getOriginalPortFaction(p) === f) {
+      if (!basesByFac[f]) basesByFac[f] = [];
+      basesByFac[f].push(p);
+    }
   }
 
   for (let i = 0; i < fKeys.length && state.sieges.length < maxActive; i++) {
@@ -6826,6 +6962,8 @@ function updateSiegesDaily() {
       const fa = fKeys[i];
       const fb = fKeys[j];
       if (!isAtWar(fa, fb)) continue;
+      if (!getSiegeFrontBoxes(fa, fb)) continue;
+      if (getPairRecentCaptureCount(fa, fb) >= maxPairCaps) continue;
       if (Math.random() >= chance) continue;
 
       const strA = getFactionSiegeStrength(fa);
@@ -6836,22 +6974,23 @@ function updateSiegesDaily() {
 
       if (state.sieges.some((x) => x.attacker === attacker)) continue;
 
-      const attPorts = portsByFac[attacker] || [];
+      const attBases = basesByFac[attacker] || [];
       const defPorts = portsByFac[defender] || [];
-      if (!attPorts.length || !defPorts.length) continue;
+      if (!attBases.length || !defPorts.length) continue;
 
       const targets = [];
       for (let di = 0; di < defPorts.length; di++) {
         const dp = defPorts[di];
         if (isPortSiegeLocked(dp) || getActiveSiege(dp.id) || isPortWarTorn(dp.id)) continue;
-        let inRange = false;
-        for (let ai = 0; ai < attPorts.length; ai++) {
-          if (worldKmBetween(attPorts[ai].x, attPorts[ai].y, dp.x, dp.y) <= rangeKm) {
-            inRange = true;
+        if (!isPortInSiegeFront(dp, attacker, defender)) continue;
+        let hasBase = false;
+        for (let ai = 0; ai < attBases.length; ai++) {
+          if (canSiegeFromBase(attBases[ai], dp, rangeKm)) {
+            hasBase = true;
             break;
           }
         }
-        if (inRange) targets.push(dp);
+        if (hasBase) targets.push(dp);
       }
       if (!targets.length) continue;
       const pick = targets[Math.floor(Math.random() * targets.length)];
@@ -13832,6 +13971,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.navalLossSpots = [];
   state.warTornPorts = Object.create(null);
   state.lastSiegeCheckDay = 1;
+  state.siegeCaptureHistory = Object.create(null);
   state.extraPromoPorts = [];
   if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
   if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();

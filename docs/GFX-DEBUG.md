@@ -202,6 +202,61 @@ Automated bounding-box + ellipsis + collision inspection across all **23 screens
 
 ---
 
+## 7. Final check (after FIX-1..4)
+
+Verified with Playwright 1280x720 in Fine and Retro under `#debug`: `PALETTE.length === 256`,
+0 console errors, 0 debug asserts, cold bakes < 50 ms (duel fluyt stage ~35 ms, flag ~1.5 ms).
+Every "STILL OPEN" item below is either a large non-graphics task or was not part of the
+small-fix scope of this pass.
+
+### A. `docs/GRAPHICS.md` "Final check" items
+| # | Item | Status | Note | Screenshot |
+|---|------|--------|------|------------|
+| A1 | Palette & crispness | STILL OPEN | 256 palette, smoothing off, no gradients/shadowBlur; intentional transient `globalAlpha` fades remain in duel FX/transitions. | `palette.png` |
+| A2 | Fine/Retro switch, no layout shift, bakes | FIXED | Layout/text aligned; cold bakes now < 50 ms and mode-switch caches clear. | `fluyt.png`, `retro-minimap.png` |
+| A3 | Time of day transitions | STILL OPEN | Scenes coherent; map phase remap spike not reworked in FIX-4 (large change). | `dusk-candia.png` |
+| A4 | Sailing map | FIXED | TERRAIN init fixed, sail assertions pass, land tiles crisp. | `sailing-land.png` |
+| A5 | Harbour banners | FIXED | Distinct skylines, monuments, quay life, waves/flags/smoke. | `dusk-candia.png` |
+| A6 | Portraits | FIXED | Female neck shortened and expressions varied. | `portraits.png` |
+| A7 | Naval battle | STILL OPEN | Forts still show breach polygon artifacts at `damage >= 2` (large fix, not graphics-small). | report-only |
+| A8 | Sword duel | FIXED | Fluyt stern rebuilt; small-boat planks half-width with thwarts. | `fluyt.png`, `smallboat.png` |
+| A9 | Sneak-in towns | FIXED | Warm amber cones, all levels readable incl. `hardest` lantern ring. | `sneak-cone.png` |
+| A10 | Charts & maps | FIXED | World-edge hachures suppressed, mottle aligned, local minimap crisp, noisy burn, rose clear of X. | `chart.png` |
+| A11 | UI kit | FIXED | Port chips and Log faction names no longer ellipsised. | `ui-text.png` |
+
+### B. Specific items requested in the prompt
+| Item | Status | Note | Screenshot |
+|------|--------|------|------------|
+| Cologne eagle | FIXED | `drawHreEagle` black double-headed eagle on gold. | `flags.png` |
+| French town fleur-de-lis | FIXED | Gold fleurs on the map town flag. | `flags.png` |
+| Venetian flag (Retro) | FIXED | Winged lion silhouette survives 6x4/24x16 Retro. | `flags.png` |
+| Maltese galley sails | FIXED | White/blue striped lateen with red 8-point cross. | `malta.png` |
+| Newer ship stats | FIXED | All six ids present with distinct stats. | `malta.png` |
+| Grey dusk on banners | FIXED | Warm amber-violet dusk sky, buildings, sea. | `harbour-dusk-ports.png` |
+| Moored ships | FIXED | Faction families and varied rigs/headings. | `ui-ports.png` |
+| Gulls / smoke faint | FIXED | Brighter wing tips and denser smoke puffs. | `harbour-dusk-ports.png` |
+| Female portraits | FIXED | Shorter neck, per-seed expressions. | `portraits.png` |
+| Oversized duel collar | FIXED | Compact ruff/falling collar tucked under jaw. | `duel-stages.png` |
+| Fluyt stern "pink balloon" | FIXED | Dark-oak rounded tumblehome stern, small transom with 2 lit windows, taffrail + lantern; cream only on sheer band. | `fluyt.png` |
+| Small-boat wide planks | FIXED | Half-width planks plus 3 thwarts across the deck. | `smallboat.png` |
+| Unused `TREASURE_FOUND_PLAIN` | FIXED | Dead string removed. | — |
+| Sneak-in cone colour/levels | FIXED | Amber stipple and visible `hardest` lantern ring. | `sneak-cone.png` |
+| Treasure burn / rose overlap | FIXED | Irregular burn edge, Retro rose clearance. | `treasure.png` |
+| Chart world-edge coast | FIXED | Bbox segments suppressed; mottle seams fixed. | `chart.png` |
+| Minimap `local` broken coast | FIXED | Native-resolution local bake, continuous coastline. | `retro-minimap.png` |
+| Retro minimap blocky / missing fill | FIXED | Native bake plus fill from the same simplified polygons as the 1 px coast (Crete and islands filled at every zoom). | `retro-minimap.png` |
+
+### C. `docs/GRAPHICS.md` "Final check" leftovers
+| Item | Status | Note | Screenshot |
+|------|--------|------|------------|
+| Malta flag (red + white 8-point cross) | FIXED | Fine cross arms, small-flag edge-reaching cross. | `malta.png` |
+| Maltese galley striped sails | FIXED | See above. | `malta.png` |
+| Maniots flag (gold double-headed eagle) | FIXED | Red field, gold eagle; simplified small-flag shape. | `flags.png` |
+| Unused `TREASURE_FOUND_PLAIN` | FIXED | Removed. | — |
+| Newer ship ids stats | FIXED | `bertone`, `polacca`, `karamursel`, `sayka`, `buss`, `chaika`. | `malta.png` |
+
+---
+
 ## Prioritised Fix List
 
 ### P1 — Visible Hitches, Runtime Bugs & Memory Leaks

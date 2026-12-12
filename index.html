@@ -28339,6 +28339,41 @@ let minimapCoastAnchorY = -1e9;
 let minimapCoastWWorld = 1;
 let minimapCoastHWorld = 1;
 
+// Retro minimap land fill built from the very same COAST_POLYGONS + skip rule as the 1 px coast
+// line below, so outline and fill can never disagree (no fill-only blobs, no line-only islands).
+function g9bFillRetroMinimapLand(u32, pw, ph, oxWorld, oyWorld, pxPerWorld) {
+  const pLand = GFX_PALETTE_U32[77];
+  const minSpan = 2.8;
+  const xs = [];
+  for (let k = 0; k < COAST_POLYGONS.length; k++) {
+    const poly = COAST_POLYGONS[k];
+    const sx0 = (poly.minX - oxWorld) * pxPerWorld, sx1 = (poly.maxX - oxWorld) * pxPerWorld;
+    const sy0 = (poly.minY - oyWorld) * pxPerWorld, sy1 = (poly.maxY - oyWorld) * pxPerWorld;
+    if (sx1 < -2 || sx0 > pw + 2 || sy1 < -2 || sy0 > ph + 2) continue;
+    if (Math.max(sx1 - sx0, sy1 - sy0) < minSpan) continue;
+    const pts = poly.points, n = pts ? pts.length : 0;
+    if (!pts || n < 3) continue;
+    const py0 = Math.max(0, Math.floor(sy0)), py1 = Math.min(ph - 1, Math.ceil(sy1));
+    for (let y = py0; y <= py1; y++) {
+      const wy = oyWorld + (y + 0.5) / pxPerWorld;
+      xs.length = 0;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const yi = pts[i][1], yj = pts[j][1];
+        if ((yi > wy) === (yj > wy)) continue;
+        xs.push((pts[i][0] - oxWorld) * pxPerWorld +
+          (wy - yi) * ((pts[j][0] - pts[i][0]) * pxPerWorld) / ((yj - yi) || 1e-7));
+      }
+      xs.sort((a, b) => a - b);
+      for (let s = 0; s + 1 < xs.length; s += 2) {
+        const x0 = Math.max(0, Math.ceil(xs[s] - 0.5)), x1 = Math.min(pw - 1, Math.floor(xs[s + 1] - 0.5));
+        if (x1 < x0) continue;
+        const ro = y * pw;
+        for (let x = x0; x <= x1; x++) u32[ro + x] = pLand;
+      }
+    }
+  }
+}
+
 // Clean Retro coast ink: decimated 1 px line per visible coastline, skipping sub-2 px islands that would read as black blobs.
 function g9bDrawCleanRetroCoast(u32, pw, ph, oxWorld, oyWorld, pxPerWorld) {
   const cDark = GFX_PALETTE_U32[251];
@@ -28399,13 +28434,13 @@ function g9bGetMinimapCoastBake(cw, ch, vc, zoom = "coast", fine = true) {
       g9bDrawRhumbNetwork(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
     }
     const useChaikin = zoom === "coast" || !fine;
-    const geo = g9bBuildLandAndCoastRegion(bw, bh, oxWorld, oyWorld, pxPerWorld, useChaikin);
-    if (geo.hasPolys) {
-      if (!fine) {
-        // Clean Retro minimap: flat warm land only, then our own simplified 1 px coast below
-        g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, "retroMm", 0, bh, false);
-        g9bDrawCleanRetroCoast(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
-      } else {
+    if (!fine) {
+      // Retro minimap: fill and 1 px outline both derive from COAST_POLYGONS with the same skip rule.
+      g9bFillRetroMinimapLand(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
+      g9bDrawCleanRetroCoast(u32, bw, bh, oxWorld, oyWorld, pxPerWorld);
+    } else {
+      const geo = g9bBuildLandAndCoastRegion(bw, bh, oxWorld, oyWorld, pxPerWorld, useChaikin);
+      if (geo.hasPolys) {
         const tier = zoom === "coast" ? "coastMm" : "miniMm";
         g9bRenderPortolanRegion(u32, bw, bh, oxWorld, oyWorld, pxPerWorld, geo, tier);
       }

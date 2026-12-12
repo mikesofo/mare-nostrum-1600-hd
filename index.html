@@ -255,13 +255,34 @@ const CONFIG = {
   RIVER_TOLL_SHOT_HULL: 5,    // hull damage from river toll cannon shot
   RIVER_TOLL_HOSTILE_REFUSALS: 3, // refusals to same owner within 1 year -> hostile
   RIVER_TOLLS: {
-    rhine: { startKm: 0, endKm: 675, stepKm: 45, offsetKm: 20, defaultOwner: "hre" },
-    elbe: { startKm: 151, endKm: 672, stepKm: 100, offsetKm: 60, defaultOwner: "hre" },
+    rhine: {
+      startKm: 0, endKm: 675, stepKm: 45, offsetKm: 20, defaultOwner: "hre",
+      namesNorthToSouth: [
+        { en: "Emmerich", el: "Έμμεριχ" },
+        { en: "Kaiserswerth", el: "Καϊζερσβερτ" },
+        { en: "Zons", el: "Τσονς" },
+        { en: "Bonn", el: "Βόννη" },
+        { en: "Linz", el: "Λιντς" },
+        { en: "Andernach", el: "Άντερναχ" },
+        { en: "Koblenz", el: "Κόμπλεντς" },
+        { en: "Boppard", el: "Μπόπαρντ" },
+        { en: "St. Goar", el: "Σανκτ Γκόαρ" },
+        { en: "Kaub (Pfalzgrafenstein)", el: "Καουμπ (Πφαλτσγκραφενστάιν)", isIsland: true },
+        { en: "Bacharach", el: "Μπάχαραχ" },
+        { en: "Bingen", el: "Μπίνγκεν" },
+        { en: "Mainz", el: "Μάιντς" },
+        { en: "Germersheim", el: "Γκέρμερσχαϊμ" },
+        { en: "Breisach", el: "Μπράιζαχ" }
+      ]
+    },
+    elbe: { startKm: 151, endKm: 672, stepKm: 100, offsetKm: 60, defaultOwner: "hre", riverEl: "Έλβα", riverEn: "Elbe" },
     danube: {
       namedPorts: ["vienna", "presburgo", "komarom", "buda", "belgrado"],
       stepKm: 150,
       minGapKm: 120,
-      defaultOwner: "hre"
+      defaultOwner: "hre",
+      riverEl: "Δούναβη",
+      riverEn: "Danube"
     }
   },
   RIVER_BANDIT_MIN: 6,        // bandit loot range in gold
@@ -910,6 +931,9 @@ const STRINGS = {
     RIVER_TOLL_PLACE: "Τελωνείο: {place}",
     RIVER_TOLL_NO_GOLD: "Δεν έχεις αρκετό χρυσό ({gold})!",
     RIVER_TOLL_PAID_HUD: "Δασμός: -{gold} χρυσά ({owner}).",
+    RIVER_TOLL_AUTOPAY_HUD: "ΔΑΣΜΟΣ {place}: -{gold} χρ.",
+    RIVER_TOLL_AUTOPAY_OFF_HUD: "Αυτόματη πληρωμή δασμών: ΑΝΕΝΕΡΓΗ",
+    RIVER_TOLL_NEAR: "Δασμός {river} κοντά σε {port}",
     RIVER_TOLL_REFUSED_HUD: "Άρνηση δασμού ({owner} -{rep}).",
     RIVER_TOLL_SHOT_HUD: "Κανονιά από το φυλάκιο! Σκάφος -{hull}.",
     TOLL_HOSTILE_HUD: "{owner}: εχθρικοί μετά από {n} αρνήσεις δασμών!",
@@ -920,7 +944,11 @@ const STRINGS = {
     SOUND_WAR_ATTACK_HUD: "Δανικό πολεμικό επιτίθεται!",
     BTN_PAY: "ΠΛΗΡΩΣΕ",
     BTN_REFUSE: "ΑΡΝΗΣΟΥ",
+    BTN_ALWAYS_PAY: "ΠΛΗΡΩΝΕ ΠΑΝΤΑ",
+    BTN_STOP_AUTOPAY: "ΑΚΥΡ. ΑΥΤΟΜ.",
     LOG_LAST_TOLL: "ΤΕΛ. ΔΑΣΜΟΣ: {text}",
+    LOG_AUTOPAY_ON: "ΑΥΤ. ΔΑΣΜΟΙ: ΝΑΙ",
+    LOG_AUTOPAY_OFF: "ΑΥΤ. ΔΑΣΜΟΙ: ΟΧΙ",
     LOG_TOLL_NONE: "Κανένας",
     LOG_TOLL_PAID: "Πληρ. {gold}χρ. ({place}, {owner})",
     LOG_TOLL_REFUSED: "Άρν. {gold}χρ. ({place}, {owner})",
@@ -1499,6 +1527,9 @@ const STRINGS = {
     RIVER_TOLL_PLACE: "Toll post: {place}",
     RIVER_TOLL_NO_GOLD: "Not enough gold ({gold})!",
     RIVER_TOLL_PAID_HUD: "Toll paid: -{gold} gold ({owner}).",
+    RIVER_TOLL_AUTOPAY_HUD: "TOLL {place}: -{gold} g.",
+    RIVER_TOLL_AUTOPAY_OFF_HUD: "River toll auto-pay: OFF",
+    RIVER_TOLL_NEAR: "{river} toll near {port}",
     RIVER_TOLL_REFUSED_HUD: "Refused toll ({owner} -{rep}).",
     RIVER_TOLL_SHOT_HUD: "Cannon shot from the toll post! Hull -{hull}.",
     TOLL_HOSTILE_HUD: "{owner} turned hostile after {n} toll refusals!",
@@ -1509,7 +1540,11 @@ const STRINGS = {
     SOUND_WAR_ATTACK_HUD: "Danish warship attacks on sight!",
     BTN_PAY: "PAY",
     BTN_REFUSE: "REFUSE",
+    BTN_ALWAYS_PAY: "ALWAYS PAY",
+    BTN_STOP_AUTOPAY: "STOP AUTO-PAY",
     LOG_LAST_TOLL: "LAST TOLL: {text}",
+    LOG_AUTOPAY_ON: "AUTO-PAY: ON",
+    LOG_AUTOPAY_OFF: "AUTO-PAY: OFF",
     LOG_TOLL_NONE: "None",
     LOG_TOLL_PAID: "Paid {gold}g ({place}, {owner})",
     LOG_TOLL_REFUSED: "Refused {gold}g ({place}, {owner})",
@@ -4517,6 +4552,7 @@ function buildRiverTolls() {
       }
     }
 
+    const riverPoints = [];
     for (let i = 0; i < kms.length; i++) {
       const item = kms[i];
       const pos = getPointAtRiverKm(rv, item.km);
@@ -4533,9 +4569,13 @@ function buildRiverTolls() {
       const nEl = nearest ? (nearest.modernEl || nearest.name.el) : rid;
       const nEn = nearest ? (nearest.modernEn || nearest.period || nearest.name.en) : rid;
       const kmInt = Math.round(item.km);
-      const placeEl = item.named ? nEl : `${nEl} (${kmInt} km)`;
-      const placeEn = item.named ? nEn : `${nEn} (${kmInt} km)`;
-      RIVER_TOLL_POINTS.push({
+      const rEl = rule.riverEl || (STRINGS.el.RIVER_NAMES && STRINGS.el.RIVER_NAMES[rid]) || rid;
+      const rEn = rule.riverEn || (STRINGS.en.RIVER_NAMES && STRINGS.en.RIVER_NAMES[rid]) || rid;
+      const nearTplEl = STRINGS.el.RIVER_TOLL_NEAR || "Δασμός {river} κοντά σε {port}";
+      const nearTplEn = STRINGS.en.RIVER_TOLL_NEAR || "{river} toll near {port}";
+      const placeEl = item.named ? nEl : nearTplEl.replace("{river}", rEl).replace("{port}", nEl);
+      const placeEn = item.named ? nEn : nearTplEn.replace("{river}", rEn).replace("{port}", nEn);
+      riverPoints.push({
         id: `${rid}_${i + 1}_${kmInt}`,
         river: rid,
         km: item.km,
@@ -4549,11 +4589,47 @@ function buildRiverTolls() {
         gateBy: pos.y + pos.ny * 10,
         bankX: Math.round((pos.x + pos.nx * 5.8) * 10) / 10,
         bankY: Math.round((pos.y + pos.ny * 5.8) * 10) / 10,
+        isIsland: false,
         portId: nearest ? nearest.id : null,
         defaultOwner: rule.defaultOwner || "hre",
         placeEl,
         placeEn
       });
+    }
+
+    if (Array.isArray(rule.namesNorthToSouth) && rule.namesNorthToSouth.length) {
+      const byNorth = riverPoints.slice().sort((a, b) => a.y - b.y);
+      for (let i = 0; i < byNorth.length && i < rule.namesNorthToSouth.length; i++) {
+        const spec = rule.namesNorthToSouth[i];
+        const tp = byNorth[i];
+        tp.placeEl = spec.el;
+        tp.placeEn = spec.en;
+        if (spec.isIsland) {
+          tp.isIsland = true;
+          tp.bankX = tp.x;
+          tp.bankY = tp.y;
+        }
+      }
+    }
+
+    // Disambiguate any duplicate displayed names along the river
+    const romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+    const nameCounts = Object.create(null);
+    for (let i = 0; i < riverPoints.length; i++) {
+      const k = riverPoints[i].placeEn;
+      nameCounts[k] = (nameCounts[k] || 0) + 1;
+    }
+    const nameSeen = Object.create(null);
+    for (let i = 0; i < riverPoints.length; i++) {
+      const tp = riverPoints[i];
+      if ((nameCounts[tp.placeEn] || 0) > 1) {
+        const idx = nameSeen[tp.placeEn] || 0;
+        nameSeen[tp.placeEn] = idx + 1;
+        const suffix = " " + (romans[idx] || String(idx + 1));
+        tp.placeEl += suffix;
+        tp.placeEn += suffix;
+      }
+      RIVER_TOLL_POINTS.push(tp);
     }
   }
 }
@@ -5553,7 +5629,8 @@ function saveGame() {
     relics: state.relics,
     tollRefusals: state.tollRefusals,
     lastTollLog: state.lastTollLog,
-    soundHuntUntilDay: state.soundHuntUntilDay
+    soundHuntUntilDay: state.soundHuntUntilDay,
+    autoPayRiverTolls: Boolean(state.autoPayRiverTolls)
   };
   savePref(SAVE_KEY, JSON.stringify(data));
   return true;
@@ -5955,6 +6032,29 @@ function loadGame() {
   state.soundHuntUntilDay = Number.isFinite(savedSoundHunt) && savedSoundHunt >= state.day
     ? Math.floor(savedSoundHunt)
     : 0;
+  state.tollRefusals = Object.create(null);
+  if (data.tollRefusals && typeof data.tollRefusals === "object") {
+    for (const fk in data.tollRefusals) {
+      if (!FACTIONS[fk] || !Array.isArray(data.tollRefusals[fk])) continue;
+      const clean = data.tollRefusals[fk]
+        .map((d) => Math.floor(Number(d)))
+        .filter((d) => Number.isFinite(d) && d >= 1 && d <= state.day && d >= state.day - CONFIG.DAYS_PER_YEAR);
+      if (clean.length) state.tollRefusals[fk] = clean;
+    }
+  }
+  state.lastTollLog = null;
+  if (data.lastTollLog && typeof data.lastTollLog === "object" && FACTIONS[data.lastTollLog.owner]) {
+    state.lastTollLog = {
+      kind: data.lastTollLog.kind === "sound" ? "sound" : "river",
+      placeEl: String(data.lastTollLog.placeEl || ""),
+      placeEn: String(data.lastTollLog.placeEn || ""),
+      owner: data.lastTollLog.owner,
+      gold: Math.max(0, Math.floor(Number(data.lastTollLog.gold) || 0)),
+      paid: Boolean(data.lastTollLog.paid),
+      day: Math.max(1, Math.floor(Number(data.lastTollLog.day) || state.day))
+    };
+  }
+  state.autoPayRiverTolls = Boolean(data.autoPayRiverTolls);
   state.tollModal = null;
   state.tollBtnIndex = 0;
   state.tollNotice = "";
@@ -6512,6 +6612,7 @@ const state = {
   tollRefusals: Object.create(null), // saved: factionId -> array of refusal days within 1 year
   lastTollLog: null,                 // saved: { kind, placeEl, placeEn, owner, gold, paid, day }
   soundHuntUntilDay: 0,              // saved: day until Sound Toll hunters pursue player
+  autoPayRiverTolls: false,          // saved: automatically pay river tolls when gold suffices
   tollModal: null,                   // transient: active toll choice prompt
   tollBtnIndex: 0,
   tollNotice: "",
@@ -8064,13 +8165,20 @@ function activateTollButton(idx) {
     return;
   }
   const ownerName = (t("FACTIONS") && t("FACTIONS")[tm.owner]) || tm.owner;
-  if (idx === 0) {
+  if (idx === 2 && tm.kind !== "sound" && state.autoPayRiverTolls) {
+    state.autoPayRiverTolls = false;
+    state.tollNotice = t("RIVER_TOLL_AUTOPAY_OFF_HUD");
+    playBeep(440, 0.04);
+    return;
+  }
+  if (idx === 0 || (idx === 2 && tm.kind !== "sound")) {
     if (state.gold < tm.fee) {
       state.tollNotice = t("RIVER_TOLL_NO_GOLD").replace("{gold}", String(tm.fee));
       state.tollBtnIndex = 1;
       playArcadeSound("warning");
       return;
     }
+    if (idx === 2) state.autoPayRiverTolls = true;
     state.gold -= tm.fee;
     addGoldFloat(-tm.fee);
     state.lastTollLog = {
@@ -8082,9 +8190,9 @@ function activateTollButton(idx) {
       paid: true,
       day: state.day
     };
-    state.hudNoticeText = t("RIVER_TOLL_PAID_HUD")
-      .replace("{gold}", String(tm.fee))
-      .replace("{owner}", ownerName);
+    state.hudNoticeText = idx === 2
+      ? t("RIVER_TOLL_AUTOPAY_HUD").replace("{place}", getTollPlaceName(tm)).replace("{gold}", String(tm.fee))
+      : t("RIVER_TOLL_PAID_HUD").replace("{gold}", String(tm.fee)).replace("{owner}", ownerName);
     state.hudNoticeUntil = performance.now() + 3600;
     state.tollModal = null;
     state.tollNotice = "";
@@ -8178,6 +8286,25 @@ function checkFixedRiverTolls() {
     state._prevShipY = cy;
     const owner = getRiverTollOwner(tp);
     const fee = getRiverTollFee(tp);
+    if (state.autoPayRiverTolls && state.gold >= fee) {
+      state.gold -= fee;
+      addGoldFloat(-fee);
+      state.lastTollLog = {
+        kind: "river",
+        placeEl: tp.placeEl,
+        placeEn: tp.placeEn,
+        owner,
+        gold: fee,
+        paid: true,
+        day: state.day
+      };
+      state.hudNoticeText = t("RIVER_TOLL_AUTOPAY_HUD")
+        .replace("{place}", getTollPlaceName(tp))
+        .replace("{gold}", String(fee));
+      state.hudNoticeUntil = performance.now() + 2800;
+      playArcadeSound("goldLost");
+      return false;
+    }
     openTollModal({
       kind: "river",
       tollId: tp.id,
@@ -14871,6 +14998,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.tollRefusals = Object.create(null);
   state.lastTollLog = null;
   state.soundHuntUntilDay = 0;
+  state.autoPayRiverTolls = false;
   state.tollModal = null;
   state.tollBtnIndex = 0;
   state.tollNotice = "";
@@ -16810,8 +16938,12 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "TOLL") {
-    if (code === "ArrowLeft" || code === "ArrowRight" || code === "KeyA" || code === "KeyD") {
-      state.tollBtnIndex = state.tollBtnIndex === 0 ? 1 : 0;
+    const rects = getTollBtnRects(state.tollModal);
+    if (code === "ArrowLeft" || code === "KeyA") {
+      state.tollBtnIndex = ( (state.tollBtnIndex || 0) - 1 + rects.length ) % rects.length;
+      playBeep(520, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD") {
+      state.tollBtnIndex = ((state.tollBtnIndex || 0) + 1) % rects.length;
       playBeep(520, 0.04);
     } else if (isEnter || code === "Space") {
       activateTollButton(state.tollBtnIndex || 0);
@@ -16822,6 +16954,9 @@ window.addEventListener("keydown", (e) => {
   if (state.screen === "LOG") {
     if (isEnter || code === "Space") {
       toggleLogScreen();
+    } else if (state.logTab === "CAPTAIN" && !e.repeat && (code === "KeyA" || k === "a" || k === "α")) {
+      state.autoPayRiverTolls = !state.autoPayRiverTolls;
+      playBeep(state.autoPayRiverTolls ? 600 : 440, 0.04);
     } else if (code === "ArrowLeft" || code === "ArrowRight") {
       const tabOrder = ["CAPTAIN", "MAPS", "NEWS"];
       let ti = tabOrder.indexOf(state.logTab);
@@ -17078,30 +17213,7 @@ window.addEventListener("keydown", (e) => {
           state.ship.x = p[0];
           state.ship.y = p[1];
           state.nearPort = null;
-  state.tollRefusals = Object.create(null);
-  if (data.tollRefusals && typeof data.tollRefusals === "object") {
-    for (const fk in data.tollRefusals) {
-      if (!FACTIONS[fk] || !Array.isArray(data.tollRefusals[fk])) continue;
-      const clean = data.tollRefusals[fk]
-        .map((d) => Math.floor(Number(d)))
-        .filter((d) => Number.isFinite(d) && d >= 1 && d <= state.day && d >= state.day - CONFIG.DAYS_PER_YEAR);
-      if (clean.length) state.tollRefusals[fk] = clean;
-    }
-  }
-  state.lastTollLog = null;
-  if (data.lastTollLog && typeof data.lastTollLog === "object" && FACTIONS[data.lastTollLog.owner]) {
-    state.lastTollLog = {
-      kind: data.lastTollLog.kind === "sound" ? "sound" : "river",
-      placeEl: String(data.lastTollLog.placeEl || ""),
-      placeEn: String(data.lastTollLog.placeEn || ""),
-      owner: data.lastTollLog.owner,
-      gold: Math.max(0, Math.floor(Number(data.lastTollLog.gold) || 0)),
-      paid: Boolean(data.lastTollLog.paid),
-      day: Math.max(1, Math.floor(Number(data.lastTollLog.day) || state.day))
-    };
-  }
-
-  clampShipToWorld();
+          clampShipToWorld();
           state.camera.x = state.ship.x;
           state.camera.y = state.ship.y;
           playBeep(900, 0.06);
@@ -22738,50 +22850,84 @@ function drawMapLandmarks() {
 }
 
 registerSprite("g4_toll_castle", {
-  w: 14,
+  w: 16,
   h: 18,
   draw(g, p, scale = 1) {
     const fine = !!(p && p.fine) && scale >= 1;
-    const px = 1 / Math.max(0.5, scale);
-    const out = PALETTE[216];
-    const stoneLit = PALETTE[250];
+    const island = !!(p && p.island);
+    const lit = !!(p && p.lit);
+    const out = PALETTE[112];
+    const stoneHi = PALETTE[75];
+    const stoneLit = PALETTE[73];
     const stoneShd = PALETTE[71];
-    const roofCol = PALETTE[163];
+    const stoneDark = PALETTE[64];
+    const roofHi = PALETTE[166];
+    const roofLit = PALETTE[165];
+    const roofShd = PALETTE[163];
+    const winCol = lit ? PALETTE[152] : PALETTE[112];
     const flagCol = (p && p.flagCol) || PALETTE[164];
     const put = (x, y, w, h, col) => {
       g.fillStyle = col;
-      g.fillRect(x * px, y * px, w * px, h * px);
+      g.fillRect(x, y, w, h);
     };
     if (fine) {
-      // Old-book pixel toll tower (14x18 Fine): stone keep + battlements + river gate + pennant
-      put(3, 15, 8, 2, out);
-      put(4, 14, 6, 1, stoneShd);
-      put(3, 6, 8, 9, out);
-      put(4, 7, 4, 7, stoneLit);
-      put(7, 7, 3, 7, stoneShd);
-      // Battlements
-      put(2, 4, 10, 3, out);
-      put(3, 5, 2, 1, stoneLit);
-      put(6, 5, 2, 1, stoneLit);
-      put(9, 5, 2, 1, stoneShd);
-      // Conical red-tiled turret cap & pennant
-      put(4, 3, 6, 2, out);
-      put(5, 2, 4, 2, roofCol);
-      put(6, 1, 2, 1, roofCol);
-      put(7, 0, 1, 2, out);
-      put(8, 0, 4, 2, flagCol);
-      // Dark arched gate & slit window
-      put(6, 11, 2, 3, out);
-      put(6, 8, 1, 2, out);
+      // Old-book 16x18 Fine pixel toll castle: bright ashlar tower + flanking walls + red roof + owner flag
+      put(7, 0, 1, 4, out);
+      put(8, 0, 5, 3, flagCol);
+      put(8, 3, 5, 1, out);
+      put(13, 0, 1, 3, out);
+      // Steep red-tiled roof
+      put(6, 3, 4, 1, out);
+      put(5, 4, 6, 1, out);
+      put(6, 4, 2, 1, roofHi);
+      put(8, 4, 2, 1, roofShd);
+      put(4, 5, 8, 1, out);
+      put(5, 5, 3, 1, roofLit);
+      put(8, 5, 3, 1, roofShd);
+      put(3, 6, 10, 1, out);
+      put(4, 6, 4, 1, roofLit);
+      put(8, 6, 4, 1, roofShd);
+      put(2, 7, 12, 1, out);
+      // Crenellated tower & flanking curtain walls
+      put(3, 8, 10, 8, out);
+      put(4, 8, 4, 7, stoneHi);
+      put(5, 8, 3, 7, stoneLit);
+      put(8, 8, 4, 7, stoneShd);
+      put(1, 11, 3, 5, out);
+      put(2, 12, 2, 3, stoneLit);
+      put(12, 12, 3, 4, out);
+      put(12, 13, 2, 2, stoneShd);
+      // Arrow slit & arched gate
+      put(6, 9, 2, 2, winCol);
+      put(6, 12, 3, 3, out);
+      put(7, 12, 1, 1, stoneDark);
+      if (island) {
+        put(0, 15, 16, 3, out);
+        put(1, 15, 14, 2, PALETTE[252]);
+        put(2, 15, 10, 1, PALETTE[250]);
+      } else {
+        put(1, 15, 14, 2, out);
+        put(2, 15, 12, 1, stoneDark);
+      }
     } else {
-      // Crisp Retro pixel tower (7x9 Retro px)
-      put(1, 3, 5, 5, out);
-      put(2, 4, 2, 3, stoneLit);
-      put(3, 4, 1, 3, stoneShd);
-      put(1, 2, 5, 1, roofCol);
-      put(3, 0, 1, 2, out);
-      put(4, 0, 2, 1, flagCol);
-      put(3, 6, 1, 1, out);
+      // Crisp 8x9 Retro pixel toll castle (drawn at 2x2 in 16x18 logical space)
+      put(6, 0, 2, 4, out);
+      put(8, 0, 6, 4, flagCol);
+      put(4, 2, 6, 2, roofLit);
+      put(2, 4, 12, 2, out);
+      put(4, 4, 4, 2, roofLit);
+      put(8, 4, 4, 2, roofShd);
+      put(2, 6, 12, 10, out);
+      put(4, 6, 4, 8, stoneHi);
+      put(8, 6, 4, 8, stoneShd);
+      put(6, 8, 2, 2, winCol);
+      put(6, 12, 2, 2, out);
+      if (island) {
+        put(0, 14, 16, 4, out);
+        put(2, 14, 12, 2, PALETTE[250]);
+      } else {
+        put(2, 14, 12, 2, stoneDark);
+      }
     }
   }
 });
@@ -22792,8 +22938,10 @@ function drawRiverTollCastles() {
   const z = getMapZoom();
   const fine = s >= 1;
   const vs = VIEW_SCALE * s;
-  const zoomScale = 0.85 + z * 0.35;
+  const zoomScale = 0.75 + z * 0.25;
   const sprScale = Math.round(s * zoomScale * 100) / 100;
+  const tod = typeof getTimeOfDayInfo === "function" ? getTimeOfDayInfo() : null;
+  const lit = !!(tod && (tod.isNight || tod.phase === "dusk"));
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -22803,12 +22951,12 @@ function drawRiverTollCastles() {
     if (scr.x < -20 || scr.x > VIEW.W + 20 || scr.y < VIEW.Y - 20 || scr.y > VIEW.Y + VIEW.H + 20) continue;
     const owner = getRiverTollOwner(tp);
     const flagCol = getFactionFlagColour(owner);
-    const spr = getSprite("g4_toll_castle", { fine, flagCol }, sprScale);
+    const spr = getSprite("g4_toll_castle", { fine, flagCol, island: !!tp.isIsland, lit }, sprScale);
     if (!spr) continue;
     const lw = spr.width / vs;
     const lh = spr.height / vs;
     const dx = Math.round(scr.x * vs - spr.width * 0.5) / vs;
-    const dy = Math.round(scr.y * vs - spr.height * 0.85) / vs;
+    const dy = Math.round(scr.y * vs - spr.height * (tp.isIsland ? 0.65 : 0.85)) / vs;
     ctx.drawImage(spr, dx, dy, lw, lh);
   }
   ctx.restore();
@@ -34224,6 +34372,7 @@ function getTavernButtonRect(i, count) {
 }
 
 const LOG_CLOSE_RECT = { x: 120, y: 168, w: 80, h: 14 };
+const LOG_AUTOPAY_RECT = { x: 229, y: 65.0, w: 69, h: 7.4 };
 const LOG_TAB_RECTS = {
   CAPTAIN: { x: 170, y: 13, w: 40, h: 10.5 },
   MAPS: { x: 214, y: 13, w: 40, h: 10.5 },
@@ -34237,9 +34386,17 @@ const ENCOUNTER_BTN_RECTS = [
 ];
 
 const TOLL_BTN_RECTS = [
-  { x: 74,  y: 112, w: 78, h: 16 },
-  { x: 168, y: 112, w: 78, h: 16 }
+  { x: 74,  y: 115, w: 78, h: 16 },
+  { x: 168, y: 115, w: 78, h: 16 }
 ];
+const TOLL_BTN_RECTS_3 = [
+  { x: 49,  y: 115, w: 70, h: 16 },
+  { x: 125, y: 115, w: 70, h: 16 },
+  { x: 201, y: 115, w: 70, h: 16 }
+];
+function getTollBtnRects(tm) {
+  return (tm && tm.kind === "sound") ? TOLL_BTN_RECTS : TOLL_BTN_RECTS_3;
+}
 
 const PROMOTION_BTN_RECT = { x: 120, y: 138, w: 80, h: 14 };
 
@@ -34466,8 +34623,9 @@ canvas.addEventListener("mousemove", (e) => {
   }
 
   if (state.screen === "TOLL") {
-    for (let i = 0; i < TOLL_BTN_RECTS.length; i++) {
-      const b = TOLL_BTN_RECTS[i];
+    const rects = getTollBtnRects(state.tollModal);
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.tollBtnIndex = i;
         return;
@@ -34585,8 +34743,9 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "TOLL") {
-    for (let i = 0; i < TOLL_BTN_RECTS.length; i++) {
-      const b = TOLL_BTN_RECTS[i];
+    const rects = getTollBtnRects(state.tollModal);
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         activateTollButton(i);
         return;
@@ -34620,19 +34779,27 @@ canvas.addEventListener("click", (e) => {
         return;
       }
     }
-    if (state.logTab === "CAPTAIN" && getHeldLetterIssuers().length > 4) {
-      if (vx >= LOG_LETTER_UP_RECT.x && vx <= LOG_LETTER_UP_RECT.x + LOG_LETTER_UP_RECT.w &&
-          vy >= LOG_LETTER_UP_RECT.y && vy <= LOG_LETTER_UP_RECT.y + LOG_LETTER_UP_RECT.h) {
-        state.letterScroll = Math.max(0, (state.letterScroll || 0) - 1);
-        playBeep(480, 0.03);
+    if (state.logTab === "CAPTAIN") {
+      if (vx >= LOG_AUTOPAY_RECT.x && vx <= LOG_AUTOPAY_RECT.x + LOG_AUTOPAY_RECT.w &&
+          vy >= LOG_AUTOPAY_RECT.y && vy <= LOG_AUTOPAY_RECT.y + LOG_AUTOPAY_RECT.h) {
+        state.autoPayRiverTolls = !state.autoPayRiverTolls;
+        playBeep(state.autoPayRiverTolls ? 600 : 440, 0.04);
         return;
       }
-      if (vx >= LOG_LETTER_DN_RECT.x && vx <= LOG_LETTER_DN_RECT.x + LOG_LETTER_DN_RECT.w &&
-          vy >= LOG_LETTER_DN_RECT.y && vy <= LOG_LETTER_DN_RECT.y + LOG_LETTER_DN_RECT.h) {
-        const maxLetterScroll = Math.max(0, getHeldLetterIssuers().length - 4);
-        state.letterScroll = Math.min(maxLetterScroll, (state.letterScroll || 0) + 1);
-        playBeep(420, 0.03);
-        return;
+      if (getHeldLetterIssuers().length > 4) {
+        if (vx >= LOG_LETTER_UP_RECT.x && vx <= LOG_LETTER_UP_RECT.x + LOG_LETTER_UP_RECT.w &&
+            vy >= LOG_LETTER_UP_RECT.y && vy <= LOG_LETTER_UP_RECT.y + LOG_LETTER_UP_RECT.h) {
+          state.letterScroll = Math.max(0, (state.letterScroll || 0) - 1);
+          playBeep(480, 0.03);
+          return;
+        }
+        if (vx >= LOG_LETTER_DN_RECT.x && vx <= LOG_LETTER_DN_RECT.x + LOG_LETTER_DN_RECT.w &&
+            vy >= LOG_LETTER_DN_RECT.y && vy <= LOG_LETTER_DN_RECT.y + LOG_LETTER_DN_RECT.h) {
+          const maxLetterScroll = Math.max(0, getHeldLetterIssuers().length - 4);
+          state.letterScroll = Math.min(maxLetterScroll, (state.letterScroll || 0) + 1);
+          playBeep(420, 0.03);
+          return;
+        }
       }
     }
     const b = LOG_CLOSE_RECT;
@@ -39425,11 +39592,23 @@ function drawLogScreen() {
         .replace("{place}", ltPlace)
         .replace("{owner}", ltOwner);
     }
+    const apOn = Boolean(state.autoPayRiverTolls);
+    const apLabel = t(apOn ? "LOG_AUTOPAY_ON" : "LOG_AUTOPAY_OFF");
+    let fAp = Math.max(3.8, fBody - 0.8);
+    const apW = Math.min(82, Math.max(52, measureTextWidth(ctx, apLabel, fAp, apOn) + 6.5));
+    LOG_AUTOPAY_RECT.x = 298 - apW;
+    LOG_AUTOPAY_RECT.y = entryYs[5] - 1.1;
+    LOG_AUTOPAY_RECT.w = apW;
+    LOG_AUTOPAY_RECT.h = 6.6;
+    const tollMaxW = Math.max(120, LOG_AUTOPAY_RECT.x - 28);
     const tollLine = t("LOG_LAST_TOLL").replace("{text}", tollText);
-    let fToll = Math.max(4.4, fBody - 0.3);
+    let fToll = Math.max(4.2, fBody - 0.4);
     const tollW = measureTextWidth(ctx, tollLine, fToll);
-    if (tollW > 272) fToll = Math.max(4.0, fToll * (272 / tollW));
-    drawText(ctx, fitTextEllipsis(ctx, tollLine, 272, fToll), 25, entryYs[5], (state.lastTollLog && !state.lastTollLog.paid) ? CPC.FADED_RED : CPC.INK_BROWN, null, fToll);
+    if (tollW > tollMaxW) fToll = Math.max(3.8, fToll * (tollMaxW / tollW));
+    drawText(ctx, fitTextEllipsis(ctx, tollLine, tollMaxW, fToll), 25, entryYs[5], (state.lastTollLog && !state.lastTollLog.paid) ? CPC.FADED_RED : CPC.INK_BROWN, null, fToll);
+    drawRoundedPanel(LOG_AUTOPAY_RECT.x, LOG_AUTOPAY_RECT.y, LOG_AUTOPAY_RECT.w, LOG_AUTOPAY_RECT.h, 1.5, apOn ? CPC.AGED_PAPER : CPC.PARCHMENT, CPC.PARCHMENT, apOn ? CPC.FADED_RED : CPC.SEPIA, 0.7, apOn);
+    const apTw = measureTextWidth(ctx, apLabel, fAp, apOn);
+    drawText(ctx, apLabel, LOG_AUTOPAY_RECT.x + (LOG_AUTOPAY_RECT.w - apTw) * 0.5, entryYs[5] + 0.1, apOn ? CPC.FADED_RED : CPC.SEPIA, null, fAp, apOn);
 
     drawHeadingRule(24, 73.2, 274, CPC.SEPIA);
     drawText(ctx, t("LOG_REPUTATION"), 25, 75.0, CPC.FADED_RED, null, getHudFontSize(12.2, hs), true);
@@ -40212,10 +40391,10 @@ function drawNewsPanelModal() {
 function drawTollModal() {
   const tm = state.tollModal;
   if (!tm) return;
-  const px = 56, py = 54, pw = 208, ph = 82;
+  const isSound = tm.kind === "sound";
+  const px = isSound ? 56 : 40, py = 52, pw = isSound ? 208 : 240, ph = 86;
   drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
-  const isSound = tm.kind === "sound";
   const titleStr = t(isSound ? "SOUND_TOLL_TITLE" : "RIVER_TOLL_TITLE");
   drawUiIcon("coin", px + 11, py + 11.2, 0.9);
   const titleW = measureTextWidth(ctx, titleStr, 7.2, true);
@@ -40236,13 +40415,15 @@ function drawTollModal() {
     drawText(ctx, fitTextEllipsis(ctx, pLine, pw - 24, 4.7), px + 12, py + 39.5, CPC.SEPIA, null, 4.7);
   }
   if (state.tollNotice) {
-    drawText(ctx, fitTextEllipsis(ctx, state.tollNotice, pw - 24, 4.7), px + 12, py + 47.2, CPC.FADED_RED, null, 4.7, true);
+    drawText(ctx, fitTextEllipsis(ctx, state.tollNotice, pw - 24, 4.7), px + 12, py + 47.8, CPC.FADED_RED, null, 4.7, true);
   }
 
-  const labels = [t("BTN_PAY"), t("BTN_REFUSE")];
-  for (let i = 0; i < TOLL_BTN_RECTS.length; i++) {
-    const b = TOLL_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.tollBtnIndex === i, 5.4);
+  const rects = getTollBtnRects(tm);
+  const thirdLabel = state.autoPayRiverTolls ? t("BTN_STOP_AUTOPAY") : t("BTN_ALWAYS_PAY");
+  const labels = isSound ? [t("BTN_PAY"), t("BTN_REFUSE")] : [t("BTN_PAY"), t("BTN_REFUSE"), thirdLabel];
+  for (let i = 0; i < rects.length; i++) {
+    const b = rects[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.tollBtnIndex === i, isSound ? 5.4 : 4.8, 3.6);
   }
 }
 

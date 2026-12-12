@@ -1193,6 +1193,13 @@ const STRINGS = {
     },
     HOME_PORT_MOVED: "Νέα έδρα: {port}",
     SIEGE_REWARD_NOTICE: "Αμοιβή πολιορκίας: +{gold} χρ.!",
+    LOG_SIEGES: "Πολιορκίες:",
+    LOG_SIEGES_NONE: "καμία",
+    DAYS_SHORT: "ημ.",
+    MARKET_BESIEGED: "ΠΟΛΙΟΡΚΙΑ: Σιτάρι & Όπλα ×2.5",
+    BTN_SUPPLY_FLEET: "ΠΡΟΜΗΘΕΙΕΣ ΣΤΟΝ ΣΤΟΛΟ",
+    ENC_SUPPLY_EMPTY: "Δεν έχεις σιτάρι ή όπλα στο αμπάρι.",
+    ENC_SUPPLY_DONE: "Πουλήθηκαν {qty} προμήθειες (+{gold} χρ.).",
     LOG_MAPS_HINT: "T:ΚΛΕΙΣΙΜΟ  ←/→:ΚΑΡΤΕΛΕΣ",
     LOG_RELICS: "ΚΕΙΜΗΛΙΑ: {count} ({value} δουκάτα)",
     TREASURE_DIG_PROMPT: "R:ΑΝΑΣΚΑΦΗ ΣΤΗΝ ΑΚΤΗ",
@@ -1755,6 +1762,13 @@ const STRINGS = {
     },
     HOME_PORT_MOVED: "New home port: {port}",
     SIEGE_REWARD_NOTICE: "Siege reward: +{gold} gold!",
+    LOG_SIEGES: "Sieges:",
+    LOG_SIEGES_NONE: "none",
+    DAYS_SHORT: "d",
+    MARKET_BESIEGED: "SIEGE: Grain & Weapons ×2.5",
+    BTN_SUPPLY_FLEET: "SUPPLY THE FLEET",
+    ENC_SUPPLY_EMPTY: "No grain or weapons in cargo.",
+    ENC_SUPPLY_DONE: "Sold {qty} supplies (+{gold} gold).",
     LOG_MAPS_HINT: "T:CLOSE  ←/→:TABS",
     LOG_RELICS: "RELICS: {count} ({value} gold)",
     TREASURE_DIG_PROMPT: "R:LANDING PARTY",
@@ -6848,6 +6862,197 @@ function updateSiegesDaily() {
   }
 }
 
+function getBlockadeShipTypeForFaction(factionId) {
+  if (factionId === "ottoman" || factionId === "barbary" || factionId === "morocco") return "galley";
+  if (factionId === "venice" || factionId === "genoa" || factionId === "malta" || factionId === "tuscany") return "galley";
+  if (factionId === "spain") return "galleon_small";
+  if (factionId === "england" || factionId === "france") return "pinnace";
+  if (factionId === "dutch" || factionId === "hansa" || factionId === "denmark" || factionId === "sweden") return "nave";
+  return "galiot";
+}
+
+function pickBlockadePatrolTarget(ai, port) {
+  if (!ai || !port) return false;
+  const maxKm = Math.max(6, (Number(CONFIG.SIEGE_BLOCKADE_RADIUS_KM) || 20) * 0.8);
+  const pxPerKm = isMercatorMap()
+    ? getLonPxPerDeg() / (111.32 * Math.max(0.2, Math.cos((port.lat || 38) * Math.PI / 180)))
+    : (CONFIG.MAP_SCALE || 360) / 111.32;
+  const maxR = maxKm * pxPerKm;
+  const minR = Math.max(8, maxR * 0.35);
+  const ready = typeof landCollisionReady !== "undefined" && landCollisionReady;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = minR + Math.random() * (maxR - minR);
+    const nx = port.seaX + Math.cos(a) * r;
+    const ny = port.seaY + Math.sin(a) * r;
+    if (nx < 8 || nx > WORLD.WIDTH - 8 || ny < 8 || ny > WORLD.HEIGHT - 8) continue;
+    if (ready && (isPointOnLand(nx, ny) || isHullOnLand(nx, ny, a) || getRiverAt(nx, ny))) continue;
+    ai.targetX = nx;
+    ai.targetY = ny;
+    ai.targetPortId = port.id;
+    return true;
+  }
+  ai.targetX = port.seaX;
+  ai.targetY = port.seaY;
+  ai.targetPortId = port.id;
+  return true;
+}
+
+function removeBlockadeShipsForSiege(portId) {
+  if (!portId || !Array.isArray(state.aiShips)) return;
+  for (let i = state.aiShips.length - 1; i >= 0; i--) {
+    const ai = state.aiShips[i];
+    if (ai && ai.blockade && ai.siegePortId === portId) {
+      state.aiShips.splice(i, 1);
+    }
+  }
+}
+
+function spawnBlockadeShipsForSiege(siege) {
+  if (!siege || siege.land || !Array.isArray(state.aiShips)) return;
+  const port = PORTS.find((p) => p.id === siege.portId);
+  if (!port) return;
+  const existing = state.aiShips.filter((ai) => ai && ai.blockade && ai.siegePortId === siege.portId).length;
+  const desired = 2 + (portHash(siege.portId + ":" + siege.startDay) & 1); // 2 or 3 warships
+  const needed = Math.max(0, desired - existing);
+  if (needed <= 0) return;
+
+  const shipType = getBlockadeShipTypeForFaction(siege.attacker);
+  const spec = SHIPS[shipType] || SHIPS.galley;
+  const ready = typeof landCollisionReady !== "undefined" && landCollisionReady;
+  const maxKm = Math.max(6, (Number(CONFIG.SIEGE_BLOCKADE_RADIUS_KM) || 20) * 0.75);
+  const pxPerKm = isMercatorMap()
+    ? getLonPxPerDeg() / (111.32 * Math.max(0.2, Math.cos((port.lat || 38) * Math.PI / 180)))
+    : (CONFIG.MAP_SCALE || 360) / 111.32;
+  const orbitR = Math.max(12, Math.min(maxKm * pxPerKm, 28));
+
+  for (let i = 0; i < needed; i++) {
+    let sx = port.seaX;
+    let sy = port.seaY;
+    let sa = ((existing + i) / desired) * Math.PI * 2;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const a = sa + attempt * 0.45;
+      const r = orbitR * (0.7 + (attempt % 3) * 0.25);
+      const tx = port.seaX + Math.cos(a) * r;
+      const ty = port.seaY + Math.sin(a) * r;
+      if (tx < 8 || tx > WORLD.WIDTH - 8 || ty < 8 || ty > WORLD.HEIGHT - 8) continue;
+      if (ready && (isPointOnLand(tx, ty) || isHullOnLand(tx, ty, a) || getRiverAt(tx, ty))) continue;
+      sx = tx;
+      sy = ty;
+      sa = a + Math.PI * 0.5;
+      break;
+    }
+    const ai = {
+      id: nextAiShipId++,
+      faction: siege.attacker,
+      type: shipType,
+      isMerchant: false,
+      blockade: true,
+      siegePortId: siege.portId,
+      x: sx,
+      y: sy,
+      angle: sa,
+      speed: spec.maxSpeed * 0.55,
+      hull: spec.maxHull,
+      maxHull: spec.maxHull,
+      crew: Math.round(spec.maxCrew * 0.85),
+      gold: 70 + Math.floor(Math.random() * 110),
+      cargoGood: Math.random() < 0.5 ? "grain" : "weapons",
+      cargoQty: 10 + Math.floor(Math.random() * 12),
+      targetPortId: port.id,
+      targetX: port.seaX,
+      targetY: port.seaY,
+      sailLevel: 2,
+      cooldown: 0
+    };
+    pickBlockadePatrolTarget(ai, port);
+    state.aiShips.push(ai);
+  }
+}
+
+function syncAllSiegeBlockadeShips() {
+  if (!Array.isArray(state.aiShips)) return;
+  const activeSeaIds = new Set();
+  const sieges = Array.isArray(state.sieges) ? state.sieges : [];
+  for (let i = 0; i < sieges.length; i++) {
+    if (sieges[i] && !sieges[i].land) activeSeaIds.add(sieges[i].portId);
+  }
+  for (let i = state.aiShips.length - 1; i >= 0; i--) {
+    const ai = state.aiShips[i];
+    if (ai && ai.blockade && !activeSeaIds.has(ai.siegePortId)) {
+      state.aiShips.splice(i, 1);
+    }
+  }
+  for (let i = 0; i < sieges.length; i++) {
+    if (sieges[i] && !sieges[i].land) spawnBlockadeShipsForSiege(sieges[i]);
+  }
+}
+
+function debugToggleNearestSiege() {
+  if (!Array.isArray(state.sieges)) state.sieges = [];
+  if (state.sieges.length > 0) {
+    let best = state.sieges[0];
+    let bestD = Infinity;
+    for (let i = 0; i < state.sieges.length; i++) {
+      const sg = state.sieges[i];
+      const sp = PORTS.find((p) => p.id === sg.portId);
+      const d = sp ? Math.hypot(sp.x - state.ship.x, sp.y - state.ship.y) : Infinity;
+      if (d < bestD) { bestD = d; best = sg; }
+    }
+    const chance = getSiegeSuccessChance(best);
+    const won = Math.random() < chance;
+    resolveSiege(best, won, false);
+    const sp = PORTS.find((p) => p.id === best.portId);
+    const pName = sp ? getPortDisplayName(sp, false) : best.portId;
+    const key = won ? "EV_SIEGE_FALL" : "EV_SIEGE_LIFT";
+    const msg = formatWorldNewsText({ key, a: best.attacker, b: best.defender, portId: best.portId });
+    state.hudNoticeKey = "";
+    state.hudNoticeText = msg || pName;
+    state.hudNoticeUntil = performance.now() + 3600;
+    playBeep(won ? 660 : 520, 0.08);
+    return best;
+  }
+
+  const ownFac = getPlayerFactionId();
+  let bestPort = null;
+  let bestAtt = null;
+  let bestDef = null;
+  let bestDist = Infinity;
+
+  // Prefer nearest eligible port whose owner is at war with player's faction
+  for (let pass = 0; pass < 2 && !bestPort; pass++) {
+    for (let i = 0; i < PORTS.length; i++) {
+      const p = PORTS[i];
+      if (isPortSiegeLocked(p) || getActiveSiege(p.id)) continue;
+      const def = getPortFaction(p);
+      let att = null;
+      if (pass === 0) {
+        if (ownFac && isAtWar(ownFac, def)) att = ownFac;
+      } else {
+        const enemies = getEnemies(def);
+        if (enemies.length) att = enemies[0];
+      }
+      if (!att || att === def) continue;
+      const d = Math.hypot(p.x - state.ship.x, p.y - state.ship.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestPort = p;
+        bestAtt = att;
+        bestDef = def;
+      }
+    }
+  }
+  if (!bestPort) return null;
+  const sg = startSiegeOnPort(bestPort, bestAtt, bestDef);
+  if (sg) {
+    state.hudNoticeKey = "";
+    state.hudNoticeText = formatWorldNewsText({ key: "EV_SIEGE_START", a: bestAtt, b: bestDef, portId: bestPort.id });
+    state.hudNoticeUntil = performance.now() + 3600;
+    playBeep(740, 0.08);
+  }
+  return sg;
+}
+
 function getUnseenWorldNews() {
   if (!state.world || !Array.isArray(state.world.news)) return [];
   const seen = Number(state.world.lastSeenDay) || 0;
@@ -7261,6 +7466,8 @@ function openEncounterScreen(aiShip) {
   if (captureBg) captureModalBackgroundFromScreen();
   state.encounterBtnIndex = 0;
   state.encounterNoticeKey = "";
+  state.encounterNoticeText = "";
+  state.encounterNoticeIsOk = false;
   clearHeldKeys();
   playBeep(523, 0.07, 659);
 }
@@ -12363,11 +12570,77 @@ function fireBroadside(isPlayer, side) {
   return true;
 }
 
+function canSupplyBlockadeFleet(ai) {
+  if (!ai || !ai.blockade || !ai.siegePortId) return false;
+  if (!getActiveSiege(ai.siegePortId)) return false;
+  const rel = Number(state.relations && state.relations[ai.faction]) || 0;
+  return rel > CONFIG.HOSTILE_RELATION;
+}
+
+function getEncounterBtnRects(ai = state.encounterShip) {
+  if (canSupplyBlockadeFleet(ai)) {
+    return [
+      { x: 34,  y: 138, w: 72, h: 20 },
+      { x: 110, y: 138, w: 72, h: 20 },
+      { x: 186, y: 138, w: 100, h: 20 }
+    ];
+  }
+  return ENCOUNTER_BTN_RECTS;
+}
+
+function supplyBlockadeFleet(ai) {
+  if (!canSupplyBlockadeFleet(ai)) return false;
+  const siege = getActiveSiege(ai.siegePortId);
+  if (!siege) return false;
+  const grainQty = Math.max(0, Math.floor(Number(state.cargo.grain) || 0));
+  const weaponsQty = Math.max(0, Math.floor(Number(state.cargo.weapons) || 0));
+  const totalQty = grainQty + weaponsQty;
+  if (totalQty <= 0) {
+    state.encounterNoticeKey = "";
+    state.encounterNoticeText = t("ENC_SUPPLY_EMPTY");
+    state.encounterNoticeIsOk = false;
+    playArcadeSound("warning");
+    return false;
+  }
+  const mult = Number(CONFIG.SIEGE_FLEET_SUPPLY_MULT) || 2.0;
+  const grainPrice = Math.max(2, Math.round(GOODS.grain.basePrice * mult));
+  const weaponsPrice = Math.max(2, Math.round(GOODS.weapons.basePrice * mult));
+  const totalEarned = grainQty * grainPrice + weaponsQty * weaponsPrice;
+  state.cargo.grain = 0;
+  state.cargo.weapons = 0;
+  let goldGain = totalEarned;
+  if (state.debt > 0 && goldGain > 0) {
+    const repaid = Math.min(state.debt, goldGain);
+    state.debt -= repaid;
+    goldGain -= repaid;
+  }
+  state.gold += goldGain;
+
+  const prevU = Number(siege.help.attackerUnits) || 0;
+  const nextU = prevU + totalQty;
+  siege.help.attackerUnits = nextU;
+  const steps = Math.floor(nextU / 10) - Math.floor(prevU / 10);
+  if (steps > 0) {
+    siege.help.attacker = (Number(siege.help.attacker) || 0) + steps * (Number(CONFIG.SIEGE_SUPPLY_EFFECT) || 0.04);
+    adjustRelation(siege.attacker, steps * 2);
+  }
+  ai.cooldown = CONFIG.BATTLE_ESCAPE_COOLDOWN;
+  state.encounterNoticeKey = "";
+  state.encounterNoticeText = t("ENC_SUPPLY_DONE")
+    .replace("{qty}", String(totalQty))
+    .replace("{gold}", String(totalEarned));
+  state.encounterNoticeIsOk = true;
+  playArcadeSound("sell");
+  return true;
+}
+
 function activateEncounterButton(idx) {
   state.encounterBtnIndex = idx;
   if (idx === 0) {
     if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
       state.encounterNoticeKey = "ERR_NEED_CREW";
+      state.encounterNoticeText = "";
+      state.encounterNoticeIsOk = false;
       playArcadeSound("warning");
       return;
     }
@@ -12378,9 +12651,13 @@ function activateEncounterButton(idx) {
     }
     state.encounterShip = null;
     state.encounterNoticeKey = "";
+    state.encounterNoticeText = "";
+    state.encounterNoticeIsOk = false;
     state.screen = "MAP";
     clearHeldKeys();
     playBeep(440, 0.05, 330);
+  } else if (idx === 2 && canSupplyBlockadeFleet(state.encounterShip)) {
+    supplyBlockadeFleet(state.encounterShip);
   }
 }
 
@@ -12598,7 +12875,21 @@ function getPortFlavourText(port) {
     return map[port.id];
   }
   const defMap = t("PORT_FLAVOUR_DEFAULT");
-  return (defMap && (defMap[getPortFaction(port)] || defMap[port.owner])) || "";
+  const curFac = getPortFaction(port);
+  if (defMap && defMap[curFac]) {
+    return defMap[curFac];
+  }
+  let reg = port.region ? REGIONS.find((r) => r.id === port.region) : null;
+  if (!reg && typeof getRegionForLonLat === "function") {
+    const ll = Number.isFinite(port.lon) && Number.isFinite(port.lat)
+      ? [port.lon, port.lat]
+      : worldToLonLat(port.x, port.y);
+    reg = getRegionForLonLat(ll[0], ll[1]);
+  }
+  if (reg && reg.flavour && reg.flavour[state.lang]) {
+    return reg.flavour[state.lang].replace("{port}", getPortDisplayName(port, false));
+  }
+  return (defMap && (defMap[getOriginalPortFaction(port)] || defMap[port.owner])) || "";
 }
 
 function openPortScreen(port) {
@@ -12628,6 +12919,7 @@ function openPortScreen(port) {
   }
   const wasMap = state.screen === "MAP";
   state.currentPort = port;
+  state._siegeDeliveryAttPen = false;
   queuePortPortraits(port);
   markPortKnown(port);
   state.screen = "PORT";
@@ -12918,6 +13210,23 @@ function tradeGood(goodId, action, requestedQty = 1) {
         totalEarned -= repaid;
       }
       state.marketMsgKey = repaid > 0 ? "DEBT_REPAID" : "";
+      if (!state.marketFence && port && (goodId === "grain" || goodId === "weapons")) {
+        const siege = getActiveSiege(port.id);
+        if (siege) {
+          const prevU = Number(siege.help.defenderUnits) || 0;
+          const nextU = prevU + sold;
+          siege.help.defenderUnits = nextU;
+          const steps = Math.floor(nextU / 10) - Math.floor(prevU / 10);
+          if (steps > 0) {
+            siege.help.defender = (Number(siege.help.defender) || 0) + steps * (Number(CONFIG.SIEGE_SUPPLY_EFFECT) || 0.04);
+            adjustRelation(siege.defender, steps * 2);
+          }
+          if (!state._siegeDeliveryAttPen && (Number(state.relations && state.relations[siege.attacker]) || 0) > CONFIG.HOSTILE_RELATION) {
+            state._siegeDeliveryAttPen = true;
+            adjustRelation(siege.attacker, -5);
+          }
+        }
+      }
       const rowIdx = Math.max(0, Object.keys(GOODS).indexOf(goodId));
       const rH = getMarketRowH();
       const ry = 46 + rowIdx * rH;
@@ -15618,9 +15927,13 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "ENCOUNTER") {
-    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW" ||
-        code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
-      state.encounterBtnIndex = (state.encounterBtnIndex + 1) % 2;
+    const rects = getEncounterBtnRects();
+    const count = rects.length || 2;
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      state.encounterBtnIndex = (state.encounterBtnIndex + count - 1) % count;
+      playBeep(480, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.encounterBtnIndex = (state.encounterBtnIndex + 1) % count;
       playBeep(480, 0.04);
     } else if (isEnter || code === "Space") {
       activateEncounterButton(state.encounterBtnIndex);
@@ -15855,6 +16168,8 @@ window.addEventListener("keydown", (e) => {
       if (state.aiShips.length > 0) {
         openEncounterScreen(state.aiShips[0]);
       }
+    } else if (code === "KeyV" && e.shiftKey) {
+      if (typeof debugToggleNearestSiege === "function") debugToggleNearestSiege();
     }
   }
 });
@@ -15897,7 +16212,17 @@ function updateAiShips(dt) {
     const distToTarget = Math.hypot(dx, dy);
 
     const famousDef = ai.famousId ? getFamousCaptain(ai.famousId) : null;
-    if (famousDef) {
+    if (ai.blockade && ai.siegePortId) {
+      const bPort = PORTS.find((p) => p.id === ai.siegePortId);
+      if (!bPort || !getActiveSiege(ai.siegePortId)) {
+        state.aiShips.splice(i, 1);
+        continue;
+      }
+      const maxKm = Number(CONFIG.SIEGE_BLOCKADE_RADIUS_KM) || 20;
+      if (distToTarget < 10 || worldKmBetween(ai.x, ai.y, bPort.seaX, bPort.seaY) > maxKm) {
+        pickBlockadePatrolTarget(ai, bPort);
+      }
+    } else if (famousDef) {
       const hx = Number.isFinite(ai.homeX) ? ai.homeX : ai.x;
       const hy = Number.isFinite(ai.homeY) ? ai.homeY : ai.y;
       const hrx = Math.max(1, Number.isFinite(ai.homeRX) ? ai.homeRX : 1);
@@ -15946,7 +16271,10 @@ function updateAiShips(dt) {
     } else {
       // Turn away from coast and pick a fresh destination
       ai.angle = normalizeAngle(ai.angle + Math.PI * 0.65);
-      if (famousDef) {
+      if (ai.blockade && ai.siegePortId) {
+        const bPort = PORTS.find((p) => p.id === ai.siegePortId);
+        if (bPort) pickBlockadePatrolTarget(ai, bPort);
+      } else if (famousDef) {
         pickFamousPatrolTarget(ai);
       } else {
         const altPort = pickRandomDestPort(ai.targetPortId);
@@ -22181,9 +22509,57 @@ function drawPorts() {
       flipX: flipLeft,
       outline: true
     });
+
+    if (typeof getActiveSiege === "function" && getActiveSiege(p.id)) {
+      drawSiegeMarker(townS.x, townS.y, fine, now);
+    }
   }
 
   ctx.restore();
+}
+
+function drawSiegeMarker(tx, ty, fine, now) {
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const snapR = (v) => Math.round(v * vs) / vs;
+  // Position crossed swords + smoke wisp cleanly right beside/above the town icon
+  const cx = snapR(tx + (fine ? 5.8 : 6.2));
+  const cy = snapR(ty - (fine ? 4.8 : 5.2));
+  const step = pxV;
+
+  // Smoke wisp rising above the besieged town (old-book sepia/ash + tiny ember)
+  const phase = Math.floor(now * 3.5) % 3;
+  const drift = Math.cos(state.wind.angle) >= 0 ? step : -step;
+  const smX = snapR(tx - step * 2);
+  const smY = snapR(ty - 3.6);
+  ctx.fillStyle = PALETTE[194];
+  ctx.fillRect(smX, smY, step * 2, step);
+  ctx.fillStyle = PALETTE[251];
+  ctx.fillRect(smX + drift * (phase === 1 ? 1 : 0), smY - step * (2 + phase), step * 2, step * 2);
+  ctx.fillStyle = PALETTE[73];
+  ctx.fillRect(smX + drift * 2, smY - step * (5 + phase), step * 2, step * 2);
+  if (fine) {
+    ctx.fillRect(smX + drift * 3, smY - step * (8 + phase), step, step);
+  }
+
+  // Crossed swords (dark ink outline, pale steel blades, muted gold crossguards)
+  const r = fine ? 4 : 3;
+  ctx.fillStyle = PALETTE[112];
+  for (let k = -r; k <= r; k++) {
+    ctx.fillRect(cx + k * step - step, cy + k * step, step * 3, step);
+    ctx.fillRect(cx + k * step - step, cy - k * step, step * 3, step);
+  }
+  ctx.fillStyle = PALETTE[25];
+  for (let k = -r; k <= r; k++) {
+    ctx.fillRect(cx + k * step, cy + k * step, step, step);
+    ctx.fillRect(cx + k * step, cy - k * step, step, step);
+  }
+  // Gold crossguards & pommels at bottom corners
+  ctx.fillStyle = PALETTE[194];
+  const gOff = r - 1;
+  ctx.fillRect(cx - (gOff + 1) * step, cy + gOff * step, step * 2, step * 2);
+  ctx.fillRect(cx + gOff * step, cy + gOff * step, step * 2, step * 2);
 }
 
 // Resolve overlapping port label rectangles on screen: higher-priority labels
@@ -32759,8 +33135,9 @@ canvas.addEventListener("mousemove", (e) => {
   }
 
   if (state.screen === "ENCOUNTER") {
-    for (let i = 0; i < ENCOUNTER_BTN_RECTS.length; i++) {
-      const b = ENCOUNTER_BTN_RECTS[i];
+    const rects = getEncounterBtnRects();
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.encounterBtnIndex = i;
         return;
@@ -32878,8 +33255,9 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "ENCOUNTER") {
-    for (let i = 0; i < ENCOUNTER_BTN_RECTS.length; i++) {
-      const b = ENCOUNTER_BTN_RECTS[i];
+    const rects = getEncounterBtnRects();
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         activateEncounterButton(i);
         return;
@@ -37875,7 +38253,38 @@ function drawLogScreen() {
         drawText(ctx, `+${enemies.length - shownEnemies}`, fx + shownEnemies * (flagW + 2.2), 31.2, CPC.FADED_RED, null, fSmall - 0.6);
       }
     }
-    drawHeadingRule(24, 39.5, 274, CPC.SEPIA);
+    const siegeLabel = t("LOG_SIEGES");
+    const fSiege = Math.max(4.2, fWar - 0.2);
+    drawText(ctx, siegeLabel, 25, 39.8, CPC.INK_BROWN, null, fSiege, true);
+    let sx = 25 + measureTextWidth(ctx, siegeLabel, fSiege, true) + 3.5;
+    const activeSieges = Array.isArray(state.sieges) ? state.sieges : [];
+    if (!activeSieges.length) {
+      drawText(ctx, t("LOG_SIEGES_NONE"), sx, 39.8, CPC.SEPIA, null, fSiege);
+    } else {
+      const sfW = 16 / VIEW_SCALE;
+      const sfH = 11 / VIEW_SCALE;
+      const dShort = t("DAYS_SHORT");
+      const maxX = 297;
+      for (let i = 0; i < activeSieges.length; i++) {
+        const sg = activeSieges[i];
+        const sp = PORTS.find((p) => p.id === sg.portId);
+        const pName = sp ? getPortDisplayName(sp, false) : sg.portId;
+        const dLeft = Math.max(0, Math.round((Number(sg.endDay) || state.day) - state.day));
+        const namePart = (i > 0 ? "  " : "") + pName;
+        const daysPart = `${dLeft}${dShort}`;
+        const itemW = measureTextWidth(ctx, namePart, fSiege) + 1.5 + sfW + 1.2 + sfW + 1.5 + measureTextWidth(ctx, daysPart, fSiege);
+        if (sx + itemW > maxX) break;
+        drawText(ctx, namePart, sx, 39.8, CPC.INK_BROWN, null, fSiege);
+        sx += measureTextWidth(ctx, namePart, fSiege) + 1.5;
+        drawPeriodFlag(sx, 39.8 + 0.5, { factionId: sg.attacker, news: true, w: 16, h: 11, border: true });
+        sx += sfW + 1.2;
+        drawPeriodFlag(sx, 39.8 + 0.5, { factionId: sg.defender, news: true, w: 16, h: 11, border: true });
+        sx += sfW + 1.5;
+        drawText(ctx, daysPart, sx, 39.8, CPC.SEPIA, null, fSiege);
+        sx += measureTextWidth(ctx, daysPart, fSiege);
+      }
+    }
+    drawHeadingRule(24, 48.0, 274, CPC.SEPIA);
 
     const allNews = (state.world && Array.isArray(state.world.news)) ? state.world.news : [];
     const maxRows = Math.max(1, Number(CONFIG.LOG_NEWS_ROWS) || 8);
@@ -37883,15 +38292,15 @@ function drawLogScreen() {
     state.newsScroll = Math.max(0, Math.min(maxScroll, state.newsScroll || 0));
 
     if (!allNews.length) {
-      drawWrappedText(ctx, t("LOG_NO_NEWS"), 25, 48, 268, 7.6, CPC.SEPIA, null, fBody, true);
+      drawWrappedText(ctx, t("LOG_NO_NEWS"), 25, 53, 268, 7.6, CPC.SEPIA, null, fBody, true);
     } else {
-      const fRow = Math.max(4.5, fBody - 0.15);
-      const rowStep = 14.2;
+      const fRow = Math.max(4.4, fBody - 0.25);
+      const rowStep = 13.6;
       for (let i = 0; i < maxRows; i++) {
         const revIdx = allNews.length - 1 - (state.newsScroll + i);
         if (revIdx < 0) break;
         const item = allNews[revIdx];
-        const rowY = 44.5 + i * rowStep;
+        const rowY = 51.2 + i * rowStep;
         drawBookRule(rowY + 9.2);
         const dateStr = formatWorldDayDate(item.day);
         drawText(ctx, dateStr, 25, rowY + 1.0, CPC.SEPIA, null, fRow - 0.4, true);
@@ -38110,7 +38519,10 @@ function drawMarketScreen() {
     }
   }
   const cargoStr = `   ${t("CARGO_HELD")}: ${used}/${cap}   ${t("CARGO_FREE")}: ${free}   ${t("DAY")} ${state.day}`;
-  drawText(ctx, fitTextEllipsis(ctx, cargoStr, 298 - (27.2 + goldW + activeGoldDeltaW), 5.8), 27.2 + goldW + activeGoldDeltaW, 29.8, CPC.INK_BROWN, null, 5.8);
+  const siegeHere = !hideout && !state.marketFence && typeof getActiveSiege === "function" ? getActiveSiege(p.id) : null;
+  const siegeTag = siegeHere ? `   ${t("MARKET_BESIEGED")}` : "";
+  const stripX = 27.2 + goldW + activeGoldDeltaW;
+  drawText(ctx, fitTextEllipsis(ctx, cargoStr + siegeTag, 298 - stripX, 5.8), stripX, 29.8, siegeHere ? CPC.FADED_RED : CPC.INK_BROWN, null, 5.8);
 
   // Left merchant / fence portrait + compact legend box underneath
   const mktRole = (state.marketFence || hideout) ? "fence" : "merchant";
@@ -38537,17 +38949,25 @@ function drawEncounterModal() {
     drawWrappedText(ctx, hullLine, colX + 10.0, hullBoxY + 3.0, colW - 14, 7.0, CPC.INK_BROWN, null, 5.6);
   }
 
-  if (state.encounterNoticeKey) {
-    drawWrappedText(ctx, t(state.encounterNoticeKey), 38, famousDef ? (isPirateNation() ? 119.2 : 116.2) : 108.5, 244, 6.8, CPC.FADED_RED, null, 5.3);
+  const noticeStr = state.encounterNoticeText || (state.encounterNoticeKey ? t(state.encounterNoticeKey) : "");
+  if (noticeStr) {
+    const nCol = state.encounterNoticeIsOk ? PALETTE[84] : CPC.FADED_RED;
+    drawWrappedText(ctx, noticeStr, 38, famousDef ? (isPirateNation() ? 119.2 : 116.2) : 108.5, 244, 6.8, nCol, null, 5.3, state.encounterNoticeIsOk);
   }
 
   drawHeadingRule(38, 134.5, 244, CPC.SEPIA);
 
-  // Attack / Sail away buttons from the kit (preserving exact ENCOUNTER_BTN_RECTS hitboxes)
+  // Attack / Sail away / Supply the fleet buttons
+  const rects = getEncounterBtnRects(ai);
   const labels = [t("BTN_ATTACK"), t("BTN_SAIL_AWAY")];
-  for (let i = 0; i < 2; i++) {
-    const b = ENCOUNTER_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.encounterBtnIndex === i, 6.2);
+  if (rects.length > 2) labels.push(t("BTN_SUPPLY_FLEET"));
+  for (let i = 0; i < rects.length; i++) {
+    const b = rects[i];
+    let fBtn = rects.length > 2 ? 5.2 : 6.2;
+    const maxW = b.w - 6;
+    const mw = measureTextWidth(ctx, labels[i], fBtn, true);
+    if (mw > maxW) fBtn = Math.max(3.6, fBtn * (maxW / mw));
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.encounterBtnIndex === i, fBtn);
   }
 }
 

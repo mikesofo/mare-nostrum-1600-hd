@@ -14720,6 +14720,11 @@ function applyGfxMode() {
     prewarmBattleGraphics();
   } else if (state.screen === "DUEL" && state.duel) {
     queueDuelFencerPrewarm(state.duel);
+    state.duel.enterBakePending = true;
+  }
+  if (typeof G8C2_VIEWER_STATE !== "undefined" && G8C2_VIEWER_STATE.open) {
+    G8C2_VIEWER_STATE.fadeInPending = true;
+    G8C2_VIEWER_STATE.fadeAlpha = 1.0;
   }
 }
 
@@ -25599,7 +25604,7 @@ function g10aGetBakedPanel(pw, ph, fine, style, goldLeaf) {
   cc.drawImage(src, 0, src.height - cs, cs, cs, 0, h - cs, cs, cs);
   cc.drawImage(src, src.width - cs, src.height - cs, cs, cs, w - cs, h - cs, cs, cs);
 
-  lruSet(G10A_PANEL_BAKE_CACHE, key, c, 64, (_k, v) => zeroCanvasBackingStore(v));
+  lruSet(G10A_PANEL_BAKE_CACHE, key, c, 8, (_k, v) => zeroCanvasBackingStore(v));
   const dt = performance.now() - t0;
   if (fine) G10A_BAKE_STATS.fineMs += dt;
   else G10A_BAKE_STATS.retroMs += dt;
@@ -26741,7 +26746,7 @@ function drawHudNotice() {
 const CHART_CACHE_WIDTH = 1600;
 const G9B_TILE_PX = 512;
 const G9B_TILE_WORLD = 2048; // 0.25 art px / world px (~2.42x basin resolution, ~4x legacy 1400)
-const G9B_TILE_MAX = 48;
+const G9B_TILE_MAX = 10;
 let chartCacheCanvas = null;
 let chartCacheTerrainReady = false;
 const G9B_TILE_CACHE = new Map();
@@ -31522,7 +31527,7 @@ function drawHideoutCove(vx, vy, vw, vh) {
 const G6_BANNER_CACHE = new Map();
 const G6_BANNER_CANVASES = new Map();
 const G6_BANNER_DAY_SCENES = new Map();
-const G6_BANNER_PORT_MAX = 12;
+const G6_BANNER_PORT_MAX = 8;
 
 function evictG6BannerScene(oldSceneKey) {
   const baseId = oldSceneKey.startsWith("hideout_") ? oldSceneKey.slice(8) : oldSceneKey;
@@ -36974,7 +36979,7 @@ function getG8c1BattleFortEntry(fort) {
   if (!dayEntry || !dayEntry.dayCan || dayEntry.dayCan.width === 0) {
     const built = buildG8c1FortDayScene(culture, size, side, damage, modeName);
     dayEntry = Object.assign({ can: built.dayCan }, built);
-    lruSet(G8C1_FORT_CACHE, baseKey + "|day", dayEntry, 8, evictFort);
+    lruSet(G8C1_FORT_CACHE, baseKey + "|day", dayEntry, 6, evictFort);
   }
   if (phase === "day") return dayEntry;
 
@@ -37006,7 +37011,7 @@ function getG8c1BattleFortEntry(fort) {
     rc.putImageData(rImg, 0, 0);
   }
   entry = Object.assign({}, dayEntry, { can: remapped });
-  lruSet(G8C1_FORT_CACHE, key, entry, 8, evictFort, (k) => k !== baseKey + "|day");
+  lruSet(G8C1_FORT_CACHE, key, entry, 6, evictFort, (k) => k !== baseKey + "|day");
   return entry;
 }
 
@@ -41073,9 +41078,24 @@ function drawFencer(ctx, x, y, pose, costume) {
   ctx.restore();
 }
 
-// G8a pixel-art duel fencer sprite cache (LRU capped at 460 entries so all 446 duel pose keys stay 100% resident with pooled 2D canvases)
+// G8a pixel-art duel fencer sprite cache (LRU capped at 96 entries; the next prewarmed poses stay protected)
 const G8A_FENCER_CACHE = new Map();
-const G8A_FENCER_CACHE_MAX = 480;
+const G8A_FENCER_CACHE_MAX = 96;
+
+function trimG8aFencerCache() {
+  if (G8A_FENCER_CACHE.size < G8A_FENCER_CACHE_MAX) return;
+  const protect = new Set();
+  for (let i = 0; i < Math.min(4, G8A_PREWARM_QUEUE.length); i++) protect.add(G8A_PREWARM_QUEUE[i].key);
+  for (const k of G8A_FENCER_CACHE.keys()) {
+    if (protect.has(k)) continue;
+    releaseG8aEntry(G8A_FENCER_CACHE.get(k));
+    G8A_FENCER_CACHE.delete(k);
+    return;
+  }
+  const oldest = G8A_FENCER_CACHE.keys().next().value;
+  releaseG8aEntry(G8A_FENCER_CACHE.get(oldest));
+  G8A_FENCER_CACHE.delete(oldest);
+}
 const G8A_CACHE_VER = "g8b4";
 function getG8bFallAngle(fallen) {
   const st = typeof fallen === "number" ? fallen : (fallen ? 2 : 0);
@@ -41810,11 +41830,7 @@ function stepDuelFencerPrewarm(budgetMs, minItems) {
     info.fallen = job.fallen;
     info.params = computeG8aQuantizedPoseParams(job.f, job.pName, job.h, job.qPt, G8A_QUANT_IDLE_SCRATCH);
     const entry = buildG8aPixelFencerSprite(info, job.cost, job.facing, job.fallen, job.fine);
-    if (G8A_FENCER_CACHE.size >= G8A_FENCER_CACHE_MAX) {
-      const oldest = G8A_FENCER_CACHE.keys().next().value;
-      releaseG8aEntry(G8A_FENCER_CACHE.get(oldest));
-      G8A_FENCER_CACHE.delete(oldest);
-    }
+    trimG8aFencerCache();
     G8A_FENCER_CACHE.set(job.key, entry);
     g8aPrewarmStats.builtKeys++;
     count++;
@@ -41881,11 +41897,7 @@ function getG8aCachedFencer(fencer, info, costume, facing, fallen, allowSyncBuil
   }
   entry = buildG8aPixelFencerSprite(info, costume, facing, fallen, fine);
   if (usedQuantIdle) info.params = origParams;
-  if (G8A_FENCER_CACHE.size >= G8A_FENCER_CACHE_MAX) {
-    const oldest = G8A_FENCER_CACHE.keys().next().value;
-    releaseG8aEntry(G8A_FENCER_CACHE.get(oldest));
-    G8A_FENCER_CACHE.delete(oldest);
-  }
+  trimG8aFencerCache();
   G8A_FENCER_CACHE.set(key, entry);
   return entry;
 }
@@ -43540,7 +43552,11 @@ function stepG8bDuelStageBake(duel, budgetMs) {
       putG8bU32ToCanvas(tk.fgCan, tk.fgU32, pw, ph, lut);
       if (tk.fgMeta && tk.fgMeta.lanterns) stampG8bWarmLanterns(tk.fgCan, tk.fgMeta.lanterns, sc, fine, st.phase);
       const cached = { key, skySeaCan: tk.skySeaCan, bgCan: tk.bgCan, bgMeta: tk.bgMeta, fgCan: tk.fgCan, fgMeta: tk.fgMeta, sc, fine, st, pw, ph };
-      lruSet(G8B_STAGE_CACHE, key, cached, 16, evictG8bStageCanvases);
+      lruSet(G8B_STAGE_CACHE, key, cached, 6, evictG8bStageCanvases, (k) => {
+        if (g8bStageBakeTask && g8bStageBakeTask.key === k) return false;
+        if (state.duel && getG8bDuelStageKeyInfo(state.duel).key === k) return false;
+        return true;
+      });
       g8bStageBakeTask = null;
       return true;
     }
@@ -48082,7 +48098,14 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       G8C2_BAKE_STATS.lastMs = tk.accMs;
       G8C2_BAKE_STATS.lastTier = tierInfo.tier;
       const entry = { portId: tk.portId, culture, mode: tk.mode, ts, pw, ph, lay, can: nightCan, lightMap, coldBakeMs: tk.accMs };
-      lruSet(G8C2_TOWN_CACHE, tk.cacheKey, entry, 6, (_k, v) => { if (v) zeroCanvasBackingStore(v.can); });
+      lruSet(G8C2_TOWN_CACHE, tk.cacheKey, entry, 3, (_k, v) => { if (v) zeroCanvasBackingStore(v.can); }, (k) => {
+        if (g8c2BakeTask && g8c2BakeTask.cacheKey === k) return false;
+        if (G8C2_VIEWER_STATE.open && G8C2_VIEWER_STATE.portId) {
+          const mode = gfxScale() >= 1 ? "fine" : "retro";
+          if (k === "v2|" + G8C2_VIEWER_STATE.portId + "|" + mode) return false;
+        }
+        return true;
+      });
       g8c2BakeTask = null;
       return true;
     }

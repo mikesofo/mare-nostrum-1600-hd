@@ -10994,7 +10994,39 @@ function getSellPrice(port, good) {
   let price = getPrice(port, good) * CONFIG.SELL_SPREAD * getCaptainSkillFactor("trading");
   if (p) price *= getNationGoodSellMultiplier(p, gId);
   // Preserve the spread at low prices instead of rounding it away.
-  return Math.max(1, Math.floor(price));
+  let sell = Math.max(1, Math.floor(price));
+  // After every modifier, never let a same-port sell beat the buy price (no buy+sell free gold).
+  const buy = getBuyPrice(port, good);
+  const cap = buy - Math.max(1, Math.round(buy * 0.05));
+  if (sell > cap) sell = Math.max(1, cap);
+  return sell;
+}
+
+// #debug only: verify no port/good/specialty can sell at or above its own buy price.
+function assertMarketNoArbitrage() {
+  if (window.location.hash !== "#debug") return true;
+  const goods = Object.keys(GOODS);
+  const specIds = Object.keys(CAPTAIN_SPECIALTIES);
+  const savedCaptain = state.captain;
+  let fails = 0;
+  for (let si = 0; si < specIds.length; si++) {
+    state.captain = createCaptain(specIds[si]);
+    for (let pi = 0; pi < PORTS.length; pi++) {
+      const p = PORTS[pi];
+      for (let gi = 0; gi < goods.length; gi++) {
+        const gId = goods[gi];
+        const buy = getBuyPrice(p, gId);
+        const sell = getSellPrice(p, gId);
+        const cap = buy - Math.max(1, Math.round(buy * 0.05));
+        if (sell > cap) {
+          fails++;
+          console.assert(false, `Market arbitrage: ${p.id}/${gId} (${specIds[si]}) sell ${sell} > cap ${cap} (buy ${buy})`);
+        }
+      }
+    }
+  }
+  state.captain = savedCaptain;
+  return fails === 0;
 }
 
 function getCargoCapacity() {
@@ -51089,6 +51121,7 @@ function loop(now) {
 
 function startMainLoop() {
   applyGfxMode();
+  if (window.location.hash === "#debug") assertMarketNoArbitrage();
   // Pre-bake initial Title scene + drop-cap M before the first requestAnimationFrame tick so frame 0 renders in < 2 ms!
   const fine = gfxScale() >= 1;
   g10bGetTitleScene(fine);

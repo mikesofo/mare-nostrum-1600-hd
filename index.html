@@ -273,7 +273,7 @@ const CONFIG = {
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 5,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 6,            // bump when the saved game format changes (older saves load with defaults)
 
   // Captain (Step 5A)
   CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
@@ -603,6 +603,39 @@ const CONFIG = {
   TAVERN_POOL_PER_SIZE: 12,   // extra sailors available per port size
   TAVERN_POOL_BASE: 8,        // sailors available at a size-1 port
   TAVERN_POOL_START_FRAC: 0.75, // share of the pool present at game start
+
+  // Sieges & port capture (Step 7C)
+  SIEGE_LOCKED_PORTS: [
+    "venezia", "constantinople", "siviglia", "lisbona", "napoli", "napoli_city",
+    "parigi", "londra", "amsterdam", "copenaghen", "stoccolma", "lubecca", "danzica",
+    "vienna", "praga", "varsavia", "roma", "firenze", "cairo", "edirne",
+    "malta", "tunis", "algeri", "genova", "livorno", "ragusa", "sich"
+  ],
+  SIEGE_CHECK_INTERVAL_DAYS: 30,
+  SIEGE_MONTHLY_CHANCE: 0.04,
+  SIEGE_RANGE: 400,                // world km between attacker port and target port
+  SIEGE_MAX_ACTIVE: 3,
+  SIEGE_MIN_DAYS: 60,
+  SIEGE_MAX_DAYS: 120,
+  SIEGE_BASE: 0.35,
+  SIEGE_STRENGTH_K: 0.001,
+  SIEGE_LOSS_RANGE: 400,           // world km for recent naval losses affecting siege
+  SIEGE_LOSS_PENALTY: 0.05,
+  SIEGE_LOSS_DECAY: 0.1,
+  SIEGE_WARTORN_DAYS: 60,
+  SIEGE_WARTORN_PRICE_MULT: 1.3,
+  SIEGE_SUPPLY_PRICE_MULT: 2.5,
+  SIEGE_FLEET_SUPPLY_MULT: 2.0,
+  SIEGE_SUPPLY_EFFECT: 0.04,
+  SIEGE_BLOCKADE_KILL_EFFECT: 0.08,
+  SIEGE_REWARD: 800,
+  SIEGE_BLOCKADE_RADIUS_KM: 20,
+  SIEGE_NAVY_WEIGHT: {
+    ottoman: 6, spain: 6, venice: 4, dutch: 4, england: 3, france: 3,
+    barbary: 2, genoa: 2, tuscany: 2, malta: 2, hansa: 2, denmark: 2, sweden: 2, poland: 2, hre: 2,
+    crimea: 1, wallachia: 1, morocco: 1, scotland: 1, prussia: 1, savoy: 1, papal: 1,
+    italian_duchies: 1, ragusa: 1, maniots: 1, corsairs: 1, georgia: 1, cossacks: 1, swiss: 1
+  },
 
   // Player nations (Step 5F). faction is the exact MAP_DATA port owner string.
   // flag = [field, band, emblem] PALETTE indices; homes[0] is the default harbour.
@@ -1152,8 +1185,14 @@ const STRINGS = {
       EV_FOREIGN_RAID: "{a}: δυσαρέσκεια για τις επιθέσεις σου.",
       EV_FOREIGN_RAID_FEM: "Η {a} δυσανασχετεί με τις επιθέσεις σου.",
       EV_LETTER_DISCOVERED: "Διπλές επιστολές ({a} & {b}): ανακλήθηκε {a}.",
-      EV_LETTER_REVOKED: "Ανάκληση επιστολής καταδρομής: {a}."
+      EV_LETTER_REVOKED: "Ανάκληση επιστολής καταδρομής: {a}.",
+      EV_SIEGE_START: "Πολιορκία: {port} (από {a}).",
+      EV_SIEGE_FALL: "Άλωση! {port}: νέος κύριος {a}.",
+      EV_SIEGE_LIFT: "Λύση πολιορκίας: {port}.",
+      EV_SIEGE_REWARD: "Αμοιβή πολιορκίας ({port}): +{gold} χρ."
     },
+    HOME_PORT_MOVED: "Νέα έδρα: {port}",
+    SIEGE_REWARD_NOTICE: "Αμοιβή πολιορκίας: +{gold} χρ.!",
     LOG_MAPS_HINT: "T:ΚΛΕΙΣΙΜΟ  ←/→:ΚΑΡΤΕΛΕΣ",
     LOG_RELICS: "ΚΕΙΜΗΛΙΑ: {count} ({value} δουκάτα)",
     TREASURE_DIG_PROMPT: "R:ΑΝΑΣΚΑΦΗ ΣΤΗΝ ΑΚΤΗ",
@@ -1708,8 +1747,14 @@ const STRINGS = {
       EV_FOREIGN_RAID: "{a} frowns on your raids.",
       EV_FOREIGN_RAID_FEM: "{a} frowns on your raids.",
       EV_LETTER_DISCOVERED: "Double letters ({a} & {b}): {a} revoked.",
-      EV_LETTER_REVOKED: "Letter of marque revoked: {a}."
+      EV_LETTER_REVOKED: "Letter of marque revoked: {a}.",
+      EV_SIEGE_START: "Siege: {a} besiege {port}.",
+      EV_SIEGE_FALL: "{port} falls to {a}!",
+      EV_SIEGE_LIFT: "Siege lifted: {port}.",
+      EV_SIEGE_REWARD: "Siege reward ({port}): +{gold} gold."
     },
+    HOME_PORT_MOVED: "New home port: {port}",
+    SIEGE_REWARD_NOTICE: "Siege reward: +{gold} gold!",
     LOG_MAPS_HINT: "T:CLOSE  ←/→:TABS",
     LOG_RELICS: "RELICS: {count} ({value} gold)",
     TREASURE_DIG_PROMPT: "R:LANDING PARTY",
@@ -2393,11 +2438,24 @@ function getPortImportance(port) {
   return 1;
 }
 
+function getOriginalPortFaction(port) {
+  if (!port) return "ottoman";
+  const owner = String(port.owner || "");
+  if (OWNER_TO_FACTION[owner]) return OWNER_TO_FACTION[owner];
+  if (FACTIONS[owner]) return owner;
+  const lower = owner.toLowerCase();
+  if (FACTIONS[lower]) return lower;
+  for (const key in OWNER_TO_FACTION) {
+    if (key.toLowerCase() === lower) return OWNER_TO_FACTION[key];
+  }
+  return "ottoman";
+}
+
 function getPortCulture(port) {
   if (!port) return "venetian";
   const key = port.mdId || port.id;
   if (GREEK_ISLAND_PORT_IDS[key] || GREEK_ISLAND_PORT_IDS[port.id]) return "greek";
-  const faction = getPortFaction(port);
+  const faction = getOriginalPortFaction(port);
   const wx = port.townX !== undefined ? port.townX : port.x;
   const wy = port.townY !== undefined ? port.townY : port.y;
   const ll = worldToLonLat(wx, wy);
@@ -2434,15 +2492,11 @@ function getPortCulture(port) {
 
 function getPortFaction(port) {
   if (!port) return "ottoman";
-  const owner = String(port.owner || "");
-  if (OWNER_TO_FACTION[owner]) return OWNER_TO_FACTION[owner];
-  if (FACTIONS[owner]) return owner;
-  const lower = owner.toLowerCase();
-  if (FACTIONS[lower]) return lower;
-  for (const key in OWNER_TO_FACTION) {
-    if (key.toLowerCase() === lower) return OWNER_TO_FACTION[key];
+  if (port.id && typeof state !== "undefined" && state && state.portOwners) {
+    const ov = state.portOwners[port.id];
+    if (ov && FACTIONS[ov]) return ov;
   }
-  return "ottoman";
+  return getOriginalPortFaction(port);
 }
 
 // Nation lookup helpers for the new-game flow, ranks and flag drawing (Step 5F).
@@ -5100,6 +5154,13 @@ function saveGame() {
     metFactions: state.metFactions,
     letters: state.letters,
     lastLetterCheckDay: state.lastLetterCheckDay,
+    portOwners: state.portOwners,
+    sieges: state.sieges,
+    navalLosses: state.navalLosses,
+    navalLossSpots: state.navalLossSpots,
+    warTornPorts: state.warTornPorts,
+    lastSiegeCheckDay: state.lastSiegeCheckDay,
+    extraPromoPorts: state.extraPromoPorts,
     world: state.world ? {
       pairs: state.world.pairs,
       pairLockUntil: state.world.pairLockUntil,
@@ -5334,7 +5395,9 @@ function loadGame() {
           from: WORLD_STATUS_ORDER.includes(it.from) ? it.from : "neutral",
           to: WORLD_STATUS_ORDER.includes(it.to) ? it.to : "neutral",
           key: String(it.key || ""),
-          historic: Boolean(it.historic)
+          historic: Boolean(it.historic),
+          portId: it.portId ? String(it.portId) : undefined,
+          gold: Number.isFinite(Number(it.gold)) ? Number(it.gold) : undefined
         });
       }
     }
@@ -5409,6 +5472,88 @@ function loadGame() {
   }
 
   restoreTreasureSave(data);
+
+  state.portOwners = Object.create(null);
+  if (data.portOwners && typeof data.portOwners === "object") {
+    for (const pId in data.portOwners) {
+      const fac = data.portOwners[pId];
+      if (FACTIONS[fac] && PORTS.some((p) => p.id === pId)) {
+        state.portOwners[pId] = fac;
+      }
+    }
+  }
+  state.sieges = [];
+  if (Array.isArray(data.sieges)) {
+    for (let i = 0; i < data.sieges.length; i++) {
+      const s = data.sieges[i];
+      if (!s || !s.portId || !FACTIONS[s.attacker] || !FACTIONS[s.defender]) continue;
+      if (!PORTS.some((p) => p.id === s.portId)) continue;
+      const h = s.help || {};
+      state.sieges.push({
+        portId: String(s.portId),
+        attacker: s.attacker,
+        defender: s.defender,
+        startDay: Math.max(1, Math.floor(Number(s.startDay) || 1)),
+        endDay: Math.max(1, Math.floor(Number(s.endDay) || state.day + 60)),
+        progress: Number(s.progress) || 0,
+        land: Boolean(s.land),
+        help: {
+          attacker: Math.max(0, Number(h.attacker) || 0),
+          defender: Math.max(0, Number(h.defender) || 0),
+          attackerUnits: Math.max(0, Math.floor(Number(h.attackerUnits) || 0)),
+          defenderUnits: Math.max(0, Math.floor(Number(h.defenderUnits) || 0))
+        }
+      });
+    }
+  }
+  state.navalLosses = Object.create(null);
+  if (data.navalLosses && typeof data.navalLosses === "object") {
+    for (const fk in data.navalLosses) {
+      const val = Number(data.navalLosses[fk]);
+      if (FACTIONS[fk] && Number.isFinite(val) && val > 0) state.navalLosses[fk] = val;
+    }
+  }
+  state.navalLossSpots = [];
+  if (Array.isArray(data.navalLossSpots)) {
+    for (let i = 0; i < data.navalLossSpots.length; i++) {
+      const sp = data.navalLossSpots[i];
+      if (!sp || !FACTIONS[sp.faction]) continue;
+      const pts = Number(sp.pts);
+      if (Number.isFinite(pts) && pts > 0) {
+        state.navalLossSpots.push({ faction: sp.faction, x: Number(sp.x) || 0, y: Number(sp.y) || 0, pts });
+      }
+    }
+  }
+  state.warTornPorts = Object.create(null);
+  if (data.warTornPorts && typeof data.warTornPorts === "object") {
+    for (const pId in data.warTornPorts) {
+      const until = Math.floor(Number(data.warTornPorts[pId]) || 0);
+      if (until > state.day && PORTS.some((p) => p.id === pId)) state.warTornPorts[pId] = until;
+    }
+  }
+  const savedSiegeCheck = Number(data.lastSiegeCheckDay);
+  state.lastSiegeCheckDay = Number.isFinite(savedSiegeCheck) && savedSiegeCheck >= 1
+    ? Math.min(state.day, Math.floor(savedSiegeCheck))
+    : state.day;
+  state.extraPromoPorts = [];
+  if (Array.isArray(data.extraPromoPorts)) {
+    for (let i = 0; i < data.extraPromoPorts.length; i++) {
+      const pid = String(data.extraPromoPorts[i] || "");
+      if (pid && PORTS.some((p) => p.id === pid) && !state.extraPromoPorts.includes(pid)) {
+        state.extraPromoPorts.push(pid);
+      }
+    }
+  }
+  if (version >= 5 && savedHomeId) {
+    const savedHomePort = PORTS.find((p) => p.id === savedHomeId);
+    const nat = getNation(nationId);
+    const natFac = nat && (OWNER_TO_FACTION[nat.faction] || getNationFaction(nat.id) || nat.id);
+    if (savedHomePort && isPortActive(savedHomePort) && !isHideoutPort(savedHomePort) &&
+        nat && (nat.type === "pirate" || getPortFaction(savedHomePort) === natFac)) {
+      state.homePortId = savedHomePort.id;
+    }
+  }
+  if (typeof syncAllSiegeBlockadeShips === "function") syncAllSiegeBlockadeShips();
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
@@ -5731,7 +5876,12 @@ function maybeStartPromotion(port, nationId = state.nation) {
   updateVeniceRank(nation.id);
   if (!port || state.pendingRank <= state.rank) return false;
   const homes = getNationHomePorts(nation.id);
-  if (!homes.some((home) => home.id === port.id)) return false;
+  const nationFac = OWNER_TO_FACTION[nation.faction] || getNationFaction(nation.id) || nation.id;
+  if (nation.type !== "pirate" && getPortFaction(port) !== nationFac) return false;
+  const isHomeOrPromo = homes.some((home) => home.id === port.id) ||
+    port.id === state.homePortId ||
+    (Array.isArray(state.extraPromoPorts) && state.extraPromoPorts.includes(port.id));
+  if (!isHomeOrPromo) return false;
   const rank = state.pendingRank;
   if (nation.type === "pirate") {
     // Pirate clans have no governor: a home-harbour visit grants the rank at once.
@@ -5933,6 +6083,13 @@ const state = {
   metFactions: Object.create(null),
   letters: { venice: { day: 1 } },
   lastLetterCheckDay: 1,
+  portOwners: Object.create(null),
+  sieges: [],
+  navalLosses: Object.create(null),
+  navalLossSpots: [],
+  warTornPorts: Object.create(null),
+  lastSiegeCheckDay: 1,
+  extraPromoPorts: [],
   logScroll: 0,
   logTab: "CAPTAIN",           // transient: captain log, maps or news tab
   newsScroll: 0,               // transient: scroll offset in the News tab
@@ -6157,6 +6314,9 @@ function factionOwnsSeaPort(factionId) {
 
 function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
+  if (item.key === "EV_SIEGE_FALL") return CPC.FADED_RED;
+  if (item.key === "EV_SIEGE_START") return CPC.INK_BROWN;
+  if (item.key === "EV_SIEGE_LIFT" || item.key === "EV_SIEGE_REWARD") return PALETTE[84];
   if (item.to === "war") return CPC.FADED_RED;
   const fromIdx = WORLD_STATUS_ORDER.indexOf(item.from);
   const toIdx = WORLD_STATUS_ORDER.indexOf(item.to);
@@ -6180,15 +6340,19 @@ function formatWorldNewsText(item) {
     key = "EV_FOREIGN_RAID_FEM";
   }
   const tpl = templates[key] || templates[item.key] || "{a} — {b}";
+  const portObj = item.portId ? PORTS.find((p) => p.id === item.portId) : null;
+  const portName = portObj ? getPortDisplayName(portObj, false) : (item.portId || "");
   return tpl
     .replace("{a}", getWorldNewsFactionShort(item.a))
-    .replace("{b}", getWorldNewsFactionShort(item.b));
+    .replace("{b}", getWorldNewsFactionShort(item.b))
+    .replace("{port}", portName)
+    .replace("{gold}", String(item.gold || 0));
 }
 
-function recordWorldNews(a, b, fromStatus, toStatus, key, historic) {
+function recordWorldNews(a, b, fromStatus, toStatus, key, historic, extra) {
   if (!state.world) initWorld();
   const cap = Math.max(1, Math.floor(Number(CONFIG.WORLD_NEWS_MAX) || 40));
-  state.world.news.push({
+  const entry = {
     day: Math.max(1, Math.floor(Number(state.day) || 1)),
     a,
     b,
@@ -6196,7 +6360,10 @@ function recordWorldNews(a, b, fromStatus, toStatus, key, historic) {
     to: toStatus,
     key: String(key || ""),
     historic: Boolean(historic)
-  });
+  };
+  if (extra && extra.portId) entry.portId = String(extra.portId);
+  if (extra && Number.isFinite(Number(extra.gold))) entry.gold = Number(extra.gold);
+  state.world.news.push(entry);
   if (state.world.news.length > cap) {
     state.world.news.splice(0, state.world.news.length - cap);
   }
@@ -6347,6 +6514,337 @@ function updateWorldPoliticsDaily() {
   if (state.day >= state.world.nextEventDay) {
     runRandomWorldEvent();
     state.world.nextEventDay = state.day + rollNextWorldEventDelay();
+  }
+  if (typeof updateSiegesDaily === "function") updateSiegesDaily();
+}
+
+// World-coordinate distance in kilometres (uses local Mercator/latitude scale).
+function worldKmBetween(ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const distPx = Math.hypot(dx, dy);
+  if (distPx <= 0) return 0;
+  if (!isMercatorMap()) {
+    return (distPx / (CONFIG.MAP_SCALE || 360)) * 111.32;
+  }
+  const midLat = worldToLonLat((ax + bx) * 0.5, (ay + by) * 0.5)[1];
+  const cosLat = Math.max(0.2, Math.cos((midLat * Math.PI) / 180));
+  return distPx * (111.32 * cosLat) / getLonPxPerDeg();
+}
+
+function isPortSiegeLocked(port) {
+  if (!port || !port.id) return true;
+  if (isHideoutPort(port) || !isPortActive(port)) return true;
+  const locked = CONFIG.SIEGE_LOCKED_PORTS || [];
+  return locked.includes(port.id);
+}
+
+function getActiveSiege(portId) {
+  if (!portId || !Array.isArray(state.sieges)) return null;
+  for (let i = 0; i < state.sieges.length; i++) {
+    if (state.sieges[i] && state.sieges[i].portId === portId) return state.sieges[i];
+  }
+  return null;
+}
+
+function isPortWarTorn(portId) {
+  if (!portId || !state.warTornPorts) return false;
+  const until = Number(state.warTornPorts[portId]) || 0;
+  return until > (Number(state.day) || 1);
+}
+
+function getFactionOwnedPortCount(factionId) {
+  let count = 0;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!isPortActive(p) || isHideoutPort(p)) continue;
+    if (getPortFaction(p) === factionId) count++;
+  }
+  return count;
+}
+
+function getFactionSiegeStrength(factionId) {
+  const ports = getFactionOwnedPortCount(factionId);
+  const weights = CONFIG.SIEGE_NAVY_WEIGHT || {};
+  const navy = Number(weights[factionId]) || 1;
+  const losses = Number(state.navalLosses && state.navalLosses[factionId]) || 0;
+  return ports + navy - losses;
+}
+
+function getSiegeNavalLossPenalty(siege) {
+  if (!siege) return 0;
+  const port = PORTS.find((p) => p.id === siege.portId);
+  if (!port) return 0;
+  const rangeKm = Number(CONFIG.SIEGE_LOSS_RANGE) || 400;
+  const perPt = Number(CONFIG.SIEGE_LOSS_PENALTY) || 0.05;
+  const spots = Array.isArray(state.navalLossSpots) ? state.navalLossSpots : [];
+  let hasSpotsForAttacker = false;
+  let ptsInRange = 0;
+  for (let i = 0; i < spots.length; i++) {
+    const sp = spots[i];
+    if (!sp || sp.faction !== siege.attacker) continue;
+    hasSpotsForAttacker = true;
+    if (worldKmBetween(sp.x, sp.y, port.x, port.y) <= rangeKm) {
+      ptsInRange += Number(sp.pts) || 0;
+    }
+  }
+  if (!hasSpotsForAttacker) {
+    ptsInRange = Number(state.navalLosses && state.navalLosses[siege.attacker]) || 0;
+  }
+  return Math.max(0, ptsInRange * perPt);
+}
+
+function getSiegeSuccessChance(siege) {
+  if (!siege) return 0.35;
+  const base = Number(CONFIG.SIEGE_BASE) || 0.35;
+  const k = Number(CONFIG.SIEGE_STRENGTH_K) || 0.02;
+  const strDiff = getFactionSiegeStrength(siege.attacker) - getFactionSiegeStrength(siege.defender);
+  const helpAtt = Number(siege.help && siege.help.attacker) || 0;
+  const helpDef = Number(siege.help && siege.help.defender) || 0;
+  const lossPen = getSiegeNavalLossPenalty(siege);
+  return Math.max(0.05, Math.min(0.9, base + strDiff * k + helpAtt - helpDef - lossPen));
+}
+
+function recordFactionNavalLoss(factionId, x, y) {
+  if (!factionId || !FACTIONS[factionId]) return;
+  if (!state.navalLosses) state.navalLosses = Object.create(null);
+  state.navalLosses[factionId] = (Number(state.navalLosses[factionId]) || 0) + 1;
+  if (!Array.isArray(state.navalLossSpots)) state.navalLossSpots = [];
+  state.navalLossSpots.push({
+    faction: factionId,
+    x: Number.isFinite(x) ? x : state.ship.x,
+    y: Number.isFinite(y) ? y : state.ship.y,
+    pts: 1
+  });
+}
+
+function invalidatePortOwnerCaches(portId) {
+  clearPriceCache();
+  if (typeof venetianGoodsCache !== "undefined") venetianGoodsCache = null;
+  if (portId && typeof evictG6BannerScene === "function") {
+    evictG6BannerScene(portId + "|fine");
+    evictG6BannerScene(portId + "|retro");
+  }
+}
+
+function findNearestOwnedPort(fromPort, factionId, excludePortId) {
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (p.id === excludePortId || !isPortActive(p) || isHideoutPort(p)) continue;
+    if (getPortFaction(p) !== factionId) continue;
+    const d = Math.hypot(p.x - fromPort.x, p.y - fromPort.y);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
+function startSiegeOnPort(port, attacker, defender) {
+  if (!port || !attacker || !defender || attacker === defender) return null;
+  if (isPortSiegeLocked(port) || getActiveSiege(port.id)) return null;
+  const minD = Math.max(1, Number(CONFIG.SIEGE_MIN_DAYS) || 60);
+  const maxD = Math.max(minD, Number(CONFIG.SIEGE_MAX_DAYS) || 120);
+  const dur = minD + Math.floor(Math.random() * (maxD - minD + 1));
+  const siege = {
+    portId: port.id,
+    attacker,
+    defender,
+    startDay: Math.max(1, Math.floor(Number(state.day) || 1)),
+    endDay: Math.max(1, Math.floor(Number(state.day) || 1)) + dur,
+    progress: 0,
+    land: isInlandRiverPort(port),
+    help: { attacker: 0, defender: 0, attackerUnits: 0, defenderUnits: 0 }
+  };
+  if (!Array.isArray(state.sieges)) state.sieges = [];
+  state.sieges.push(siege);
+  clearPriceCache();
+  recordWorldNews(attacker, defender, "war", "war", "EV_SIEGE_START", false, { portId: port.id });
+  if (!siege.land && typeof spawnBlockadeShipsForSiege === "function") {
+    spawnBlockadeShipsForSiege(siege);
+  }
+  return siege;
+}
+
+function resolveSiege(siege, won, liftedByPeace) {
+  if (!siege) return;
+  const idx = Array.isArray(state.sieges) ? state.sieges.indexOf(siege) : -1;
+  if (idx >= 0) state.sieges.splice(idx, 1);
+  if (typeof removeBlockadeShipsForSiege === "function") {
+    removeBlockadeShipsForSiege(siege.portId);
+  }
+  const port = PORTS.find((p) => p.id === siege.portId);
+  if (liftedByPeace || !won) {
+    clearPriceCache();
+    recordWorldNews(siege.attacker, siege.defender, "hostile", "peace", "EV_SIEGE_LIFT", false, { portId: siege.portId });
+  } else {
+    if (!state.portOwners) state.portOwners = Object.create(null);
+    state.portOwners[siege.portId] = siege.attacker;
+    if (!state.warTornPorts) state.warTornPorts = Object.create(null);
+    state.warTornPorts[siege.portId] = (Number(state.day) || 1) + (Number(CONFIG.SIEGE_WARTORN_DAYS) || 60);
+    const market = state.markets && state.markets[siege.portId];
+    if (market) {
+      for (const gId in market) {
+        if (market[gId]) market[gId].stock = Math.floor((Number(market[gId].stock) || 0) * 0.5);
+      }
+    }
+    invalidatePortOwnerCaches(siege.portId);
+    recordWorldNews(siege.attacker, siege.defender, "war", "war", "EV_SIEGE_FALL", false, { portId: siege.portId });
+
+    // Relocate player's home/promotion port if captured from player's nation
+    if (port && !isPirateNation()) {
+      const ownFac = getPlayerFactionId();
+      if (ownFac && siege.defender === ownFac) {
+        const nat = getNation(state.nation);
+        const wasHome = siege.portId === state.homePortId;
+        const wasPromo = (nat && Array.isArray(nat.homes) && nat.homes.includes(siege.portId)) ||
+          (Array.isArray(state.extraPromoPorts) && state.extraPromoPorts.includes(siege.portId));
+        if (wasHome || wasPromo) {
+          const nearest = findNearestOwnedPort(port, ownFac, siege.portId);
+          if (nearest) {
+            if (wasHome) state.homePortId = nearest.id;
+            if (!Array.isArray(state.extraPromoPorts)) state.extraPromoPorts = [];
+            if (!state.extraPromoPorts.includes(nearest.id)) state.extraPromoPorts.push(nearest.id);
+            if (state.shipOffer && state.shipOffer.portId === siege.portId) {
+              state.shipOffer.portId = nearest.id;
+            }
+            state.hudNoticeKey = "";
+            state.hudNoticeText = t("HOME_PORT_MOVED").replace("{port}", getPortDisplayName(nearest, false));
+            state.hudNoticeUntil = performance.now() + 4200;
+          }
+        }
+      }
+    }
+  }
+
+  // Player help reward (on natural siege end, not peace truce)
+  if (!liftedByPeace && siege.help) {
+    const helpAtt = Number(siege.help.attacker) || 0;
+    const helpDef = Number(siege.help.defender) || 0;
+    if (helpAtt !== helpDef) {
+      const playerSide = helpAtt > helpDef ? "attacker" : "defender";
+      const winnerSide = won ? "attacker" : "defender";
+      if (playerSide === winnerSide) {
+        const winnerFac = won ? siege.attacker : siege.defender;
+        const loserFac = won ? siege.defender : siege.attacker;
+        const reward = Number(CONFIG.SIEGE_REWARD) || 800;
+        state.gold = (Number(state.gold) || 0) + reward;
+        adjustRelation(winnerFac, 15);
+        adjustRelation(loserFac, -10);
+        recordWorldNews(winnerFac, loserFac, "neutral", "alliance", "EV_SIEGE_REWARD", false, {
+          portId: siege.portId,
+          gold: reward
+        });
+        state.hudNoticeKey = "";
+        state.hudNoticeText = t("SIEGE_REWARD_NOTICE").replace("{gold}", String(reward));
+        state.hudNoticeUntil = performance.now() + 4200;
+      }
+    }
+  }
+}
+
+function updateSiegesDaily() {
+  if (!Array.isArray(state.sieges)) state.sieges = [];
+  if (state.warTornPorts) {
+    for (const pId in state.warTornPorts) {
+      if ((Number(state.warTornPorts[pId]) || 0) <= state.day) {
+        delete state.warTornPorts[pId];
+        clearPriceCache();
+      }
+    }
+  }
+
+  // Resolve existing sieges (peace lifts immediately; endDay triggers success roll)
+  const snapshot = state.sieges.slice();
+  for (let i = 0; i < snapshot.length; i++) {
+    const s = snapshot[i];
+    if (!s) continue;
+    if (!isAtWar(s.attacker, s.defender)) {
+      resolveSiege(s, false, true);
+      continue;
+    }
+    const span = Math.max(1, s.endDay - s.startDay);
+    s.progress = Math.max(0, Math.min(1, (state.day - s.startDay) / span));
+    if (state.day >= s.endDay) {
+      const chance = getSiegeSuccessChance(s);
+      resolveSiege(s, Math.random() < chance, false);
+    }
+  }
+
+  // Monthly siege initiation & naval loss decay
+  const interval = Math.max(1, Number(CONFIG.SIEGE_CHECK_INTERVAL_DAYS) || 30);
+  if ((Number(state.day) || 1) - (Number(state.lastSiegeCheckDay) || 1) < interval) return;
+  state.lastSiegeCheckDay = state.day;
+
+  const decay = Math.max(0, Math.min(1, 1 - (Number(CONFIG.SIEGE_LOSS_DECAY) || 0.1)));
+  if (state.navalLosses) {
+    for (const fk in state.navalLosses) {
+      state.navalLosses[fk] *= decay;
+      if (state.navalLosses[fk] < 0.01) delete state.navalLosses[fk];
+    }
+  }
+  if (Array.isArray(state.navalLossSpots)) {
+    for (let i = state.navalLossSpots.length - 1; i >= 0; i--) {
+      state.navalLossSpots[i].pts *= decay;
+      if (state.navalLossSpots[i].pts < 0.01) state.navalLossSpots.splice(i, 1);
+    }
+  }
+
+  const maxActive = Math.max(1, Number(CONFIG.SIEGE_MAX_ACTIVE) || 3);
+  if (state.sieges.length >= maxActive) return;
+
+  const chance = Number(CONFIG.SIEGE_MONTHLY_CHANCE) || 0.04;
+  const rangeKm = Number(CONFIG.SIEGE_RANGE) || 400;
+  const fKeys = Object.keys(FACTIONS);
+
+  // Cache owned ports per faction for fast distance checks
+  const portsByFac = Object.create(null);
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!isPortActive(p) || isHideoutPort(p)) continue;
+    const f = getPortFaction(p);
+    if (!portsByFac[f]) portsByFac[f] = [];
+    portsByFac[f].push(p);
+  }
+
+  for (let i = 0; i < fKeys.length && state.sieges.length < maxActive; i++) {
+    for (let j = i + 1; j < fKeys.length && state.sieges.length < maxActive; j++) {
+      const fa = fKeys[i];
+      const fb = fKeys[j];
+      if (!isAtWar(fa, fb)) continue;
+      if (Math.random() >= chance) continue;
+
+      const strA = getFactionSiegeStrength(fa);
+      const strB = getFactionSiegeStrength(fb);
+      let attacker = fa, defender = fb;
+      if (strB > strA) { attacker = fb; defender = fa; }
+      else if (strA === strB && Math.random() < 0.5) { attacker = fb; defender = fa; }
+
+      if (state.sieges.some((x) => x.attacker === attacker)) continue;
+
+      const attPorts = portsByFac[attacker] || [];
+      const defPorts = portsByFac[defender] || [];
+      if (!attPorts.length || !defPorts.length) continue;
+
+      const targets = [];
+      for (let di = 0; di < defPorts.length; di++) {
+        const dp = defPorts[di];
+        if (isPortSiegeLocked(dp) || getActiveSiege(dp.id) || isPortWarTorn(dp.id)) continue;
+        let inRange = false;
+        for (let ai = 0; ai < attPorts.length; ai++) {
+          if (worldKmBetween(attPorts[ai].x, attPorts[ai].y, dp.x, dp.y) <= rangeKm) {
+            inRange = true;
+            break;
+          }
+        }
+        if (inRange) targets.push(dp);
+      }
+      if (!targets.length) continue;
+      const pick = targets[Math.floor(Math.random() * targets.length)];
+      if (startSiegeOnPort(pick, attacker, defender)) {
+        return; // at most one new siege per monthly check
+      }
+    }
   }
 }
 
@@ -9793,6 +10291,33 @@ function resolveSeaBattle(outcome) {
     summary.crewDelta = joinedCrew;
     addGoldFloat(lootGold, 118, 70);
 
+    // Record naval loss & check siege blockade / defender ship effects (Step 7C).
+    const lossX = ref && Number.isFinite(ref.x) ? ref.x : state.ship.x;
+    const lossY = ref && Number.isFinite(ref.y) ? ref.y : state.ship.y;
+    if (typeof recordFactionNavalLoss === "function") {
+      recordFactionNavalLoss(b.enemy.faction, lossX, lossY);
+    }
+    if (Array.isArray(state.sieges) && state.sieges.length) {
+      if (ref && ref.blockade && ref.siegePortId) {
+        const s = getActiveSiege(ref.siegePortId);
+        if (s) {
+          s.help.defender = (Number(s.help.defender) || 0) + (Number(CONFIG.SIEGE_BLOCKADE_KILL_EFFECT) || 0.08);
+          adjustRelation(s.defender, 3);
+        }
+      } else {
+        const lossRange = Number(CONFIG.SIEGE_LOSS_RANGE) || 400;
+        const killEff = Number(CONFIG.SIEGE_BLOCKADE_KILL_EFFECT) || 0.08;
+        for (let si = 0; si < state.sieges.length; si++) {
+          const s = state.sieges[si];
+          if (!s || s.defender !== b.enemy.faction) continue;
+          const sp = PORTS.find((p) => p.id === s.portId);
+          if (sp && worldKmBetween(lossX, lossY, sp.x, sp.y) <= lossRange) {
+            s.help.attacker = (Number(s.help.attacker) || 0) + killEff;
+          }
+        }
+      }
+    }
+
     // A famous captain is a one-time prize: mark the trophy and remove the ship for good.
     if (ref && ref.famousId) {
       const famousDef = getFamousCaptain(ref.famousId);
@@ -9802,6 +10327,9 @@ function resolveSeaBattle(outcome) {
       }
       const famousIdx = state.aiShips.indexOf(ref);
       if (famousIdx >= 0) state.aiShips.splice(famousIdx, 1);
+    } else if (ref && ref.blockade) {
+      const bIdx = state.aiShips.indexOf(ref);
+      if (bIdx >= 0) state.aiShips.splice(bIdx, 1);
     } else if (ref) {
       // Replace defeated AI ship at a distant random port
       const respawnOrigin = pickRandomDestPort(candiaPort.id);
@@ -12047,7 +12575,15 @@ function getPrice(port, good) {
   const entry = getPortMarketEntry(pObj, gId);
   const supplyFactor = entry ? Math.max(CONFIG.PRICE_SUPPLY_MIN, Math.min(CONFIG.PRICE_SUPPLY_MAX, 1.0 + entry.priceDelta)) : 1.0;
 
-  const price = Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor));
+  let siegeMult = 1.0;
+  if (typeof getActiveSiege === "function" && getActiveSiege(pObj.id) && (gId === "grain" || gId === "weapons")) {
+    siegeMult *= Number(CONFIG.SIEGE_SUPPLY_PRICE_MULT) || 2.5;
+  }
+  if (typeof isPortWarTorn === "function" && isPortWarTorn(pObj.id) && (gId === "grain" || gId === "wine" || gId === "oil")) {
+    siegeMult *= Number(CONFIG.SIEGE_WARTORN_PRICE_MULT) || 1.3;
+  }
+
+  const price = Math.max(2, Math.round(gObj.basePrice * modifier * dailyVariation * supplyFactor * siegeMult));
   portCache[gId] = price;
   return price;
 }
@@ -12846,7 +13382,16 @@ function getGovernorLetterOffer(port) {
   const fac = getPortFaction(p);
   const portsByFac = CONFIG.LETTER_PORTS || {};
   const list = portsByFac[fac];
-  if (!Array.isArray(list) || !list.includes(p.id)) return { state: "NOT_LETTER_PORT", faction: fac };
+  let isLetterPort = Array.isArray(list) && list.includes(p.id);
+  if (!isLetterPort && Array.isArray(list)) {
+    for (const k in portsByFac) {
+      if (Array.isArray(portsByFac[k]) && portsByFac[k].includes(p.id)) {
+        isLetterPort = true;
+        break;
+      }
+    }
+  }
+  if (!isLetterPort) return { state: "NOT_LETTER_PORT", faction: fac };
   if (state.letters && state.letters[fac]) return { state: "HELD", faction: fac, targets: getLetterTargets(fac) };
 
   const ownFac = getPlayerFactionId();
@@ -12972,6 +13517,16 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.newGameNation = chosenNation;
   state.newGameHomeId = startPort.id;
   state.fame = 0;
+  state.portOwners = Object.create(null);
+  state.sieges = [];
+  state.navalLosses = Object.create(null);
+  state.navalLossSpots = [];
+  state.warTornPorts = Object.create(null);
+  state.lastSiegeCheckDay = 1;
+  state.extraPromoPorts = [];
+  if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
+  if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();
+  if (typeof venetianGoodsCache !== "undefined") venetianGoodsCache = null;
   initCargo();
   initMarkets();
   initRelations(chosenNation);
@@ -34004,7 +34559,7 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) 
 }
 
 function getG6BannerStyleId(port, culture) {
-  if (culture === "northern" && getPortFaction(port) === "france") return "french";
+  if (culture === "northern" && getOriginalPortFaction(port) === "france") return "french";
   return culture;
 }
 

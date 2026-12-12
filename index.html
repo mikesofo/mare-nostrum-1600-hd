@@ -912,8 +912,8 @@ const STRINGS = {
     HIDEOUT_FENCE_TITLE: "ΜΑΥΡΑΓΟΡΑ ΚΑΤΑΦΥΓΙΟΥ",
     FENCE_LOOT_SOLD: "Ξεφορτώθηκες το φορτίο στα κρυφά για {value} χρυσά.",
     HIDEOUT_RUMOUR: "Ψιθυρίζεται πως κουρσάροι ξεφορτώνουν λάφυρα στο {place}.",
-    LOG_NO_LETTER: "ΧΩΡΙΣ ΓΡΑΜΜΑ ΠΕΡΑΤΕΙΑΣ",
-    LOG_NO_LETTER_TEXT: "Οι πειρατικές φατρίες δεν δέχονται γράμματα περατείας. Επιτίθεσαι σε όποιον θέλεις.",
+    LOG_NO_LETTER: "ΧΩΡΙΣ ΕΠΙΣΤΟΛΗ ΚΑΤΑΔΡΟΜΗΣ",
+    LOG_NO_LETTER_TEXT: "Οι πειρατικές φατρίες δεν δέχονται επιστολές καταδρομής. Επιτίθεσαι σε όποιον θέλεις.",
     SAILORS_HIRED: "Νέοι ναύτες μπήκαν στο πλήρωμα!",
     SAILORS_CREDIT: "Ναύτες προσλήφθηκαν με πίστωση. Το χρέος θα εξοφληθεί από τις πωλήσεις.",
     CREW_FULL: "Το πλήρωμα είναι ήδη πλήρες.",
@@ -974,10 +974,10 @@ const STRINGS = {
     LOG_REPUTATION: "ΦΗΜΗ ΣΤΟ ΑΙΓΑΙΟ",
     LOG_HOSTILE: "ΕΧΘΡΙΚΗ",
     LOG_FRIENDLY: "ΦΙΛΙΚΗ",
-    LOG_LETTER: "ΓΡΑΜΜΑ ΠΕΡΑΤΕΙΑΣ: {nation}",
-    LOG_LETTER_VENICE: "ΓΡΑΜΜΑ ΠΕΡΑΤΕΙΑΣ ΒΕΝΕΤΙΑΣ",
-    LOG_LETTER_TEXT: "Σου επιτρέπει να επιτίθεσαι σε εχθρούς χωρίς να χάνεις την εύνοια του έθνους σου.",
-    LOG_LETTER_TEXT_VENICE: "Σου επιτρέπει να επιτίθεσαι σε οθωμανικά πλοία και κουρσάρους χωρίς να χάνεις την εύνοια της Βενετίας.",
+    LOG_LETTER: "ΕΠΙΣΤΟΛΗ ΚΑΤΑΔΡΟΜΗΣ: {nation}",
+    LOG_LETTER_VENICE: "ΕΠΙΣΤΟΛΗ ΚΑΤΑΔΡΟΜΗΣ ΒΕΝΕΤΙΑΣ",
+    LOG_LETTER_TEXT: "Σου επιτρέπει να επιτίθεσαι σε εχθρούς χωρίς να χάνεις την εύνοια του εκδότη.",
+    LOG_LETTER_TEXT_VENICE: "Σου επιτρέπει να επιτίθεσαι στους εχθρούς της Δημοκρατίας χωρίς να χάνεις την εύνοιά της.",
     RANKS: {
       patron: "ΠΑΤΡΩΝ",
       sopracomito: "ΣΟΠΡΑΚΟΜΙΤΟΣ",
@@ -1499,8 +1499,8 @@ const STRINGS = {
     LOG_FRIENDLY: "FRIENDLY",
     LOG_LETTER: "LETTER OF MARQUE: {nation}",
     LOG_LETTER_VENICE: "VENETIAN LETTER OF MARQUE",
-    LOG_LETTER_TEXT: "It lets you attack enemies without losing your nation's favour.",
-    LOG_LETTER_TEXT_VENICE: "It lets you attack Ottoman ships and corsairs without losing Venice's favour.",
+    LOG_LETTER_TEXT: "It lets you attack enemies without losing the issuer's favour.",
+    LOG_LETTER_TEXT_VENICE: "It lets you attack the Republic's enemies without losing Venice's favour.",
     RANKS: {
       patron: "PATRON",
       sopracomito: "SOPRACOMITO",
@@ -3551,17 +3551,84 @@ function isPirateFriendlyPort(portOrId) {
   return isPirateHaven(portOrId);
 }
 
-function hasLetterOfMarque(nationId = state.nation) {
-  return !isPirateNation(nationId);
+const NON_CHRISTIAN_FACTIONS = new Set(["ottoman", "crimea", "barbary", "morocco", "corsairs"]);
+const BARBARY_WAR_ISSUERS = new Set(["venice", "spain", "malta", "tuscany", "genoa", "papal"]);
+
+function isChristianFaction(factionId) {
+  const fac = OWNER_TO_FACTION[factionId] || factionId;
+  return Boolean(FACTIONS[fac]) && !NON_CHRISTIAN_FACTIONS.has(fac);
 }
 
-// Nation-specific letter of marque wording for the captain's log.
-function getLetterOfMarqueText(nationId = state.nation) {
-  const nation = getNation(nationId) || getNation("venice");
-  if (nation.id === "venice") {
+function initLetters(nationId = state.nation) {
+  state.letters = Object.create(null);
+  if (isPirateNation(nationId)) return;
+  const ownFaction = getPlayerFactionId(nationId);
+  if (ownFaction && FACTIONS[ownFaction]) {
+    state.letters[ownFaction] = { day: Math.max(1, Math.floor(Number(state.day) || 1)) };
+  }
+}
+
+function getHeldLetterIssuers() {
+  if (!state.letters || typeof state.letters !== "object") return [];
+  return Object.keys(state.letters).filter((k) => Boolean(FACTIONS[k]));
+}
+
+function getLetterTargets(issuer) {
+  const fac = OWNER_TO_FACTION[issuer] || issuer;
+  if (!fac || !FACTIONS[fac]) return [];
+  const targets = [];
+  const seen = Object.create(null);
+  const add = (f) => {
+    if (!f || f === fac || !FACTIONS[f] || seen[f]) return;
+    seen[f] = true;
+    targets.push(f);
+  };
+  const all = Object.keys(FACTIONS);
+  for (let i = 0; i < all.length; i++) {
+    const f = all[i];
+    if (f !== fac && isAtWar(fac, f)) add(f);
+  }
+  if (isChristianFaction(fac)) add("corsairs");
+  if (BARBARY_WAR_ISSUERS.has(fac) && isAtWar(fac, "barbary")) add("barbary");
+  return targets;
+}
+
+function getMatchingLetterIssuer(faction) {
+  const fac = OWNER_TO_FACTION[faction] || faction;
+  if (!fac || !FACTIONS[fac]) return null;
+  const held = getHeldLetterIssuers();
+  if (held.length === 0) return null;
+  const own = getPlayerFactionId();
+  const ordered = own && state.letters[own]
+    ? [own, ...held.filter((k) => k !== own)]
+    : held;
+  for (let i = 0; i < ordered.length; i++) {
+    const issuer = ordered[i];
+    if (getLetterTargets(issuer).includes(fac)) return issuer;
+  }
+  return null;
+}
+
+function isLegalTarget(faction) {
+  return Boolean(getMatchingLetterIssuer(faction));
+}
+
+function hasLetterOfMarque(nationOrIssuer) {
+  if (nationOrIssuer === undefined) return getHeldLetterIssuers().length > 0;
+  if (FACTIONS[nationOrIssuer]) return Boolean(state.letters && state.letters[nationOrIssuer]);
+  if (isPirateNation(nationOrIssuer)) return false;
+  const fac = getPlayerFactionId(nationOrIssuer);
+  return Boolean(state.letters && fac && state.letters[fac]);
+}
+
+// Nation/issuer-specific letter of marque wording for the captain's log.
+function getLetterOfMarqueText(issuerOrNation = state.nation) {
+  const fac = FACTIONS[issuerOrNation] ? issuerOrNation : getPlayerFactionId(issuerOrNation);
+  if (fac === "venice") {
     return { title: t("LOG_LETTER_VENICE"), body: t("LOG_LETTER_TEXT_VENICE") };
   }
-  const name = getNationName(nation.id);
+  const facNames = t("FACTIONS") || {};
+  const name = facNames[fac] || getNationName(issuerOrNation) || fac;
   return {
     title: t("LOG_LETTER").replace("{nation}", name),
     body: t("LOG_LETTER_TEXT").replace("{nation}", name)
@@ -4853,6 +4920,7 @@ function saveGame() {
     markets: state.markets,
     relations: state.relations,
     metFactions: state.metFactions,
+    letters: state.letters,
     world: state.world ? {
       pairs: state.world.pairs,
       pairLockUntil: state.world.pairLockUntil,
@@ -5108,6 +5176,14 @@ function loadGame() {
     initWorld();
     state.world.lastSeenDay = state.day;
     state.world.nextEventDay = state.day + rollNextWorldEventDelay();
+  }
+  if (data.letters && typeof data.letters === "object" && !Array.isArray(data.letters)) {
+    state.letters = Object.create(null);
+    for (const issuer in data.letters) {
+      if (!FACTIONS[issuer] || !data.letters[issuer]) continue;
+      const ld = Number(data.letters[issuer].day);
+      state.letters[issuer] = { day: Number.isFinite(ld) ? Math.max(1, Math.min(state.day, Math.floor(ld))) : 1 };
+    }
   }
   state.famousDefeated = Object.create(null);
   if (data.famousDefeated && typeof data.famousDefeated === "object") {
@@ -5668,6 +5744,7 @@ const state = {
   trophies: [],
   relations: Object.create(null),
   metFactions: Object.create(null),
+  letters: { venice: { day: 1 } },
   logScroll: 0,
   logTab: "CAPTAIN",           // transient: captain log, maps or news tab
   newsScroll: 0,               // transient: scroll offset in the News tab
@@ -12564,6 +12641,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   initRelations(chosenNation);
   initKnownPorts(chosenNation, startPort.id);
   initSailorPools();
+  initLetters(chosenNation);
   state.famousDefeated = Object.create(null);
   state.trophies.length = 0;
   initAiShips();

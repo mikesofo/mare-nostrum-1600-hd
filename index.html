@@ -351,10 +351,39 @@ const CONFIG = {
   RANK_DEED_THRESHOLDS: [0, 5, 20, 45, 90],  // deed points needed per rank
   // Pirate-clan fame ladder (Step 5F-2): fame needed at ranks 1..5.
   FAME_THRESHOLDS: [0, 40, 120, 300, 600],
-  DEED_POINTS: { corsair: 4, captive: 1, prize: 3 }, // points per deed
+  DEED_POINTS: { corsair: 4, captive: 1, prize: 3, mission: 4 }, // points per deed
   DISGRACE_LIMIT: 3,          // disgrace that costs one rank
   DISGRACE_VENETIAN: 2,       // disgrace for attacking a Venetian ship
   DISGRACE_NEUTRAL: 1,        // disgrace for attacking a neutral ship
+
+  // Governor missions (Step 7D-1)
+  MISSION_MIN_REL: 10,             // minimum governor relation to offer missions
+  MISSION_REFRESH_DAYS: 20,        // days before a port regenerates its mission offer
+  MISSION_DAYS_PER_KM: 55,         // km per day baseline for mission travel time estimate
+  MISSION_RIVER_TIME_MULT: 1.5,    // river legs take longer than open sea
+  MISSION_DEADLINE_SLACK: 1.6,     // multiplier on estimated travel days
+  MISSION_MIN_DAYS: 6,             // minimum mission deadline in days
+  MISSION_FAIL_REP: 5,             // issuer relation penalty on failure or abandon
+  MISSION_COURIER_MIN_KM: 150,
+  MISSION_COURIER_MAX_KM: 1200,
+  MISSION_COURIER_GOLD_BASE: 60,
+  MISSION_COURIER_GOLD_PER_KM: 0.12,
+  MISSION_COURIER_REP: 6,
+  MISSION_CARGO_MIN_UNITS: 10,
+  MISSION_CARGO_MAX_UNITS: 30,
+  MISSION_CARGO_GOLD_BASE: 80,
+  MISSION_CARGO_GOLD_PER_KM: 0.15,
+  MISSION_CARGO_GOLD_PER_UNIT: 3,
+  MISSION_CARGO_REP: 7,
+  MISSION_CARGO_MIN_DELIVER_RATIO: 0.75, // must deliver >= 75% of cargo units
+  MISSION_SILVER_GOLD_MULT: 1.5,         // higher reward for Seville -> Antwerp silver
+  MISSION_SILVER_AMBUSH: 0.5,            // forced privateer encounter chance on Seville -> Antwerp
+  MISSION_RIVER_ROUTES: [
+    { id: "elbe_salt",     fromPort: "amburgo",  toPort: "praga",   cargoId: "salt",   cargoKey: "MISSION_CARGO_SALT",   titleKey: "MISSION_ROUTE_ELBE_SALT",     units: 18, river: true },
+    { id: "rhine_wine",    fromPort: "magonza",  toPort: "colonia", cargoId: "wine",   cargoKey: "MISSION_CARGO_WINE",   titleKey: "MISSION_ROUTE_RHINE_WINE",    units: 20, river: true },
+    { id: "vistula_grain", fromPort: "varsavia", toPort: "danzica", cargoId: "grain",  cargoKey: "MISSION_CARGO_GRAIN",  titleKey: "MISSION_ROUTE_VISTULA_GRAIN", units: 24, river: true },
+    { id: "silver_convoy", fromPort: "siviglia", toPort: "anversa", cargoId: "silver", cargoKey: "MISSION_CARGO_SILVER", titleKey: "MISSION_ROUTE_SILVER",        units: 16, river: false, silverAmbush: true }
+  ],
 
   // Letters of marque & piracy (Step 7B).
   LETTER_LEGAL_REP: 6,            // issuer relation bonus on legal target attack
@@ -1077,7 +1106,64 @@ const STRINGS = {
     GOV_REFUSE_REL: "Άρνηση: χρειάζεται υπόληψη τουλάχιστον +{min} (έχεις {rel}).",
     GOV_REFUSE_NO_WAR: "Άρνηση: δεν βρισκόμαστε σε πόλεμο με καμία δύναμη τώρα.",
     GOV_GRANTED: "Η επιστολή καταδρομής σφραγίστηκε!",
-    GOV_HINT: "←/→:ΕΠΙΛΟΓΗ  ENTER:ΕΝΕΡΓΕΙΑ  ESC:ΛΙΜΑΝΙ",
+    GOV_HINT: "←/→:ΕΠΙΛΟΓΗ  TAB:ΚΑΡΤΕΛΑ  ENTER:ΕΝΕΡΓΕΙΑ  ESC:ΛΙΜΑΝΙ",
+    GOV_TAB_MISSION: "ΑΠΟΣΤΟΛΗ",
+    GOV_TAB_MARQUE: "ΕΠΙΣΤΟΛΗ ΚΑΤΑΔΡΟΜΗΣ",
+    BTN_ACCEPT_MISSION: "ΑΠΟΔΟΧΗ",
+    BTN_DECLINE_MISSION: "ΑΡΝΗΣΗ",
+    BTN_ABANDON_MISSION: "ΕΓΚΑΤΑΛΕΙΨΗ",
+    HUD_MISSION: "ΑΠΟΣΤΟΛΗ: {port} έως {date}",
+    GOV_MISSION_PIRATE: "Πειρατικές δυνάμεις δεν αναθέτουν αποστολές διοικητή.",
+    GOV_MISSION_REL: "Απαιτείται υπόληψη τουλάχιστον +{min} (έχεις {rel}) για ανάθεση αποστολής.",
+    GOV_MISSION_ACTIVE: "Έχεις ήδη ενεργή αποστολή. Προορισμός: {port} (έως {date}).",
+    GOV_MISSION_NONE: "Δεν υπάρχει διαθέσιμη αποστολή τώρα. Έλεγξε ξανά αργότερα.",
+    GOV_MISSION_DECLINED: "Ο διοικητής κράτησε τους φακέλους του. Ίσως άλλη φορά, καπετάνιε.",
+    GOV_MISSION_NO_SPACE: "Χρειάζεσαι {need} τ. ελεύθερο χώρο στο αμπάρι (έχεις {free} τ.).",
+    GOV_MISSION_DEST_LINE: "Προορισμός: {port}   Προθεσμία: {date} ({days} ημ.)",
+    GOV_MISSION_REWARD_LINE: "Αμοιβή: {gold} χρ., +{rep} φήμη",
+    GOV_MISSION_CARGO_LINE: "Φορτίο: {cargo} ({units} τ.)",
+    GOV_MISSION_TITLE_COURIER: "ΕΠΕΙΓΟΝΤΑ ΕΓΓΡΑΦΑ",
+    GOV_MISSION_TITLE_CARGO: "ΚΡΑΤΙΚΟ ΦΟΡΤΙΟ",
+    MISSION_ROUTE_ELBE_SALT: "ΑΛΑΤΙ ΓΙΑ ΤΗΝ ΠΡΑΓΑ",
+    MISSION_ROUTE_RHINE_WINE: "ΚΡΑΣΙ ΓΙΑ ΤΗΝ ΚΟΛΩΝΙΑ",
+    MISSION_ROUTE_VISTULA_GRAIN: "ΣΙΤΑΡΙ ΓΙΑ ΤΟ ΔΑΝΤΣΙΓΚ",
+    MISSION_ROUTE_SILVER: "ΑΣΗΜΙ ΓΙΑ ΤΗΝ ΑΜΒΕΡΣΑ",
+    MISSION_CARGO_SALT: "Αλάτι",
+    MISSION_CARGO_WINE: "Κρασί",
+    MISSION_CARGO_GRAIN: "Σιτάρι",
+    MISSION_CARGO_SILVER: "Ασήμι",
+    MARKET_LOCKED_CARGO: "ΚΛΕΙΔΩΜΕΝΟ: {cargo} ({units} τ.)",
+    LOG_MISSION_TITLE: "ΑΠΟΣΤΟΛΗ",
+    LOG_MISSION_NONE: "Καμία ενεργή αποστολή",
+    LOG_MISSION_META: "Προορισμός: {port}  ·  {days} ημ.  ·  {gold}χρ./+{rep}φ.",
+    LOG_MISSION_OVERDUE: "ΕΚΠΡΟΘΕΣΜΗ",
+    MISSION_COMPLETE_NOTICE: "Αποστολή εξετελέσθη! +{gold} χρ., +{rep} φήμη ({faction}).",
+    MISSION_FAIL_LATE: "Εκπρόθεσμη αποστολή! -{rep} φήμη με {faction}.",
+    MISSION_FAIL_LOST_LETTER: "Τα έγγραφα χάθηκαν στη μάχη! -{rep} φήμη με {faction}.",
+    MISSION_FAIL_LOST_CARGO: "Χάθηκε μεγάλο μέρος του φορτίου! -{rep} φήμη με {faction}.",
+    MISSION_FAIL_ABANDON: "Εγκατέλειψες την αποστολή! -{rep} φήμη με {faction}.",
+    MISSION_SILVER_AMBUSH_NOTICE: "Ενέδρα κουρσάρου! Εχθρικό πλοίο κυνηγά το φορτίο ασημιού!",
+    GOV_TITLES: {
+      venice: ["ο Προνοητής", "ο Ρέκτορας"],
+      ottoman: ["ο Σαντζάκμπεης", "ο Καδής"],
+      spain: ["ο Αντιβασιλέας", "ο Κυβερνήτης"],
+      default: ["ο Διοικητής", "ο Διοικητής"]
+    },
+    MISSION_COURIER_VARIANTS: [
+      "{title} ζητά να παραδοθούν σφραγισμένα έγγραφα. Προορισμός: {port}.",
+      "Εμπιστευτικές διαταγές αναμένουν ασφαλή πλου. Προορισμός: {port}.",
+      "{title} εμπιστεύεται αυτόν τον φάκελο στο πλοίο σου. Προορισμός: {port}."
+    ],
+    MISSION_CARGO_VARIANTS: [
+      "{title} χρειάζεται ασφαλή μεταφορά σφραγισμένου φορτίου. Προορισμός: {port}.",
+      "Κρατική αποστολή προμηθειών χωρίς καθυστέρηση. Προορισμός: {port}.",
+      "{title} ναυλώνει το αμπάρι σου για επίσημο φορτίο. Προορισμός: {port}."
+    ],
+    MISSION_RIVER_VARIANTS: [
+      "{title} διατάσσει ποτάμια νηοπομπή για κρατικό φορτίο. Προορισμός: {port}.",
+      "Το φορτίο πρέπει να φτάσει παρά τους δασμούς και τα ρεύματα. Προορισμός: {port}.",
+      "{title} σου αναθέτει αυτή την ειδική αποστολή. Προορισμός: {port}."
+    ],
     LOG_LETTER_NO_ENEMIES: "χωρίς εχθρούς τώρα",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:ΕΠΙΣΤΟΛΕΣ",
     BTN_FENCE: "ΜΑΥΡΑΓΟΡΑ",
@@ -1673,7 +1759,64 @@ const STRINGS = {
     GOV_REFUSE_REL: "Refused: requires standing of at least +{min} (you have {rel}).",
     GOV_REFUSE_NO_WAR: "Refused: we are not at war with any power right now.",
     GOV_GRANTED: "The letter of marque has been sealed!",
-    GOV_HINT: "←/→:CHOOSE  ENTER:ACT  ESC:PORT",
+    GOV_HINT: "←/→:CHOOSE  TAB:TAB  ENTER:ACT  ESC:PORT",
+    GOV_TAB_MISSION: "MISSION",
+    GOV_TAB_MARQUE: "LETTER OF MARQUE",
+    BTN_ACCEPT_MISSION: "ACCEPT",
+    BTN_DECLINE_MISSION: "DECLINE",
+    BTN_ABANDON_MISSION: "ABANDON",
+    HUD_MISSION: "MISSION: {port} by {date}",
+    GOV_MISSION_PIRATE: "Pirate powers do not offer governor missions.",
+    GOV_MISSION_REL: "Requires standing of at least +{min} (you have {rel}) for a mission.",
+    GOV_MISSION_ACTIVE: "You already have an active mission. Destination: {port} (by {date}).",
+    GOV_MISSION_NONE: "No mission available right now. Check back later.",
+    GOV_MISSION_DECLINED: "The governor sets his papers aside. Perhaps another time, captain.",
+    GOV_MISSION_NO_SPACE: "You need {need} free cargo units (you have {free}).",
+    GOV_MISSION_DEST_LINE: "Destination: {port}   Deadline: {date} ({days}d)",
+    GOV_MISSION_REWARD_LINE: "Reward: {gold}g, +{rep} rep",
+    GOV_MISSION_CARGO_LINE: "Cargo: {cargo} ({units} u.)",
+    GOV_MISSION_TITLE_COURIER: "SEALED DISPATCHES",
+    GOV_MISSION_TITLE_CARGO: "STATE CARGO",
+    MISSION_ROUTE_ELBE_SALT: "SALT FOR PRAGUE",
+    MISSION_ROUTE_RHINE_WINE: "WINE FOR COLOGNE",
+    MISSION_ROUTE_VISTULA_GRAIN: "GRAIN FOR DANZIG",
+    MISSION_ROUTE_SILVER: "SILVER FOR ANTWERP",
+    MISSION_CARGO_SALT: "Salt",
+    MISSION_CARGO_WINE: "Wine",
+    MISSION_CARGO_GRAIN: "Grain",
+    MISSION_CARGO_SILVER: "Silver",
+    MARKET_LOCKED_CARGO: "LOCKED: {cargo} ({units} u.)",
+    LOG_MISSION_TITLE: "MISSION",
+    LOG_MISSION_NONE: "No active mission",
+    LOG_MISSION_META: "Dest: {port}  ·  {days}d left  ·  {gold}g/+{rep}rep",
+    LOG_MISSION_OVERDUE: "OVERDUE",
+    MISSION_COMPLETE_NOTICE: "Mission complete! +{gold}g, +{rep} rep ({faction}).",
+    MISSION_FAIL_LATE: "Mission overdue! -{rep} rep with {faction}.",
+    MISSION_FAIL_LOST_LETTER: "Dispatches lost in defeat! -{rep} rep with {faction}.",
+    MISSION_FAIL_LOST_CARGO: "Too much mission cargo lost! -{rep} rep with {faction}.",
+    MISSION_FAIL_ABANDON: "Mission abandoned! -{rep} rep with {faction}.",
+    MISSION_SILVER_AMBUSH_NOTICE: "Privateer ambush! An enemy warship hunts your silver cargo!",
+    GOV_TITLES: {
+      venice: ["The Provveditore", "The Rettore"],
+      ottoman: ["The Sancak bey", "The Kadı"],
+      spain: ["The Virrey", "The Gobernador"],
+      default: ["The Governor", "The Governor"]
+    },
+    MISSION_COURIER_VARIANTS: [
+      "{title} needs these sealed dispatches delivered to {port}.",
+      "Urgent correspondence awaits a swift vessel to {port}.",
+      "{title} entrusts these confidential orders bound for {port}."
+    ],
+    MISSION_CARGO_VARIANTS: [
+      "{title} requires sealed state cargo carried safely to {port}.",
+      "Official supplies must reach {port} without delay.",
+      "{title} charters your hold for a sealed cargo run to {port}."
+    ],
+    MISSION_RIVER_VARIANTS: [
+      "{title} orders a convoy of state cargo bound for {port}.",
+      "Through tolls and currents, this cargo must reach {port}.",
+      "{title} entrusts this special consignment to your hull for {port}."
+    ],
     LOG_LETTER_NO_ENEMIES: "no enemies now",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:LETTERS",
     BTN_FENCE: "FENCE LOOT",
@@ -5631,7 +5774,9 @@ function saveGame() {
     tollRefusals: state.tollRefusals,
     lastTollLog: state.lastTollLog,
     soundHuntUntilDay: state.soundHuntUntilDay,
-    autoPayRiverTolls: Boolean(state.autoPayRiverTolls)
+    autoPayRiverTolls: Boolean(state.autoPayRiverTolls),
+    mission: state.mission,
+    portMissionOffers: state.portMissionOffers
   };
   savePref(SAVE_KEY, JSON.stringify(data));
   return true;
@@ -5703,6 +5848,7 @@ function loadGame() {
   state.deeds.corsairsDefeated = Math.max(0, Math.floor(Number(savedDeeds.corsairsDefeated) || 0));
   state.deeds.captivesFreed = Math.max(0, Math.floor(Number(savedDeeds.captivesFreed) || 0));
   state.deeds.enemyShipsTaken = Math.max(0, Math.floor(Number(savedDeeds.enemyShipsTaken) || 0));
+  state.deeds.missionsDone = Math.max(0, Math.floor(Number(savedDeeds.missionsDone) || 0));
   state.nextLandIncomeDay = Math.max(1, Math.floor(Number(data.nextLandIncomeDay) || CONFIG.LAND_INCOME_FIRST_DAY));
   state.landGrants = [];
   if (Array.isArray(data.landGrants)) {
@@ -6056,6 +6202,52 @@ function loadGame() {
     };
   }
   state.autoPayRiverTolls = Boolean(data.autoPayRiverTolls);
+  state.mission = null;
+  if (data.mission && typeof data.mission === "object" && data.mission.status === "ACTIVE" &&
+      FACTIONS[data.mission.issuer] &&
+      PORTS.some((p) => p.id === data.mission.fromPort) &&
+      PORTS.some((p) => p.id === data.mission.toPort)) {
+    const m = data.mission;
+    const mc = m.cargo && typeof m.cargo === "object" ? {
+      id: String(m.cargo.id || ""),
+      labelKey: String(m.cargo.labelKey || ""),
+      units: Math.max(0, Math.floor(Number(m.cargo.units) || 0)),
+      startUnits: Math.max(1, Math.floor(Number(m.cargo.startUnits || m.cargo.units) || 1))
+    } : null;
+    state.mission = {
+      id: String(m.id || "m_loaded"),
+      type: m.type === "cargo" ? "cargo" : "courier",
+      issuer: m.issuer,
+      fromPort: m.fromPort,
+      toPort: m.toPort,
+      startDay: Math.max(1, Math.floor(Number(m.startDay) || 1)),
+      deadlineDay: Math.max(1, Math.floor(Number(m.deadlineDay) || state.day + 10)),
+      reward: {
+        gold: Math.max(0, Math.floor(Number(m.reward && m.reward.gold) || 0)),
+        rep: Math.max(0, Math.floor(Number(m.reward && m.reward.rep) || 0))
+      },
+      cargo: mc,
+      titleKey: String(m.titleKey || (m.type === "cargo" ? "GOV_MISSION_TITLE_CARGO" : "GOV_MISSION_TITLE_COURIER")),
+      variant: Math.max(0, Math.floor(Number(m.variant) || 0)),
+      routeId: m.routeId ? String(m.routeId) : null,
+      silverAmbush: Boolean(m.silverAmbush),
+      ambushChecked: Boolean(m.ambushChecked),
+      status: "ACTIVE"
+    };
+  }
+  state.portMissionOffers = Object.create(null);
+  if (data.portMissionOffers && typeof data.portMissionOffers === "object") {
+    for (const pId in data.portMissionOffers) {
+      const ent = data.portMissionOffers[pId];
+      if (!ent || typeof ent !== "object" || !PORTS.some((p) => p.id === pId)) continue;
+      state.portMissionOffers[pId] = {
+        dayGenerated: Math.max(1, Math.floor(Number(ent.dayGenerated) || 1)),
+        declined: Boolean(ent.declined),
+        offer: ent.offer && typeof ent.offer === "object" ? ent.offer : null
+      };
+    }
+  }
+  state.governorTab = "MISSION";
   state.tollModal = null;
   state.tollBtnIndex = 0;
   state.tollNotice = "";
@@ -6171,7 +6363,8 @@ function getDeedPoints() {
   const w = CONFIG.DEED_POINTS;
   return (Number(d.corsairsDefeated) || 0) * w.corsair
     + (Number(d.captivesFreed) || 0) * w.captive
-    + (Number(d.enemyShipsTaken) || 0) * w.prize;
+    + (Number(d.enemyShipsTaken) || 0) * w.prize
+    + (Number(d.missionsDone) || 0) * (w.mission || w.corsair || 4);
 }
 
 function getEarnedVeniceRank(nationId = state.nation) {
@@ -6509,12 +6702,17 @@ const state = {
   rank: 0,
   pendingRank: -1,
   disgrace: 0,
-  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0 },
+  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0, missionsDone: 0 },
   promotion: null,          // { rank, portId, reward } while the ceremony is open
   promotionBtnIndex: 0,
   governorBtnIndex: 0,
+  governorTab: "MISSION",
   governorMsgKey: "",
   governorMsgGold: 0,
+  governorMsgNeed: 0,
+  governorMsgFree: 0,
+  mission: null,
+  portMissionOffers: Object.create(null),
   letterScroll: 0,
   shipOffer: null,          // { type, price, portId, expiresDay } from a promotion
   landGrants: [],           // [{ portId, income, day }] paid every game year
@@ -14001,6 +14199,7 @@ function openPortScreen(port) {
     modalBgKey = getModalBgKey();
   }
   saveGame(); // autosave on entering any port
+  checkMissionOnPortEnter(port);
   playArcadeSound("portArrive");
   if (!hideout && portFac) {
     maybeDiscoverEnemyLetters(portFac, Number(CONFIG.LETTER_DISCOVER_PORT_CHANCE) || 0.12);
@@ -14152,6 +14351,12 @@ function assertMarketNoArbitrage() {
   return fails === 0;
 }
 
+function getMissionCargoUnits() {
+  return state.mission && state.mission.status === "ACTIVE" && state.mission.cargo
+    ? Math.max(0, Math.floor(Number(state.mission.cargo.units) || 0))
+    : 0;
+}
+
 function getCargoCapacity() {
   const spec = SHIP_TYPES[state.ship.type];
   return spec ? spec.cargo : 60;
@@ -14163,6 +14368,7 @@ function getCargoUsed() {
   for (let i = 0; i < keys.length; i++) {
     sum += state.cargo[keys[i]] || 0;
   }
+  sum += getMissionCargoUnits();
   return sum;
 }
 
@@ -14764,14 +14970,378 @@ function getGovernorLetterOffer(port) {
   };
 }
 
+const MISSING_MISSION_PORT_IDS = [];
+(function validateMissionRoutePorts() {
+  const routes = CONFIG.MISSION_RIVER_ROUTES || [];
+  for (let i = 0; i < routes.length; i++) {
+    const r = routes[i];
+    if (!PORTS.some((p) => p.id === r.fromPort) && !MISSING_MISSION_PORT_IDS.includes(r.fromPort)) {
+      MISSING_MISSION_PORT_IDS.push(r.fromPort);
+    }
+    if (!PORTS.some((p) => p.id === r.toPort) && !MISSING_MISSION_PORT_IDS.includes(r.toPort)) {
+      MISSING_MISSION_PORT_IDS.push(r.toPort);
+    }
+  }
+})();
+
+function getMissionCargoLabel(cargo) {
+  if (!cargo) return "";
+  if (cargo.labelKey && STRINGS[state.lang][cargo.labelKey]) {
+    return t(cargo.labelKey);
+  }
+  if (cargo.id && GOODS[cargo.id]) return getGoodName(cargo.id);
+  return String(cargo.id || "");
+}
+
+function getMissionTitleText(m) {
+  if (!m) return "";
+  if (m.titleKey && STRINGS[state.lang][m.titleKey]) return t(m.titleKey);
+  return m.type === "cargo" ? t("GOV_MISSION_TITLE_CARGO") : t("GOV_MISSION_TITLE_COURIER");
+}
+
+function getGovernorTitleText(factionId, variant = 0) {
+  const map = t("GOV_TITLES") || {};
+  const pair = map[factionId] || map.default || ["The Governor", "The Governor"];
+  return pair[variant % pair.length] || pair[0];
+}
+
+function getMissionFlavorText(m) {
+  if (!m) return "";
+  const toP = PORTS.find((p) => p.id === m.toPort);
+  const toName = toP ? getPortDisplayName(toP, false) : String(m.toPort || "");
+  const arrKey = m.routeId
+    ? "MISSION_RIVER_VARIANTS"
+    : (m.type === "cargo" ? "MISSION_CARGO_VARIANTS" : "MISSION_COURIER_VARIANTS");
+  const list = t(arrKey) || [];
+  const idx = Math.max(0, Math.floor(Number(m.variant) || 0)) % Math.max(1, list.length);
+  const tpl = list[idx] || "{title}: {port}";
+  const govTitle = getGovernorTitleText(m.issuer, idx);
+  return tpl.replace("{title}", govTitle).replace("{port}", toName);
+}
+
+function computeMissionDeadlineDays(fromPort, toPort, isRiverLeg) {
+  const dist = worldKmBetween(fromPort.x, fromPort.y, toPort.x, toPort.y);
+  const riverMult = isRiverLeg ? (Number(CONFIG.MISSION_RIVER_TIME_MULT) || 1.5) : 1;
+  const estDays = (dist / Math.max(1, Number(CONFIG.MISSION_DAYS_PER_KM) || 55)) * riverMult;
+  const slack = Number(CONFIG.MISSION_DEADLINE_SLACK) || 1.6;
+  const minDays = Number(CONFIG.MISSION_MIN_DAYS) || 6;
+  return {
+    dist,
+    estDays: Math.max(1, Math.ceil(estDays)),
+    deadlineDays: Math.max(minDays, Math.ceil(estDays * slack))
+  };
+}
+
+function generatePortMissionOffer(port) {
+  if (!port || isHideoutPort(port) || port.noGovernor) return null;
+  const fac = getPortFaction(port);
+  const canRiver = CONFIG.RIVER_SHIPS.includes(state.ship.type);
+  const routes = CONFIG.MISSION_RIVER_ROUTES || [];
+
+  // Priority river/convoy routes from their starting ports
+  for (let i = 0; i < routes.length; i++) {
+    const r = routes[i];
+    if (r.fromPort !== port.id) continue;
+    const toP = PORTS.find((p) => p.id === r.toPort);
+    if (!toP || !isPortActive(toP) || isHideoutPort(toP)) continue;
+    if (isAtWar(fac, getPortFaction(toP))) continue;
+    const timing = computeMissionDeadlineDays(port, toP, Boolean(r.river));
+    const free = getFreeCargoSpace();
+    const minU = CONFIG.MISSION_CARGO_MIN_UNITS || 10;
+    const units = free >= minU ? Math.min(r.units, free) : r.units;
+    const baseGold = (CONFIG.MISSION_CARGO_GOLD_BASE || 80)
+      + (CONFIG.MISSION_CARGO_GOLD_PER_KM || 0.15) * timing.dist
+      + (CONFIG.MISSION_CARGO_GOLD_PER_UNIT || 3) * units;
+    const gold = Math.round(r.silverAmbush ? baseGold * (CONFIG.MISSION_SILVER_GOLD_MULT || 1.5) : baseGold);
+    return {
+      id: `m_${port.id}_${r.id}_${state.day}`,
+      type: "cargo",
+      issuer: fac,
+      fromPort: port.id,
+      toPort: toP.id,
+      estDays: timing.estDays,
+      deadlineDays: timing.deadlineDays,
+      reward: { gold, rep: (CONFIG.MISSION_CARGO_REP || 7) + (r.silverAmbush ? 3 : 0) },
+      cargo: { id: r.cargoId, labelKey: r.cargoKey, units },
+      titleKey: r.titleKey,
+      variant: Math.floor(Math.random() * 3),
+      routeId: r.id,
+      silverAmbush: Boolean(r.silverAmbush)
+    };
+  }
+
+  const allies = getAllies(fac);
+  const minKm = Number(CONFIG.MISSION_COURIER_MIN_KM) || 150;
+  const maxKm = Number(CONFIG.MISSION_COURIER_MAX_KM) || 1200;
+
+  const findCandidates = (courierOnly) => {
+    const out = [];
+    for (let i = 0; i < PORTS.length; i++) {
+      const q = PORTS[i];
+      if (!q || q.id === port.id || !isPortActive(q) || isHideoutPort(q)) continue;
+      if (!canRiver && !isInlandRiverPort(port) && isInlandRiverPort(q)) continue;
+      const qFac = getPortFaction(q);
+      if (courierOnly) {
+        if (qFac !== fac && !allies.includes(qFac)) continue;
+      } else {
+        if (isAtWar(fac, qFac)) continue;
+        if ((state.relations[qFac] || 0) <= CONFIG.HOSTILE_REFUSE_AT) continue;
+      }
+      const km = worldKmBetween(port.x, port.y, q.x, q.y);
+      if (km >= minKm && km <= maxKm) out.push({ port: q, km });
+    }
+    return out;
+  };
+
+  let courierCands = findCandidates(true);
+  let cargoCands = findCandidates(false);
+  let pickType = (courierCands.length && cargoCands.length)
+    ? (Math.random() < 0.5 ? "courier" : "cargo")
+    : (courierCands.length ? "courier" : (cargoCands.length ? "cargo" : ""));
+  if (port.id === "candia" && state.day <= 5 && !(state.deeds && state.deeds.missionsDone) && courierCands.length) {
+    pickType = "courier";
+  }
+  if (!pickType) return null;
+
+  if (pickType === "courier") {
+    let chosen = null;
+    if (port.id === "candia" && state.day <= 5 && !(state.deeds && state.deeds.missionsDone)) {
+      const ionian = courierCands.filter((c) => c.port.id === "corfu" || c.port.id === "zante");
+      if (ionian.length) chosen = ionian[Math.floor(Math.random() * ionian.length)];
+    }
+    if (!chosen) {
+      const major = courierCands.filter((c) => getPortImportance(c.port) >= 2);
+      const pool = major.length ? major : courierCands;
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+    }
+    const isRiv = isInlandRiverPort(port) || isInlandRiverPort(chosen.port);
+    const timing = computeMissionDeadlineDays(port, chosen.port, isRiv);
+    const gold = Math.round((CONFIG.MISSION_COURIER_GOLD_BASE || 60) + (CONFIG.MISSION_COURIER_GOLD_PER_KM || 0.12) * chosen.km);
+    return {
+      id: `m_${port.id}_cour_${state.day}_${chosen.port.id}`,
+      type: "courier",
+      issuer: fac,
+      fromPort: port.id,
+      toPort: chosen.port.id,
+      estDays: timing.estDays,
+      deadlineDays: timing.deadlineDays,
+      reward: { gold, rep: CONFIG.MISSION_COURIER_REP || 6 },
+      cargo: null,
+      titleKey: "GOV_MISSION_TITLE_COURIER",
+      variant: Math.floor(Math.random() * 3),
+      routeId: null,
+      silverAmbush: false
+    };
+  }
+
+  const majorCargo = cargoCands.filter((c) => getPortImportance(c.port) >= 2);
+  const cPool = majorCargo.length ? majorCargo : cargoCands;
+  const chosen = cPool[Math.floor(Math.random() * cPool.length)];
+  const isRiv = isInlandRiverPort(port) || isInlandRiverPort(chosen.port);
+  const timing = computeMissionDeadlineDays(port, chosen.port, isRiv);
+  const goodPool = (port.produces && port.produces.length) ? port.produces : Object.keys(GOODS);
+  const goodId = goodPool[Math.floor(Math.random() * goodPool.length)] || "wine";
+  const free = getFreeCargoSpace();
+  const minU = CONFIG.MISSION_CARGO_MIN_UNITS || 10;
+  const maxU = CONFIG.MISSION_CARGO_MAX_UNITS || 30;
+  const units = free >= minU
+    ? minU + Math.floor(Math.random() * (Math.min(maxU, free) - minU + 1))
+    : minU;
+  const gold = Math.round(
+    (CONFIG.MISSION_CARGO_GOLD_BASE || 80) +
+    (CONFIG.MISSION_CARGO_GOLD_PER_KM || 0.15) * chosen.km +
+    (CONFIG.MISSION_CARGO_GOLD_PER_UNIT || 3) * units
+  );
+  return {
+    id: `m_${port.id}_cargo_${state.day}_${chosen.port.id}`,
+    type: "cargo",
+    issuer: fac,
+    fromPort: port.id,
+    toPort: chosen.port.id,
+    estDays: timing.estDays,
+    deadlineDays: timing.deadlineDays,
+    reward: { gold, rep: CONFIG.MISSION_CARGO_REP || 7 },
+    cargo: { id: goodId, labelKey: "", units },
+    titleKey: "GOV_MISSION_TITLE_CARGO",
+    variant: Math.floor(Math.random() * 3),
+    routeId: null,
+    silverAmbush: false
+  };
+}
+
+function getGovernorMissionOffer(port) {
+  if (!port || isHideoutPort(port) || port.noGovernor) return { state: "NONE" };
+  if (isPirateNation()) return { state: "PIRATE" };
+  if (state.mission && state.mission.status === "ACTIVE") {
+    return { state: "ACTIVE_OTHER", mission: state.mission };
+  }
+  const fac = getPortFaction(port);
+  const rel = Number(state.relations && state.relations[fac]) || 0;
+  const minRel = Number(CONFIG.MISSION_MIN_REL) || 10;
+  if (rel < minRel || isAtWar(getPlayerFactionId(), fac)) {
+    return { state: "LOW_REL", minRel, rel };
+  }
+  if (!state.portMissionOffers || typeof state.portMissionOffers !== "object") {
+    state.portMissionOffers = Object.create(null);
+  }
+  const refreshDays = Number(CONFIG.MISSION_REFRESH_DAYS) || 20;
+  let entry = state.portMissionOffers[port.id];
+  if (!entry || (state.day - (Number(entry.dayGenerated) || 0)) >= refreshDays) {
+    const generated = generatePortMissionOffer(port);
+    entry = { dayGenerated: state.day, declined: false, offer: generated };
+    state.portMissionOffers[port.id] = entry;
+  }
+  if (entry.declined) return { state: "DECLINED" };
+  if (!entry.offer) return { state: "NONE" };
+  return { state: "OFFER", offer: entry.offer };
+}
+
+function acceptPortMission() {
+  const port = state.currentPort || state.nearPort;
+  const res = getGovernorMissionOffer(port);
+  if (res.state !== "OFFER" || !res.offer) return false;
+  const off = res.offer;
+  if (off.type === "cargo" && off.cargo) {
+    const free = getFreeCargoSpace();
+    if (free < off.cargo.units) {
+      state.governorMsgKey = "GOV_MISSION_NO_SPACE";
+      state.governorMsgNeed = off.cargo.units;
+      state.governorMsgFree = free;
+      playArcadeSound("warning");
+      return false;
+    }
+  }
+  state.mission = {
+    id: off.id,
+    type: off.type,
+    issuer: off.issuer,
+    fromPort: off.fromPort,
+    toPort: off.toPort,
+    startDay: state.day,
+    deadlineDay: state.day + off.deadlineDays,
+    reward: { gold: off.reward.gold, rep: off.reward.rep },
+    cargo: off.cargo ? {
+      id: off.cargo.id,
+      labelKey: off.cargo.labelKey || "",
+      units: off.cargo.units,
+      startUnits: off.cargo.units
+    } : null,
+    titleKey: off.titleKey || "",
+    variant: off.variant || 0,
+    routeId: off.routeId || null,
+    silverAmbush: Boolean(off.silverAmbush),
+    ambushChecked: false,
+    status: "ACTIVE"
+  };
+  markPortKnown(off.toPort);
+  state.governorMsgKey = "";
+  state.governorBtnIndex = 0;
+  saveGame();
+  playArcadeSound("buy");
+  return true;
+}
+
+function declinePortMission() {
+  const port = state.currentPort || state.nearPort;
+  if (!port) return false;
+  if (!state.portMissionOffers || typeof state.portMissionOffers !== "object") {
+    state.portMissionOffers = Object.create(null);
+  }
+  if (state.portMissionOffers[port.id]) {
+    state.portMissionOffers[port.id].declined = true;
+  } else {
+    state.portMissionOffers[port.id] = { dayGenerated: state.day, declined: true, offer: null };
+  }
+  state.governorMsgKey = "";
+  state.governorBtnIndex = 0;
+  playBeep(440, 0.05);
+  return true;
+}
+
+function failActiveMission(reasonKey = "MISSION_FAIL_LATE") {
+  const m = state.mission;
+  if (!m) return false;
+  const pen = Math.max(0, Number(CONFIG.MISSION_FAIL_REP) || 5);
+  adjustRelation(m.issuer, -pen);
+  const facName = (t("FACTIONS") && t("FACTIONS")[m.issuer]) || m.issuer;
+  const msg = t(reasonKey).replace("{rep}", String(pen)).replace("{faction}", facName);
+  state.mission = null;
+  state.portMissionOffers = Object.create(null);
+  state.hudNoticeKey = reasonKey;
+  state.hudNoticeText = msg;
+  state.hudNoticeUntil = performance.now() + 4200;
+  if (state.screen === "PORT") setPortNotice(reasonKey, msg);
+  playArcadeSound("warning");
+  return true;
+}
+
+function abandonActiveMission() {
+  if (!state.mission) return false;
+  failActiveMission("MISSION_FAIL_ABANDON");
+  saveGame();
+  return true;
+}
+
+function completeActiveMission() {
+  const m = state.mission;
+  if (!m) return false;
+  const gold = Math.max(0, Math.floor(Number(m.reward && m.reward.gold) || 0));
+  const rep = Math.max(0, Math.floor(Number(m.reward && m.reward.rep) || 0));
+  state.gold += gold;
+  adjustRelation(m.issuer, rep);
+  state.deeds.missionsDone = (Number(state.deeds.missionsDone) || 0) + 1;
+  updateVeniceRank();
+  const facName = (t("FACTIONS") && t("FACTIONS")[m.issuer]) || m.issuer;
+  const msg = t("MISSION_COMPLETE_NOTICE")
+    .replace("{gold}", String(gold))
+    .replace("{rep}", String(rep))
+    .replace("{faction}", facName);
+  state.mission = null;
+  state.portMissionOffers = Object.create(null);
+  addGoldFloat(gold, 160, 80);
+  setPortNotice("MISSION_COMPLETE_NOTICE", msg);
+  state.hudNoticeKey = "MISSION_COMPLETE_NOTICE";
+  state.hudNoticeText = msg;
+  state.hudNoticeUntil = performance.now() + 4200;
+  playArcadeSound("goldGain");
+  return true;
+}
+
+function checkMissionOnPortEnter(port) {
+  const m = state.mission;
+  if (!m || m.status !== "ACTIVE" || !port) return false;
+  if (port.id !== m.toPort) return false;
+  if (state.day > m.deadlineDay) {
+    failActiveMission("MISSION_FAIL_LATE");
+    saveGame();
+    return true;
+  }
+  if (m.type === "cargo" && m.cargo) {
+    const minNeed = Math.ceil(m.cargo.startUnits * (Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO) || 0.75));
+    if (m.cargo.units < minNeed) {
+      failActiveMission("MISSION_FAIL_LOST_CARGO");
+      saveGame();
+      return true;
+    }
+  }
+  completeActiveMission();
+  saveGame();
+  return true;
+}
+
 function openGovernorScreen() {
-  const p = state.currentPort || state.nearPort;
-  if (!p || isHideoutPort(p) || p.noGovernor) return;
+  const port = state.currentPort || state.nearPort || getPlayerHomePort();
+  if (isHideoutPort(port) || (port && port.noGovernor)) return false;
   state.screen = "GOVERNOR";
+  state.governorTab = "MISSION";
   state.governorBtnIndex = 0;
   state.governorMsgKey = "";
   state.governorMsgGold = 0;
-  playBeep(587, 0.06, 784);
+  state.governorMsgNeed = 0;
+  state.governorMsgFree = 0;
+  clearHeldKeys();
+  playBeep(523, 0.06, 659);
+  return true;
 }
 
 function acceptGovernorLetter() {
@@ -14796,8 +15366,35 @@ function acceptGovernorLetter() {
   return true;
 }
 
+function getActiveGovernorButtonRects(port) {
+  if (state.governorTab !== "MARQUE") {
+    const mOffer = getGovernorMissionOffer(port);
+    return getGovernorMissionButtonRects(mOffer.state === "OFFER");
+  }
+  const offer = getGovernorLetterOffer(port);
+  return getGovernorButtonRects(offer.state === "OFFER");
+}
+
 function activateGovernorButton(idx) {
-  const offer = getGovernorLetterOffer(state.currentPort || state.nearPort);
+  const port = state.currentPort || state.nearPort;
+  if (state.governorTab !== "MARQUE") {
+    const mOffer = getGovernorMissionOffer(port);
+    if (mOffer.state === "OFFER") {
+      if (idx === 0) {
+        acceptPortMission();
+        return;
+      }
+      if (idx === 1) {
+        declinePortMission();
+        return;
+      }
+    }
+    state.screen = "PORT";
+    state.governorMsgKey = "";
+    playBeep(440, 0.05);
+    return;
+  }
+  const offer = getGovernorLetterOffer(port);
   if (offer.state === "OFFER") {
     if (idx === 0) {
       acceptGovernorLetter();
@@ -14922,6 +15519,14 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.deeds.corsairsDefeated = 0;
   state.deeds.captivesFreed = 0;
   state.deeds.enemyShipsTaken = 0;
+  state.deeds.missionsDone = 0;
+  state.governorTab = "MISSION";
+  state.governorMsgKey = "";
+  state.governorMsgGold = 0;
+  state.governorMsgNeed = 0;
+  state.governorMsgFree = 0;
+  state.mission = null;
+  state.portMissionOffers = Object.create(null);
   state.promotion = null;
   state.promotionBtnIndex = 0;
   state.shipOffer = null;
@@ -17107,8 +17712,15 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "GOVERNOR") {
-    const offer = getGovernorLetterOffer(state.currentPort || state.nearPort);
-    const nBtns = getGovernorButtonRects(offer.state === "OFFER").length;
+    if (code === "Tab" || code === "KeyQ") {
+      e.preventDefault();
+      state.governorTab = state.governorTab === "MARQUE" ? "MISSION" : "MARQUE";
+      state.governorBtnIndex = 0;
+      state.governorMsgKey = "";
+      playBeep(520, 0.04);
+      return;
+    }
+    const nBtns = getActiveGovernorButtonRects(state.currentPort || state.nearPort).length;
     if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
       state.governorBtnIndex = (state.governorBtnIndex + nBtns - 1) % nBtns;
       playBeep(480, 0.04);
@@ -23863,9 +24475,45 @@ function drawPorts() {
       const westBank = tx < p.x - 0.4 || p.labelSide === "west";
       drawSiegeMarker(townS.x, townS.y, fine, now, westBank ? -3.0 : (fine ? 8.8 : 9.0), westBank ? 6.8 : 0.6);
     }
+    if (state.mission && state.mission.status === "ACTIVE" && state.mission.toPort === p.id) {
+      drawMissionTargetStar(townS.x, poleTopY - 4.2, 1 / vs, s >= 1 ? 5 : 3);
+    }
   }
 
   ctx.restore();
+}
+
+function drawMissionTargetStar(cx, cy, pxUnit, r = 4) {
+  const sx = Math.round(cx / pxUnit) * pxUnit;
+  const sy = Math.round(cy / pxUnit) * pxUnit;
+  const ringR = r + 1;
+  // Outer ring with dark ink outline + bright gold rim
+  ctx.fillStyle = PALETTE[251];
+  for (let a = 0; a < 16; a++) {
+    const ang = (a / 16) * Math.PI * 2;
+    const rx = sx + Math.round(Math.cos(ang) * ringR) * pxUnit;
+    const ry = sy + Math.round(Math.sin(ang) * ringR) * pxUnit;
+    ctx.fillRect(rx - pxUnit, ry - pxUnit, pxUnit * 3, pxUnit * 3);
+  }
+  ctx.fillStyle = PALETTE[9];
+  for (let a = 0; a < 16; a++) {
+    const ang = (a / 16) * Math.PI * 2;
+    const rx = sx + Math.round(Math.cos(ang) * ringR) * pxUnit;
+    const ry = sy + Math.round(Math.sin(ang) * ringR) * pxUnit;
+    ctx.fillRect(rx, ry, pxUnit, pxUnit);
+  }
+  // Gold star core with dark outline
+  ctx.fillStyle = PALETTE[251];
+  const arm = Math.max(2, r - 1);
+  ctx.fillRect(sx - arm * pxUnit, sy - pxUnit, (arm * 2 + 1) * pxUnit, pxUnit * 3);
+  ctx.fillRect(sx - pxUnit, sy - arm * pxUnit, pxUnit * 3, (arm * 2 + 1) * pxUnit);
+  ctx.fillRect(sx - 2 * pxUnit, sy - 2 * pxUnit, pxUnit * 5, pxUnit * 5);
+  ctx.fillStyle = PALETTE[9];
+  ctx.fillRect(sx - arm * pxUnit, sy, (arm * 2 + 1) * pxUnit, pxUnit);
+  ctx.fillRect(sx, sy - arm * pxUnit, pxUnit, (arm * 2 + 1) * pxUnit);
+  ctx.fillRect(sx - pxUnit, sy - pxUnit, pxUnit * 3, pxUnit * 3);
+  ctx.fillStyle = PALETTE[14];
+  ctx.fillRect(sx, sy, pxUnit, pxUnit);
 }
 
 function drawMiniCrossedSwords(cx, cy, pxUnit, r = 3, haloCol = null) {
@@ -32581,6 +33229,15 @@ function drawMinimap() {
       drawMiniCrossedSwords(ss.x, ss.y, pxUnit, sr);
     }
   }
+  if (state.mission && state.mission.status === "ACTIVE") {
+    const mp = PORTS.find((p) => p.id === state.mission.toPort);
+    if (mp) {
+      const ms = minimapWorldToScreen(mp.x, mp.y, mx, my, mw, mh);
+      if (ms.x >= mx - 4 && ms.x <= mx + mw + 4 && ms.y >= my - 4 && ms.y <= my + mh + 4) {
+        drawMissionTargetStar(ms.x, ms.y, pxUnit, s >= 1 ? 4 : 2);
+      }
+    }
+  }
 
   // Tiny compass rose (N with fleur-de-lis) in top-left corner + zoom tag in bottom-left
   const roseSpr = g9bGetMiniCompassSprite(s >= 1, false);
@@ -32876,6 +33533,15 @@ function drawChartScreen() {
       const ss = chartWorldToScreen(sp.x, sp.y);
       if (ss.x < 4 || ss.x > VIEW.W - 4 || ss.y < 12 || ss.y > VIEW.H - 12) continue;
       drawMiniCrossedSwords(ss.x, ss.y - pxUnit * (s >= 1 ? 5 : 3), pxUnit, sr, PALETTE[249]);
+    }
+  }
+  if (state.mission && state.mission.status === "ACTIVE") {
+    const mp = PORTS.find((p) => p.id === state.mission.toPort);
+    if (mp) {
+      const ms = chartWorldToScreen(mp.x, mp.y);
+      if (ms.x >= 4 && ms.x <= VIEW.W - 4 && ms.y >= 12 && ms.y <= VIEW.H - 12) {
+        drawMissionTargetStar(ms.x, ms.y - pxUnit * (s >= 1 ? 4 : 2), pxUnit, s >= 1 ? 5 : 3);
+      }
     }
   }
 
@@ -33256,6 +33922,18 @@ function drawHUDUncached() {
     drawRoundedPanel(3, warnY, boxW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, warnTrim, hs);
     drawUiIcon(warnIcon, 3 + padX + icW * 0.5, warnY + warnH * 0.5, icMult);
     drawText(ctx, fitTextEllipsis(ctx, warnMsg, boxW - padX * 2 - icW - icGap, fSub), 3 + padX + icW + icGap, warnY + (warnH - fSub) * 0.5 - 0.35, warnTrim === CPC.FADED_RED ? CPC.FADED_RED : CPC.INK_BROWN, null, fSub);
+  }
+  if (state.mission && state.mission.status === "ACTIVE") {
+    const mp = PORTS.find((p) => p.id === state.mission.toPort);
+    const destName = mp ? getPortDisplayName(mp, false) : String(state.mission.toPort || "");
+    const mDate = formatWorldDayDate(state.mission.deadlineDay);
+    const mMsg = t("HUD_MISSION").replace("{port}", destName).replace("{date}", mDate);
+    const overdue = state.day > state.mission.deadlineDay;
+    const mY = warnMsg ? (warnY + warnH + Math.max(1.5, 2.5 * hs)) : warnY;
+    const mW = Math.min(maxHudW, Math.ceil(icW + icGap + measureTextWidth(ctx, mMsg, fSub) + padX * 2));
+    drawRoundedPanel(3, mY, mW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, overdue ? CPC.FADED_RED : CPC.MUTED_GOLD, hs);
+    drawUiIcon("compass", 3 + padX + icW * 0.5, mY + warnH * 0.5, icMult);
+    drawText(ctx, fitTextEllipsis(ctx, mMsg, mW - padX * 2 - icW - icGap, fSub), 3 + padX + icW + icGap, mY + (warnH - fSub) * 0.5 - 0.35, overdue ? CPC.FADED_RED : CPC.INK_BROWN, null, fSub);
   }
 
   // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
@@ -34385,11 +35063,24 @@ const GOV_BTN_RECTS_2 = [
   { x: 56,  y: 156, w: 108, h: 18 },
   { x: 176, y: 156, w: 88,  h: 18 }
 ];
+const GOV_BTN_RECTS_3 = [
+  { x: 34,  y: 156, w: 78, h: 18 },
+  { x: 121, y: 156, w: 78, h: 18 },
+  { x: 208, y: 156, w: 78, h: 18 }
+];
 const GOV_BTN_RECT_1 = [
   { x: 112, y: 156, w: 96,  h: 18 }
 ];
+const GOV_TAB_RECTS = {
+  MISSION: { x: 32,  y: 90.5, w: 68, h: 10.5 },
+  MARQUE:  { x: 104, y: 90.5, w: 118, h: 10.5 }
+};
+const LOG_ABANDON_RECT = { x: 242, y: 110, w: 50, h: 8.5 };
 function getGovernorButtonRects(hasOffer) {
   return hasOffer ? GOV_BTN_RECTS_2 : GOV_BTN_RECT_1;
+}
+function getGovernorMissionButtonRects(hasOffer) {
+  return hasOffer ? GOV_BTN_RECTS_3 : GOV_BTN_RECT_1;
 }
 const LOG_LETTER_UP_RECT = { x: 283, y: 130, w: 12, h: 10 };
 const LOG_LETTER_DN_RECT = { x: 283, y: 150, w: 12, h: 10 };
@@ -34640,8 +35331,7 @@ canvas.addEventListener("mousemove", (e) => {
   }
 
   if (state.screen === "GOVERNOR") {
-    const offer = getGovernorLetterOffer(state.currentPort || state.nearPort);
-    const rects = getGovernorButtonRects(offer.state === "OFFER");
+    const rects = getActiveGovernorButtonRects(state.currentPort || state.nearPort);
     for (let i = 0; i < rects.length; i++) {
       const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -34834,13 +35524,19 @@ canvas.addEventListener("click", (e) => {
       }
     }
     if (state.logTab === "CAPTAIN") {
+      if (state.mission && state.mission.status === "ACTIVE" &&
+          vx >= LOG_ABANDON_RECT.x && vx <= LOG_ABANDON_RECT.x + LOG_ABANDON_RECT.w &&
+          vy >= LOG_ABANDON_RECT.y && vy <= LOG_ABANDON_RECT.y + LOG_ABANDON_RECT.h) {
+        abandonActiveMission();
+        return;
+      }
       if (vx >= LOG_AUTOPAY_RECT.x && vx <= LOG_AUTOPAY_RECT.x + LOG_AUTOPAY_RECT.w &&
           vy >= LOG_AUTOPAY_RECT.y && vy <= LOG_AUTOPAY_RECT.y + LOG_AUTOPAY_RECT.h) {
         state.autoPayRiverTolls = !state.autoPayRiverTolls;
         playBeep(state.autoPayRiverTolls ? 600 : 440, 0.04);
         return;
       }
-      if (getHeldLetterIssuers().length > 4) {
+      if (getHeldLetterIssuers().length > 3) {
         if (vx >= LOG_LETTER_UP_RECT.x && vx <= LOG_LETTER_UP_RECT.x + LOG_LETTER_UP_RECT.w &&
             vy >= LOG_LETTER_UP_RECT.y && vy <= LOG_LETTER_UP_RECT.y + LOG_LETTER_UP_RECT.h) {
           state.letterScroll = Math.max(0, (state.letterScroll || 0) - 1);
@@ -34849,7 +35545,7 @@ canvas.addEventListener("click", (e) => {
         }
         if (vx >= LOG_LETTER_DN_RECT.x && vx <= LOG_LETTER_DN_RECT.x + LOG_LETTER_DN_RECT.w &&
             vy >= LOG_LETTER_DN_RECT.y && vy <= LOG_LETTER_DN_RECT.y + LOG_LETTER_DN_RECT.h) {
-          const maxLetterScroll = Math.max(0, getHeldLetterIssuers().length - 4);
+          const maxLetterScroll = Math.max(0, getHeldLetterIssuers().length - 3);
           state.letterScroll = Math.min(maxLetterScroll, (state.letterScroll || 0) + 1);
           playBeep(420, 0.03);
           return;
@@ -34864,8 +35560,18 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "GOVERNOR") {
-    const offer = getGovernorLetterOffer(state.currentPort || state.nearPort);
-    const rects = getGovernorButtonRects(offer.state === "OFFER");
+    const tabKeys = ["MISSION", "MARQUE"];
+    for (let ti = 0; ti < tabKeys.length; ti++) {
+      const tb = GOV_TAB_RECTS[tabKeys[ti]];
+      if (tb && vx >= tb.x && vx <= tb.x + tb.w && vy >= tb.y && vy <= tb.y + tb.h) {
+        state.governorTab = tabKeys[ti];
+        state.governorBtnIndex = 0;
+        state.governorMsgKey = "";
+        playBeep(520, 0.04);
+        return;
+      }
+    }
+    const rects = getActiveGovernorButtonRects(state.currentPort || state.nearPort);
     for (let i = 0; i < rects.length; i++) {
       const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -39355,6 +40061,8 @@ function drawGovernorScreen() {
   const fac = getPortFaction(p);
   const facName = (t("FACTIONS") && t("FACTIONS")[fac]) || fac;
   const offer = getGovernorLetterOffer(p);
+  const mOffer = getGovernorMissionOffer(p);
+  const activeTab = state.governorTab === "MARQUE" ? "MARQUE" : "MISSION";
   const rel = Number(state.relations && state.relations[fac]) || 0;
   const facDef = FACTIONS[fac];
   const barCol = fac === "malta" ? CPC.INDIGO_INK : ((facDef && facDef.color) || CPC.SEPIA);
@@ -39373,7 +40081,7 @@ function drawGovernorScreen() {
   drawHeadingRule(28, 37.5, 264, CPC.SEPIA);
 
   // Governor portrait on left (same style as promotion screen)
-  drawScreenPortrait("governor", p, 30, 41.5, `GOV|${p.id}|${offer.state}|${state.governorMsgKey || ""}`);
+  drawScreenPortrait("governor", p, 30, 41.5, `GOV|${p.id}|${activeTab}|${offer.state}|${mOffer.state}|${state.governorMsgKey || ""}`);
 
   // Greeting + standing box on right
   let greetKey = "GOV_GREET_NEUTRAL";
@@ -39391,13 +40099,30 @@ function drawGovernorScreen() {
   drawText(ctx, fitTextEllipsis(ctx, standStr, 200, 5.2, true), 84, 67.2, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 5.2, true);
   drawRelationBar(84, 76.2, 198, 5.2, rel, barCol);
 
-  // Letter of Marque offer / status dossier box
-  drawRoundedPanel(28, 92, 264, 58, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.8, false);
-  drawText(ctx, t("GOV_SECTION_MARQUE"), 34, 95.0, CPC.FADED_RED, null, 6.0, true);
-  if (offer.state === "OFFER") {
+  // Dossier box with MISSION / LETTER OF MARQUE tabs
+  drawRoundedPanel(28, 90, 264, 61, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.8, false);
+  const fGovTab = 4.9;
+  const mTabLbl = t("GOV_TAB_MISSION");
+  const lTabLbl = t("GOV_TAB_MARQUE");
+  const mTabW = measureTextWidth(ctx, mTabLbl, fGovTab, activeTab === "MISSION") + 8;
+  const lTabW = measureTextWidth(ctx, lTabLbl, fGovTab, activeTab === "MARQUE") + 8;
+  GOV_TAB_RECTS.MISSION.x = 32;
+  GOV_TAB_RECTS.MISSION.y = 92.2;
+  GOV_TAB_RECTS.MISSION.w = mTabW;
+  GOV_TAB_RECTS.MISSION.h = 9.5;
+  GOV_TAB_RECTS.MARQUE.x = 32 + mTabW + 3.5;
+  GOV_TAB_RECTS.MARQUE.y = 92.2;
+  GOV_TAB_RECTS.MARQUE.w = lTabW;
+  GOV_TAB_RECTS.MARQUE.h = 9.5;
+  drawRoundedPanel(GOV_TAB_RECTS.MISSION.x, GOV_TAB_RECTS.MISSION.y, mTabW, 9.5, 2.0, CPC.PARCHMENT, CPC.AGED_PAPER, activeTab === "MISSION" ? CPC.MUTED_GOLD : CPC.SEPIA, 0.75, activeTab === "MISSION");
+  drawText(ctx, mTabLbl, GOV_TAB_RECTS.MISSION.x + 4, 94.0, activeTab === "MISSION" ? CPC.FADED_RED : CPC.INK_BROWN, null, fGovTab, activeTab === "MISSION");
+  drawRoundedPanel(GOV_TAB_RECTS.MARQUE.x, GOV_TAB_RECTS.MARQUE.y, lTabW, 9.5, 2.0, CPC.PARCHMENT, CPC.AGED_PAPER, activeTab === "MARQUE" ? CPC.MUTED_GOLD : CPC.SEPIA, 0.75, activeTab === "MARQUE");
+  drawText(ctx, lTabLbl, GOV_TAB_RECTS.MARQUE.x + 4, 94.0, activeTab === "MARQUE" ? CPC.FADED_RED : CPC.INK_BROWN, null, fGovTab, activeTab === "MARQUE");
+
+  if (activeTab === "MARQUE" && offer.state === "OFFER") {
     const feeStr = t("GOV_OFFER_FEE").replace("{fee}", String(offer.fee));
-    const feeW = measureTextWidth(ctx, feeStr, 5.4, true);
-    drawText(ctx, feeStr, 286 - feeW, 95.4, state.gold >= offer.fee ? CPC.SEPIA : CPC.FADED_RED, null, 5.4, true);
+    const feeW = measureTextWidth(ctx, feeStr, 5.0, true);
+    drawText(ctx, feeStr, 286 - feeW, 94.4, state.gold >= offer.fee ? CPC.SEPIA : CPC.FADED_RED, null, 5.0, true);
   }
   drawHeadingRule(34, 103.5, 252, CPC.SEPIA);
 
@@ -39435,35 +40160,92 @@ function drawGovernorScreen() {
     }
   };
 
-  if (offer.state === "PIRATE") {
-    drawWrappedText(ctx, t("GOV_GREET_PIRATE"), 34, 108.5, 252, 7.2, CPC.FADED_RED, null, 5.4);
-  } else if (offer.state === "NOT_LETTER_PORT") {
-    drawWrappedText(ctx, t("GOV_NO_ISSUER"), 34, 108.5, 252, 7.2, CPC.INK_BROWN, null, 5.4);
-  } else if (offer.state === "HELD") {
-    const msg = state.governorMsgKey === "GOV_GRANTED" ? t("GOV_GRANTED") : t("GOV_ALREADY_HELD");
-    drawText(ctx, fitTextEllipsis(ctx, msg, 252, 5.4, true), 34, 107.8, PALETTE[84], null, 5.4, true);
-    drawTargetFlagsRow(offer.targets, 34, 120.5);
-  } else if (offer.state === "REFUSED") {
-    const rKey = offer.reason === "WAR" ? "GOV_REFUSE_WAR"
-      : (offer.reason === "NO_WAR" ? "GOV_REFUSE_NO_WAR" : "GOV_REFUSE_REL");
-    const rMsg = t(rKey)
-      .replace("{min}", String(offer.minRel))
-      .replace("{rel}", (offer.rel > 0 ? "+" : "") + String(offer.rel));
-    drawWrappedText(ctx, rMsg, 34, 110.0, 252, 7.2, CPC.FADED_RED, null, 5.5, true);
-  } else if (offer.state === "OFFER") {
-    drawTargetFlagsRow(offer.targets, 34, 108.5);
-    if (state.governorMsgKey === "GOV_NO_GOLD" || state.gold < offer.fee) {
-      drawText(ctx, t("GOV_NO_GOLD").replace("{fee}", String(offer.fee)), 34, 138.0, CPC.FADED_RED, null, 5.1, true);
+  if (activeTab === "MISSION") {
+    if (mOffer.state === "PIRATE") {
+      drawWrappedText(ctx, t("GOV_MISSION_PIRATE"), 34, 108.5, 252, 7.0, CPC.FADED_RED, null, 5.3);
+    } else if (mOffer.state === "ACTIVE_OTHER" && mOffer.mission) {
+      const am = mOffer.mission;
+      const toP = PORTS.find((q) => q.id === am.toPort);
+      const destName = toP ? getPortDisplayName(toP, false) : String(am.toPort || "");
+      const msg = t("GOV_MISSION_ACTIVE").replace("{port}", destName).replace("{date}", formatWorldDayDate(am.deadlineDay));
+      drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(am), 252, 5.6, true), 34, 107.0, CPC.FADED_RED, null, 5.6, true);
+      drawWrappedText(ctx, msg, 34, 115.5, 252, 6.8, CPC.INK_BROWN, null, 5.1);
+    } else if (mOffer.state === "LOW_REL") {
+      const rMsg = t("GOV_MISSION_REL")
+        .replace("{min}", String(mOffer.minRel))
+        .replace("{rel}", (mOffer.rel > 0 ? "+" : "") + String(mOffer.rel));
+      drawWrappedText(ctx, rMsg, 34, 108.5, 252, 7.0, CPC.FADED_RED, null, 5.3, true);
+    } else if (mOffer.state === "DECLINED") {
+      drawWrappedText(ctx, t("GOV_MISSION_DECLINED"), 34, 108.5, 252, 7.0, CPC.INK_BROWN, null, 5.3);
+    } else if (mOffer.state === "NONE") {
+      drawWrappedText(ctx, t("GOV_MISSION_NONE"), 34, 108.5, 252, 7.0, CPC.INK_BROWN, null, 5.3);
+    } else if (mOffer.state === "OFFER" && mOffer.offer) {
+      const mo = mOffer.offer;
+      const toP = PORTS.find((q) => q.id === mo.toPort);
+      const destName = toP ? getPortDisplayName(toP, false) : String(mo.toPort || "");
+      const dlDate = formatWorldDayDate(state.day + mo.deadlineDays);
+      drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(mo), 252, 5.6, true), 34, 105.6, CPC.FADED_RED, null, 5.6, true);
+      drawWrappedText(ctx, getMissionFlavorText(mo), 34, 113.0, 252, 5.7, CPC.INK_BROWN, null, 4.7);
+      const destLine = t("GOV_MISSION_DEST_LINE")
+        .replace("{port}", destName)
+        .replace("{date}", dlDate)
+        .replace("{days}", String(mo.deadlineDays));
+      drawText(ctx, fitTextEllipsis(ctx, destLine, 252, 4.9, true), 34, 126.2, CPC.SEPIA, null, 4.9, true);
+      let rewardLine = t("GOV_MISSION_REWARD_LINE")
+        .replace("{gold}", String(mo.reward.gold))
+        .replace("{rep}", String(mo.reward.rep));
+      if (mo.cargo) {
+        rewardLine += "   " + t("GOV_MISSION_CARGO_LINE")
+          .replace("{cargo}", getMissionCargoLabel(mo.cargo))
+          .replace("{units}", String(mo.cargo.units));
+      }
+      drawText(ctx, fitTextEllipsis(ctx, rewardLine, 252, 4.9, true), 34, 133.5, CPC.INK_BROWN, null, 4.9, true);
+      if (state.governorMsgKey === "GOV_MISSION_NO_SPACE") {
+        const spMsg = t("GOV_MISSION_NO_SPACE")
+          .replace("{need}", String(state.governorMsgNeed || (mo.cargo ? mo.cargo.units : 0)))
+          .replace("{free}", String(state.governorMsgFree || getFreeCargoSpace()));
+        drawText(ctx, fitTextEllipsis(ctx, spMsg, 252, 4.8, true), 34, 141.5, CPC.FADED_RED, null, 4.8, true);
+      }
     }
-  }
+    const hasMissionOffer = mOffer.state === "OFFER";
+    const rects = getGovernorMissionButtonRects(hasMissionOffer);
+    const labels = hasMissionOffer
+      ? [t("BTN_ACCEPT_MISSION"), t("BTN_DECLINE_MISSION"), t("BTN_BACK")]
+      : [t("BTN_BACK")];
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.governorBtnIndex === i, 5.8, 4.4);
+    }
+  } else {
+    if (offer.state === "PIRATE") {
+      drawWrappedText(ctx, t("GOV_GREET_PIRATE"), 34, 108.5, 252, 7.2, CPC.FADED_RED, null, 5.4);
+    } else if (offer.state === "NOT_LETTER_PORT") {
+      drawWrappedText(ctx, t("GOV_NO_ISSUER"), 34, 108.5, 252, 7.2, CPC.INK_BROWN, null, 5.4);
+    } else if (offer.state === "HELD") {
+      const msg = state.governorMsgKey === "GOV_GRANTED" ? t("GOV_GRANTED") : t("GOV_ALREADY_HELD");
+      drawText(ctx, fitTextEllipsis(ctx, msg, 252, 5.4, true), 34, 107.8, PALETTE[84], null, 5.4, true);
+      drawTargetFlagsRow(offer.targets, 34, 120.5);
+    } else if (offer.state === "REFUSED") {
+      const rKey = offer.reason === "WAR" ? "GOV_REFUSE_WAR"
+        : (offer.reason === "NO_WAR" ? "GOV_REFUSE_NO_WAR" : "GOV_REFUSE_REL");
+      const rMsg = t(rKey)
+        .replace("{min}", String(offer.minRel))
+        .replace("{rel}", (offer.rel > 0 ? "+" : "") + String(offer.rel));
+      drawWrappedText(ctx, rMsg, 34, 110.0, 252, 7.2, CPC.FADED_RED, null, 5.5, true);
+    } else if (offer.state === "OFFER") {
+      drawTargetFlagsRow(offer.targets, 34, 108.5);
+      if (state.governorMsgKey === "GOV_NO_GOLD" || state.gold < offer.fee) {
+        drawText(ctx, t("GOV_NO_GOLD").replace("{fee}", String(offer.fee)), 34, 138.0, CPC.FADED_RED, null, 5.1, true);
+      }
+    }
 
-  // Action buttons + bottom hint
-  const hasOffer = offer.state === "OFFER";
-  const rects = getGovernorButtonRects(hasOffer);
-  const labels = hasOffer ? [t("BTN_ACCEPT_LETTER"), t("BTN_BACK")] : [t("BTN_BACK")];
-  for (let i = 0; i < rects.length; i++) {
-    const b = rects[i];
-    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.governorBtnIndex === i, 5.8, 4.4);
+    const hasOffer = offer.state === "OFFER";
+    const rects = getGovernorButtonRects(hasOffer);
+    const labels = hasOffer ? [t("BTN_ACCEPT_LETTER"), t("BTN_BACK")] : [t("BTN_BACK")];
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.governorBtnIndex === i, 5.8, 4.4);
+    }
   }
   const hintStr = t("GOV_HINT");
   const hintW = measureTextWidth(ctx, hintStr, 4.5);
@@ -39523,17 +40305,20 @@ function drawLogScreen() {
   const logTab = (state.logTab === "MAPS" || state.logTab === "NEWS") ? state.logTab : "CAPTAIN";
 
   const metKeys = getMetFactionKeys();
-  const useTwoCol = metKeys.length > 5;
-  const maxRepRows = 5;
+  const useTwoCol = metKeys.length > 4;
+  const maxRepRows = 4;
   const maxVisibleFactions = useTwoCol ? maxRepRows * 2 : maxRepRows;
   const visFactions = Math.max(1, Math.min(metKeys.length, maxVisibleFactions));
   const visRepRows = useTwoCol ? Math.ceil(visFactions / 2) : visFactions;
-  const repRowStep = 8.0;
+  const repRowStep = 7.0;
   const repBlockH = visRepRows * repRowStep;
-  const secRuleY = logTab === "CAPTAIN" ? (82.6 + repBlockH) : 128.5;
-  const boxY = secRuleY + 2.5;
-  const boxH = 38.5;
-  const closeY = logTab === "CAPTAIN" ? Math.round(boxY + boxH + 3.0) : 168;
+  const hasActiveMission = Boolean(state.mission && state.mission.status === "ACTIVE");
+  const missionBoxY = 79.2 + repBlockH + 2.0;
+  const missionBoxH = hasActiveMission ? 18.0 : 10.5;
+  const secRuleY = logTab === "CAPTAIN" ? (missionBoxY + missionBoxH) : 128.5;
+  const boxY = secRuleY + 2.2;
+  const boxH = 34.5;
+  const closeY = logTab === "CAPTAIN" ? Math.round(boxY + boxH + 2.6) : 168;
   LOG_CLOSE_RECT.y = closeY;
   const hintY = closeY + 15.8;
   const outerY = 6;
@@ -39591,8 +40376,8 @@ function drawLogScreen() {
 
   if (logTab === "CAPTAIN") {
     // Ruled ledger lines under the 6 captain/ship/toll log entries (with rubric markers)
-    const entryYs = [30.4, 37.6, 44.8, 52.0, 59.2, 66.4];
-    for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + 5.8);
+    const entryYs = [30.0, 36.8, 43.6, 50.4, 57.2, 64.0];
+    for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + 5.6);
 
     const rankName = getRankTitle(state.nation, state.rank + 1);
     const pendingStr = state.pendingRank > state.rank ? `  (${t("RANK_PENDING")})` : "";
@@ -39664,16 +40449,16 @@ function drawLogScreen() {
     const apTw = measureTextWidth(ctx, apLabel, fAp, apOn);
     drawText(ctx, apLabel, LOG_AUTOPAY_RECT.x + (LOG_AUTOPAY_RECT.w - apTw) * 0.5, entryYs[5] + 0.1, apOn ? CPC.FADED_RED : CPC.SEPIA, null, fAp, apOn);
 
-    drawHeadingRule(24, 73.2, 274, CPC.SEPIA);
-    drawText(ctx, t("LOG_REPUTATION"), 25, 75.0, CPC.FADED_RED, null, getHudFontSize(12.2, hs), true);
+    drawHeadingRule(24, 70.6, 274, CPC.SEPIA);
+    drawText(ctx, t("LOG_REPUTATION"), 25, 72.2, CPC.FADED_RED, null, getHudFontSize(11.8, hs), true);
     if (!useTwoCol) {
-      drawText(ctx, t("LOG_HOSTILE"), 108, 75.7, CPC.FADED_RED, null, fSmall);
+      drawText(ctx, t("LOG_HOSTILE"), 108, 72.8, CPC.FADED_RED, null, fSmall);
       const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
-      drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 75.7, CPC.SEPIA, null, fSmall);
+      drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 72.8, CPC.SEPIA, null, fSmall);
     } else {
       const hostFriend = `${t("LOG_HOSTILE")}  ·  ${t("LOG_FRIENDLY")}`;
       const hfw = measureTextWidth(ctx, hostFriend, fSmall - 0.5);
-      drawText(ctx, hostFriend, 297 - hfw, 75.9, CPC.SEPIA, null, fSmall - 0.5);
+      drawText(ctx, hostFriend, 297 - hfw, 73.0, CPC.SEPIA, null, fSmall - 0.5);
     }
 
     const maxScroll = useTwoCol
@@ -39686,11 +40471,11 @@ function drawLogScreen() {
         const fk = metKeys[state.logScroll + i];
         const faction = FACTIONS[fk];
         const rel = state.relations[fk] || 0;
-        const rowY = 82.6 + i * repRowStep;
-        drawBookRule(rowY + 6.6);
+        const rowY = 79.2 + i * repRowStep;
+        drawBookRule(rowY + 6.2);
         drawText(ctx, fitTextEllipsis(ctx, t("FACTIONS")[fk], 80, fSmall), 25, rowY, CPC.INK_BROWN, null, fSmall);
         const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
-        drawRelationBar(108, rowY + 0.8, 124, 4.8, rel, barColor);
+        drawRelationBar(108, rowY + 0.8, 124, 4.6, rel, barColor);
         const relStr = (rel > 0 ? "+" : "") + String(rel);
         drawText(ctx, relStr, 238, rowY, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall);
       }
@@ -39698,8 +40483,8 @@ function drawLogScreen() {
       const startIdx = state.logScroll * 2;
       const fCol = Math.max(4.1, fSmall - 0.55);
       for (let r = 0; r < visRepRows; r++) {
-        const rowY = 82.6 + r * repRowStep;
-        drawBookRule(rowY + 6.6);
+        const rowY = 79.2 + r * repRowStep;
+        drawBookRule(rowY + 6.2);
         for (let c = 0; c < 2; c++) {
           const idx = startIdx + r * 2 + c;
           if (idx >= metKeys.length) break;
@@ -39710,19 +40495,51 @@ function drawLogScreen() {
           const fName = t("FACTIONS")[fk];
           let nameSize = fCol;
           while (nameSize > 3.4 && measureTextWidth(ctx, fName, nameSize) > 68) nameSize -= 0.1;
-          drawText(ctx, fName, cx, rowY + 0.2, CPC.INK_BROWN, null, nameSize);
+          drawText(ctx, fName, cx, rowY + 0.1, CPC.INK_BROWN, null, nameSize);
           const barColor = fk === "malta" ? CPC.INDIGO_INK : faction.color;
-          drawRelationBar(cx + 70, rowY + 1.0, 40, 4.4, rel, barColor);
+          drawRelationBar(cx + 70, rowY + 0.9, 40, 4.2, rel, barColor);
           const relStr = (rel > 0 ? "+" : "") + String(rel);
-          drawText(ctx, relStr, cx + 112.5, rowY + 0.2, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fCol);
+          drawText(ctx, relStr, cx + 112.5, rowY + 0.1, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fCol);
         }
       }
     }
 
-    drawHeadingRule(24, secRuleY, 274, CPC.SEPIA);
+    drawHeadingRule(24, missionBoxY - 1.6, 274, CPC.SEPIA);
+    drawRoundedPanel(25, missionBoxY, 273, missionBoxH, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, hasActiveMission ? CPC.MUTED_GOLD : CPC.SEPIA, 0.75, false);
+    if (!hasActiveMission) {
+      const noneTxt = `${t("LOG_MISSION_TITLE")}: ${t("LOG_MISSION_NONE")}`;
+      drawText(ctx, fitTextEllipsis(ctx, noneTxt, 260, fSmall - 0.4), 30, missionBoxY + 2.4, CPC.SEPIA, null, fSmall - 0.4);
+    } else {
+      const m = state.mission;
+      const toP = PORTS.find((q) => q.id === m.toPort);
+      const destName = toP ? getPortDisplayName(toP, false) : String(m.toPort || "");
+      const daysLeft = m.deadlineDay - state.day;
+      const daysTxt = daysLeft >= 0 ? String(daysLeft) : t("LOG_MISSION_OVERDUE");
+      const abLbl = t("BTN_ABANDON_MISSION");
+      const fAb = Math.max(3.9, fSmall - 0.8);
+      const abW = Math.min(72, Math.max(46, measureTextWidth(ctx, abLbl, fAb, true) + 8));
+      LOG_ABANDON_RECT.x = 294 - abW;
+      LOG_ABANDON_RECT.y = missionBoxY + 3.2;
+      LOG_ABANDON_RECT.w = abW;
+      LOG_ABANDON_RECT.h = 11.4;
+      const mMaxW = LOG_ABANDON_RECT.x - 34;
+      const titleLine = `${t("LOG_MISSION_TITLE")}: ${getMissionTitleText(m)}`;
+      drawText(ctx, fitTextEllipsis(ctx, titleLine, mMaxW, fSmall - 0.2, true), 30, missionBoxY + 2.4, CPC.FADED_RED, null, fSmall - 0.2, true);
+      let metaLine = t("LOG_MISSION_META")
+        .replace("{port}", destName)
+        .replace("{days}", daysTxt)
+        .replace("{gold}", String(m.reward.gold))
+        .replace("{rep}", String(m.reward.rep));
+      if (m.cargo) {
+        metaLine += `  ·  ${getMissionCargoLabel(m.cargo)} (${m.cargo.units})`;
+      }
+      drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fSmall - 0.7), 30, missionBoxY + 10.0, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall - 0.7);
+      drawUiButton(LOG_ABANDON_RECT.x, LOG_ABANDON_RECT.y, LOG_ABANDON_RECT.w, LOG_ABANDON_RECT.h, abLbl, false, fAb, 3.6);
+    }
+
     drawRoundedPanel(25, boxY, 273, boxH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.75, false);
     const heldIssuers = getHeldLetterIssuers();
-    const maxLettersVis = 4;
+    const maxLettersVis = 3;
     if (heldIssuers.length === 0) {
       drawText(ctx, fitTextEllipsis(ctx, t("LOG_NO_LETTER"), 260, fSmall, true), 30, boxY + 2.8, CPC.FADED_RED, null, fSmall, true);
       drawWrappedText(ctx, t("LOG_NO_LETTER_TEXT"), 30, boxY + 10.6, 260, 6.8, CPC.INK_BROWN, null, fSmall - 0.25);

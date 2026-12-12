@@ -2081,7 +2081,7 @@ const REGIONS = [
     boxes: [[14, 35.5, 14.9, 36.2]],
     produces: ["cotton", "cloth", "honey"], wants: ["grain", "timber", "wine", "weapons"],
     flavour: {
-      el: "Στο Μεγάλο Λιμάνι οι γαλέρες του Τάγματος ξεφορτώνουν λεία, και το βαμβάκι του νησιού γίνεται πανί για τα πανιά.",
+      el: "Στο Μεγάλο Λιμάνι οι γαλέρες του Τάγματος ξεφορτώνουν λεία, και το βαμβάκι του νησιού γίνεται καραβόπανο.",
       en: "In the Grand Harbour the Order's galleys unload their prizes, and the island's cotton becomes sailcloth."
     }
   },
@@ -22698,48 +22698,124 @@ function drawPorts() {
   ctx.restore();
 }
 
+function drawMiniCrossedSwords(cx, cy, pxUnit, r = 3) {
+  const sx = Math.round(cx / pxUnit) * pxUnit;
+  const sy = Math.round(cy / pxUnit) * pxUnit;
+  // Dark ink outline around both blades for contrast on parchment sea & tan land
+  ctx.fillStyle = PALETTE[112];
+  for (let k = -r; k <= r; k++) {
+    ctx.fillRect(sx + (k - 1) * pxUnit, sy + k * pxUnit, pxUnit * 3, pxUnit);
+    ctx.fillRect(sx + (k - 1) * pxUnit, sy - k * pxUnit, pxUnit * 3, pxUnit);
+    ctx.fillRect(sx + k * pxUnit, sy + (k - 1) * pxUnit, pxUnit, pxUnit * 3);
+    ctx.fillRect(sx + k * pxUnit, sy - (k + 1) * pxUnit, pxUnit, pxUnit * 3);
+  }
+  // Pale steel blades
+  ctx.fillStyle = PALETTE[234];
+  for (let k = -r; k <= r; k++) {
+    ctx.fillRect(sx + k * pxUnit, sy + k * pxUnit, pxUnit, pxUnit);
+    ctx.fillRect(sx + k * pxUnit, sy - k * pxUnit, pxUnit, pxUnit);
+  }
+  // Crimson crossguards & gold pommels
+  const g = Math.max(1, r - 1);
+  ctx.fillStyle = PALETTE[164];
+  ctx.fillRect(sx - g * pxUnit, sy + (g - 1) * pxUnit, pxUnit * 2, pxUnit);
+  ctx.fillRect(sx + (g - 1) * pxUnit, sy + (g - 1) * pxUnit, pxUnit * 2, pxUnit);
+  ctx.fillStyle = PALETTE[151];
+  ctx.fillRect(sx - r * pxUnit, sy + r * pxUnit, pxUnit, pxUnit);
+  ctx.fillRect(sx + r * pxUnit, sy + r * pxUnit, pxUnit, pxUnit);
+}
+
 function drawSiegeMarker(tx, ty, fine, now) {
   const s = gfxScale();
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
   const snapR = (v) => Math.round(v * vs) / vs;
-  // Position crossed swords + smoke wisp cleanly right beside/above the town icon
-  const cx = snapR(tx + (fine ? 5.8 : 6.2));
-  const cy = snapR(ty - (fine ? 4.8 : 5.2));
   const step = pxV;
+  // Camp base positioned beside the town flank so buildings & port flag stay unobstructed (14x14 Fine, 8x8 Retro)
+  const cx = snapR(tx + (fine ? 7.4 : 7.6));
+  const cy = snapR(ty + 0.5);
+  const put = (dx, dy, w, h, col) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(cx + dx * step, cy + dy * step, w * step, h * step);
+  };
+  const wDir = Math.cos(state.wind.angle) >= 0 ? 1 : -1;
+  const phase = Math.floor(now * 1.2) % 4;
 
-  // Smoke wisp rising above the besieged town (old-book sepia/ash + tiny ember)
-  const phase = Math.floor(now * 3.5) % 3;
-  const drift = Math.cos(state.wind.angle) >= 0 ? step : -step;
-  const smX = snapR(tx - step * 2);
-  const smY = snapR(ty - 3.6);
+  // Slowly drifting grey smoke column rising cleanly above the camp & crossed swords
+  const smX = cx - (fine ? 2 : 1) * step;
+  const smY = cy - (fine ? 6 : 4) * step;
   ctx.fillStyle = PALETTE[194];
-  ctx.fillRect(smX, smY, step * 2, step);
-  ctx.fillStyle = PALETTE[251];
-  ctx.fillRect(smX + drift * (phase === 1 ? 1 : 0), smY - step * (2 + phase), step * 2, step * 2);
-  ctx.fillStyle = PALETTE[73];
-  ctx.fillRect(smX + drift * 2, smY - step * (5 + phase), step * 2, step * 2);
+  ctx.fillRect(smX, smY, step * (fine ? 2 : 1), step);
+  const driftPx = wDir * (phase === 3 ? 2 : (phase >= 1 ? 1 : 0));
+  const puffs = fine
+    ? [
+        { dy: 5, dx: 0, w: 3, h: 2, col: PALETTE[244] },
+        { dy: 8, dx: driftPx, w: 4, h: 2, col: PALETTE[245] },
+        { dy: 11, dx: driftPx + wDir, w: 4, h: 2, col: PALETTE[246] },
+        { dy: 14, dx: driftPx + wDir * 2, w: 3, h: 2, col: PALETTE[247] },
+        { dy: 17, dx: driftPx + wDir * 2, w: 2, h: 1, col: PALETTE[248] }
+      ]
+    : [
+        { dy: 3, dx: 0, w: 2, h: 1, col: PALETTE[244] },
+        { dy: 5, dx: driftPx, w: 2, h: 2, col: PALETTE[246] },
+        { dy: 7, dx: driftPx + wDir, w: 2, h: 1, col: PALETTE[248] }
+      ];
+  for (let i = 0; i < puffs.length; i++) {
+    const pf = puffs[i];
+    const px0 = smX + pf.dx * step;
+    const py0 = smY - (pf.dy + (phase & 1)) * step;
+    ctx.fillStyle = PALETTE[240];
+    ctx.fillRect(px0 - step, py0, (pf.w + 2) * step, pf.h * step);
+    ctx.fillStyle = pf.col;
+    ctx.fillRect(px0, py0, pf.w * step, pf.h * step);
+  }
+
   if (fine) {
-    ctx.fillRect(smX + drift * 3, smY - step * (8 + phase), step, step);
-  }
+    // 14x14 Fine pixel siege camp: two peaked canvas tents + crimson pennants + crossed swords
+    put(-7, 0, 14, 1, PALETTE[112]); // camp ground outline
+    // Left tent (-7..-1, -5..0)
+    put(-7, -2, 7, 2, PALETTE[112]);
+    put(-6, -3, 5, 1, PALETTE[112]);
+    put(-5, -4, 3, 1, PALETTE[112]);
+    put(-4, -5, 1, 1, PALETTE[112]);
+    put(-6, -2, 2, 2, PALETTE[249]);
+    put(-5, -3, 1, 1, PALETTE[249]);
+    put(-4, -4, 1, 1, PALETTE[249]);
+    put(-2, -2, 1, 2, PALETTE[250]);
+    put(-3, -3, 1, 1, PALETTE[250]);
+    put(-4, -2, 2, 2, PALETTE[112]); // dark doorway
+    put(-4, -6, 1, 1, PALETTE[164]); // crimson roof pennant
 
-  // Crossed swords (dark ink outline, pale steel blades, muted gold crossguards)
-  const r = fine ? 4 : 3;
-  ctx.fillStyle = PALETTE[112];
-  for (let k = -r; k <= r; k++) {
-    ctx.fillRect(cx + k * step - step, cy + k * step, step * 3, step);
-    ctx.fillRect(cx + k * step - step, cy - k * step, step * 3, step);
+    // Right commander pavilion (0..+6, -6..0)
+    put(0, -3, 7, 3, PALETTE[112]);
+    put(1, -4, 5, 1, PALETTE[112]);
+    put(2, -5, 3, 1, PALETTE[112]);
+    put(3, -6, 1, 1, PALETTE[112]);
+    put(1, -3, 2, 3, PALETTE[75]);
+    put(2, -4, 1, 1, PALETTE[249]);
+    put(3, -5, 1, 1, PALETTE[249]);
+    put(4, -3, 2, 3, PALETTE[250]);
+    put(4, -4, 1, 1, PALETTE[250]);
+    put(3, -2, 1, 2, PALETTE[112]); // dark doorway
+    put(3, -7, 1, 1, PALETTE[112]); // pennant pole
+    put(4, -8, 2, 1, PALETTE[164]); // crimson pennant
+    put(4, -7, 1, 1, PALETTE[253]);
+
+    // Crossed swords centered right above the two tents (spans dy -13..-5 -> 14x14 icon)
+    drawMiniCrossedSwords(cx - step * 0.5, cy - step * 9, step, 4);
+  } else {
+    // 8x8 Retro pixel siege camp: two small tents + crossed swords
+    put(-4, 0, 8, 1, PALETTE[112]);
+    put(-4, -2, 4, 2, PALETTE[112]);
+    put(-3, -3, 2, 1, PALETTE[112]);
+    put(-3, -2, 2, 2, PALETTE[249]);
+    put(-2, -3, 1, 1, PALETTE[164]);
+    put(0, -2, 4, 2, PALETTE[112]);
+    put(1, -3, 2, 1, PALETTE[112]);
+    put(1, -2, 2, 2, PALETTE[75]);
+    put(2, -3, 1, 1, PALETTE[164]);
+    drawMiniCrossedSwords(cx, cy - step * 5, step, 2);
   }
-  ctx.fillStyle = PALETTE[25];
-  for (let k = -r; k <= r; k++) {
-    ctx.fillRect(cx + k * step, cy + k * step, step, step);
-    ctx.fillRect(cx + k * step, cy - k * step, step, step);
-  }
-  // Gold crossguards & pommels at bottom corners
-  ctx.fillStyle = PALETTE[194];
-  const gOff = r - 1;
-  ctx.fillRect(cx - (gOff + 1) * step, cy + gOff * step, step * 2, step * 2);
-  ctx.fillRect(cx + gOff * step, cy + gOff * step, step * 2, step * 2);
 }
 
 // Resolve overlapping port label rectangles on screen: higher-priority labels
@@ -31261,6 +31337,20 @@ function drawMinimap() {
     }
   }
 
+  // Small crossed-swords mark on the minimap for every active siege
+  if (Array.isArray(state.sieges) && state.sieges.length) {
+    const sr = s >= 1 ? 3 : 2;
+    for (let si = 0; si < state.sieges.length; si++) {
+      const sg = state.sieges[si];
+      if (!sg) continue;
+      const sp = PORTS.find((p) => p.id === sg.portId);
+      if (!sp) continue;
+      const ss = minimapWorldToScreen(sp.x, sp.y, mx, my, mw, mh);
+      if (ss.x < mx - 4 || ss.x > mx + mw + 4 || ss.y < my - 4 || ss.y > my + mh + 4) continue;
+      drawMiniCrossedSwords(ss.x, ss.y, pxUnit, sr);
+    }
+  }
+
   // Tiny compass rose (N with fleur-de-lis) in top-left corner + zoom tag in bottom-left
   const roseSpr = g9bGetMiniCompassSprite(s >= 1, false);
   const prevSm2 = ctx.imageSmoothingEnabled;
@@ -31542,6 +31632,20 @@ function drawChartScreen() {
     placed.push({ x: lx, y: ly, w: tw, h: 5 });
     const textCol = isMajor ? PALETTE[164] : CPC.INK_BROWN; // crimson red vs dark sepia ink
     drawText(ctx, label, lx, ly, textCol, CPC.PARCHMENT, fs, true);
+  }
+
+  // Small crossed-swords mark on the portolan chart for every active siege
+  if (Array.isArray(state.sieges) && state.sieges.length) {
+    const sr = s >= 1 ? 4 : 3;
+    for (let si = 0; si < state.sieges.length; si++) {
+      const sg = state.sieges[si];
+      if (!sg) continue;
+      const sp = PORTS.find((p) => p.id === sg.portId);
+      if (!sp) continue;
+      const ss = chartWorldToScreen(sp.x, sp.y);
+      if (ss.x < 4 || ss.x > VIEW.W - 4 || ss.y < 12 || ss.y > VIEW.H - 12) continue;
+      drawMiniCrossedSwords(ss.x, ss.y, pxUnit, sr);
+    }
   }
 
   // Aged-paper border matte so outer double rule & flourishes sit over clean margin

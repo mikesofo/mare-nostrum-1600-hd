@@ -429,6 +429,14 @@ const CONFIG = {
   BLOCKADE_SHIPS_NEEDED: 2,
   BLOCKADE_GOLD: 600,
   BLOCKADE_REP: 12,
+  MISSION_OFFER_WEIGHTS: {
+    courier: 25,
+    cargo: 25,
+    river: 45,
+    escort: 20,
+    hunt: 20,
+    blockade: 30
+  },
   MISSION_RIVER_ROUTES: [
     { id: "elbe_salt",     fromPort: "amburgo",  toPort: "praga",   cargoId: "salt",   cargoKey: "MISSION_CARGO_SALT",   titleKey: "MISSION_ROUTE_ELBE_SALT",     units: 18, river: true },
     { id: "rhine_wine",    fromPort: "magonza",  toPort: "colonia", cargoId: "wine",   cargoKey: "MISSION_CARGO_WINE",   titleKey: "MISSION_ROUTE_RHINE_WINE",    units: 20, river: true },
@@ -1195,6 +1203,7 @@ const STRINGS = {
     LOG_MISSION_TITLE: "ΑΠΟΣΤΟΛΗ",
     LOG_MISSION_NONE: "Καμία ενεργή αποστολή",
     LOG_MISSION_META: "Προορισμός: {port}  ·  {date} ({days} ημ.)  ·  {gold}χρ./+{rep}φ.",
+    LOG_MISSION_META_NEAR: "Κοντά σε: {port}  ·  {date} ({days} ημ.)  ·  {gold}χρ./+{rep}φ.",
     LOG_MISSION_OVERDUE: "ΕΚΠΡΟΘΕΣΜΗ",
     MISSION_COMPLETE_NOTICE: "Αποστολή εξετελέσθη! +{gold} χρ., +{rep} φήμη ({faction}).",
     MISSION_FAIL_LATE: "Εκπρόθεσμη αποστολή! -{rep} φήμη με {faction}.",
@@ -1892,6 +1901,7 @@ const STRINGS = {
     LOG_MISSION_TITLE: "MISSION",
     LOG_MISSION_NONE: "No active mission",
     LOG_MISSION_META: "Dest: {port}  ·  {date} ({days}d)  ·  {gold}g/+{rep}rep",
+    LOG_MISSION_META_NEAR: "Near: {port}  ·  {date} ({days}d)  ·  {gold}g/+{rep}rep",
     LOG_MISSION_OVERDUE: "OVERDUE",
     MISSION_COMPLETE_NOTICE: "Mission complete! +{gold}g, +{rep} rep ({faction}).",
     MISSION_FAIL_LATE: "Mission overdue! -{rep} rep with {faction}.",
@@ -15743,37 +15753,23 @@ function generatePortMissionOffer(port) {
   const fac = getPortFaction(port);
   const canRiver = CONFIG.RIVER_SHIPS.includes(state.ship.type);
   const routes = CONFIG.MISSION_RIVER_ROUTES || [];
+  const free = getFreeCargoSpace();
+  const minU = CONFIG.MISSION_CARGO_MIN_UNITS || 10;
+  const weights = CONFIG.MISSION_OFFER_WEIGHTS || {};
 
-  // Priority river/convoy routes from their starting ports
-  for (let i = 0; i < routes.length; i++) {
-    const r = routes[i];
-    if (r.fromPort !== port.id) continue;
-    const toP = PORTS.find((p) => p.id === r.toPort);
-    if (!toP || !isPortActive(toP) || isHideoutPort(toP)) continue;
-    if (isAtWar(fac, getPortFaction(toP))) continue;
-    const timing = computeMissionDeadlineDays(port, toP, Boolean(r.river));
-    const free = getFreeCargoSpace();
-    const minU = CONFIG.MISSION_CARGO_MIN_UNITS || 10;
-    const units = free >= minU ? Math.min(r.units, free) : r.units;
-    const baseGold = (CONFIG.MISSION_CARGO_GOLD_BASE || 80)
-      + (CONFIG.MISSION_CARGO_GOLD_PER_KM || 0.15) * timing.dist
-      + (CONFIG.MISSION_CARGO_GOLD_PER_UNIT || 3) * units;
-    const gold = Math.round(r.silverAmbush ? baseGold * (CONFIG.MISSION_SILVER_GOLD_MULT || 1.5) : baseGold);
-    return {
-      id: `m_${port.id}_${r.id}_${state.day}`,
-      type: "cargo",
-      issuer: fac,
-      fromPort: port.id,
-      toPort: toP.id,
-      estDays: timing.estDays,
-      deadlineDays: timing.deadlineDays,
-      reward: { gold, rep: (CONFIG.MISSION_CARGO_REP || 7) + (r.silverAmbush ? 3 : 0) },
-      cargo: { id: r.cargoId, labelKey: r.cargoKey, units },
-      titleKey: r.titleKey,
-      variant: Math.floor(Math.random() * 3),
-      routeId: r.id,
-      silverAmbush: Boolean(r.silverAmbush)
-    };
+  // Eligible special river/convoy route at this port (only if ship & cargo space allow!)
+  let riverRoute = null;
+  if (free >= minU) {
+    for (let i = 0; i < routes.length; i++) {
+      const r = routes[i];
+      if (r.fromPort !== port.id) continue;
+      if (r.river && !canRiver && !isInlandRiverPort(port)) continue;
+      const toP = PORTS.find((p) => p.id === r.toPort);
+      if (!toP || !isPortActive(toP) || isHideoutPort(toP)) continue;
+      if (isAtWar(fac, getPortFaction(toP))) continue;
+      riverRoute = { route: r, toP };
+      break;
+    }
   }
 
   const allies = getAllies(fac);
@@ -15808,21 +15804,65 @@ function generatePortMissionOffer(port) {
   };
 
   let courierCands = findCandidates("courier");
-  let cargoCands = findCandidates("cargo");
+  let cargoCands = free >= minU ? findCandidates("cargo") : [];
   let escortCands = isInlandRiverPort(port) ? [] : findCandidates("escort");
   const huntTarget = findHuntTargetForPort(port, fac);
   const blockadeSiege = findBlockadeTargetForPort(port, fac);
-  const poolTypes = [];
-  if (courierCands.length) poolTypes.push("courier");
-  if (cargoCands.length) poolTypes.push("cargo");
-  if (escortCands.length) poolTypes.push("escort");
-  if (huntTarget) poolTypes.push("hunt");
-  if (blockadeSiege) poolTypes.push("blockade");
-  let pickType = poolTypes.length ? poolTypes[Math.floor(Math.random() * poolTypes.length)] : "";
+
+  const weightedPool = [];
+  const pushType = (type, defaultW) => {
+    const w = Number(weights[type]);
+    const wt = Number.isFinite(w) ? Math.max(0, w) : defaultW;
+    if (wt > 0) weightedPool.push({ type, w: wt });
+  };
+  if (courierCands.length) pushType("courier", 25);
+  if (cargoCands.length) pushType("cargo", 25);
+  if (riverRoute) pushType("river", 45);
+  if (escortCands.length) pushType("escort", 20);
+  if (huntTarget) pushType("hunt", 20);
+  if (blockadeSiege) pushType("blockade", 30);
+
+  let pickType = "";
+  if (weightedPool.length) {
+    let totalW = 0;
+    for (let i = 0; i < weightedPool.length; i++) totalW += weightedPool[i].w;
+    let roll = Math.random() * totalW;
+    for (let i = 0; i < weightedPool.length; i++) {
+      roll -= weightedPool[i].w;
+      if (roll <= 0) { pickType = weightedPool[i].type; break; }
+    }
+    if (!pickType) pickType = weightedPool[weightedPool.length - 1].type;
+  }
   if (port.id === "candia" && state.day <= 5 && !(state.deeds && state.deeds.missionsDone) && courierCands.length) {
     pickType = "courier";
   }
   if (!pickType) return null;
+
+  if (pickType === "river" && riverRoute) {
+    const r = riverRoute.route;
+    const toP = riverRoute.toP;
+    const timing = computeMissionDeadlineDays(port, toP, Boolean(r.river));
+    const units = Math.min(r.units, free);
+    const baseGold = (CONFIG.MISSION_CARGO_GOLD_BASE || 80)
+      + (CONFIG.MISSION_CARGO_GOLD_PER_KM || 0.15) * timing.dist
+      + (CONFIG.MISSION_CARGO_GOLD_PER_UNIT || 3) * units;
+    const gold = Math.round(r.silverAmbush ? baseGold * (CONFIG.MISSION_SILVER_GOLD_MULT || 1.5) : baseGold);
+    return {
+      id: `m_${port.id}_${r.id}_${state.day}`,
+      type: "cargo",
+      issuer: fac,
+      fromPort: port.id,
+      toPort: toP.id,
+      estDays: timing.estDays,
+      deadlineDays: timing.deadlineDays,
+      reward: { gold, rep: (CONFIG.MISSION_CARGO_REP || 7) + (r.silverAmbush ? 3 : 0) },
+      cargo: { id: r.cargoId, labelKey: r.cargoKey, units },
+      titleKey: r.titleKey,
+      variant: Math.floor(Math.random() * 3),
+      routeId: r.id,
+      silverAmbush: Boolean(r.silverAmbush)
+    };
+  }
 
   if (pickType === "blockade" && blockadeSiege) {
     const deadlineDays = Math.max(1, Math.floor(Number(blockadeSiege.endDay) - state.day));
@@ -15941,8 +15981,6 @@ function generatePortMissionOffer(port) {
   const timing = computeMissionDeadlineDays(port, chosen.port, isRiv);
   const goodPool = (port.produces && port.produces.length) ? port.produces : Object.keys(GOODS);
   const goodId = goodPool[Math.floor(Math.random() * goodPool.length)] || "wine";
-  const free = getFreeCargoSpace();
-  const minU = CONFIG.MISSION_CARGO_MIN_UNITS || 10;
   const maxU = CONFIG.MISSION_CARGO_MAX_UNITS || 30;
   const units = free >= minU
     ? minU + Math.floor(Math.random() * (Math.min(maxU, free) - minU + 1))
@@ -15986,7 +16024,14 @@ function getGovernorMissionOffer(port) {
   }
   const refreshDays = Number(CONFIG.MISSION_REFRESH_DAYS) || 20;
   let entry = state.portMissionOffers[port.id];
-  if (!entry || (state.day - (Number(entry.dayGenerated) || 0)) >= refreshDays) {
+  const isOfferInvalidNow = (off) => {
+    if (!off) return false;
+    if (off.type === "cargo" && off.cargo && getFreeCargoSpace() < off.cargo.units) return true;
+    if (off.type === "blockade" && !getActiveSiege(off.siegePortId)) return true;
+    if (off.type === "hunt" && off.famousId && state.famousDefeated && state.famousDefeated[off.famousId]) return true;
+    return false;
+  };
+  if (!entry || (state.day - (Number(entry.dayGenerated) || 0)) >= refreshDays || (!entry.declined && isOfferInvalidNow(entry.offer))) {
     const generated = generatePortMissionOffer(port);
     entry = { dayGenerated: state.day, declined: false, offer: generated };
     state.portMissionOffers[port.id] = entry;
@@ -16222,6 +16267,13 @@ function updateMissionsDaily() {
           hShip.targetY = rp.seaY;
         }
       }
+    }
+  } else if (m.type === "blockade") {
+    const sg = getActiveSiege(m.siegePortId);
+    if (!sg) {
+      completeActiveMission();
+    } else if (state.day > m.deadlineDay) {
+      failActiveMission("MISSION_FAIL_LATE");
     }
   }
 }
@@ -21700,17 +21752,10 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
                 if (isPointOnLandMask(sx2, sy2) && !isPointNearRiver(sx2, sy2, 6)) {
                   const spr2 = getSprite("g1_scrub", { v: (hash >>> 2) & 3, dry: true, fine: false }, tileScale);
                   blitTileSprite(c, spr2, sx2, sy2, tileScale, 0.85);
-      }
-    }
-  } else if (m.type === "blockade") {
-    const sg = getActiveSiege(m.siegePortId);
-    if (!sg) {
-      completeActiveMission();
-    } else if (state.day > m.deadlineDay) {
-      failActiveMission("MISSION_FAIL_LATE");
-    }
-  }
-}
+                }
+              }
+            }
+          }
         }
         continue;
       }
@@ -41616,7 +41661,7 @@ function drawLogScreen() {
       drawText(ctx, fitTextEllipsis(ctx, noneTxt, 260, fSmall - 0.4), 30, missionBoxY + 2.4, CPC.SEPIA, null, fSmall - 0.4);
     } else {
       const m = state.mission;
-      const toP = PORTS.find((q) => q.id === m.toPort);
+      const toP = PORTS.find((q) => q.id === (m.type === "hunt" ? (m.lastSeenPort || m.toPort) : m.toPort));
       const destName = toP ? getPortDisplayName(toP, false) : String(m.toPort || "");
       const daysLeft = m.deadlineDay - state.day;
       const daysTxt = daysLeft >= 0 ? String(daysLeft) : t("LOG_MISSION_OVERDUE");
@@ -41628,38 +41673,37 @@ function drawLogScreen() {
       LOG_ABANDON_RECT.w = abW;
       LOG_ABANDON_RECT.h = 11.4;
       const mMaxW = LOG_ABANDON_RECT.x - 34;
-      const titleLine = `${t("LOG_MISSION_TITLE")}: ${getMissionTitleText(m)}`;
-      drawText(ctx, fitTextEllipsis(ctx, titleLine, mMaxW, fSmall - 0.2, true), 30, missionBoxY + 2.4, CPC.FADED_RED, null, fSmall - 0.2, true);
-      let metaLine = t("LOG_MISSION_META")
+      let statusTag = "";
+      if (m.cargo) {
+        statusTag = `${getMissionCargoLabel(m.cargo)} (${m.cargo.units})`;
+      } else if (m.type === "escort") {
+        const esc = findMissionEscortShip(m);
+        const escKm = esc ? Math.round(worldKmBetween(esc.x, esc.y, state.ship.x, state.ship.y)) : 0;
+        statusTag = t("LOG_ESCORT_STATUS")
+          .replace("{km}", String(escKm))
+          .replace("{won}", String(Number(m.ambushWon) || 0))
+          .replace("{max}", String(Number(CONFIG.ESCORT_AMBUSH_MAX) || 2));
+      } else if (m.type === "hunt") {
+        statusTag = getMissionTargetName(m);
+      } else if (m.type === "blockade") {
+        statusTag = t("LOG_BLOCKADE_STATUS")
+          .replace("{kills}", String(Number(m.kills) || 0))
+          .replace("{need}", String(Number(m.killsNeeded) || CONFIG.BLOCKADE_SHIPS_NEEDED || 2));
+      }
+      const titleLine = `${t("LOG_MISSION_TITLE")}: ${getMissionTitleText(m)}${statusTag ? "  ·  " + statusTag : ""}`;
+      let fTitleLine = fSmall - 0.2;
+      while (fTitleLine > 3.6 && measureTextWidth(ctx, titleLine, fTitleLine, true) > mMaxW) fTitleLine -= 0.1;
+      drawText(ctx, fitTextEllipsis(ctx, titleLine, mMaxW, fTitleLine, true), 30, missionBoxY + 2.4, CPC.FADED_RED, null, fTitleLine, true);
+      const metaKey = m.type === "hunt" ? "LOG_MISSION_META_NEAR" : "LOG_MISSION_META";
+      const metaLine = t(metaKey)
         .replace("{port}", destName)
         .replace("{date}", formatWorldDayDate(m.deadlineDay, true))
         .replace("{days}", daysTxt)
         .replace("{gold}", String(m.reward.gold))
         .replace("{rep}", String(m.reward.rep));
-      if (m.cargo) {
-        metaLine += `  ·  ${getMissionCargoLabel(m.cargo)} (${m.cargo.units})`;
-      } else if (m.type === "escort") {
-        const esc = findMissionEscortShip(m);
-        const escKm = esc ? Math.round(worldKmBetween(esc.x, esc.y, state.ship.x, state.ship.y)) : 0;
-        const escTxt = t("LOG_ESCORT_STATUS")
-          .replace("{km}", String(escKm))
-          .replace("{won}", String(Number(m.ambushWon) || 0))
-          .replace("{max}", String(Number(CONFIG.ESCORT_AMBUSH_MAX) || 2));
-        metaLine += `  ·  ${escTxt}`;
-      } else if (m.type === "hunt") {
-        const hp = PORTS.find((q) => q.id === (m.lastSeenPort || m.toPort));
-        const hName = hp ? getPortDisplayName(hp, false) : destName;
-        const hTxt = t("LOG_HUNT_STATUS")
-          .replace("{name}", getMissionTargetName(m))
-          .replace("{port}", hName);
-        metaLine += `  ·  ${hTxt}`;
-      } else if (m.type === "blockade") {
-        const bTxt = t("LOG_BLOCKADE_STATUS")
-          .replace("{kills}", String(Number(m.kills) || 0))
-          .replace("{need}", String(Number(m.killsNeeded) || CONFIG.BLOCKADE_SHIPS_NEEDED || 2));
-        metaLine += `  ·  ${bTxt}`;
-      }
-      drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fSmall - 0.7), 30, missionBoxY + 10.0, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall - 0.7);
+      let fMeta = fSmall - 0.7;
+      while (fMeta > 3.5 && measureTextWidth(ctx, metaLine, fMeta) > mMaxW) fMeta -= 0.1;
+      drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fMeta), 30, missionBoxY + 10.0, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fMeta);
       drawUiButton(LOG_ABANDON_RECT.x, LOG_ABANDON_RECT.y, LOG_ABANDON_RECT.w, LOG_ABANDON_RECT.h, abLbl, false, fAb, 3.6);
     }
 

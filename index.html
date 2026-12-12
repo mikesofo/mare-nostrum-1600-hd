@@ -956,7 +956,6 @@ const STRINGS = {
     TREASURE_DIG_PROMPT: "R:ΑΝΑΣΚΑΦΗ ΣΤΗΝ ΑΚΤΗ",
     TREASURE_NOTHING: "Δεν βρήκες τίποτα εδώ.",
     TREASURE_FOUND: "ΘΗΣΑΥΡΟΣ! +{gold} δουκάτα",
-    TREASURE_FOUND_PLAIN: "ΘΗΣΑΥΡΟΣ!",
     TREASURE_RELIC_LINE: "Κειμήλιο: +{value} δουκάτα",
     TREASURE_CLUE: "Ένα κομμάτι χάρτη ανάμεσα στα κόκαλα!",
     TREASURE_AMBUSH: "Ενέδρα στην ακτή!",
@@ -1442,7 +1441,6 @@ const STRINGS = {
     TREASURE_DIG_PROMPT: "R:LANDING PARTY",
     TREASURE_NOTHING: "You found nothing here.",
     TREASURE_FOUND: "TREASURE! +{gold} gold",
-    TREASURE_FOUND_PLAIN: "TREASURE!",
     TREASURE_RELIC_LINE: "Relic: +{value} gold",
     TREASURE_CLUE: "A scrap of chart among the bones!",
     TREASURE_AMBUSH: "Ambush on the shore!",
@@ -22010,10 +22008,11 @@ function drawOaredShipWaterFx(sx, sy, angle, lookId, speedOrWakeStage, zoomScale
   return true;
 }
 
-// Debug assertion (#debug): verify every heading (0..31) of every G2b sailing-ship look has sail pixels
+// Debug assertion (#debug): verify every heading (0..31) of every G2b sailing-ship look has sail pixels.
+// s = 0 frames are just the furled yardarm roll, so they only need a non-empty silhouette.
 function assertSailShipSpritesAllHeadings() {
   const sailRgb = new Set(
-    [58, 59, 60, 61, 62, 63, 76, 77, 78, 79].map((idx) => parseInt(PALETTE[idx].slice(1), 16))
+    [58, 59, 60, 61, 62, 63, 76, 77, 78, 79, 49, 50, 51, 52, 53, 54, 55, 70, 71, 72, 250].map((idx) => parseInt(PALETTE[idx].slice(1), 16))
   );
   const scales = [
     { name: "fine", fine: true, scale: Math.round(VIEW_SCALE * 1.0 * 1.5 * 100) / 100 },
@@ -22031,14 +22030,16 @@ function assertSailShipSpritesAllHeadings() {
           const spr = getSprite("g2b_sail", { look, h, s, lee: 1, br: 0, pen: 165, fine: sc.fine }, sc.scale);
           const d = spr.getContext("2d").getImageData(0, 0, spr.width, spr.height).data;
           let sailPixels = 0;
+          let opaquePixels = 0;
           for (let p = 0; p < d.length; p += 4) {
             if (d[p + 3] === 0) continue;
+            opaquePixels++;
             const rgb = (d[p] << 16) | (d[p + 1] << 8) | d[p + 2];
             if (sailRgb.has(rgb)) sailPixels++;
           }
           console.assert(
-            sailPixels > 0,
-            `G2b sail assertion failed: ${look} heading ${h} (${h * 11.25} deg, s=${s}, ${sc.name}) has 0 sail pixels`
+            s === 0 ? opaquePixels > 0 : sailPixels > 0,
+            `G2b sail assertion failed: ${look} heading ${h} (${h * 11.25} deg, s=${s}, ${sc.name}) has ${s === 0 ? "an empty furled frame" : "0 sail pixels"}`
           );
         }
       }

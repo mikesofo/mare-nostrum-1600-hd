@@ -110,7 +110,7 @@ The game starts from this situation and lets it change.
     for CONFIG.PLAGUE_MONTHS (12) the crew may lose a few men (small chance per visit).
   - Port screen shows the population, e.g. "Πληθυσμός: ~151.000" / "Population: ~151,000"
     (STRINGS el/en, rounded to thousands).
-- Debug (#debug): Shift+Y jumps the game year +10 to check growth (Smyrna, Amsterdam,
+- Debug (#debug): a free Shift+key (Shift+Y and Shift+Z are taken since FIX-2; check with rg) jumps the game year +10 to check growth (Smyrna, Amsterdam,
   Livorno) and the plague drops (Venice 1631, Seville 1650).
 
 ## 7F. Assaults on towns (player)
@@ -137,6 +137,8 @@ The game starts from this situation and lets it change.
 - Villages (population < 15 or garrison <= 30 and no fortress): a quick raid without
   bombardment, small loot, large reputation loss with the owner (piracy if no letter).
 - Debug (#debug): Shift+A opens an assault on the nearest port.
+- Graphics follow-up (from G8c1): once the assault is playable, one detail pass on the battle
+  fortresses (fuller courtyards and buildings, bigger fires, bigger white flag at damage 3).
 
 ## 7G. Fleet (up to 8 ships)
 - The player can own several ships. Max fleet size by rank (or by fame tier when a pirate):
@@ -197,7 +199,101 @@ The game starts from this situation and lets it change.
 - After an alarm the port's guards stay doubled for 30 days and sneaking in again there is
   harder (detection +50%). Fencer specialty: duels as usual (better skill); navigator: knows
   one extra hidden path on the stealth map.
-- Debug (#debug): Shift+I starts a sneak-in at the nearest port (check the letter is free).
+- Debug (#debug): Shift+I already opens the G8c2 art viewer; 7H turns it into the real scene.
+- Town layout (from G8c2): replace the straight grid with an organic c.1600 layout: winding
+  narrow alleys, irregular blocks, dead ends, steps, small squares, arches/covered passages;
+  hiding spots (dark doorways, carts, barrels) placed along patrol routes. Tune it together
+  with the detection rules. Bake the town during a short "landing at night" transition
+  (bake measured at 125 ms village / 205 ms town / 300 ms city) so it never shows as a
+  freeze; for cities pre-bake when the ship approaches the port at night.
+- Guard sight cone visibility follows difficulty (G8C2_CONE_VIS from G8c2 fix 3):
+  easy 1.0, normal 0.6, hard 0.25, hardest 0 (no cone, only the guard's lantern pool and
+  the alert "?" / "!" icon). Hook it to the real difficulty setting.
+
+## 7I. Bounty, state fleets and hunters
+Consequences for attacking a nation's ships and towns. Builds on 7A (relations), 7B (letters of
+marque), 7F (assaults), 7G (player fleet), 7H (sneaking in) and the existing escorts in battle.
+
+### Bounty per nation
+- Each nation keeps `bounty[playerId]` in gold. Added on: attacking its ship +100 x ship size,
+  sinking +200 x size, capturing +150 x size, sacking a town 40 x pop(k), capturing a town
+  x2 of that, attacking its fleet (see below) +500 per warship. Letter of marque from an enemy
+  of that nation halves the gain (it is "legal" war), but never to zero.
+- Bounty is active when relation <= -30 or bounty >= 500. Announced in taverns of that nation
+  and its allies: "Η Ισπανία επικηρύσσει τον καπετάνιο σου για 2.000 δουκάτα" (STRINGS el/en).
+- Decay: -10% per year without new offences. Amnesty: the governor of that nation removes it
+  for 50% of the bounty (needs relation > -60, otherwise only through 7H secret letters/bribe).
+  A peace treaty between your nation and theirs (7A) cuts the bounty by 75%.
+- Effects in that nation's ports: guards recognise you (7H detection +25% per 1,000, max +75%),
+  harbour fees x2, and with bounty >= 2,000 a bounty hunter may challenge you in the tavern
+  (duel, 7H guard duel rules, win = his purse 10% of the bounty).
+- The player can also claim bounties: famous pirates/captains of other nations carry a
+  bounty; sinking or capturing them pays it at any port of the nation that set it.
+
+### State fleets (historical, c.1600)
+Each nation has a navy strength 0-100 (warships available), regrowing +5/year, lost warships
+reduce it. Nations with 0 send no patrols, only hunters. Patrol = 1-3 warships (+ escorts as
+in G8c1), led by a named commander; the main fleet (5-8 warships) only for bounty >= 5,000 and
+only for the big navies. Commanders use the historical title; the named people below appear
+in the years shown, after that a generated name with the same title.
+
+| Nation | Fleet / command (c.1600) | Base | Ships | Strength |
+| :--- | :--- | :--- | :--- | ---: |
+| Venice | Capitano del Golfo (7-12 galleys, Ionian/Adriatic patrol, based at Corfu); Capitano contro Uscocchi (2 light galleys + fuste, N Adriatic, hunts Uskoks); Provveditore Generale da Mar for the main fleet | Corfu, Venice, Candia | galleys, fuste, galeass (main fleet) | 85 |
+| Ottoman | Kapudan Pasha (Kaptan-ı Derya), imperial fleet sails each spring from the Tersane-i Amire, Istanbul; Cigalazade Yusuf Sinan Pasha 1599-1604, Derviş Pasha from 1604 | Istanbul, Gallipoli, Rhodes | galleys, galliots, mahonas | 95 |
+| Spain | Squadrons: Galleys of Spain, Naples, Sicily (and Genoa under contract), Captain General of the Sea Gian Andrea Doria until 1601 (then vacant); Count of Santa Gadea, captain general of the Galleys of Spain c.1600; Atlantic: Armada del Mar Océano | Cartagena, Naples, Messina, Cádiz/Lisbon | galleys; galleons in the Atlantic | 90 |
+| Genoa | Galleys of Genoa (Doria, Carlo Doria contractor in 1602) serving Spain | Genoa | galleys | 35 |
+| Knights of Malta | General of the Galleys (elected, changed every 2 years); flagship "Capitana" + Padrona + San Giovanni etc., 5 galleys (4-7) | Malta | galleys, black Capitana after 1625 | 30 |
+| Tuscany | Galleys of the Order of St Stephen, admiral Jacopo Inghirami (raids 1605 Preveza, 1607 Bona); 1604: 6 galleys, 3 bertoni, 1 galleon, 1 galleass | Livorno | galleys, bertoni | 30 |
+| France | Galleys of France, Général des galères (check name for 1600) | Marseille, Toulon | galleys | 40 |
+| England | Navy Royal, Lord High Admiral Charles Howard, Earl of Nottingham (1585-1619) | Chatham, Plymouth | galleons, pinnaces | 60 |
+| Dutch Republic | States Navy, 5 admiralties: Maas (Rotterdam), Amsterdam, Zeeland (Middelburg), Noorderkwartier (Hoorn/Enkhuizen), Friesland (Dokkum) | per admiralty | warships, armed fluyts | 65 |
+| Denmark-Norway | Royal navy of Christian IV (Sound toll guard) | Copenhagen | warships | 45 |
+| Sweden | Royal Swedish navy | Stockholm | warships | 35 |
+| Hansa | "Friedeschiffe" (peace ships) / convoy ships from Lübeck | Lübeck, Danzig | armed hulks, bojers | 20 |
+| Poland-Lithuania | almost none in 1600 (royal fleet only from the 1620s) | Danzig | - | 5 |
+| Barbary states | Ta'ifa of the Raïs, led by the Kapudan Raïs ("General of the galleys of Algiers"); also Tunis, Tripoli | Algiers, Tunis, Tripoli | galliots, xebecs; tall ships after c.1607 (Simon Danser) | 60 |
+| Maniots | none (raiders), only hunters | - | - | 0 |
+| Uskoks | none (raiders), only hunters | - | - | 0 |
+
+### Campaign season
+- Galley fleets (Mediterranean) sail spring to autumn (April-October); in winter they stay in
+  port, patrols drop to 20%. Sailing fleets (Atlantic, North Sea, Baltic) patrol all year but
+  less in winter storms. Barbary raïs: all year, peak in summer.
+- The Ottoman main fleet leaves Istanbul each spring and tours the Aegean (collects taxes,
+  hunts corsairs): with bounty >= 5,000 it heads for your last known area.
+
+### How they find you
+- No omniscience: patrols move toward "last seen" points (port visits, battles, sightings by
+  merchants, tavern rumours), with 1-3 days delay. A sighting decays after ~10 days.
+- Hunters (private, named, with portrait): spawned when bounty >= 1,000, 1 per 2,000 (max 3
+  per nation), better ship and crew than average, scale with bounty and your rank. They go
+  where the navy cannot (other nations' waters, hideouts).
+- Win vs warships: fame + loot, their navy strength drops, bounty x1.5. Capturing a fleet
+  commander is a big event (ransom 2,000-5,000 or exchange for amnesty).
+
+### Debug and tests
+- #debug: Shift+key (free one, check with rg) adds +1,000 bounty for the nation of the nearest
+  port; another shows patrol routes/last-seen points on the chart.
+- Tests: bounty never negative; amnesty price correct; patrols stay in port in winter (galleys);
+  no patrol spawns for nations with strength 0; hunters never spawn inside a port; navy
+  regrowth capped at 100.
+
+Sources for the fleet names: Captain of the Gulf (https://en.wikipedia.org/wiki/Captain_of_the_Gulf),
+Adriatic squadrons (https://hrcak.srce.hr/file/167349), Kapudan Pashas
+(https://en.wikipedia.org/wiki/List_of_Kapudan_Pashas), Spanish galley squadrons and Doria
+(https://brill.com/display/book/9789004413290/BP000002.xml), Malta General of the Galleys
+(https://www.um.edu.mt/library/oar/bitstream/123456789/37977/1/5.pdf), Order of St Stephen
+(https://en.wikipedia.org/wiki/Grand_Duchy_of_Tuscany), Dutch admiralties
+(https://en.wikipedia.org/wiki/Dutch_States_Navy), Ta'ifa of the Raïs
+(https://en.wikipedia.org/wiki/Corsairs_of_Algiers).
+
+## Balance bug found in G10b (FIXED in 58ba62c, keep the test)
+- Market arbitrage: with the Merchant specialty the sell price can be higher than the buy
+  price for the same good in the same port (seen in Candia, day 1: grain buy 17 / sell 18,
+  oil 15 / 16, silk 67 / 70). Buy and sell at once = free gold. Rule: after all modifiers
+  (specialty, relation, rank, demand), sell price must stay at least 1 (or ~5%) below the
+  buy price in the same port. Add a check in the test list.
 
 ## Test list
 - Watch a few years pass: news events change relations; reputations react.
@@ -205,7 +301,7 @@ The game starts from this situation and lets it change.
 - See a port change hands during a war; help a siege once.
 - Finish one mission of each type, including one river mission.
 - Pay a Rhine toll and the Sound Toll; a Cossack raid appears in the Black Sea news.
-- Jump to 1640 with Shift+Y: Smyrna and Amsterdam are much bigger, Venice smaller after the
+- Jump to 1640 with the year-jump debug key: Smyrna and Amsterdam are much bigger, Venice smaller after the
   1630 plague; news events for the drops appeared; save, reload, same sizes.
 - Sell the same large cargo in Constantinople and in Smyrna (1600): the price falls much less in
   Constantinople; its tavern has many more sailors. Jump to 1640: Smyrna's tavern and market

@@ -980,7 +980,7 @@ const CONFIG = {
     algeri:      { 1600: 75,  1620: 100 },
     siviglia:    { 1600: 126, 1648: 126, 1650: 60 },
     napoli_city: { 1600: 240, 1630: 300, 1656: 365, 1657: 140, 1688: 187 },
-    venezia:     { 1600: 151, 1624: 142, 1633: 102, 1650: 134 },
+    venezia:     { 1600: 151, 1624: 142, 1630: 141, 1633: 102, 1650: 134 },
     palermo:     { 1600: 105, 1650: 129 },
     valencia:    { 1600: 65,  1650: 52 }
   },
@@ -993,7 +993,18 @@ const CONFIG = {
     { id: "pop_seville_plague", year: 1649, month: 5, portId: "siviglia", kind: "plague", tone: "bad", key: "POP_SEVILLE_PLAGUE" },
     { id: "pop_naples_plague", year: 1656, month: 5, portId: "napoli_city", kind: "plague", tone: "bad", key: "POP_NAPLES_PLAGUE" },
     { id: "pop_genoa_plague", year: 1656, month: 7, portId: "genova", kind: "plague", tone: "bad", key: "POP_GENOA_PLAGUE" }
-  ]
+  ],
+  // Per-port economy overrides (applied in generatePortsFromMapData)
+  PORT_OVERRIDES: {
+    venezia: {
+      produces: ["cloth", "silk", "books"],
+      wants: ["grain", "timber", "oil", "spices"],
+      flavour: {
+        el: "Βενετία: γυαλί από το Μουράνο, μετάξι, και βιβλία από τα τυπογραφεία της Μερτσερίας.",
+        en: "Venice: glass from Murano, silk, and books from the printing shops of the Merceria."
+      }
+    }
+  }
 };
 
 // === SECTION: STRINGS ===
@@ -1041,8 +1052,8 @@ const STRINGS = {
     RIVER_TOLL_EMPTY: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ: ΑΔΕΙΟ ΠΟΥΓΚΙ, ΣΕ ΑΦΗΣΑΝ ΜΕ ΦΩΝΕΣ.",
     RIVER_TOLL_TITLE: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ",
     RIVER_CUSTOMS_TITLE: "ΠΟΤΑΜΙΟ ΤΕΛΩΝΕΙΟ",
-    RIVER_TOLL_ASK: "ΠΟΤΑΜΙΟΣ ΔΑΣΜΟΣ ({owner}): {gold} χρυσά.",
-    RIVER_CUSTOMS_ASK: "ΤΕΛΩΝΕΙΟ ({owner}): {gold} χρυσά.",
+    RIVER_TOLL_ASK: "{owner}: {gold} χρυσά.",
+    RIVER_CUSTOMS_ASK: "{owner}: {gold} χρυσά.",
     RIVER_TOLL_PLACE: "Τελωνείο: {place}",
     RIVER_TOLL_NO_GOLD: "Δεν έχεις αρκετό χρυσό ({gold})!",
     RIVER_TOLL_PAID_HUD: "Δασμός: -{gold} χρυσά ({owner}).",
@@ -1053,7 +1064,7 @@ const STRINGS = {
     RIVER_TOLL_SHOT_HUD: "Κανονιά από το φυλάκιο! Σκάφος -{hull}.",
     TOLL_HOSTILE_HUD: "{owner}: εχθρικοί μετά από {n} αρνήσεις δασμών!",
     SOUND_TOLL_TITLE: "ΔΙΟΔΙΑ ΤΟΥ ΠΟΡΘΜΟΥ",
-    SOUND_TOLL_ASK: "ΔΙΟΔΙΑ ΤΟΥ ΠΟΡΘΜΟΥ (ΔΑΝΙΑ): {gold} χρυσά.",
+    SOUND_TOLL_ASK: "{owner}: {gold} χρυσά.",
     SOUND_TOLL_SHOT_HUD: "Κανονιά από το Κρόνμποργκ! Σκάφος -{hull}. Δανικά πολεμικά σε καταδιώκουν!",
     SOUND_TOLL_WAR_HUD: "Πόλεμος με Δανία-Νορβηγία! Δανικά πολεμικά περιπολούν τον Πορθμό.",
     SOUND_WAR_ATTACK_HUD: "Δανικό πολεμικό επιτίθεται!",
@@ -1503,7 +1514,7 @@ const STRINGS = {
       EV_LETTER_DISCOVERED: "Διπλές επιστολές ({a} & {b}): ανακλήθηκε {a}.",
       EV_LETTER_REVOKED: "Ανάκληση επιστολής καταδρομής: {a}.",
       EV_SIEGE_START: "Πολιορκία: {port} (από {a}).",
-      EV_SIEGE_FALL: "Άλωση! {port}: νέος κύριος {a}.",
+      EV_SIEGE_FALL: "Άλωση! {port} → {attacker}.",
       EV_SIEGE_LIFT: "Λύση πολιορκίας: {port}.",
       EV_SIEGE_REWARD: "Αμοιβή πολιορκίας ({port}): +{gold} χρ.",
       POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
@@ -1750,8 +1761,8 @@ const STRINGS = {
     RIVER_TOLL_EMPTY: "RIVER TOLL: AN EMPTY PURSE; THEY LET YOU PASS WITH CURSES.",
     RIVER_TOLL_TITLE: "RIVER TOLL",
     RIVER_CUSTOMS_TITLE: "RIVER CUSTOMS",
-    RIVER_TOLL_ASK: "RIVER TOLL ({owner}): {gold} gold.",
-    RIVER_CUSTOMS_ASK: "CUSTOMS ({owner}): {gold} gold.",
+    RIVER_TOLL_ASK: "{owner}: {gold} gold.",
+    RIVER_CUSTOMS_ASK: "{owner}: {gold} gold.",
     RIVER_TOLL_PLACE: "Toll post: {place}",
     RIVER_TOLL_NO_GOLD: "Not enough gold ({gold})!",
     RIVER_TOLL_PAID_HUD: "Toll paid: -{gold} gold ({owner}).",
@@ -1762,7 +1773,7 @@ const STRINGS = {
     RIVER_TOLL_SHOT_HUD: "Cannon shot from the toll post! Hull -{hull}.",
     TOLL_HOSTILE_HUD: "{owner} turned hostile after {n} toll refusals!",
     SOUND_TOLL_TITLE: "SOUND TOLL",
-    SOUND_TOLL_ASK: "SOUND TOLL (DENMARK): {gold} gold.",
+    SOUND_TOLL_ASK: "{owner}: {gold} gold.",
     SOUND_TOLL_SHOT_HUD: "Shot from Kronborg! Hull -{hull}. Danish warships are hunting you!",
     SOUND_TOLL_WAR_HUD: "At war with Denmark-Norway! Danish warships patrol the Sound.",
     SOUND_WAR_ATTACK_HUD: "Danish warship attacks on sight!",
@@ -2212,7 +2223,7 @@ const STRINGS = {
       EV_LETTER_DISCOVERED: "Double letters ({a} & {b}): {a} revoked.",
       EV_LETTER_REVOKED: "Letter of marque revoked: {a}.",
       EV_SIEGE_START: "Siege: {a} besiege {port}.",
-      EV_SIEGE_FALL: "{port} falls to {a}!",
+      EV_SIEGE_FALL: "{port} falls to {attacker}!",
       EV_SIEGE_LIFT: "Siege lifted: {port}.",
       EV_SIEGE_REWARD: "Siege reward ({port}): +{gold} gold.",
       POP_VALENCIA_MORISCOS: "The Moriscos expelled from Valencia",
@@ -2665,7 +2676,7 @@ const CORSAIR_NAME_PARTS = {
       { el: "Γιαχιά", en: "Yahya" },
       { el: "Χουσέιν", en: "Huseyin" }
     ],
-    title: { el: "Ρεΐς", en: "Reis", chance: 0.5 },
+    title: { el: "Ρεΐς", en: "Reis", chance: 0.5, after: true },
     epithet: [
       { el: "ο Κρητικός", en: "the Cretan" },
       { el: "ο Αρβανίτης", en: "the Arvanite" },
@@ -2681,63 +2692,203 @@ const CORSAIR_NAME_PARTS = {
       { el: "ο Ροδίτης", en: "the Rhodian" }
     ]
   },
-  corsairs: {
+  italian: {
+    first: [
+      { el: "Μάρκο", en: "Marco" },
+      { el: "Ματτέο", en: "Matteo" },
+      { el: "Πιέτρο", en: "Pietro" },
+      { el: "Λούκα", en: "Luca" },
+      { el: "Αντρέα", en: "Andrea" },
+      { el: "Τζοβάνι", en: "Giovanni" },
+      { el: "Νικολό", en: "Niccolo" },
+      { el: "Φραντσέσκο", en: "Francesco" },
+      { el: "Ντομένικο", en: "Domenico" },
+      { el: "Τομάζο", en: "Tommaso" }
+    ],
+    title: { el: "Καπετάν", en: "Captain", chance: 0.3 },
+    epithet: [
+      { el: "ο Γενοβέζος", en: "the Genoese" },
+      { el: "ο Βενετσιάνος", en: "the Venetian" },
+      { el: "ο Ναπολιτάνος", en: "the Neapolitan" },
+      { el: "ο Σικελός", en: "the Sicilian" },
+      { el: "ο Λιβορνέζος", en: "of Livorno" },
+      { el: "ο Κορσικανός", en: "the Corsican" },
+      { el: "ο Καλαβρέζος", en: "the Calabrian" },
+      { el: "ο Λιγουριανός", en: "the Ligurian" },
+      { el: "ο Σαρδηνός", en: "the Sardinian" },
+      { el: "ο Αγκωνίτης", en: "of Ancona" }
+    ]
+  },
+  french: {
+    first: [
+      { el: "Ζαν", en: "Jean" },
+      { el: "Πιέρ", en: "Pierre" },
+      { el: "Γκαστόν", en: "Gaston" },
+      { el: "Αρνώ", en: "Arnaud" },
+      { el: "Ανρί", en: "Henri" },
+      { el: "Κλωντ", en: "Claude" },
+      { el: "Ζακ", en: "Jacques" },
+      { el: "Ετιέν", en: "Etienne" },
+      { el: "Γκιγιώμ", en: "Guillaume" },
+      { el: "Ρενέ", en: "Rene" }
+    ],
+    title: { el: "Καπετάν", en: "Captain", chance: 0.3 },
+    epithet: [
+      { el: "της Προβηγκίας", en: "of Provence" },
+      { el: "της Βρετάνης", en: "of Brittany" },
+      { el: "της Νορμανδίας", en: "of Normandy" },
+      { el: "της Γασκωνίας", en: "of Gascony" },
+      { el: "του Σεν Μαλό", en: "of Saint-Malo" },
+      { el: "ο Βάσκος", en: "the Basque" },
+      { el: "της Λα Ροσέλ", en: "of La Rochelle" },
+      { el: "της Μασσαλίας", en: "of Marseille" },
+      { el: "της Τουλόν", en: "of Toulon" },
+      { el: "της Αντίμπ", en: "of Antibes" }
+    ]
+  },
+  english: {
+    first: [
+      { el: "Τόμας", en: "Thomas" },
+      { el: "Τζον", en: "John" },
+      { el: "Γουίλιαμ", en: "William" },
+      { el: "Χένρι", en: "Henry" },
+      { el: "Έντουαρντ", en: "Edward" },
+      { el: "Ρίτσαρντ", en: "Richard" },
+      { el: "Φράνσις", en: "Francis" },
+      { el: "Γουόλτερ", en: "Walter" },
+      { el: "Ρόμπερτ", en: "Robert" },
+      { el: "Τζορτζ", en: "George" }
+    ],
+    title: { el: "Καπετάν", en: "Captain", chance: 0.3 },
+    epithet: [
+      { el: "του Πλίμουθ", en: "of Plymouth" },
+      { el: "του Μπρίστολ", en: "of Bristol" },
+      { el: "του Λονδίνου", en: "of London" },
+      { el: "του Ντόβερ", en: "of Dover" },
+      { el: "της Δυτικής Χώρας", en: "of the West Country" },
+      { el: "του Φάλμουθ", en: "of Falmouth" },
+      { el: "ο Κορνουαλός", en: "the Cornish" },
+      { el: "του Γιάρμουθ", en: "of Yarmouth" },
+      { el: "της Ιρλανδίας", en: "of Ireland" },
+      { el: "ο Ντέβον", en: "the Devonian" }
+    ]
+  },
+  spanish: {
+    first: [
+      { el: "Ροδρίγο", en: "Rodrigo" },
+      { el: "Αλόνσο", en: "Alonso" },
+      { el: "Ντιέγο", en: "Diego" },
+      { el: "Ερνάντο", en: "Hernando" },
+      { el: "Πέδρο", en: "Pedro" },
+      { el: "Χουάν", en: "Juan" },
+      { el: "Μιγκέλ", en: "Miguel" },
+      { el: "Φρανθίσκο", en: "Francisco" },
+      { el: "Κάρλος", en: "Carlos" },
+      { el: "Άλβαρο", en: "Alvaro" }
+    ],
+    title: { el: "Καπετάν", en: "Captain", chance: 0.3 },
+    epithet: [
+      { el: "της Καστίλης", en: "of Castile" },
+      { el: "της Αραγωνίας", en: "of Aragon" },
+      { el: "του Κάδιθ", en: "of Cadiz" },
+      { el: "ο Ανδαλουσιανός", en: "the Andalusian" },
+      { el: "της Βαλένθια", en: "of Valencia" },
+      { el: "της Σικελίας", en: "of Sicily" },
+      { el: "της Νάπολης", en: "of Naples" },
+      { el: "της Μαγιόρκας", en: "of Majorca" },
+      { el: "ο Καταλανός", en: "the Catalan" },
+      { el: "της Σεβίλλης", en: "of Seville" }
+    ]
+  },
+  greek: {
     first: [
       { el: "Μανώλης", en: "Manolis" },
       { el: "Νικόλας", en: "Nikolas" },
       { el: "Γιάννης", en: "Yiannis" },
-      { el: "Μάρκο", en: "Marko" },
-      { el: "Λούκα", en: "Luka" },
-      { el: "Στέφαν", en: "Stefan" },
-      { el: "Ματτέο", en: "Matteo" },
-      { el: "Πιέτρο", en: "Pietro" },
       { el: "Δημήτρης", en: "Dimitris" },
-      { el: "Αντώνης", en: "Antonis" }
+      { el: "Αντώνης", en: "Antonis" },
+      { el: "Γιώργος", en: "Giorgos" },
+      { el: "Κώστας", en: "Kostas" },
+      { el: "Παναγιώτης", en: "Panagiotis" },
+      { el: "Μιχάλης", en: "Mihalis" },
+      { el: "Σταύρος", en: "Stavros" }
     ],
     title: null,
     epithet: [
       { el: "ο Κρητικός", en: "the Cretan" },
-      { el: "ο Δαλματός", en: "the Dalmatian" },
-      { el: "ο Σενιανός", en: "of Senj" },
       { el: "ο Μανιάτης", en: "the Maniot" },
-      { el: "ο Σημαδεμένος", en: "the Scarred" },
-      { el: "ο Γερακάρης", en: "the Falcon" },
+      { el: "ο Χιώτης", en: "the Chian" },
+      { el: "ο Ροδίτης", en: "the Rhodian" },
       { el: "ο Κορφιάτης", en: "the Corfiot" },
-      { el: "ο Λιγουριανός", en: "the Ligurian" },
-      { el: "ο Σιδερόχειρας", en: "Ironhand" },
-      { el: "ο Καλαβρέζος", en: "the Calabrian" }
+      { el: "ο Ναξιώτης", en: "of Naxos" },
+      { el: "ο Μηλιός", en: "of Milos" },
+      { el: "ο Θηραίος", en: "of Santorini" },
+      { el: "ο Ψαριανός", en: "of Psara" },
+      { el: "ο Κυκλαδίτης", en: "the Cycladic" }
     ]
   },
-  malta: {
+  dalmatian: {
     first: [
-      { el: "Ιππότης Αρνώ", en: "Chevalier Arnaud" },
-      { el: "Ιππότης Γκαστόν", en: "Chevalier Gaston" },
-      { el: "Δον Ροδρίγο", en: "Don Rodrigo" },
-      { el: "Δον Αλόνσο", en: "Don Alonso" },
-      { el: "Καπετάν Ζαν", en: "Captain Jean" },
-      { el: "Καπετάν Μπαρτολομέο", en: "Captain Bartolomeo" }
+      { el: "Μάρκο", en: "Marko" },
+      { el: "Λούκα", en: "Luka" },
+      { el: "Στέφαν", en: "Stefan" },
+      { el: "Ιβάν", en: "Ivan" },
+      { el: "Γιούρε", en: "Jure" },
+      { el: "Νικόλα", en: "Nikola" },
+      { el: "Πέταρ", en: "Petar" },
+      { el: "Βίτσκο", en: "Vicko" },
+      { el: "Αντούν", en: "Antun" },
+      { el: "Στιέπο", en: "Stjepan" }
     ],
     title: null,
     epithet: [
-      { el: "της Προβηγκίας", en: "of Provence" },
-      { el: "της Καστίλης", en: "of Castile" },
-      { el: "της Γασκωνίας", en: "of Gascony" },
-      { el: "της Σικελίας", en: "of Sicily" },
-      { el: "ο Σιδηρόφρακτος", en: "the Ironclad" },
-      { el: "ο Λέων", en: "the Lion" }
+      { el: "ο Σενιανός", en: "of Senj" },
+      { el: "ο Δαλματός", en: "the Dalmatian" },
+      { el: "της Ζάρας", en: "of Zara" },
+      { el: "ο Ουσκόκος", en: "the Uskok" },
+      { el: "της Ραγούσας", en: "of Ragusa" },
+      { el: "του Σπαλάτο", en: "of Spalato" },
+      { el: "του Κάταρο", en: "of Cattaro" },
+      { el: "της Βέλια", en: "of Veglia" },
+      { el: "του Σεμπένικο", en: "of Sebenico" },
+      { el: "ο Τραουλίνος", en: "of Trau" }
     ]
   }
 };
 
 function generateCorsairName(faction = "corsairs") {
-  const poolKey = (faction === "barbary" || faction === "ottoman") ? "barbary"
-    : (faction === "malta" || faction === "spain" ? "malta" : "corsairs");
-  const pool = CORSAIR_NAME_PARTS[poolKey] || CORSAIR_NAME_PARTS.corsairs;
+  // Map a faction to its allowed naming cultures. One culture is chosen, and the
+  // first name, optional title and epithet all come from that same culture.
+  const cultureMap = {
+    barbary: ["barbary"],
+    ottoman: ["barbary"],
+    malta: ["french", "italian", "spanish"],
+    spain: ["spanish"],
+    france: ["french"],
+    england: ["english"],
+    venice: ["italian"],
+    genoa: ["italian"],
+    tuscany: ["italian"],
+    maniots: ["greek"],
+    corsairs: ["italian", "french", "spanish", "english", "greek", "dalmatian"]
+  };
+  const allowed = cultureMap[faction] || cultureMap.corsairs;
+  const culture = allowed[Math.floor(Math.random() * allowed.length)] || "italian";
+  const pool = CORSAIR_NAME_PARTS[culture] || CORSAIR_NAME_PARTS.italian;
   const f = pool.first[Math.floor(Math.random() * pool.first.length)];
   const e = pool.epithet[Math.floor(Math.random() * pool.epithet.length)];
   const useTitle = Boolean(pool.title && Math.random() < (pool.title.chance || 0.5));
-  const el = useTitle ? `${f.el} ${pool.title.el} ${e.el}` : `${f.el} ${e.el}`;
-  const en = useTitle ? `${f.en} ${pool.title.en} ${e.en}` : `${f.en} ${e.en}`;
+  let el = `${f.el} ${e.el}`;
+  let en = `${f.en} ${e.en}`;
+  if (useTitle) {
+    if (pool.title.after) {
+      el = `${f.el} ${pool.title.el} ${e.el}`;
+      en = `${f.en} ${pool.title.en} ${e.en}`;
+    } else {
+      el = `${pool.title.el} ${f.el} ${e.el}`;
+      en = `${pool.title.en} ${f.en} ${e.en}`;
+    }
+  }
   return { el, en };
 }
 
@@ -4451,6 +4602,24 @@ function generatePortsFromMapData() {
       labelSide: ep.labelSide || undefined,
       checkRiverAnchor: !!ep.river
     });
+  }
+
+  // Apply per-port economy overrides (goods and flavour); mark them so getPrice
+  // uses the port lists before the regional goods table.
+  const overrides = CONFIG.PORT_OVERRIDES || {};
+  const overrideIds = Object.keys(overrides);
+  for (let oi = 0; oi < overrideIds.length; oi++) {
+    const oid = overrideIds[oi];
+    const ov = overrides[oid];
+    if (!ov) continue;
+    const po = PORTS.find((x) => x.id === oid);
+    if (!po) continue;
+    if (Array.isArray(ov.produces)) po.produces = ov.produces.slice();
+    if (Array.isArray(ov.wants)) po.wants = ov.wants.slice();
+    if (ov.flavour && ov.flavour.el && ov.flavour.en) {
+      po.flavour = { el: ov.flavour.el, en: ov.flavour.en };
+    }
+    po.hasGoodsOverride = true;
   }
 }
 
@@ -7532,7 +7701,11 @@ function formatWorldNewsText(item) {
   const tpl = templates[key] || templates[item.key] || "{a} — {b}";
   const portObj = item.portId ? PORTS.find((p) => p.id === item.portId) : null;
   const portName = portObj ? getPortDisplayName(portObj, false) : (item.portId || "");
+  const factionsMap = t("FACTIONS") || {};
+  const attackerRaw = (factionsMap && factionsMap[item.a]) || getWorldNewsFactionShort(item.a);
+  const attackerName = String(attackerRaw || "").toUpperCase();
   return tpl
+    .replace("{attacker}", attackerName)
     .replace("{a}", getWorldNewsFactionShort(item.a))
     .replace("{b}", getWorldNewsFactionShort(item.b))
     .replace("{port}", portName)
@@ -14786,9 +14959,12 @@ function getPrice(port, good) {
   const region = pObj.region ? REGIONS.find((r) => r.id === pObj.region) : null;
   if (region) {
     // Generated ports: price comes from the region goods table, port size and
-    // a small deterministic per-port variation.
-    if (region.produces.indexOf(gId) >= 0) modifier = CONFIG.PRICE_PRODUCE_MOD;
-    else if (region.wants.indexOf(gId) >= 0) modifier = CONFIG.PRICE_WANT_MOD;
+    // a small deterministic per-port variation. A per-port override (e.g.
+    // Venice) takes precedence over the regional goods table.
+    const prodList = (pObj.hasGoodsOverride && Array.isArray(pObj.produces)) ? pObj.produces : region.produces;
+    const wantList = (pObj.hasGoodsOverride && Array.isArray(pObj.wants)) ? pObj.wants : region.wants;
+    if (prodList.indexOf(gId) >= 0) modifier = CONFIG.PRICE_PRODUCE_MOD;
+    else if (wantList.indexOf(gId) >= 0) modifier = CONFIG.PRICE_WANT_MOD;
     modifier *= 1.08 - 0.04 * Math.min(3, pObj.size || 1); // big ports trade cheaper
     const portVar = portHash(pObj.id + ":" + gId);
     modifier *= 0.92 + ((portVar % 100) / 100) * 0.16; // 0.92 .. 1.08
@@ -41422,7 +41598,10 @@ function drawPortScreen() {
   const sizeLabel = hideout
     ? t("HIDEOUT_SIZE_LABEL")
     : (t("PORT_SIZES")[p.size] || t("PORT_SIZES")[1]);
-  const ownerLabel = fitTextEllipsis(ctx, `${t("OWNER")}: ${t("FACTIONS")[getPortFaction(p)]}  |  ${sizeLabel}`, PORT_SAVE_RECT.x - hdrTextX - 4, 5.8);
+  // Size label appears in the header only for hideouts; regular ports show the
+  // owner here and the size label once in dossier row 2.
+  const ownerText = `${t("OWNER")}: ${t("FACTIONS")[getPortFaction(p)]}`;
+  const ownerLabel = fitTextEllipsis(ctx, hideout ? `${ownerText}  |  ${sizeLabel}` : ownerText, PORT_SAVE_RECT.x - hdrTextX - 4, 5.8);
   drawText(ctx, ownerLabel, hdrTextX, 27.2, CPC.INK_BROWN, null, 5.8);
   drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.2);
   drawHeadingRule(28, 36.2, 264, CPC.SEPIA);

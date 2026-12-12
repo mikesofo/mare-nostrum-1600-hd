@@ -316,6 +316,7 @@ const CONFIG = {
 
   // Letters of marque & piracy (Step 7B).
   LETTER_LEGAL_REP: 6,            // issuer relation bonus on legal target attack
+  FOREIGN_LETTER_OWN_REP: 5,      // own nation rep loss when raiding its peace/ally under a foreign letter
   PIRACY_REP: 20,                 // target relation loss on piracy attack
   PIRACY_ALLY_REP: 6,             // ally relation loss on piracy attack
   LETTER_DISCOVER_CHANCE: 0.05,   // every 30 days if holding enemy letters
@@ -1148,6 +1149,8 @@ const STRINGS = {
       EV_ALLIANCE: "Συμμαχία: {a} & {b} ενώνουν στόλους.",
       EV_BREAK: "Ρήξη σχέσεων: {a} & {b} ψυχραίνονται.",
       EV_PIRACY: "Πειρατεία κατά πλοίου ({b})!",
+      EV_FOREIGN_RAID: "{a}: δυσαρέσκεια για τις επιθέσεις σου.",
+      EV_FOREIGN_RAID_FEM: "Η {a} δυσανασχετεί με τις επιθέσεις σου.",
       EV_LETTER_DISCOVERED: "Διπλές επιστολές ({a} & {b}): ανακλήθηκε {a}.",
       EV_LETTER_REVOKED: "Ανάκληση επιστολής καταδρομής: {a}."
     },
@@ -1702,6 +1705,8 @@ const STRINGS = {
       EV_ALLIANCE: "Alliance: {a} & {b} join fleets.",
       EV_BREAK: "Relations cool: {a} & {b} break off.",
       EV_PIRACY: "Piracy against {b}!",
+      EV_FOREIGN_RAID: "{a} frowns on your raids.",
+      EV_FOREIGN_RAID_FEM: "{a} frowns on your raids.",
       EV_LETTER_DISCOVERED: "Double letters ({a} & {b}): {a} revoked.",
       EV_LETTER_REVOKED: "Letter of marque revoked: {a}."
     },
@@ -1971,7 +1976,7 @@ const REGIONS = [
     boxes: [[-12, 35, -5.5, 44.5], [-12, 42, -1.5, 44.5], [-6, 36.4, 3, 42.5], [1, 38, 4.5, 40.5], [-5.6, 35.7, -5, 36.2], [3, 42, 3.3, 42.4]],
     produces: ["wine", "oil", "wool", "spices"], wants: ["cloth", "grain", "timber", "books"],
     flavour: {
-      el: "Το λιμάνι της {port} μυρίζει κρασί, αλάτι και πίσσα, με καράβια φορτωμένα πλούτη από τις Ινδίες.",
+      el: "{port}: το λιμάνι μυρίζει κρασί, αλάτι και πίσσα, με καράβια φορτωμένα πλούτη από τις Ινδίες.",
       en: "The harbour of {port} smells of wine, salt and pitch, with ships laden with riches from the Indies."
     }
   },
@@ -1980,16 +1985,25 @@ const REGIONS = [
     boxes: [[-6, 42, 0, 48.8], [0.5, 43, 3.5, 49.5], [3, 42, 7.6, 47.5]],
     produces: ["wine", "cheese", "cloth", "grain"], wants: ["timber", "spices", "weapons", "tin"],
     flavour: {
-      el: "Η {port} στέλνει κρασί, αλάτι και υφάσματα στα λιμάνια του Βορρά.",
+      el: "{port}: στέλνει κρασί, αλάτι και υφάσματα στα λιμάνια του Βορρά.",
       en: "{port} sends wine, salt and cloth to the harbours of the north."
     }
   },
   {
+    id: "malta", name: { el: "ΜΑΛΤΑ", en: "MALTA" },
+    boxes: [[14, 35.5, 14.9, 36.2]],
+    produces: ["cotton", "cloth", "honey"], wants: ["grain", "timber", "wine", "weapons"],
+    flavour: {
+      el: "Στο Μεγάλο Λιμάνι οι γαλέρες του Τάγματος ξεφορτώνουν λεία, και το βαμβάκι του νησιού γίνεται πανί για τα πανιά.",
+      en: "In the Grand Harbour the Order's galleys unload their prizes, and the island's cotton becomes sailcloth."
+    }
+  },
+  {
     id: "italy", name: { el: "ΙΤΑΛΙΑ", en: "ITALY" },
-    boxes: [[6, 38, 12.5, 47], [12, 36.4, 15.8, 38.5], [8, 38.3, 10, 41.5], [12.5, 39, 19.2, 45.8], [14, 35.5, 14.9, 36.2]],
+    boxes: [[6, 38, 12.5, 47], [12, 36.4, 15.8, 38.5], [8, 38.3, 10, 41.5], [12.5, 39, 19.2, 45.8]],
     produces: ["silk", "cheese", "wine", "cloth"], wants: ["timber", "grain", "weapons", "wool"],
     flavour: {
-      el: "Η {port} λάμπει από μετάξι, τυρί και τραπεζικά κέρδη κάτω από τον ιταλικό ήλιο.",
+      el: "{port}: λάμπει από μετάξι, τυρί και τραπεζικά κέρδη κάτω από τον ιταλικό ήλιο.",
       en: "{port} gleams with silk, cheese and banking profits under the Italian sun."
     }
   },
@@ -1998,7 +2012,7 @@ const REGIONS = [
     boxes: [[18, 34, 29.5, 42.4]],
     produces: ["wine", "oil", "honey", "cheese"], wants: ["timber", "cloth", "grain", "silk"],
     flavour: {
-      el: "Στη {port} ψαρόβαρκες και γαλέρες μοιράζονται το ίδιο γαλάζιο νερό.",
+      el: "{port}: ψαρόβαρκες και γαλέρες μοιράζονται το ίδιο γαλάζιο νερό.",
       en: "At {port}, fishing boats and galleys share the same blue water."
     }
   },
@@ -2007,7 +2021,7 @@ const REGIONS = [
     boxes: [[25, 29.5, 42.5, 37.5]],
     produces: ["spices", "silk", "cotton", "coffee"], wants: ["timber", "wine", "cloth", "cheese"],
     flavour: {
-      el: "Η {port} μυρίζει μπαχαρικά, καφέ και λινάρι, με καραβάνια από την Ανατολή.",
+      el: "{port}: μυρίζει μπαχαρικά, καφέ και λινάρι, με καραβάνια από την Ανατολή.",
       en: "{port} smells of spices, coffee and linen, with caravans from the East."
     }
   },
@@ -2016,7 +2030,7 @@ const REGIONS = [
     boxes: [[-12, 29.5, 25, 37.5]],
     produces: ["oil", "honey", "wine", "cheese"], wants: ["timber", "cloth", "weapons", "grain"],
     flavour: {
-      el: "Στην {port} πουλιούνται ζάχαρη, δέρματα και άλογα, και οι κουρσάροι μετράνε τη λεία τους.",
+      el: "{port}: πουλιούνται ζάχαρη, δέρματα και άλογα, και οι κουρσάροι μετράνε τη λεία τους.",
       en: "At {port}, sugar, hides and horses are sold, and corsairs count their plunder."
     }
   },
@@ -2025,7 +2039,7 @@ const REGIONS = [
     boxes: [[11.5, 44.5, 23.5, 49.2], [22.3, 43.6, 28, 44.6], [23.5, 44.6, 29.9, 45.9]],
     produces: ["grain", "wine", "honey", "cheese"], wants: ["cloth", "weapons", "silk", "spices"],
     flavour: {
-      el: "Η {port} ζει από τα ποτάμια φορτία: σιτάρι, βόδια, κρασί και αλάτι.",
+      el: "{port}: ζει από τα ποτάμια φορτία: σιτάρι, βόδια, κρασί και αλάτι.",
       en: "{port} lives on river cargoes: grain, cattle, wine and salt."
     }
   },
@@ -2034,7 +2048,7 @@ const REGIONS = [
     boxes: [[26, 40, 42.5, 48.3]],
     produces: ["grain", "caviar", "honey", "furs"], wants: ["cloth", "weapons", "silk", "spices"],
     flavour: {
-      el: "Η {port} εμπορεύεται σιτάρι, κερί και χαβιάρι ανάμεσα σε δύο αυτοκρατορίες.",
+      el: "{port}: εμπορεύεται σιτάρι, κερί και χαβιάρι ανάμεσα σε δύο αυτοκρατορίες.",
       en: "{port} trades grain, wax and caviar between two empires."
     }
   },
@@ -2043,7 +2057,7 @@ const REGIONS = [
     boxes: [[-5.5, 48.5, 2.2, 51.2]],
     produces: ["cloth", "cheese", "herring", "pitch"], wants: ["wine", "oil", "spices", "silk"],
     flavour: {
-      el: "Στη {port} τα πλοία περιμένουν άνεμο και παλίρροια πριν περάσουν τη Μάγχη.",
+      el: "{port}: τα πλοία περιμένουν άνεμο και παλίρροια πριν περάσουν τη Μάγχη.",
       en: "At {port}, ships wait for wind and tide before braving the Channel."
     }
   },
@@ -2052,7 +2066,7 @@ const REGIONS = [
     boxes: [[-11, 49.5, 2, 61]],
     produces: ["wool", "cloth", "tin", "herring"], wants: ["wine", "silk", "spices", "oil"],
     flavour: {
-      el: "Στη {port} μαλλί, ύφασμα και μπύρα αλλάζουν χέρια κάτω από βροχερό ουρανό.",
+      el: "{port}: μαλλί, ύφασμα και μπύρα αλλάζουν χέρια κάτω από βροχερό ουρανό.",
       en: "At {port}, wool, cloth and ale change hands beneath a rainy sky."
     }
   },
@@ -2061,7 +2075,7 @@ const REGIONS = [
     boxes: [[2.2, 50, 7.5, 54]],
     produces: ["herring", "cloth", "books", "spices"], wants: ["grain", "timber", "wine", "oil"],
     flavour: {
-      el: "Η {port} ζει από ρέγγα, ύφασμα και τραπεζικά γράμματα.",
+      el: "{port}: ζει από ρέγγα, ύφασμα και τραπεζικά γράμματα.",
       en: "{port} lives on herring, cloth and letters of credit."
     }
   },
@@ -2070,7 +2084,7 @@ const REGIONS = [
     boxes: [[-2, 53, 10, 57.4]],
     produces: ["herring", "timber", "pitch", "furs"], wants: ["wine", "cloth", "oil", "silk"],
     flavour: {
-      el: "Στη {port} μυρίζει πίσσα και ψάρι· τα μουσκεμένα σχοινιά δεν στεγνώνουν ποτέ.",
+      el: "{port}: μυρίζει πίσσα και ψάρι· τα μουσκεμένα σχοινιά δεν στεγνώνουν ποτέ.",
       en: "At {port} the air smells of tar and fish; the wet ropes never dry."
     }
   },
@@ -2079,7 +2093,7 @@ const REGIONS = [
     boxes: [[9, 53.2, 30, 59.5], [12, 59.5, 32, 66]],
     produces: ["grain", "timber", "pitch", "amber"], wants: ["wine", "cloth", "weapons", "silk"],
     flavour: {
-      el: "Η {port} φορτώνει σιτάρι, ξυλεία και κεχριμπάρι για τη Δύση.",
+      el: "{port}: φορτώνει σιτάρι, ξυλεία και κεχριμπάρι για τη Δύση.",
       en: "{port} loads grain, timber and amber for the West."
     }
   },
@@ -2088,7 +2102,7 @@ const REGIONS = [
     boxes: [[3, 55, 32, 71]],
     produces: ["timber", "pitch", "furs", "herring"], wants: ["grain", "wine", "cloth", "weapons"],
     flavour: {
-      el: "Στη {port} ξυλεία, μπακαλιάρος και σίδερο περιμένουν τα καλοκαιρινά ταξίδια.",
+      el: "{port}: ξυλεία, μπακαλιάρος και σίδερο περιμένουν τα καλοκαιρινά ταξίδια.",
       en: "At {port}, timber, stockfish and iron await the summer voyages."
     }
   },
@@ -2097,7 +2111,7 @@ const REGIONS = [
     boxes: [[5.5, 47, 11.5, 52]],
     produces: ["wine", "books", "weapons", "cloth"], wants: ["timber", "grain", "spices", "oil"],
     flavour: {
-      el: "Στη {port} κρασί, βιβλία και όπλα ταξιδεύουν με τις φορτηγίδες του Ρήνου.",
+      el: "{port}: κρασί, βιβλία και όπλα ταξιδεύουν με τις φορτηγίδες του Ρήνου.",
       en: "At {port}, wine, books and arms travel on the Rhine barges."
     }
   },
@@ -2106,7 +2120,7 @@ const REGIONS = [
     boxes: [[9, 48, 24, 53.2], [24, 48, 32, 56]],
     produces: ["grain", "silver", "timber", "furs"], wants: ["wine", "silk", "weapons", "spices"],
     flavour: {
-      el: "Η {port} είναι σταθμός στα ποτάμια του Βορρά: σιτάρι, ξυλεία, γούνες και κερί.",
+      el: "{port}: σταθμός στα ποτάμια του Βορρά με σιτάρι, ξυλεία, γούνες και κερί.",
       en: "{port} is a stop on the northern rivers: grain, timber, furs and wax."
     }
   }
@@ -6150,12 +6164,20 @@ function getWorldNewsLineColour(item) {
   return CPC.INK_BROWN;
 }
 
+const FEM_NEWS_FACTIONS = new Set([
+  "venice", "crimea", "wallachia", "barbary", "spain", "france", "england",
+  "scotland", "dutch", "hansa", "denmark", "sweden", "poland", "prussia",
+  "genoa", "savoy", "tuscany", "ragusa", "malta", "georgia", "swiss"
+]);
+
 function formatWorldNewsText(item) {
   if (!item) return "";
   const templates = t("WORLD_NEWS") || {};
   let key = item.key;
   if (key === "EV_TRUCE" && (!factionOwnsSeaPort(item.a) || !factionOwnsSeaPort(item.b))) {
     key = "EV_TRUCE_LAND";
+  } else if (key === "EV_FOREIGN_RAID" && FEM_NEWS_FACTIONS.has(item.a)) {
+    key = "EV_FOREIGN_RAID_FEM";
   }
   const tpl = templates[key] || templates[item.key] || "{a} — {b}";
   return tpl
@@ -9395,7 +9417,21 @@ function applyAttackRelations(target) {
     for (let i = 0; i < allies.length; i++) {
       if (allies[i] !== ownFaction) adjustRelation(allies[i], -allyPenalty);
     }
-    return issuer === ownFaction ? legalRep : 0;
+    let ownDelta = issuer === ownFaction ? legalRep : 0;
+    if (issuer !== ownFaction) {
+      const ownStatus = getWorldStatus(ownFaction, target.faction);
+      if (ownStatus === "peace" || ownStatus === "alliance") {
+        const foreignPen = Math.max(0, Number(CONFIG.FOREIGN_LETTER_OWN_REP) || 5);
+        if (foreignPen > 0) {
+          adjustRelation(ownFaction, -foreignPen);
+          ownDelta -= foreignPen;
+        }
+        if (typeof recordWorldNews === "function") {
+          recordWorldNews(ownFaction, target.faction, "peace", "hostile", "EV_FOREIGN_RAID", false);
+        }
+      }
+    }
+    return ownDelta;
   }
 
   // Piracy: no letter covers the target.
@@ -36931,6 +36967,7 @@ function drawGovernorScreen() {
 
 function drawRelationBar(x, y, w, h, value, color) {
   const s = gfxScale();
+  const fine = s >= 1;
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
   const snapR = (v) => Math.round(v * vs) / vs;
@@ -36938,10 +36975,13 @@ function drawRelationBar(x, y, w, h, value, color) {
   const x0 = snapR(x), y0 = snapR(y);
   const w0 = Math.max(pxV * 6, snapR(x + w) - x0);
   const h0 = Math.max(pxV * 4, snapR(y + h) - y0);
-  // Chamfered 1 px pixel-art bar frame (opaque PALETTE fills, zero AA stroke)
+  const outlineCol = PALETTE[112];
+  const fillCol = v >= 0 ? PALETTE[32] : PALETTE[162];
+  const shadeCol = v >= 0 ? PALETTE[82] : PALETTE[160];
+  // Chamfered 1 px pixel-art bar frame with dark ink outline & muted verdigris/madder fill
   ctx.fillStyle = CPC.AGED_PAPER;
   ctx.fillRect(x0 + pxV, y0 + pxV, w0 - pxV * 2, h0 - pxV * 2);
-  ctx.fillStyle = CPC.SEPIA;
+  ctx.fillStyle = outlineCol;
   ctx.fillRect(x0 + pxV, y0, w0 - pxV * 2, pxV);
   ctx.fillRect(x0 + pxV, y0 + h0 - pxV, w0 - pxV * 2, pxV);
   ctx.fillRect(x0, y0 + pxV, pxV, h0 - pxV * 2);
@@ -36949,11 +36989,18 @@ function drawRelationBar(x, y, w, h, value, color) {
 
   const mid = snapR(x0 + w0 * 0.5);
   const px = snapR(x0 + pxV + ((v + 100) / 200) * (w0 - pxV * 2));
-  ctx.fillStyle = color;
-  if (px >= mid) ctx.fillRect(mid, y0 + pxV, Math.max(0, px - mid), h0 - pxV * 2);
-  else ctx.fillRect(px, y0 + pxV, Math.max(0, mid - px), h0 - pxV * 2);
+  const bx = px >= mid ? mid : px;
+  const bw = Math.max(0, Math.abs(px - mid));
+  if (bw > 0) {
+    ctx.fillStyle = fillCol;
+    ctx.fillRect(bx, y0 + pxV, bw, h0 - pxV * 2);
+    if (fine && h0 >= pxV * 4) {
+      ctx.fillStyle = shadeCol;
+      ctx.fillRect(bx, y0 + h0 - pxV * 2, bw, pxV);
+    }
+  }
 
-  ctx.fillStyle = CPC.INK_BROWN;
+  ctx.fillStyle = outlineCol;
   ctx.fillRect(mid, y0, pxV, h0);
 }
 

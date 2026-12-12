@@ -209,6 +209,13 @@ The game starts from this situation and lets it change.
 - Guard sight cone visibility follows difficulty (G8C2_CONE_VIS from G8c2 fix 3):
   easy 1.0, normal 0.6, hard 0.25, hardest 0 (no cone, only the guard's lantern pool and
   the alert "?" / "!" icon). Hook it to the real difficulty setting.
+- Duel AI retune with difficulty (DUEL-AI commits 30dbba9, 8d3ed22): DUEL_AI_READ_BASE was
+  raised to 0.80 to hit the spam targets, so changing height barely helps, and famous captains
+  (66%) feel almost like normal ones (68%). When difficulty is built: lower READ_BASE to
+  0.45-0.55, compensate with fatigue (DUEL_CHAIN_*) and DUEL_BLOCKED_OPEN_MS, and scale
+  DUEL_AI_SKILL by difficulty. Re-run duelSimRun; targets on normal: spam <= 25%,
+  mixed 60-75% vs normal, 40-55% vs famous, 80-90% vs merchant. 7I bounty hunters get
+  their own aiSkill (about famous).
 
 ## 7I. Bounty, state fleets and hunters
 Consequences for attacking a nation's ships and towns. Builds on 7A (relations), 7B (letters of

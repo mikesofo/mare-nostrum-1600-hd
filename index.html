@@ -98,7 +98,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - STRINGS    (STRINGS, t, getPortDisplayName, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, OWNER_TO_FACTION, REGIONS, FAMOUS_CAPTAINS, getFamousCaptain, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, MAP_LANDMARKS, getPortFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
-   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, WORLD_MONTH_OFFSETS, worldDateToDay, formatWorldDayDate, getWorldNewsFactionShort, formatWorldNewsText, recordWorldNews, applyWorldStatusPlayerEffect, getWorldStepReasonKey, isWorldPairOnCooldown, hasCommonWorldEnemy, checkHistoricalWorldEventsDaily, runRandomWorldEvent, updateWorldPoliticsDaily, getUnseenWorldNews, maybeOpenPortNewsPanel, closeNewsPanel, debugForceWorldEvent, debugAdvanceWorldDays, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
+   - ENCOUNTERS (initSailorPools, refillSailorPoolsDaily, isHostilePort, initRelations, WORLD_STATUS_ORDER, makeWorldPairKey, getWorldLockBounds, clampWorldStatus, getWorldStatus, setWorldStatus, isAtWar, getAllies, getEnemies, rollNextWorldEventDelay, initWorld, WORLD_MONTH_OFFSETS, worldDateToDay, formatWorldDayDate, getWorldNewsFactionShort, factionOwnsSeaPort, getWorldNewsLineColour, formatWorldNewsText, recordWorldNews, applyWorldStatusPlayerEffect, getWorldStepReasonKey, isWorldPairOnCooldown, hasCommonWorldEnemy, checkHistoricalWorldEventsDaily, runRandomWorldEvent, updateWorldPoliticsDaily, getUnseenWorldNews, maybeOpenPortNewsPanel, closeNewsPanel, debugForceWorldEvent, debugAdvanceWorldDays, chooseRegionalFactionAndType, createAiShip, pickRandomDestPort, initAiShips, forceOceanEncounter, maybeRiverEvent, openEncounterScreen, adjustRelation, activateEncounterButton)
    - FAMOUS     (getFamousHomeRect, pickFamousPointInHome, pickFamousPatrolTarget, createFamousCaptainShip, spawnFamousCaptains, getRansomLootMultiplier, applyFamousCaptainDefeat)
    - TREASURE   (MAIN_SEA, buildMainSeaMask, isMainSeaPoint, generateTreasureSites, findLandPointNear, findMainSeaLandingPoint, findLandNear, getNearestUndugSite, attemptShoreDig, claimTreasure, grantTreasureMap, makeTreasureHint, getTreasureMapEntries, getSiteById, getRelicTotalValue, isShadyPort, G9A_MAP_CACHE, G9A_BAKE_STATS, g9aPickRosePos, g9aClampXToPaper, g9aTreasureHintLine, g9aComputeCartoucheLayout, getBakedTreasureFragment, drawTreasureFragment, G9A_GALLERY_STATE, toggleG9aMapGallery, handleG9aGalleryKey, drawG9aMapGallery, rollTavernMapEvent, setTavernOfferMsg, formatTavernOfferMsg, clearTavernOfferMsg, restoreTreasureSave)
    - BATTLE     (startSeaBattle, DEBUG_BATTLE_PAIRS, cycleDebugEnemyDamage, cycleDebugTestBattle, G8C1_FORT_CULTURE_CYCLE, cycleDebugBattleFort, cycleDebugFortDamage, fireDebugFortVolley, applyAttackRelations, resolveSeaBattle, escapeSeaBattle, isTargetOnBroadside, G5_SMOKE_CLUSTER_CAP, pushBattleSmokeEffect, fireBroadside, updateBattleVisualEffects, updateBattleSimulation, G5_BATTLE_SEA_CACHE, G8C1_FORT_CACHE_VER, getBattleHudFreeRect, getBattleArenaSeaRect, drawBattleSeaBackdrop, G8C1_FORT_CACHE, G8C1_FORT_STYLE, makeG8c1FortOps, g8c1DrawTopHouse, buildG8c1FortDayScene, drawG8c1FortTrace, getG8c1BattleFortEntry, drawG8c1BattleFort, drawBattleArenaCornerOrnaments, G5_SINK_SPRITE_CACHE, getSinkingShipCanvas, drawBattleShipSprite, drawBattleSinkingDebris, drawBattleGrapplingFx, drawBattleShip, drawBattleScreen, drawBattleHudCached, drawBattleHudUncached, drawBattleResultModal)
@@ -1091,6 +1091,7 @@ const STRINGS = {
       HIST_MADRID: "Ειρήνη της Μαδρίτης: {a} & {b} σε ειρήνη.",
       EV_WAR: "Κήρυξη πολέμου: {a} & {b} σε πόλεμο!",
       EV_TRUCE: "Ανακωχή στη θάλασσα: {a} & {b}.",
+      EV_TRUCE_LAND: "Ανακωχή: {a} & {b}.",
       EV_PEACE: "Συνθήκη ειρήνης: {a} & {b}.",
       EV_ALLIANCE: "Συμμαχία: {a} & {b} ενώνουν στόλους.",
       EV_BREAK: "Ρήξη σχέσεων: {a} & {b} ψυχραίνονται."
@@ -1612,6 +1613,7 @@ const STRINGS = {
       HIST_MADRID: "Peace of Madrid: {a} & {b} make peace.",
       EV_WAR: "Declaration of war: {a} & {b} at war!",
       EV_TRUCE: "Truce at sea: {a} & {b}.",
+      EV_TRUCE_LAND: "Truce: {a} & {b}.",
       EV_PEACE: "Peace treaty: {a} & {b} make peace.",
       EV_ALLIANCE: "Alliance: {a} & {b} join fleets.",
       EV_BREAK: "Relations cool: {a} & {b} break off."
@@ -5877,10 +5879,33 @@ function getWorldNewsFactionShort(id) {
   return (fullMap && fullMap[id]) || id;
 }
 
+function factionOwnsSeaPort(factionId) {
+  if (!factionId || !FACTIONS[factionId]) return false;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (getPortFaction(p) !== factionId) continue;
+    if (!p.river) return true;
+  }
+  return false;
+}
+
+function getWorldNewsLineColour(item) {
+  if (!item) return CPC.INK_BROWN;
+  if (item.to === "war") return CPC.FADED_RED;
+  const fromIdx = WORLD_STATUS_ORDER.indexOf(item.from);
+  const toIdx = WORLD_STATUS_ORDER.indexOf(item.to);
+  if (fromIdx >= 0 && toIdx > fromIdx) return PALETTE[84];
+  return CPC.INK_BROWN;
+}
+
 function formatWorldNewsText(item) {
   if (!item) return "";
   const templates = t("WORLD_NEWS") || {};
-  const tpl = templates[item.key] || "{a} — {b}";
+  let key = item.key;
+  if (key === "EV_TRUCE" && (!factionOwnsSeaPort(item.a) || !factionOwnsSeaPort(item.b))) {
+    key = "EV_TRUCE_LAND";
+  }
+  const tpl = templates[key] || templates[item.key] || "{a} — {b}";
   return tpl
     .replace("{a}", getWorldNewsFactionShort(item.a))
     .replace("{b}", getWorldNewsFactionShort(item.b));
@@ -5918,9 +5943,11 @@ function applyWorldStatusPlayerEffect(a, b, prevStatus, nextStatus) {
   }
 }
 
-function getWorldStepReasonKey(fromStatus, toStatus) {
+function getWorldStepReasonKey(fromStatus, toStatus, a, b) {
   if (toStatus === "war") return "EV_WAR";
-  if ((fromStatus === "war" && toStatus === "hostile") || (fromStatus === "hostile" && toStatus === "neutral")) return "EV_TRUCE";
+  if ((fromStatus === "war" && toStatus === "hostile") || (fromStatus === "hostile" && toStatus === "neutral")) {
+    return (a && b && (!factionOwnsSeaPort(a) || !factionOwnsSeaPort(b))) ? "EV_TRUCE_LAND" : "EV_TRUCE";
+  }
   if (toStatus === "peace" && WORLD_STATUS_ORDER.indexOf(fromStatus) < WORLD_STATUS_ORDER.indexOf("peace")) return "EV_PEACE";
   if (toStatus === "alliance") return "EV_ALLIANCE";
   if (WORLD_STATUS_ORDER.indexOf(toStatus) < WORLD_STATUS_ORDER.indexOf(fromStatus)) return "EV_BREAK";
@@ -6032,7 +6059,7 @@ function runRandomWorldEvent() {
     sr -= pick.stepChoices[i].mult;
     if (sr <= 0) { nextStatus = pick.stepChoices[i].to; break; }
   }
-  const reasonKey = getWorldStepReasonKey(pick.cur, nextStatus);
+  const reasonKey = getWorldStepReasonKey(pick.cur, nextStatus, pick.a, pick.b);
   return setWorldStatus(pick.a, pick.b, nextStatus, reasonKey, { historic: false });
 }
 
@@ -24690,7 +24717,7 @@ function buildG3BaseFlagGrid(id, pw, ph, fine) {
   };
   const drawCross = (c, nordic) => {
     let t = ph <= 5 ? 1 : Math.max(2, Math.round(ph * 0.20));
-    if (ph >= 8 && (ph & 1) === 0 && (t & 1) === 1) t--;
+    if (ph >= 8 && (ph & 1) === 0 && (t & 1) === 1) t++;
     const y0 = Math.floor((ph - t) * 0.5);
     const x0 = nordic
       ? Math.max(1, Math.round(pw * 0.30) - Math.floor(t * 0.5))
@@ -25528,7 +25555,9 @@ function resolveFlagId(opts) {
       if (OARED_SHIP_LOOKS[look] || (SHIPS[opts.shipType] && SHIPS[opts.shipType].hasOars)) {
         return "france_galley";
       }
-    } else if (opts.port) {
+      return "france";
+    }
+    if (opts.port || opts.news) {
       return "france_town";
     }
   }
@@ -36545,7 +36574,7 @@ function drawLogScreen() {
       const maxFlags = Math.max(1, Math.floor((297 - fx) / (flagW + 2.2)));
       const shownEnemies = Math.min(enemies.length, maxFlags);
       for (let i = 0; i < shownEnemies; i++) {
-        drawPeriodFlag(fx + i * (flagW + 2.2), 31.0, { factionId: enemies[i], w: 24, h: 16, border: true });
+        drawPeriodFlag(fx + i * (flagW + 2.2), 31.0, { factionId: enemies[i], news: true, w: 24, h: 16, border: true });
       }
       if (enemies.length > shownEnemies) {
         drawText(ctx, `+${enemies.length - shownEnemies}`, fx + shownEnemies * (flagW + 2.2), 31.2, CPC.FADED_RED, null, fSmall - 0.6);
@@ -36573,12 +36602,11 @@ function drawLogScreen() {
         drawText(ctx, dateStr, 25, rowY + 1.0, CPC.SEPIA, null, fRow - 0.4, true);
         const f1X = 56;
         const f2X = f1X + flagW + 2.0;
-        drawPeriodFlag(f1X, rowY + 0.6, { factionId: item.a, w: 24, h: 16, border: true });
-        drawPeriodFlag(f2X, rowY + 0.6, { factionId: item.b, w: 24, h: 16, border: true });
+        drawPeriodFlag(f1X, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
+        drawPeriodFlag(f2X, rowY + 0.6, { factionId: item.b, news: true, w: 24, h: 16, border: true });
         const textX = f2X + flagW + 3.6;
         const textAvail = 297 - textX;
-        const lineCol = item.to === "war" ? CPC.FADED_RED
-          : ((item.to === "peace" || item.to === "alliance") ? PALETTE[84] : CPC.INK_BROWN);
+        const lineCol = getWorldNewsLineColour(item);
         let msg = formatWorldNewsText(item);
         let fs = fRow;
         const mw = measureTextWidth(ctx, msg, fs, item.historic);
@@ -37079,13 +37107,12 @@ function drawNewsPanelModal() {
 
       const f1X = innerX + 31.5;
       const f2X = f1X + flagW + 2.2;
-      drawPeriodFlag(f1X, ry + 0.8, { factionId: it.a, w: 24, h: 16, border: true });
-      drawPeriodFlag(f2X, ry + 0.8, { factionId: it.b, w: 24, h: 16, border: true });
+      drawPeriodFlag(f1X, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
+      drawPeriodFlag(f2X, ry + 0.8, { factionId: it.b, news: true, w: 24, h: 16, border: true });
 
       const textX = f2X + flagW + 3.8;
       const textAvail = px + pw - 10 - textX;
-      const col = it.to === "war" ? CPC.FADED_RED
-        : ((it.to === "peace" || it.to === "alliance") ? PALETTE[84] : CPC.INK_BROWN);
+      const col = getWorldNewsLineColour(it);
       const msg = formatWorldNewsText(it);
       let fs = 5.4;
       const mw = measureTextWidth(ctx, msg, fs, it.historic);

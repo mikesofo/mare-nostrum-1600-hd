@@ -878,7 +878,7 @@ const CONFIG = {
   WORLD_EVENT_MAX_DAYS: 150,
   WORLD_PAIR_COOLDOWN_DAYS: 3 * 365,
   WORLD_TREATY_LOCK_YEARS: 5,
-  WORLD_NEWS_MAX: 40,
+  WORLD_NEWS_MAX: 64,
   WORLD_WAR_REL: -25,
   WORLD_PEACE_REL: 15,
   WORLD_ALLIANCE_REL: 10,
@@ -983,7 +983,17 @@ const CONFIG = {
     venezia:     { 1600: 151, 1624: 142, 1633: 102, 1650: 134 },
     palermo:     { 1600: 105, 1650: 129 },
     valencia:    { 1600: 65,  1650: 52 }
-  }
+  },
+  PLAGUE_MONTHS: 12,
+  POP_EVENTS: [
+    { id: "pop_amsterdam_bank", year: 1609, month: 1, portId: "amsterdam", kind: "growth", tone: "good", key: "POP_AMSTERDAM_BANK" },
+    { id: "pop_valencia_moriscos", year: 1609, month: 9, portId: "valencia", kind: "drop", tone: "bad", key: "POP_VALENCIA_MORISCOS" },
+    { id: "pop_smyrna_consulate", year: 1619, month: 6, portId: "smyrna", kind: "growth", tone: "good", key: "POP_SMYRNA_CONSULATE" },
+    { id: "pop_venice_plague", year: 1630, month: 1, portId: "venezia", kind: "plague", tone: "bad", key: "POP_VENICE_PLAGUE" },
+    { id: "pop_seville_plague", year: 1649, month: 5, portId: "siviglia", kind: "plague", tone: "bad", key: "POP_SEVILLE_PLAGUE" },
+    { id: "pop_naples_plague", year: 1656, month: 5, portId: "napoli_city", kind: "plague", tone: "bad", key: "POP_NAPLES_PLAGUE" },
+    { id: "pop_genoa_plague", year: 1656, month: 7, portId: "genova", kind: "plague", tone: "bad", key: "POP_GENOA_PLAGUE" }
+  ]
 };
 
 // === SECTION: STRINGS ===
@@ -1155,6 +1165,7 @@ const STRINGS = {
     PAUSED_HINT: "ΠΑΤΗΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
     PORT_SIZES: ["", "ΜΙΚΡΟ ΛΙΜΑΝΙ", "ΜΕΣΑΙΟ ΛΙΜΑΝΙ", "ΜΕΓΑΛΟ ΛΙΜΑΝΙ"],
     PORT_POPULATION: "Πληθυσμός: {pop}",
+    PORT_PLAGUE: "ΠΑΝΟΥΚΛΑ!",
     BTN_MARKET: "ΑΓΟΡΑ",
     BTN_SHIPYARD: "ΝΑΥΠΗΓΕΙΟ",
     BTN_TAVERN: "ΤΑΒΕΡΝΑ",
@@ -1493,7 +1504,14 @@ const STRINGS = {
       EV_SIEGE_START: "Πολιορκία: {port} (από {a}).",
       EV_SIEGE_FALL: "Άλωση! {port}: νέος κύριος {a}.",
       EV_SIEGE_LIFT: "Λύση πολιορκίας: {port}.",
-      EV_SIEGE_REWARD: "Αμοιβή πολιορκίας ({port}): +{gold} χρ."
+      EV_SIEGE_REWARD: "Αμοιβή πολιορκίας ({port}): +{gold} χρ.",
+      POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
+      POP_VENICE_PLAGUE: "Πανούκλα στη Βενετία",
+      POP_SEVILLE_PLAGUE: "Μεγάλη πανούκλα στη Σεβίλλη",
+      POP_NAPLES_PLAGUE: "Πανούκλα στη Νάπολη",
+      POP_GENOA_PLAGUE: "Πανούκλα στη Γένοβα",
+      POP_SMYRNA_CONSULATE: "Σμύρνη: άνοιξε γαλλικό προξενείο",
+      POP_AMSTERDAM_BANK: "Άμστερνταμ: ιδρύεται η Τράπεζα του Άμστερνταμ"
     },
     HOME_PORT_MOVED: "Νέα έδρα: {port}",
     SIEGE_REWARD_NOTICE: "Αμοιβή πολιορκίας: +{gold} χρ.!",
@@ -1855,6 +1873,7 @@ const STRINGS = {
     PAUSED_HINT: "PRESS P OR ESC TO RESUME",
     PORT_SIZES: ["", "SMALL PORT", "MEDIUM PORT", "LARGE PORT"],
     PORT_POPULATION: "Population: {pop}",
+    PORT_PLAGUE: "PLAGUE!",
     BTN_MARKET: "MARKET",
     BTN_SHIPYARD: "SHIPYARD",
     BTN_TAVERN: "TAVERN",
@@ -2193,7 +2212,14 @@ const STRINGS = {
       EV_SIEGE_START: "Siege: {a} besiege {port}.",
       EV_SIEGE_FALL: "{port} falls to {a}!",
       EV_SIEGE_LIFT: "Siege lifted: {port}.",
-      EV_SIEGE_REWARD: "Siege reward ({port}): +{gold} gold."
+      EV_SIEGE_REWARD: "Siege reward ({port}): +{gold} gold.",
+      POP_VALENCIA_MORISCOS: "The Moriscos expelled from Valencia",
+      POP_VENICE_PLAGUE: "Plague in Venice",
+      POP_SEVILLE_PLAGUE: "Great plague in Seville",
+      POP_NAPLES_PLAGUE: "Plague in Naples",
+      POP_GENOA_PLAGUE: "Plague in Genoa",
+      POP_SMYRNA_CONSULATE: "Smyrna: a French consulate opens",
+      POP_AMSTERDAM_BANK: "Amsterdam: the Bank of Amsterdam is founded"
     },
     HOME_PORT_MOVED: "New home port: {port}",
     SIEGE_REWARD_NOTICE: "Siege reward: +{gold} gold!",
@@ -2955,6 +2981,7 @@ function getPortPop1600(port) {
 
 const POP_KEYS_TABLE = Object.create(null);
 const MISSING_POP_KEY_IDS = [];
+const POP_EVENTS_BY_KEY = Object.create(null);
 
 function initPopKeysTable() {
   const byId = Object.create(null);
@@ -2981,6 +3008,50 @@ function initPopKeysTable() {
     }
     frames.sort((a, b) => a.year - b.year);
     if (frames.length) POP_KEYS_TABLE[id] = frames;
+  }
+  const evList = CONFIG.POP_EVENTS || [];
+  for (let i = 0; i < evList.length; i++) {
+    const ev = evList[i];
+    if (!ev || !ev.key) continue;
+    if (!byId[ev.portId]) {
+      console.warn("[POP_EVENTS] port id not found in PORTS:", ev.portId);
+      if (!MISSING_POP_KEY_IDS.includes(ev.portId)) MISSING_POP_KEY_IDS.push(ev.portId);
+      continue;
+    }
+    POP_EVENTS_BY_KEY[ev.key] = ev;
+  }
+}
+
+function isPortPlagued(port) {
+  if (!port || !port.id || !state.plague) return false;
+  return (Number(state.plague[port.id]) || 0) > (Number(state.day) || 1);
+}
+
+function updatePopEventsDaily() {
+  if (!state.plague || typeof state.plague !== "object") state.plague = Object.create(null);
+  if (!state.popEventsDone || typeof state.popEventsDone !== "object") state.popEventsDone = Object.create(null);
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  for (const pid in state.plague) {
+    if ((Number(state.plague[pid]) || 0) <= curDay) {
+      delete state.plague[pid];
+    }
+  }
+  const evList = CONFIG.POP_EVENTS || [];
+  const plagueDays = Math.max(1, Math.round((Number(CONFIG.PLAGUE_MONTHS) || 12) * ((Number(CONFIG.DAYS_PER_YEAR) || 365) / 12)));
+  for (let i = 0; i < evList.length; i++) {
+    const ev = evList[i];
+    if (!ev || !ev.id || state.popEventsDone[ev.id]) continue;
+    const targetDay = worldDateToDay(ev.year, ev.month || 1);
+    if (curDay < targetDay) continue;
+    state.popEventsDone[ev.id] = true;
+    const port = PORTS.find((p) => p.id === ev.portId);
+    if (!port) continue;
+    const fac = getPortFaction(port);
+    const toStatus = ev.tone === "good" ? "peace" : "war";
+    recordWorldNews(fac, fac, "neutral", toStatus, ev.key, true, { portId: ev.portId });
+    if (ev.kind === "plague") {
+      state.plague[ev.portId] = Math.max(Number(state.plague[ev.portId]) || 0, curDay + plagueDays);
+    }
   }
 }
 
@@ -6064,6 +6135,8 @@ function saveGame() {
     extraPromoPorts: state.extraPromoPorts,
     portPop: state.portPop,
     portPopYear: state.portPopYear,
+    plague: state.plague,
+    popEventsDone: state.popEventsDone,
     world: state.world ? {
       pairs: state.world.pairs,
       pairLockUntil: state.world.pairLockUntil,
@@ -6486,6 +6559,28 @@ function loadGame() {
   state.portPopYear = Number.isFinite(savedPopYear) ? savedPopYear : -1;
   if (state.portPopYear !== getCurrentYear() || !Object.keys(state.portPop).length) {
     updatePortPopulations();
+  }
+  state.plague = Object.create(null);
+  if (data.plague && typeof data.plague === "object") {
+    for (const pid in data.plague) {
+      const until = Math.floor(Number(data.plague[pid]) || 0);
+      if (until > state.day && PORTS.some((p) => p.id === pid)) state.plague[pid] = until;
+    }
+  }
+  state.popEventsDone = Object.create(null);
+  if (data.popEventsDone && typeof data.popEventsDone === "object") {
+    for (const eid in data.popEventsDone) {
+      if (data.popEventsDone[eid]) state.popEventsDone[eid] = true;
+    }
+  } else {
+    // Pre-7E saves: silently mark events already more than a year in the past as done
+    const evList = CONFIG.POP_EVENTS || [];
+    for (let i = 0; i < evList.length; i++) {
+      const ev = evList[i];
+      if (ev && ev.id && worldDateToDay(ev.year, ev.month || 1) < state.day - CONFIG.DAYS_PER_YEAR) {
+        state.popEventsDone[ev.id] = true;
+      }
+    }
   }
 
   const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
@@ -7158,6 +7253,8 @@ const state = {
   extraPromoPorts: [],
   portPop: Object.create(null),
   portPopYear: 1600,
+  plague: Object.create(null),
+  popEventsDone: Object.create(null),
   logScroll: 0,
   logTab: "CAPTAIN",           // transient: captain log, maps or news tab
   newsScroll: 0,               // transient: scroll offset in the News tab
@@ -7403,6 +7500,8 @@ function factionOwnsSeaPort(factionId) {
 
 function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
+  const popEv = POP_EVENTS_BY_KEY[item.key];
+  if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
   if (item.key === "EV_SIEGE_FALL") return CPC.FADED_RED;
   if (item.key === "EV_SIEGE_START") return CPC.INK_BROWN;
   if (item.key === "EV_SIEGE_LIFT" || item.key === "EV_SIEGE_REWARD") return PALETTE[84];
@@ -7603,6 +7702,7 @@ function updateWorldPoliticsDaily() {
     if (typeof updatePortPopulations === "function") updatePortPopulations();
     if (typeof syncFamousCaptainsActiveYears === "function") syncFamousCaptainsActiveYears();
   }
+  if (typeof updatePopEventsDaily === "function") updatePopEventsDaily();
   checkHistoricalWorldEventsDaily();
   if (state.day >= state.world.nextEventDay) {
     runRandomWorldEvent();
@@ -16798,6 +16898,8 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.day = 1;
   state.lastLetterCheckDay = 1;
   initWorld();
+  state.plague = Object.create(null);
+  state.popEventsDone = Object.create(null);
   updatePortPopulations();
   state.dayProgress = 0;
   state.dayClock = 0.30;
@@ -41418,12 +41520,18 @@ function drawPortScreen() {
     drawRelationBar(barX, r2Cy - 2.5, barW, 5.0, relVal, barCol);
     drawText(ctx, relValStr, barX + barW + 2.0, r2Y + 0.1, relVal < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.8);
 
-    // Dossier Row 3 (y ~ 144.8): Port population (rounded to thousands)
+    // Dossier Row 3 (y ~ 144.8): Port population (rounded to thousands) + Plague warning
     const r3Y = 144.8;
     const popVal = getPortPop(p);
+    const plagued = isPortPlagued(p);
     if (popVal > 0) {
       const popText = t("PORT_POPULATION").replace("{pop}", formatPortPopulation(popVal));
-      drawText(ctx, fitTextEllipsis(ctx, popText, infoW - 50, 4.7), infoX, r3Y, CPC.INK_BROWN, null, 4.7);
+      drawText(ctx, fitTextEllipsis(ctx, popText, plagued ? infoW - 56 : infoW - 8, 4.7), infoX, r3Y, CPC.INK_BROWN, null, 4.7);
+    }
+    if (plagued) {
+      const plagueText = t("PORT_PLAGUE");
+      const pw = measureTextWidth(ctx, plagueText, 4.8, true);
+      drawText(ctx, plagueText, infoX + infoW - pw, r3Y - 0.1, CPC.FADED_RED, null, 4.8, true);
     }
   }
 
@@ -42157,8 +42265,12 @@ function drawLogScreen() {
         drawText(ctx, dateStr, 25, rowY + 1.0, CPC.SEPIA, null, fRow - 0.4, true);
         const f1X = 56;
         const f2X = f1X + flagW + 2.0;
-        drawPeriodFlag(f1X, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
-        drawPeriodFlag(f2X, rowY + 0.6, { factionId: item.b, news: true, w: 24, h: 16, border: true });
+        if (item.a === item.b) {
+          drawPeriodFlag(f1X + (flagW + 2.0) * 0.5, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
+        } else {
+          drawPeriodFlag(f1X, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
+          drawPeriodFlag(f2X, rowY + 0.6, { factionId: item.b, news: true, w: 24, h: 16, border: true });
+        }
         const textX = f2X + flagW + 3.6;
         const textAvail = 297 - textX;
         const lineCol = getWorldNewsLineColour(item);
@@ -42676,8 +42788,12 @@ function drawNewsPanelModal() {
 
       const f1X = innerX + 31.5;
       const f2X = f1X + flagW + 2.2;
-      drawPeriodFlag(f1X, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
-      drawPeriodFlag(f2X, ry + 0.8, { factionId: it.b, news: true, w: 24, h: 16, border: true });
+      if (it.a === it.b) {
+        drawPeriodFlag(f1X + (flagW + 2.2) * 0.5, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
+      } else {
+        drawPeriodFlag(f1X, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
+        drawPeriodFlag(f2X, ry + 0.8, { factionId: it.b, news: true, w: 24, h: 16, border: true });
+      }
 
       const textX = f2X + flagW + 3.8;
       const textAvail = px + pw - 10 - textX;

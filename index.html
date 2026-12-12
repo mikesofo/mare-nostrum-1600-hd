@@ -3563,16 +3563,38 @@ function getLatitudeSpeedFactor(wx, wy) {
   return Math.cos(38 * Math.PI / 180) / Math.max(0.2, Math.cos(lat * Math.PI / 180));
 }
 
+function isPointInRiverOrEstuary(wx, wy) {
+  if (typeof getRiverAt === "function" && getRiverAt(wx, wy)) return true;
+  if (typeof RIVER_LINES !== "undefined" && RIVER_LINES.length) {
+    const r = (CONFIG.RIVER_WIDTH_PX || 7) * 0.8;
+    const rSq = r * r;
+    for (let i = 0; i < RIVER_LINES.length; i++) {
+      const rv = RIVER_LINES[i];
+      if (rv.kind !== "river") continue;
+      if (wx < rv.minX - r || wx > rv.maxX + r || wy < rv.minY - r || wy > rv.maxY + r) continue;
+      const segs = rv.segments;
+      for (let j = 0; j < segs.length; j += 4) {
+        if (distanceSqToSegment(wx, wy, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]) <= rSq) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 // Open Atlantic or North Sea: no shelter for oared ships (Step 6D).
 function isOpenSeaRisk(wx, wy) {
   if (!isMercatorMap()) return false;
+  if (isPointInRiverOrEstuary(wx, wy)) return false;
+  if (typeof isPointOnLandPrecise === "function" && isPointOnLandPrecise(wx, wy)) return false;
   const R = CONFIG.OPEN_SEA_RISK;
   const ll = worldToLonLat(wx, wy);
   const lon = ll[0], lat = ll[1];
   if (lat >= R.NORTH_SEA_LAT && lon >= R.NORTH_SEA_LON_MIN && lon <= R.NORTH_SEA_LON_MAX) {
     return true;
   }
-  return false;
+  return lon <= R.ATLANTIC_LON;
 }
 
 // 31 Ports of the Aegean (c. 1600) with period names, modern Greek names, owners, and trade profiles
@@ -17943,6 +17965,9 @@ function updateSimulation(dt) {
     }
   } else {
     state.ship.openSeaStormTimer = 0;
+    if (riverHere || isPointInRiverOrEstuary(state.ship.x, state.ship.y)) {
+      state.ship.openSeaWarningTimer = 0;
+    }
   }
 
   if (state.ship.landWarningTimer > 0) {

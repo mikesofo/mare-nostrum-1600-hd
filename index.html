@@ -425,6 +425,10 @@ const CONFIG = {
   HUNT_GOLD_MIN: 400,
   HUNT_GOLD_MAX: 900,
   HUNT_REP: 10,
+  BLOCKADE_MISSION_KM: 800,
+  BLOCKADE_SHIPS_NEEDED: 2,
+  BLOCKADE_GOLD: 600,
+  BLOCKADE_REP: 12,
   MISSION_RIVER_ROUTES: [
     { id: "elbe_salt",     fromPort: "amburgo",  toPort: "praga",   cargoId: "salt",   cargoKey: "MISSION_CARGO_SALT",   titleKey: "MISSION_ROUTE_ELBE_SALT",     units: 18, river: true },
     { id: "rhine_wine",    fromPort: "magonza",  toPort: "colonia", cargoId: "wine",   cargoKey: "MISSION_CARGO_WINE",   titleKey: "MISSION_ROUTE_RHINE_WINE",    units: 20, river: true },
@@ -1169,13 +1173,16 @@ const STRINGS = {
     GOV_MISSION_NO_SPACE: "Χρειάζεσαι {need} τ. ελεύθερο χώρο στο αμπάρι (έχεις {free} τ.).",
     GOV_MISSION_DEST_LINE: "Προορισμός: {port}   Προθεσμία: {date} ({days} ημ.)",
     GOV_MISSION_LAST_SEEN_LINE: "Τελευταία φορά τον είδαν κοντά σε: {port}   Προθεσμία: {date} ({days} ημ.)",
+    GOV_MISSION_BLOCKADE_LINE: "Πολιορκημένο λιμάνι: {port}   Προθεσμία: {date} ({days} ημ.)",
     GOV_MISSION_TARGET_LINE: "Στόχος: {name} ({ship})",
+    GOV_MISSION_BLOCKADE_NEED: "Στόχος: {need} πλοία αποκλεισμού",
     GOV_MISSION_REWARD_LINE: "Αμοιβή: {gold} χρ., +{rep} φήμη",
     GOV_MISSION_CARGO_LINE: "Φορτίο: {cargo} ({units} μον.)",
     GOV_MISSION_TITLE_COURIER: "ΕΠΕΙΓΟΝΤΑ ΕΓΓΡΑΦΑ",
     GOV_MISSION_TITLE_CARGO: "ΚΡΑΤΙΚΟ ΦΟΡΤΙΟ",
     GOV_MISSION_TITLE_ESCORT: "ΣΥΝΟΔΕΙΑ ΕΜΠΟΡΙΚΟΥ",
     GOV_MISSION_TITLE_HUNT: "ΚΥΝΗΓΙ ΚΟΥΡΣΑΡΟΥ",
+    GOV_MISSION_TITLE_BLOCKADE: "ΑΡΣΗ ΑΠΟΚΛΕΙΣΜΟΥ",
     MISSION_ROUTE_ELBE_SALT: "ΑΛΑΤΙ ΓΙΑ ΤΗΝ ΠΡΑΓΑ",
     MISSION_ROUTE_RHINE_WINE: "ΚΡΑΣΙ ΓΙΑ ΤΗΝ ΚΟΛΩΝΙΑ",
     MISSION_ROUTE_VISTULA_GRAIN: "ΣΙΤΑΡΙ ΓΙΑ ΤΟ ΔΑΝΤΣΙΓΚ",
@@ -1203,6 +1210,8 @@ const STRINGS = {
     MISSION_FAIL_ESCORT_LOST: "Εγκατέλειψες το εμπορικό και αιχμαλωτίστηκε! -{rep} φήμη με {faction}.",
     LOG_ESCORT_STATUS: "Συνοδεία: {km} χλμ. (ενέδρες {won}/{max})",
     LOG_HUNT_STATUS: "Στόχος: {name} (κοντά σε: {port})",
+    LOG_BLOCKADE_STATUS: "Αποκλεισμός: {kills}/{need} πλοία",
+    MISSION_FAIL_SIEGE_FELL: "Το πολιορκημένο λιμάνι έπεσε! -{rep} φήμη με {faction}.",
     HUNT_RUMOUR_UPDATE: "Ακούγεται πως ο κουρσάρος {name} εθεάθη πρόσφατα κοντά σε: {port}.",
     HUNT_ROAM_NOTICE: "Νέες φήμες στα καπηλειά για τον {name}!",
     GOV_HEADER_TITLES: {
@@ -1244,6 +1253,11 @@ const STRINGS = {
       "{title} επικηρύσσει τον διαβόητο κουρσάρο {name}.",
       "Ο κουρσάρος {name} λυμαίνεται τα νερά μας· βύθισε ή αιχμαλώτισε το πλοίο του.",
       "{title} απαιτεί να τεθεί τέλος στις επιδρομές του {name}."
+    ],
+    MISSION_BLOCKADE_VARIANTS: [
+      "{title} καλεί σε ενίσχυση· εχθρικός στόλος αποκλείει το λιμάνι.",
+      "Βύθισε ή αιχμαλώτισε εχθρικά πλοία αποκλεισμού για να λυθεί η πολιορκία.",
+      "{title} χρειάζεται να διασπάσεις τον εχθρικό ναυτικό αποκλεισμό."
     ],
     LOG_LETTER_NO_ENEMIES: "χωρίς εχθρούς τώρα",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:ΕΠΙΣΤΟΛΕΣ",
@@ -1856,13 +1870,16 @@ const STRINGS = {
     GOV_MISSION_NO_SPACE: "You need {need} free cargo units (you have {free}).",
     GOV_MISSION_DEST_LINE: "Destination: {port}   Deadline: {date} ({days}d)",
     GOV_MISSION_LAST_SEEN_LINE: "Last seen near {port}   Deadline: {date} ({days}d)",
+    GOV_MISSION_BLOCKADE_LINE: "Besieged port: {port}   Deadline: {date} ({days}d)",
     GOV_MISSION_TARGET_LINE: "Target: {name} ({ship})",
+    GOV_MISSION_BLOCKADE_NEED: "Goal: {need} blockade ships",
     GOV_MISSION_REWARD_LINE: "Reward: {gold}g, +{rep} rep",
     GOV_MISSION_CARGO_LINE: "Cargo: {cargo} ({units} u.)",
     GOV_MISSION_TITLE_COURIER: "SEALED DISPATCHES",
     GOV_MISSION_TITLE_CARGO: "STATE CARGO",
     GOV_MISSION_TITLE_ESCORT: "ESCORT MERCHANT",
     GOV_MISSION_TITLE_HUNT: "CORSAIR HUNT",
+    GOV_MISSION_TITLE_BLOCKADE: "BREAK BLOCKADE",
     MISSION_ROUTE_ELBE_SALT: "SALT FOR PRAGUE",
     MISSION_ROUTE_RHINE_WINE: "WINE FOR COLOGNE",
     MISSION_ROUTE_VISTULA_GRAIN: "GRAIN FOR DANZIG",
@@ -1890,6 +1907,8 @@ const STRINGS = {
     MISSION_FAIL_ESCORT_LOST: "You left the merchant behind and it was taken! -{rep} rep with {faction}.",
     LOG_ESCORT_STATUS: "Escort: {km} km (ambushes {won}/{max})",
     LOG_HUNT_STATUS: "Target: {name} (near {port})",
+    LOG_BLOCKADE_STATUS: "Blockade: {kills}/{need} ships",
+    MISSION_FAIL_SIEGE_FELL: "The besieged port fell! -{rep} rep with {faction}.",
     HUNT_RUMOUR_UPDATE: "Word in the tavern is that {name} was last spotted near {port}.",
     HUNT_ROAM_NOTICE: "Fresh tavern rumours mention {name}!",
     GOV_HEADER_TITLES: {
@@ -1931,6 +1950,11 @@ const STRINGS = {
       "{title} places a bounty on the notorious corsair {name}.",
       "The corsair {name} plagues our sea lanes; sink or capture his vessel.",
       "{title} orders you to hunt down {name} before he slips away."
+    ],
+    MISSION_BLOCKADE_VARIANTS: [
+      "{title} calls for relief; an enemy fleet blockades the harbour.",
+      "Sink or capture blockading warships to break the siege.",
+      "{title} orders you to shatter the enemy naval blockade."
     ],
     LOG_LETTER_NO_ENEMIES: "no enemies now",
     LOG_LETTERS_SCROLL: "PgUp/PgDn:LETTERS",
@@ -6401,6 +6425,9 @@ function loadGame() {
       lastHintDay: Math.max(1, Math.floor(Number(m.lastHintDay) || m.startDay || state.day)),
       nextRoamDay: Math.max(1, Math.floor(Number(m.nextRoamDay) || (state.day + (CONFIG.HUNT_HINT_DAYS || 10)))),
       huntShip,
+      siegePortId: m.siegePortId && PORTS.some((p) => p.id === m.siegePortId) ? m.siegePortId : (mType === "blockade" ? m.toPort : null),
+      kills: Math.max(0, Math.floor(Number(m.kills) || 0)),
+      killsNeeded: Math.max(1, Math.floor(Number(m.killsNeeded) || (CONFIG.BLOCKADE_SHIPS_NEEDED || 2))),
       titleKey: String(m.titleKey || (mType === "cargo" ? "GOV_MISSION_TITLE_CARGO" : "GOV_MISSION_TITLE_COURIER")),
       variant: Math.max(0, Math.floor(Number(m.variant) || 0)),
       routeId: m.routeId ? String(m.routeId) : null,
@@ -7742,6 +7769,13 @@ function resolveSiege(siege, won, liftedByPeace) {
         state.hudNoticeText = t("SIEGE_REWARD_NOTICE").replace("{gold}", String(reward));
         state.hudNoticeUntil = performance.now() + 4200;
       }
+    }
+  }
+  if (state.mission && state.mission.status === "ACTIVE" && state.mission.type === "blockade" && state.mission.siegePortId === siege.portId) {
+    if (liftedByPeace || !won) {
+      completeActiveMission();
+    } else {
+      failActiveMission("MISSION_FAIL_SIEGE_FELL");
     }
   }
 }
@@ -12061,10 +12095,17 @@ function resolveSeaBattle(outcome) {
       if (idx >= 0) state.aiShips[idx] = replacement;
     }
 
-    // Hunt mission completion when target corsair (famous or generated) is defeated
+    // Hunt / Blockade mission completion when target ship defeated
     if (state.mission && state.mission.status === "ACTIVE" && state.mission.type === "hunt" && ref &&
         (ref.huntMissionId === state.mission.id || (state.mission.famousId && ref.famousId === state.mission.famousId))) {
       completeActiveMission();
+    } else if (state.mission && state.mission.status === "ACTIVE" && state.mission.type === "blockade" &&
+        ref && ref.blockade && ref.siegePortId === state.mission.siegePortId) {
+      state.mission.kills = (Number(state.mission.kills) || 0) + 1;
+      const need = Number(state.mission.killsNeeded) || Number(CONFIG.BLOCKADE_SHIPS_NEEDED) || 2;
+      if (state.mission.kills >= need) {
+        completeActiveMission();
+      }
     }
 
     // Prize chart: sometimes the captured ship carries a treasure chart.
@@ -15316,6 +15357,7 @@ function getMissionTitleText(m) {
   if (m.titleKey && STRINGS[state.lang][m.titleKey]) return t(m.titleKey);
   if (m.type === "escort") return t("GOV_MISSION_TITLE_ESCORT");
   if (m.type === "hunt") return t("GOV_MISSION_TITLE_HUNT");
+  if (m.type === "blockade") return t("GOV_MISSION_TITLE_BLOCKADE");
   return m.type === "cargo" ? t("GOV_MISSION_TITLE_CARGO") : t("GOV_MISSION_TITLE_COURIER");
 }
 
@@ -15358,7 +15400,8 @@ function getMissionFlavorText(m) {
     ? "MISSION_RIVER_VARIANTS"
     : (m.type === "escort" ? "MISSION_ESCORT_VARIANTS"
       : (m.type === "hunt" ? "MISSION_HUNT_VARIANTS"
-        : (m.type === "cargo" ? "MISSION_CARGO_VARIANTS" : "MISSION_COURIER_VARIANTS")));
+        : (m.type === "blockade" ? "MISSION_BLOCKADE_VARIANTS"
+          : (m.type === "cargo" ? "MISSION_CARGO_VARIANTS" : "MISSION_COURIER_VARIANTS"))));
   const list = t(arrKey) || [];
   const idx = Math.max(0, Math.floor(Number(m.variant) || 0)) % Math.max(1, list.length);
   const tpl = list[idx] || "{title}: {port}";
@@ -15429,6 +15472,26 @@ function findNearestSeaPortToPoint(wx, wy) {
     if (!p || !isPortActive(p) || isHideoutPort(p) || isInlandRiverPort(p)) continue;
     const km = worldKmBetween(wx, wy, p.x, p.y);
     if (km < bestKm) { bestKm = km; best = p; }
+  }
+  return best;
+}
+
+function findBlockadeTargetForPort(port, issuer) {
+  if (!port || !Array.isArray(state.sieges) || !state.sieges.length) return null;
+  const maxKm = Number(CONFIG.BLOCKADE_MISSION_KM) || 800;
+  let best = null;
+  let bestKm = Infinity;
+  for (let i = 0; i < state.sieges.length; i++) {
+    const s = state.sieges[i];
+    if (!s || s.land || s.defender !== issuer) continue;
+    if ((Number(s.endDay) || 0) <= state.day) continue;
+    const sp = PORTS.find((p) => p.id === s.portId);
+    if (!sp) continue;
+    const km = worldKmBetween(port.x, port.y, sp.x, sp.y);
+    if (km <= maxKm && km < bestKm) {
+      bestKm = km;
+      best = s;
+    }
   }
   return best;
 }
@@ -15748,16 +15811,40 @@ function generatePortMissionOffer(port) {
   let cargoCands = findCandidates("cargo");
   let escortCands = isInlandRiverPort(port) ? [] : findCandidates("escort");
   const huntTarget = findHuntTargetForPort(port, fac);
+  const blockadeSiege = findBlockadeTargetForPort(port, fac);
   const poolTypes = [];
   if (courierCands.length) poolTypes.push("courier");
   if (cargoCands.length) poolTypes.push("cargo");
   if (escortCands.length) poolTypes.push("escort");
   if (huntTarget) poolTypes.push("hunt");
+  if (blockadeSiege) poolTypes.push("blockade");
   let pickType = poolTypes.length ? poolTypes[Math.floor(Math.random() * poolTypes.length)] : "";
   if (port.id === "candia" && state.day <= 5 && !(state.deeds && state.deeds.missionsDone) && courierCands.length) {
     pickType = "courier";
   }
   if (!pickType) return null;
+
+  if (pickType === "blockade" && blockadeSiege) {
+    const deadlineDays = Math.max(1, Math.floor(Number(blockadeSiege.endDay) - state.day));
+    const need = Number(CONFIG.BLOCKADE_SHIPS_NEEDED) || 2;
+    return {
+      id: `m_${port.id}_blockade_${state.day}_${blockadeSiege.portId}`,
+      type: "blockade",
+      issuer: fac,
+      fromPort: port.id,
+      toPort: blockadeSiege.portId,
+      siegePortId: blockadeSiege.portId,
+      killsNeeded: need,
+      estDays: Math.max(3, Math.round(deadlineDays * 0.4)),
+      deadlineDays,
+      reward: { gold: Number(CONFIG.BLOCKADE_GOLD) || 600, rep: Number(CONFIG.BLOCKADE_REP) || 12 },
+      cargo: null,
+      titleKey: "GOV_MISSION_TITLE_BLOCKADE",
+      variant: Math.floor(Math.random() * 3),
+      routeId: null,
+      silverAmbush: false
+    };
+  }
 
   if (pickType === "hunt" && huntTarget) {
     const minD = Number(CONFIG.HUNT_MIN_DAYS) || 60;
@@ -15956,6 +16043,9 @@ function acceptPortMission() {
     lastHintDay: state.day,
     nextRoamDay: state.day + (Number(CONFIG.HUNT_HINT_DAYS) || 10),
     huntShip: null,
+    siegePortId: off.siegePortId || (off.type === "blockade" ? off.toPort : null),
+    kills: 0,
+    killsNeeded: Number(off.killsNeeded) || (Number(CONFIG.BLOCKADE_SHIPS_NEEDED) || 2),
     titleKey: off.titleKey || "",
     variant: off.variant || 0,
     routeId: off.routeId || null,
@@ -15967,6 +16057,11 @@ function acceptPortMission() {
     spawnMissionEscortShip(state.mission);
   } else if (state.mission.type === "hunt") {
     spawnMissionHuntShip(state.mission);
+  } else if (state.mission.type === "blockade") {
+    const sg = getActiveSiege(state.mission.siegePortId);
+    if (sg && typeof spawnBlockadeShipsForSiege === "function") {
+      spawnBlockadeShipsForSiege(sg);
+    }
   }
   markPortKnown(off.lastSeenPort || off.toPort);
   state.governorMsgKey = "";
@@ -21605,10 +21700,17 @@ function drawTerrainGlyphs(c, bounds = null, clipRect = null, fine = true, tileS
                 if (isPointOnLandMask(sx2, sy2) && !isPointNearRiver(sx2, sy2, 6)) {
                   const spr2 = getSprite("g1_scrub", { v: (hash >>> 2) & 3, dry: true, fine: false }, tileScale);
                   blitTileSprite(c, spr2, sx2, sy2, tileScale, 0.85);
-                }
-              }
-            }
-          }
+      }
+    }
+  } else if (m.type === "blockade") {
+    const sg = getActiveSiege(m.siegePortId);
+    if (!sg) {
+      completeActiveMission();
+    } else if (state.day > m.deadlineDay) {
+      failActiveMission("MISSION_FAIL_LATE");
+    }
+  }
+}
         }
         continue;
       }
@@ -41179,7 +41281,9 @@ function drawGovernorScreen() {
       const dlDate = formatWorldDayDate(state.day + mo.deadlineDays, true);
       drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(mo), 252, 5.6, true), 34, 105.6, CPC.FADED_RED, null, 5.6, true);
       drawWrappedText(ctx, getMissionFlavorText(mo), 34, 113.0, 252, 5.7, CPC.INK_BROWN, null, 4.7);
-      const destKey = mo.type === "hunt" ? "GOV_MISSION_LAST_SEEN_LINE" : "GOV_MISSION_DEST_LINE";
+      const destKey = mo.type === "hunt"
+        ? "GOV_MISSION_LAST_SEEN_LINE"
+        : (mo.type === "blockade" ? "GOV_MISSION_BLOCKADE_LINE" : "GOV_MISSION_DEST_LINE");
       const destLine = t(destKey)
         .replace("{port}", destName)
         .replace("{date}", dlDate)
@@ -41196,6 +41300,9 @@ function drawGovernorScreen() {
         rewardLine += "   " + t("GOV_MISSION_TARGET_LINE")
           .replace("{name}", getMissionTargetName(mo))
           .replace("{ship}", getShipTypeName(mo.targetShipType || "galiot"));
+      } else if (mo.type === "blockade") {
+        rewardLine += "   " + t("GOV_MISSION_BLOCKADE_NEED")
+          .replace("{need}", String(mo.killsNeeded || CONFIG.BLOCKADE_SHIPS_NEEDED || 2));
       }
       drawText(ctx, fitTextEllipsis(ctx, rewardLine, 252, 4.9, true), 34, 133.5, CPC.INK_BROWN, null, 4.9, true);
       if (state.governorMsgKey === "GOV_MISSION_NO_SPACE") {
@@ -41546,6 +41653,11 @@ function drawLogScreen() {
           .replace("{name}", getMissionTargetName(m))
           .replace("{port}", hName);
         metaLine += `  ·  ${hTxt}`;
+      } else if (m.type === "blockade") {
+        const bTxt = t("LOG_BLOCKADE_STATUS")
+          .replace("{kills}", String(Number(m.kills) || 0))
+          .replace("{need}", String(Number(m.killsNeeded) || CONFIG.BLOCKADE_SHIPS_NEEDED || 2));
+        metaLine += `  ·  ${bTxt}`;
       }
       drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fSmall - 0.7), 30, missionBoxY + 10.0, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall - 0.7);
       drawUiButton(LOG_ABANDON_RECT.x, LOG_ABANDON_RECT.y, LOG_ABANDON_RECT.w, LOG_ABANDON_RECT.h, abLbl, false, fAb, 3.6);

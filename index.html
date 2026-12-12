@@ -1154,7 +1154,7 @@ const STRINGS = {
     TAVERN_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER:ΕΝΕΡΓΕΙΑ  ESC:ΠΙΣΩ",
     LOG_TITLE: "ΗΜΕΡΟΛΟΓΙΟ ΚΑΠΕΤΑΝΙΟΥ",
     LOG_DAYS_AT_SEA: "ΗΜΕΡΕΣ ΣΤΟ ΠΕΛΑΓΟΣ",
-    LOG_REPUTATION: "ΦΗΜΗ ΣΤΟ ΑΙΓΑΙΟ",
+    LOG_REPUTATION: "ΦΗΜΗ",
     LOG_HOSTILE: "ΕΧΘΡΙΚΗ",
     LOG_FRIENDLY: "ΦΙΛΙΚΗ",
     LOG_LETTER: "ΕΠΙΣΤΟΛΗ ΚΑΤΑΔΡΟΜΗΣ: {nation}",
@@ -1750,7 +1750,7 @@ const STRINGS = {
     TAVERN_HINT: "ARROWS:SELECT  ENTER:ACTION  ESC:BACK",
     LOG_TITLE: "CAPTAIN'S LOG",
     LOG_DAYS_AT_SEA: "DAYS AT SEA",
-    LOG_REPUTATION: "REPUTATION IN THE AEGEAN",
+    LOG_REPUTATION: "REPUTATION",
     LOG_HOSTILE: "HOSTILE",
     LOG_FRIENDLY: "FRIENDLY",
     LOG_LETTER: "LETTER OF MARQUE: {nation}",
@@ -23814,7 +23814,8 @@ function drawPorts() {
     });
 
     if (typeof getActiveSiege === "function" && getActiveSiege(p.id)) {
-      drawSiegeMarker(townS.x, townS.y, fine, now);
+      const westBank = tx < p.x - 0.4 || p.labelSide === "west";
+      drawSiegeMarker(townS.x, townS.y, fine, now, westBank ? -3.0 : (fine ? 8.8 : 9.0), westBank ? 6.8 : 0.6);
     }
   }
 
@@ -23862,7 +23863,7 @@ function drawMiniCrossedSwords(cx, cy, pxUnit, r = 3, haloCol = null) {
   ctx.fillRect(sx + r * pxUnit, sy + r * pxUnit, pxUnit, pxUnit);
 }
 
-function drawSiegeMarker(tx, ty, fine, now) {
+function drawSiegeMarker(tx, ty, fine, now, offX = (fine ? 8.8 : 9.0), offY = 0.6) {
   const s = gfxScale();
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
@@ -23871,8 +23872,8 @@ function drawSiegeMarker(tx, ty, fine, now) {
   const phase = (typeof GFX_ACTIVE_PHASE !== "undefined" && GFX_ACTIVE_PHASE) || "day";
   const pCol = (idx) => (phase === "day" ? PALETTE[idx] : remapPaletteHexForPhase(idx, phase));
   // Camp positioned beside the town flank (~24 px wide in Fine, ~13 px wide in Retro)
-  const cx = snapR(tx + (fine ? 8.8 : 9.0));
-  const cy = snapR(ty + 0.6);
+  const cx = snapR(tx + offX);
+  const cy = snapR(ty + offY);
   const put = (dx, dy, w, h, colIdx) => {
     ctx.fillStyle = pCol(colIdx);
     ctx.fillRect(cx + dx * step, cy + dy * step, w * step, h * step);
@@ -23883,11 +23884,18 @@ function drawSiegeMarker(tx, ty, fine, now) {
   // Darker grey smoke column 2-3x taller than the camp, drifting slowly downwind
   const smX = cx - (fine ? 1 : 0) * step;
   const smY = cy - (fine ? 9 : 5) * step;
-  // Campfire glow at smoke base
-  ctx.fillStyle = PALETTE[194];
-  ctx.fillRect(smX - (fine ? step : 0), smY + step, step * (fine ? 3 : 2), step);
-  ctx.fillStyle = PALETTE[152];
-  ctx.fillRect(smX, smY, step * (fine ? 2 : 1), step);
+  // Campfire glow at smoke base (extra warm lantern hearth at dusk/night)
+  if (phase === "dusk" || phase === "night") {
+    ctx.fillStyle = PALETTE[194];
+    ctx.fillRect(smX - (fine ? 2 : 1) * step, smY, step * (fine ? 5 : 3), step * 2);
+    ctx.fillStyle = PALETTE[152];
+    ctx.fillRect(smX - (fine ? step : 0), smY - step, step * (fine ? 3 : 2), step * 2);
+  } else {
+    ctx.fillStyle = PALETTE[194];
+    ctx.fillRect(smX - (fine ? step : 0), smY + step, step * (fine ? 3 : 2), step);
+    ctx.fillStyle = PALETTE[152];
+    ctx.fillRect(smX, smY, step * (fine ? 2 : 1), step);
+  }
 
   const puffs = fine
     ? [
@@ -32813,7 +32821,7 @@ function drawChartScreen() {
 
   // Small crossed-swords mark on the portolan chart for every active siege
   if (Array.isArray(state.sieges) && state.sieges.length) {
-    const sr = s >= 1 ? 4 : 2;
+    const sr = s >= 1 ? 5 : 3;
     for (let si = 0; si < state.sieges.length; si++) {
       const sg = state.sieges[si];
       if (!sg) continue;

@@ -1304,7 +1304,10 @@ const CONFIG = {
   SNEAK_JAIL_NOPAY_DAYS: 10,
   SNEAK_JAIL_CARGO_SHARE: 0.2,
   SNEAK_JAIL_REP_DELTA: -10,
-  SNEAK_BLOCK_DAYS: 30
+  SNEAK_BLOCK_DAYS: 30,
+  SNEAK_TAVERN_POOL_FRAC: 0.50,
+  SNEAK_TAVERN_LEADER_BONUS: 0.25,
+  SNEAK_TAVERN_COST_MULT: 1.5
 };
 
 // === SECTION: STRINGS ===
@@ -2044,6 +2047,12 @@ const STRINGS = {
     SNEAK_DOORS_CLOSED: "Οι πόρτες έκλεισαν! Ξημερώνει — γύρνα στην ακτή.",
     SNEAK_BTN_OK: "ΣΥΝΕΧΕΙΑ",
     SNEAK_HINT: "ΒΕΛΗ/WASD: ΚΙΝΗΣΗ   SHIFT: ΑΘΟΡΥΒΑ   L: ΓΛΩΣΣΑ",
+    SNEAK_TAVERN_ROGUES: "Λιμανίσιοι αλήτες",
+    SNEAK_TAVERN_HIRE_LINE: "Λιμανίσιοι αλήτες: {avail} (δεξ. {pool})   Κόστος: {cost}",
+    SNEAK_TAVERN_NOTE: "Μόνο λιμανίσιοι αλήτες μπαρκάρουν νύχτα. Χωρίς πίστωση.",
+    SNEAK_TAVERN_LEADER_TAG: " (Ηγέτης: +25%)",
+    SNEAK_TAVERN_NO_ROGUES: "Δεν έμειναν άλλοι αλήτες απόψε.",
+    SNEAK_TAVERN_HINT: "ΑΡ./ΔΕΞ.: ΕΠΙΛΟΓΗ   ENTER: ΕΝΕΡΓΕΙΑ   ESC: ΕΞΟΔΟΣ",
     DIFF_TITLE: "ΕΠΙΛΟΓΗ ΔΥΣΚΟΛΙΑΣ",
     DIFF_PORT_TITLE: "ΑΛΛΑΓΗ ΔΥΣΚΟΛΙΑΣ",
     DIFF_BTN: "ΔΥΣΚΟΛΙΑ",
@@ -2930,6 +2939,12 @@ const STRINGS = {
     SNEAK_DOORS_CLOSED: "The doors are closed! Dawn is breaking — back to the beach.",
     SNEAK_BTN_OK: "CONTINUE",
     SNEAK_HINT: "ARROWS/WASD: MOVE   SHIFT: CREEP   L: LANG",
+    SNEAK_TAVERN_ROGUES: "Dockside rogues",
+    SNEAK_TAVERN_HIRE_LINE: "Dockside rogues: {avail} (pool {pool})   Cost: {cost}",
+    SNEAK_TAVERN_NOTE: "Only dockside rogues ship out at night. No credit.",
+    SNEAK_TAVERN_LEADER_TAG: " (Leader: +25%)",
+    SNEAK_TAVERN_NO_ROGUES: "No dockside rogues left tonight.",
+    SNEAK_TAVERN_HINT: "LEFT/RIGHT: SELECT   ENTER: ACTIVATE   ESC: LEAVE",
     DIFF_TITLE: "CHOOSE DIFFICULTY",
     DIFF_PORT_TITLE: "CHANGE DIFFICULTY",
     DIFF_BTN: "DIFFICULTY",
@@ -23533,7 +23548,7 @@ window.addEventListener("keydown", (e) => {
       return;
     }
     if (state.sneak && state.sneak.modal) {
-      if (isEnter || code === "Space") closeSneakModal();
+      handleSneakModalKey(e, code, isEnter);
       return;
     }
     return;
@@ -42556,8 +42571,7 @@ canvas.addEventListener("click", (e) => {
 
   if (state.screen === "SNEAK") {
     if (state.sneak && state.sneak.modal) {
-      const b = SNEAK_MODAL_BTN_RECT;
-      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) closeSneakModal();
+      handleSneakModalClick(vx, vy, e);
     }
     return;
   }
@@ -66274,7 +66288,7 @@ function updateSneakScene(dt) {
           sc.hoursLeft = Math.max(0, sc.hoursLeft - 1);
           sc.hourTimer = 0;
           sc.doorCooldown = 1.8;
-          sc.modal = { kind: "door", role: d.role };
+          openSneakDoorModal(sc, p, d.role);
           clearHeldKeys();
           playBeep(523, 0.07);
         }
@@ -66347,9 +66361,214 @@ function updateSneakScene(dt) {
   }
 }
 
+const SNEAK_TAVERN_BTN_RECTS = [
+  { x: 102, y: 152, w: 72, h: 15 },
+  { x: 182, y: 152, w: 72, h: 15 }
+];
+
+function getSneakSailorHireCost(port) {
+  return Math.max(1, Math.round(getSailorHireCost(port) * (Number(CONFIG.SNEAK_TAVERN_COST_MULT) || 1.5)));
+}
+
+function openSneakDoorModal(sc, port, role) {
+  const p = resolvePortById(port || (sc && sc.portId));
+  if (role === "tavern") {
+    if (!state.sailorPools) initSailorPools();
+    const pool = p && state.sailorPools ? state.sailorPools[p.id] : null;
+    const poolCount = pool ? Math.max(0, Math.floor(Number(pool.count) || 0)) : 0;
+    const isLeader = Boolean(state.captain && state.captain.specialty === "leader");
+    const baseFrac = Number(CONFIG.SNEAK_TAVERN_POOL_FRAC);
+    const bonusFrac = isLeader ? (Number(CONFIG.SNEAK_TAVERN_LEADER_BONUS) || 0.25) : 0;
+    const frac = Math.max(0, Math.min(1, (Number.isFinite(baseFrac) ? baseFrac : 0.5) + bonusFrac));
+    const hireCap = Math.floor(poolCount * frac);
+    const rumours = generateTavernRumours();
+    sc.modal = {
+      kind: "door",
+      role: "tavern",
+      rumours,
+      poolCount,
+      hireCap,
+      hired: 0,
+      isLeader,
+      btnIdx: 0,
+      msgKey: ""
+    };
+    return;
+  }
+  sc.modal = { kind: "door", role };
+}
+
+function hireSneakRogues() {
+  const sc = state.sneak;
+  const modal = sc && sc.modal;
+  if (!sc || !modal || modal.role !== "tavern") return false;
+  const p = resolvePortById(sc.portId);
+  if (!p) return false;
+  const maxCrew = getPlayerMaxCrew();
+  if (state.crew >= maxCrew) {
+    modal.msgKey = "CREW_FULL";
+    playBeep(440, 0.05);
+    return false;
+  }
+  if (!state.sailorPools) initSailorPools();
+  const pool = state.sailorPools[p.id];
+  const poolAvail = pool ? Math.max(0, Math.floor(Number(pool.count) || 0)) : 0;
+  const capLeft = Math.max(0, (modal.hireCap || 0) - (modal.hired || 0));
+  const avail = Math.min(poolAvail, capLeft);
+  if (avail <= 0) {
+    modal.msgKey = poolAvail <= 0 ? "TAVERN_NO_SAILORS" : "SNEAK_TAVERN_NO_ROGUES";
+    playArcadeSound("warning");
+    return false;
+  }
+  const cost = getSneakSailorHireCost(p);
+  const batch = state.crew < CONFIG.MIN_CREW_TO_FIGHT ? CONFIG.MIN_CREW_TO_FIGHT - state.crew : 5;
+  const affordable = Math.floor(state.gold / cost);
+  if (affordable <= 0) {
+    modal.msgKey = "ERR_NO_GOLD";
+    playArcadeSound("warning");
+    return false;
+  }
+  const toHire = Math.min(maxCrew - state.crew, batch, affordable, avail);
+  if (toHire <= 0) {
+    modal.msgKey = "ERR_NO_GOLD";
+    playArcadeSound("warning");
+    return false;
+  }
+  const spent = toHire * cost;
+  state.gold -= spent;
+  state.crew += toHire;
+  if (pool) pool.count -= toHire;
+  modal.hired = (modal.hired || 0) + toHire;
+  modal.msgKey = "SAILORS_HIRED";
+  addGoldFloat(-spent, 118, 42);
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  playArcadeSound("buy");
+  return true;
+}
+
+function handleSneakModalKey(e, code, isEnter) {
+  const sc = state.sneak;
+  if (!sc || !sc.modal) return;
+  const m = sc.modal;
+  if (m.kind === "door" && m.role === "tavern") {
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW" ||
+        code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      m.btnIdx = ((m.btnIdx || 0) + 1) % 2;
+      playBeep(480, 0.04);
+    } else if (code === "Escape") {
+      closeSneakModal();
+    } else if (isEnter || code === "Space") {
+      if ((m.btnIdx || 0) === 0) hireSneakRogues();
+      else closeSneakModal();
+    }
+    return;
+  }
+  if (isEnter || code === "Space" || (m.kind === "door" && code === "Escape")) {
+    closeSneakModal();
+  }
+}
+
+function handleSneakModalClick(vx, vy, e) {
+  const sc = state.sneak;
+  if (!sc || !sc.modal) return;
+  const m = sc.modal;
+  if (m.kind === "door" && m.role === "tavern") {
+    for (let i = 0; i < SNEAK_TAVERN_BTN_RECTS.length; i++) {
+      const b = SNEAK_TAVERN_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        m.btnIdx = i;
+        if (i === 0) hireSneakRogues();
+        else closeSneakModal();
+        return;
+      }
+    }
+    return;
+  }
+  const b = SNEAK_MODAL_BTN_RECT;
+  if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) closeSneakModal();
+}
+
+function drawSneakTavernModal(sc, modal) {
+  const p = resolvePortById(sc.portId) || getPlayerHomePort();
+  const hs = getHudScale();
+  const fTitle = getHudFontSize(15.5, hs);
+  const fBody = getHudFontSize(10.4, hs);
+  const fSmall = getHudFontSize(9.2, hs);
+  const pool = state.sailorPools && p ? state.sailorPools[p.id] : null;
+  const poolAvail = pool ? Math.max(0, Math.floor(Number(pool.count) || 0)) : 0;
+  const capLeft = Math.max(0, (modal.hireCap || 0) - (modal.hired || 0));
+  const avail = Math.min(poolAvail, capLeft);
+  const cost = getSneakSailorHireCost(p);
+
+  const px = 18, py = 16, pw = 284, ph = 158;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const tFlagW = 42 / VIEW_SCALE;
+  const tFlagH = 28 / VIEW_SCALE;
+  const tFlagX = px + pw - 10 - tFlagW;
+  const tFlagY = py + 5.0;
+  drawGoldFlagFrame(tFlagX, tFlagY, tFlagW, tFlagH);
+  drawPeriodFlag(tFlagX, tFlagY, { port: p, w: 42, h: 28, border: false, outline: false });
+
+  const titleRaw = `${t("TAVERN_TITLE")} — ${getPortDisplayName(p, false)}`;
+  drawText(ctx, fitTextEllipsis(ctx, titleRaw, tFlagX - (px + 12), fTitle, true), px + 10, py + 5.2, CPC.FADED_RED, null, fTitle, true);
+  drawHeadingRule(px + 10, py + 17.0, pw - 20, CPC.SEPIA);
+
+  drawRoundedPanel(23, 36, 50, 58.5, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+  const talkSig = `SNEAK_TAV|${p.id}|${modal.msgKey || ""}|${modal.hired || 0}`;
+  drawScreenPortrait("tavern_keeper", p, 25.8, 38.5, talkSig);
+
+  const colX = 79, colW = 212;
+  drawRoundedPanel(75, 36, 220, 96, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+
+  drawUiIcon("coin", colX + 2.2, 41.2, 0.80);
+  const statusStr = `${t("GOLD")} ${state.gold}   ${t("CREW")} ${state.crew}/${getPlayerMaxCrew()}`;
+  drawText(ctx, fitTextEllipsis(ctx, statusStr, colW - 8, fBody), colX + 6.4, 38.5, CPC.INK_BROWN, null, fBody);
+
+  drawUiIcon("crew", colX + 2.2, 49.4, 0.80);
+  const hireStr = t("SNEAK_TAVERN_HIRE_LINE")
+    .replace("{avail}", String(avail))
+    .replace("{pool}", String(modal.poolCount || 0))
+    .replace("{cost}", String(cost));
+  drawText(ctx, fitTextEllipsis(ctx, hireStr, colW - 8, fBody, true), colX + 6.4, 46.7, CPC.INK_BROWN, null, fBody, true);
+
+  let noteStr = t("SNEAK_TAVERN_NOTE");
+  if (modal.isLeader) noteStr += t("SNEAK_TAVERN_LEADER_TAG");
+  const noteEnd = drawWrappedText(ctx, noteStr, colX, 55.2, colW - 4, 6.4, modal.isLeader ? CPC.SEPIA : CPC.FADED_RED, null, fSmall);
+
+  const rumRuleY = Math.max(69.5, noteEnd + 1.8);
+  drawHeadingRule(colX, rumRuleY, colW - 4, CPC.SEPIA);
+  drawText(ctx, t("RUMOURS_TITLE"), colX, rumRuleY + 2.2, CPC.FADED_RED, null, getHudFontSize(11.0, hs), true);
+
+  let ry = rumRuleY + 9.4;
+  const rumours = modal.rumours || [];
+  for (let i = 0; i < rumours.length && ry < 126; i++) {
+    drawUiIcon("fleuronR", colX + 2.0, ry + 2.5, 0.74);
+    ry = drawWrappedText(ctx, rumours[i], colX + 6.0, ry, colW - 10, 6.4, CPC.INK_BROWN, null, fSmall) + 1.8;
+  }
+
+  if (modal.msgKey) {
+    const mCol = modal.msgKey === "SAILORS_HIRED" ? PALETTE[84] : CPC.FADED_RED;
+    drawText(ctx, fitTextEllipsis(ctx, t(modal.msgKey), pw - 20, fSmall, true), px + 10, 134.5, mCol, null, fSmall, true);
+  } else {
+    drawText(ctx, fitTextEllipsis(ctx, t("SNEAK_TAVERN_HINT"), pw - 20, fSmall), px + 10, 134.5, CPC.SEPIA, null, fSmall);
+  }
+  drawHeadingRule(px + 10, 144.0, pw - 20, CPC.SEPIA);
+
+  const labels = [t("BTN_HIRE"), t("SNEAK_BTN_OK")];
+  for (let i = 0; i < SNEAK_TAVERN_BTN_RECTS.length; i++) {
+    const b = SNEAK_TAVERN_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], (modal.btnIdx || 0) === i, 5.2, 3.8);
+  }
+}
+
 function drawSneakModal() {
   const sc = state.sneak;
   if (!sc || !sc.modal) return;
+  if (sc.modal.kind === "door" && sc.modal.role === "tavern") {
+    drawSneakTavernModal(sc, sc.modal);
+    return;
+  }
   const px = 54, py = 54, pw = 212, ph = 88;
   drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
   let titleStr = "";

@@ -1053,7 +1053,21 @@ const CONFIG = {
   ASSAULT_DUEL_WIN_LOSS_MIN: 0.10,
   ASSAULT_DUEL_WIN_LOSS_MAX: 0.18,
   ASSAULT_LOSE_LOSS_MIN: 0.25,
-  ASSAULT_LOSE_LOSS_MAX: 0.40
+  ASSAULT_LOSE_LOSS_MAX: 0.40,
+  SACK_GOLD_PER_POP: 40,
+  SACK_MIN_GOLD: 150,
+  SACK_STOCK_SHARE: 0.3,
+  SACK_POP_DROP_MIN: 0.10,
+  SACK_POP_DROP_MAX: 0.20,
+  SACK_RECOVERY_YEARS: 10,
+  SACK_REP_LOSS: 40,
+  SACK_ALLY_REP_LOSS: 15,
+  SACK_BAN_YEARS: 5,
+  CAPTURE_REP_GAIN: 30,
+  CAPTURE_REP_LOSS: 35,
+  CAPTURE_RANK_POINTS: 12,
+  PLAYER_CAPTURE_RETAKE_YEARS: 2,
+  PLAYER_CAPTURE_SIEGE_MULT: 2
 };
 
 // === SECTION: STRINGS ===
@@ -1568,6 +1582,8 @@ const STRINGS = {
       EV_SIEGE_FALL_PLURAL: "Άλωση! {port} - Νέοι κυρίαρχοι: {nom}",
       EV_SIEGE_LIFT: "Λύση πολιορκίας: {port}.",
       EV_SIEGE_REWARD: "Αμοιβή πολιορκίας ({port}): +{gold} χρ.",
+      EV_SACK: "Λεηλασία! {port}: ο καπετάνιος {captain} λεηλάτησε την πόλη",
+      EV_PLAYER_CAPTURE: "Άλωση! {port}: ο καπετάνιος {captain} την πήρε για {faction}",
       POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
       POP_VENICE_PLAGUE: "Πανούκλα στη Βενετία",
       POP_SEVILLE_PLAGUE: "Μεγάλη πανούκλα στη Σεβίλλη",
@@ -1672,6 +1688,19 @@ const STRINGS = {
     ASSAULT_DUEL_LOST_NOTICE: "Ήττα στη μονομαχία ({port}): -{loss} πλήρωμα, υποχώρηση στο πλοίο.",
     DUEL_COMMANDER_TITLE: "ΜΟΝΟΜΑΧΙΑ ΣΤΟ ΤΕΙΧΟΣ",
     DUEL_COMMANDER: "ΔΙΟΙΚΗΤΗΣ ΤΗΣ ΠΟΛΗΣ",
+    ASSAULT_RESULT_TITLE: "Η ΠΟΛΗ ΠΑΡΑΔΟΘΗΚΕ",
+    ASSAULT_BTN_SACK: "ΛΕΗΛΑΣΙΑ",
+    ASSAULT_BTN_CAPTURE: "ΚΑΤΑΛΗΨΗ",
+    ASSAULT_BTN_LEAVE: "ΑΠΟΧΩΡΗΣΗ",
+    ASSAULT_RESULT_CREW_LOST: "Απώλειες πληρώματος: -{loss} (έμειναν {crew})",
+    ASSAULT_RESULT_DUEL_WON: "Νίκησες τον διοικητή στη μονομαχία!",
+    ASSAULT_RESULT_SACK_PREVIEW: "Λεηλασία: ~{gold} χρ., {share}% αποθεμάτων, απαγόρευση {years} έτη",
+    ASSAULT_RESULT_CAP_FOR: "Κατάληψη για {faction}",
+    ASSAULT_CAP_LOCKED_REASON: "Αδύνατη κατάληψη μεγάλης πόλης ή πρωτεύουσας.",
+    ASSAULT_CAP_NO_LETTER_REASON: "Απαιτεί επιστολή καταδρομής σε πόλεμο με τον κυρίαρχο.",
+    PORT_BANNED: "{port}: οι πύλες είναι κλειστές για σένα",
+    ASSAULT_SACK_DONE: "{port}: λεηλασία +{gold} χρ.{goods}!",
+    ASSAULT_CAPTURE_DONE: "{port}: καταλήφθηκε για {faction} (+{rep} φήμη)!",
     ASSAULT_LANDING_7F2: "Η απόβαση έρχεται στο 7F-2.",
     ASSAULT_LANDING_CLOSE: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
     FORTRESS_HUD: "ΦΡΟΥΡΙΟ",
@@ -2317,6 +2346,8 @@ const STRINGS = {
       EV_SIEGE_FALL: "{port} falls to {attacker}!",
       EV_SIEGE_LIFT: "Siege lifted: {port}.",
       EV_SIEGE_REWARD: "Siege reward ({port}): +{gold} gold.",
+      EV_SACK: "{port} sacked by captain {captain}!",
+      EV_PLAYER_CAPTURE: "{port} taken by captain {captain} for {factionEn}!",
       POP_VALENCIA_MORISCOS: "The Moriscos expelled from Valencia",
       POP_VENICE_PLAGUE: "Plague in Venice",
       POP_SEVILLE_PLAGUE: "Great plague in Seville",
@@ -2421,6 +2452,19 @@ const STRINGS = {
     ASSAULT_DUEL_LOST_NOTICE: "Defeated in duel ({port}): -{loss} crew, fell back to ship.",
     DUEL_COMMANDER_TITLE: "RAMPART DUEL",
     DUEL_COMMANDER: "TOWN COMMANDER",
+    ASSAULT_RESULT_TITLE: "THE TOWN HAS FALLEN",
+    ASSAULT_BTN_SACK: "SACK",
+    ASSAULT_BTN_CAPTURE: "CAPTURE",
+    ASSAULT_BTN_LEAVE: "LEAVE",
+    ASSAULT_RESULT_CREW_LOST: "Crew losses: -{loss} ({crew} left)",
+    ASSAULT_RESULT_DUEL_WON: "You defeated the town commander in a duel!",
+    ASSAULT_RESULT_SACK_PREVIEW: "Sack: ~{gold} gold, {share}% market stock, {years}-year ban",
+    ASSAULT_RESULT_CAP_FOR: "Capture for {faction}",
+    ASSAULT_CAP_LOCKED_REASON: "Great city or capital cannot be captured.",
+    ASSAULT_CAP_NO_LETTER_REASON: "Requires a letter of marque at war with the owner.",
+    PORT_BANNED: "{port}: the gates are closed to you",
+    ASSAULT_SACK_DONE: "{port}: sacked +{gold} gold{goods}!",
+    ASSAULT_CAPTURE_DONE: "{port}: captured for {faction} (+{rep} rep)!",
     ASSAULT_LANDING_7F2: "Landing comes in 7F-2.",
     ASSAULT_LANDING_CLOSE: "ENTER / SPACE: CONTINUE",
     FORTRESS_HUD: "FORTRESS",
@@ -2563,36 +2607,74 @@ const STRINGS = {
 // === SECTION: DATA ===
 // 29 game factions in the 1600 prototype. Flag colours are existing PALETTE slots.
 const FACTIONS = {
-  venice:    { id: "venice",    name: { el: "ΒΕΝΕΤΙΑ",                en: "VENICE" },                nomEl: "η Βενετία",               plural: false, nameEn: "Venice",                artEn: false, color: CPC.BRIGHT_CYAN, initialRelation: 60 },
-  ottoman:   { id: "ottoman",   name: { el: "ΟΘΩΜΑΝΟΙ",               en: "OTTOMAN EMPIRE" },        nomEl: "οι Οθωμανοί",             plural: true,  nameEn: "Ottoman Empire",        artEn: true,  color: CPC.BRIGHT_RED,  initialRelation: -40 },
-  crimea:    { id: "crimea",    name: { el: "ΧΑΝΑΤΟ ΤΗΣ ΚΡΙΜΑΙΑΣ",   en: "CRIMEAN KHANATE" },       nomEl: "το Χανάτο της Κριμαίας",  plural: false, nameEn: "Crimean Khanate",       artEn: true,  color: PALETTE[167],    initialRelation: 0, overlord: "ottoman" },
-  wallachia: { id: "wallachia", name: { el: "ΒΛΑΧΙΑ-ΜΟΛΔΑΒΙΑ",       en: "WALLACHIA-MOLDAVIA" },    nomEl: "η Βλαχία",                plural: false, nameEn: "Wallachia-Moldavia",    artEn: false, color: PALETTE[165],    initialRelation: 0, overlord: "ottoman" },
-  barbary:   { id: "barbary",   name: { el: "ΒΑΡΒΑΡΕΣΚΕΣ ΠΟΛΙΤΕΙΕΣ", en: "BARBARY REGENCIES" },     nomEl: "οι Βαρβαρέσκες Πολιτείες", plural: true, nameEn: "Barbary States",        artEn: true,  color: PALETTE[161],    initialRelation: 0 },
-  morocco:   { id: "morocco",   name: { el: "ΜΑΡΟΚΟ",                 en: "MOROCCO" },               nomEl: "το Μαρόκο",               plural: false, nameEn: "Morocco",               artEn: false, color: PALETTE[166],    initialRelation: 0 },
-  spain:     { id: "spain",     name: { el: "ΙΣΠΑΝΙΑ",                en: "SPAIN" },                 nomEl: "η Ισπανία",               plural: false, nameEn: "Spain",                 artEn: false, color: PALETTE[152],    initialRelation: 0 },
-  france:    { id: "france",    name: { el: "ΓΑΛΛΙΑ",                 en: "FRANCE" },                nomEl: "η Γαλλία",                plural: false, nameEn: "France",                artEn: false, color: CPC.BLUE,        initialRelation: 0 },
-  england:   { id: "england",   name: { el: "ΑΓΓΛΙΑ",                 en: "ENGLAND" },               nomEl: "η Αγγλία",                plural: false, nameEn: "England",               artEn: false, color: PALETTE[162],    initialRelation: 0 },
-  scotland:  { id: "scotland",  name: { el: "ΣΚΩΤΙΑ",                 en: "SCOTLAND" },              nomEl: "η Σκωτία",                plural: false, nameEn: "Scotland",              artEn: false, color: PALETTE[170],    initialRelation: 0 },
-  dutch:     { id: "dutch",     name: { el: "ΟΛΛΑΝΔΙΚΗ ΔΗΜΟΚΡΑΤΙΑ",  en: "DUTCH REPUBLIC" },        nomEl: "οι Ολλανδοί",             plural: true,  nameEn: "Dutch",                 artEn: true,  color: PALETTE[194],    initialRelation: 0 },
-  hre:       { id: "hre",       name: { el: "ΑΓΙΑ ΡΩΜΑΪΚΗ ΑΥΤΟΚΡΑΤΟΡΙΑ", en: "HOLY ROMAN EMPIRE" },  nomEl: "οι Αψβούργοι",            plural: true,  nameEn: "Holy Roman Empire",     artEn: true,  color: PALETTE[151],    initialRelation: 0 },
-  hansa:     { id: "hansa",     name: { el: "ΧΑΝΣΕΑΤΙΚΗ ΕΝΩΣΗ",       en: "HANSEATIC LEAGUE" },      nomEl: "η Χάνσα",                 plural: false, nameEn: "Hanseatic League",      artEn: true,  color: PALETTE[160],    initialRelation: 0 },
-  denmark:   { id: "denmark",   name: { el: "ΔΑΝΙΑ-ΝΟΡΒΗΓΙΑ",        en: "DENMARK-NORWAY" },        nomEl: "η Δανία",                 plural: false, nameEn: "Denmark-Norway",        artEn: false, color: PALETTE[164],    initialRelation: 0 },
-  sweden:    { id: "sweden",    name: { el: "ΣΟΥΗΔΙΑ",                en: "SWEDEN" },                nomEl: "η Σουηδία",               plural: false, nameEn: "Sweden",                artEn: false, color: PALETTE[172],    initialRelation: 0 },
-  poland:    { id: "poland",    name: { el: "ΠΟΛΩΝΙΑ-ΛΙΘΟΥΑΝΙΑ",     en: "POLAND-LITHUANIA" },      nomEl: "η Πολωνία",               plural: false, nameEn: "Poland-Lithuania",      artEn: false, color: PALETTE[163],    initialRelation: 0 },
-  prussia:   { id: "prussia",   name: { el: "ΔΟΥΚΑΤΟ ΤΗΣ ΠΡΟΥΣΙΑΣ",  en: "DUCHY OF PRUSSIA" },      nomEl: "το Δουκάτο της Προυσίας", plural: false, nameEn: "Duchy of Prussia",      artEn: true,  color: PALETTE[218],    initialRelation: 0, overlord: "poland" },
-  genoa:     { id: "genoa",     name: { el: "ΓΕΝΟΒΑ",                 en: "GENOA" },                 nomEl: "η Γένοβα",                plural: false, nameEn: "Genoa",                 artEn: false, color: PALETTE[173],    initialRelation: 0 },
-  savoy:     { id: "savoy",     name: { el: "ΣΑΒΟΪΑ",                 en: "SAVOY" },                 nomEl: "η Σαβοΐα",                plural: false, nameEn: "Savoy",                 artEn: false, color: PALETTE[168],    initialRelation: 0 },
-  tuscany:   { id: "tuscany",   name: { el: "ΤΟΣΚΑΝΗ",                en: "TUSCANY" },               nomEl: "η Τοσκάνη",               plural: false, nameEn: "Tuscany",               artEn: false, color: PALETTE[155],    initialRelation: 0 },
-  papal:     { id: "papal",     name: { el: "ΠΑΠΙΚΟ ΚΡΑΤΟΣ",          en: "PAPAL STATES" },          nomEl: "το Παπικό Κράτος",        plural: false, nameEn: "Papal States",          artEn: true,  color: PALETTE[159],    initialRelation: 0 },
-  italian_duchies: { id: "italian_duchies", name: { el: "ΙΤΑΛΙΚΑ ΔΟΥΚΑΤΑ", en: "ITALIAN DUCHIES" }, nomEl: "τα Ιταλικά Δουκάτα",   plural: true,  nameEn: "Italian Duchies",       artEn: true,  color: PALETTE[171],    initialRelation: 0 },
-  ragusa:    { id: "ragusa",    name: { el: "ΡΑΓΟΥΖΑ",                en: "RAGUSA" },                nomEl: "η Ραγούζα",               plural: false, nameEn: "Ragusa",                artEn: false, color: PALETTE[174],    initialRelation: 0 },
-  malta:     { id: "malta",     name: { el: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ",         en: "KNIGHTS OF MALTA" },      nomEl: "οι Ιππότες της Μάλτας",   plural: true,  nameEn: "Knights of Malta",      artEn: true,  color: CPC.WHITE,       initialRelation: 20 },
-  maniots:   { id: "maniots",   name: { el: "ΜΑΝΙΑΤΕΣ",               en: "MANIOTS" },               nomEl: "οι Μανιάτες",             plural: true,  nameEn: "Maniots",               artEn: true,  color: CPC.ORANGE,      initialRelation: 25 },
-  corsairs:  { id: "corsairs",  name: { el: "ΚΟΥΡΣΑΡΟΙ",              en: "CORSAIRS" },              nomEl: "οι Κουρσάροι",            plural: true,  nameEn: "Corsairs",              artEn: true,  color: CPC.MAGENTA,     initialRelation: -30 },
-  georgia:   { id: "georgia",   name: { el: "ΓΕΩΡΓΙΑΝΑ ΠΡΙΓΚΙΠΑΤΑ",  en: "GEORGIAN PRINCIPALITIES" }, nomEl: "τα Γεωργιανά Πριγκιπάτα", plural: true, nameEn: "Georgian Principalities", artEn: true, color: PALETTE[158], initialRelation: 0 },
-  cossacks:  { id: "cossacks",  name: { el: "ΚΟΖΑΚΟΙ",                en: "COSSACKS" },              nomEl: "οι Κοζάκοι",              plural: true,  nameEn: "Cossacks",              artEn: true,  color: PALETTE[181],    initialRelation: 0 },
-  swiss:     { id: "swiss",     name: { el: "ΕΛΒΕΤΙΚΗ ΣΥΝΟΜΟΣΠΟΝΔΙΑ", en: "SWISS CONFEDERACY" },     nomEl: "η Ελβετική Συνομοσπονδία", plural: false, nameEn: "Swiss Confederacy",    artEn: true,  color: PALETTE[196],    initialRelation: 0 }
+  venice:    { id: "venice",    name: { el: "ΒΕΝΕΤΙΑ",                en: "VENICE" },                nomEl: "η Βενετία",               accEl: "τη Βενετία",               plural: false, nameEn: "Venice",                artEn: false, color: CPC.BRIGHT_CYAN, initialRelation: 60 },
+  ottoman:   { id: "ottoman",   name: { el: "ΟΘΩΜΑΝΟΙ",               en: "OTTOMAN EMPIRE" },        nomEl: "οι Οθωμανοί",             accEl: "τους Οθωμανούς",           plural: true,  nameEn: "Ottoman Empire",        artEn: true,  color: CPC.BRIGHT_RED,  initialRelation: -40 },
+  crimea:    { id: "crimea",    name: { el: "ΧΑΝΑΤΟ ΤΗΣ ΚΡΙΜΑΙΑΣ",   en: "CRIMEAN KHANATE" },       nomEl: "το Χανάτο της Κριμαίας",  accEl: "το Χανάτο της Κριμαίας",   plural: false, nameEn: "Crimean Khanate",       artEn: true,  color: PALETTE[167],    initialRelation: 0, overlord: "ottoman" },
+  wallachia: { id: "wallachia", name: { el: "ΒΛΑΧΙΑ-ΜΟΛΔΑΒΙΑ",       en: "WALLACHIA-MOLDAVIA" },    nomEl: "η Βλαχία",                accEl: "τη Βλαχία",                plural: false, nameEn: "Wallachia-Moldavia",    artEn: false, color: PALETTE[165],    initialRelation: 0, overlord: "ottoman" },
+  barbary:   { id: "barbary",   name: { el: "ΒΑΡΒΑΡΕΣΚΕΣ ΠΟΛΙΤΕΙΕΣ", en: "BARBARY REGENCIES" },     nomEl: "οι Βαρβαρέσκες Πολιτείες", accEl: "τις Βαρβαρέσκες Πολιτείες", plural: true, nameEn: "Barbary States",        artEn: true,  color: PALETTE[161],    initialRelation: 0 },
+  morocco:   { id: "morocco",   name: { el: "ΜΑΡΟΚΟ",                 en: "MOROCCO" },               nomEl: "το Μαρόκο",               accEl: "το Μαρόκο",                plural: false, nameEn: "Morocco",               artEn: false, color: PALETTE[166],    initialRelation: 0 },
+  spain:     { id: "spain",     name: { el: "ΙΣΠΑΝΙΑ",                en: "SPAIN" },                 nomEl: "η Ισπανία",               accEl: "την Ισπανία",              plural: false, nameEn: "Spain",                 artEn: false, color: PALETTE[152],    initialRelation: 0 },
+  france:    { id: "france",    name: { el: "ΓΑΛΛΙΑ",                 en: "FRANCE" },                nomEl: "η Γαλλία",                accEl: "τη Γαλλία",                plural: false, nameEn: "France",                artEn: false, color: CPC.BLUE,        initialRelation: 0 },
+  england:   { id: "england",   name: { el: "ΑΓΓΛΙΑ",                 en: "ENGLAND" },               nomEl: "η Αγγλία",                accEl: "την Αγγλία",               plural: false, nameEn: "England",               artEn: false, color: PALETTE[162],    initialRelation: 0 },
+  scotland:  { id: "scotland",  name: { el: "ΣΚΩΤΙΑ",                 en: "SCOTLAND" },              nomEl: "η Σκωτία",                accEl: "τη Σκωτία",                plural: false, nameEn: "Scotland",              artEn: false, color: PALETTE[170],    initialRelation: 0 },
+  dutch:     { id: "dutch",     name: { el: "ΟΛΛΑΝΔΙΚΗ ΔΗΜΟΚΡΑΤΙΑ",  en: "DUTCH REPUBLIC" },        nomEl: "οι Ολλανδοί",             accEl: "τους Ολλανδούς",           plural: true,  nameEn: "Dutch",                 artEn: true,  color: PALETTE[194],    initialRelation: 0 },
+  hre:       { id: "hre",       name: { el: "ΑΓΙΑ ΡΩΜΑΪΚΗ ΑΥΤΟΚΡΑΤΟΡΙΑ", en: "HOLY ROMAN EMPIRE" },  nomEl: "οι Αψβούργοι",            accEl: "τους Αψβούργους",          plural: true,  nameEn: "Holy Roman Empire",     artEn: true,  color: PALETTE[151],    initialRelation: 0 },
+  hansa:     { id: "hansa",     name: { el: "ΧΑΝΣΕΑΤΙΚΗ ΕΝΩΣΗ",       en: "HANSEATIC LEAGUE" },      nomEl: "η Χάνσα",                 accEl: "τη Χάνσα",                 plural: false, nameEn: "Hanseatic League",      artEn: true,  color: PALETTE[160],    initialRelation: 0 },
+  denmark:   { id: "denmark",   name: { el: "ΔΑΝΙΑ-ΝΟΡΒΗΓΙΑ",        en: "DENMARK-NORWAY" },        nomEl: "η Δανία",                 accEl: "τη Δανία",                 plural: false, nameEn: "Denmark-Norway",        artEn: false, color: PALETTE[164],    initialRelation: 0 },
+  sweden:    { id: "sweden",    name: { el: "ΣΟΥΗΔΙΑ",                en: "SWEDEN" },                nomEl: "η Σουηδία",               accEl: "τη Σουηδία",               plural: false, nameEn: "Sweden",                artEn: false, color: PALETTE[172],    initialRelation: 0 },
+  poland:    { id: "poland",    name: { el: "ΠΟΛΩΝΙΑ-ΛΙΘΟΥΑΝΙΑ",     en: "POLAND-LITHUANIA" },      nomEl: "η Πολωνία",               accEl: "την Πολωνία",              plural: false, nameEn: "Poland-Lithuania",      artEn: false, color: PALETTE[163],    initialRelation: 0 },
+  prussia:   { id: "prussia",   name: { el: "ΔΟΥΚΑΤΟ ΤΗΣ ΠΡΟΥΣΙΑΣ",  en: "DUCHY OF PRUSSIA" },      nomEl: "το Δουκάτο της Προυσίας", accEl: "το Δουκάτο της Προυσίας",  plural: false, nameEn: "Duchy of Prussia",      artEn: true,  color: PALETTE[218],    initialRelation: 0, overlord: "poland" },
+  genoa:     { id: "genoa",     name: { el: "ΓΕΝΟΒΑ",                 en: "GENOA" },                 nomEl: "η Γένοβα",                accEl: "τη Γένοβα",                plural: false, nameEn: "Genoa",                 artEn: false, color: PALETTE[173],    initialRelation: 0 },
+  savoy:     { id: "savoy",     name: { el: "ΣΑΒΟΪΑ",                 en: "SAVOY" },                 nomEl: "η Σαβοΐα",                accEl: "τη Σαβοΐα",                plural: false, nameEn: "Savoy",                 artEn: false, color: PALETTE[168],    initialRelation: 0 },
+  tuscany:   { id: "tuscany",   name: { el: "ΤΟΣΚΑΝΗ",                en: "TUSCANY" },               nomEl: "η Τοσκάνη",               accEl: "την Τοσκάνη",              plural: false, nameEn: "Tuscany",               artEn: false, color: PALETTE[155],    initialRelation: 0 },
+  papal:     { id: "papal",     name: { el: "ΠΑΠΙΚΟ ΚΡΑΤΟΣ",          en: "PAPAL STATES" },          nomEl: "το Παπικό Κράτος",        accEl: "το Παπικό Κράτος",         plural: false, nameEn: "Papal States",          artEn: true,  color: PALETTE[159],    initialRelation: 0 },
+  italian_duchies: { id: "italian_duchies", name: { el: "ΙΤΑΛΙΚΑ ΔΟΥΚΑΤΑ", en: "ITALIAN DUCHIES" }, nomEl: "τα Ιταλικά Δουκάτα",   accEl: "τα Ιταλικά Δουκάτα",       plural: true,  nameEn: "Italian Duchies",       artEn: true,  color: PALETTE[171],    initialRelation: 0 },
+  ragusa:    { id: "ragusa",    name: { el: "ΡΑΓΟΥΖΑ",                en: "RAGUSA" },                nomEl: "η Ραγούζα",               accEl: "τη Ραγούζα",               plural: false, nameEn: "Ragusa",                artEn: false, color: PALETTE[174],    initialRelation: 0 },
+  malta:     { id: "malta",     name: { el: "ΙΠΠΟΤΕΣ ΜΑΛΤΑΣ",         en: "KNIGHTS OF MALTA" },      nomEl: "οι Ιππότες της Μάλτας",   accEl: "τους Ιππότες της Μάλτας",  plural: true,  nameEn: "Knights of Malta",      artEn: true,  color: CPC.WHITE,       initialRelation: 20 },
+  maniots:   { id: "maniots",   name: { el: "ΜΑΝΙΑΤΕΣ",               en: "MANIOTS" },               nomEl: "οι Μανιάτες",             accEl: "τους Μανιάτες",            plural: true,  nameEn: "Maniots",               artEn: true,  color: CPC.ORANGE,      initialRelation: 25 },
+  corsairs:  { id: "corsairs",  name: { el: "ΚΟΥΡΣΑΡΟΙ",              en: "CORSAIRS" },              nomEl: "οι Κουρσάροι",            accEl: "τους Κουρσάρους",          plural: true,  nameEn: "Corsairs",              artEn: true,  color: CPC.MAGENTA,     initialRelation: -30 },
+  georgia:   { id: "georgia",   name: { el: "ΓΕΩΡΓΙΑΝΑ ΠΡΙΓΚΙΠΑΤΑ",  en: "GEORGIAN PRINCIPALITIES" }, nomEl: "τα Γεωργιανά Πριγκιπάτα", accEl: "τα Γεωργιανά Πριγκιπάτα", plural: true, nameEn: "Georgian Principalities", artEn: true, color: PALETTE[158], initialRelation: 0 },
+  cossacks:  { id: "cossacks",  name: { el: "ΚΟΖΑΚΟΙ",                en: "COSSACKS" },              nomEl: "οι Κοζάκοι",              accEl: "τους Κοζάκους",            plural: true,  nameEn: "Cossacks",              artEn: true,  color: PALETTE[181],    initialRelation: 0 },
+  swiss:     { id: "swiss",     name: { el: "ΕΛΒΕΤΙΚΗ ΣΥΝΟΜΟΣΠΟΝΔΙΑ", en: "SWISS CONFEDERACY" },     nomEl: "η Ελβετική Συνομοσπονδία", accEl: "την Ελβετική Συνομοσπονδία", plural: false, nameEn: "Swiss Confederacy",  artEn: true,  color: PALETTE[196],    initialRelation: 0 }
 };
+
+function getFactionAccEl(id) {
+  const fac = FACTIONS[id] || (OWNER_TO_FACTION[id] && FACTIONS[OWNER_TO_FACTION[id]]) || null;
+  if (fac && fac.accEl) return fac.accEl;
+  const nom = getFactionNomEl(id).nom;
+  if (nom.startsWith("οι ")) return "τους " + nom.slice(3);
+  if (nom.startsWith("η ")) return "τη " + nom.slice(2);
+  return nom;
+}
+
+const CAPTAIN_DEFAULT_NAMES = {
+  venice: { el: "Βενιέρης", en: "Venier" },
+  spain: { el: "Μεντόζα", en: "Mendoza" },
+  england: { el: "Ντρέικ", en: "Drake" },
+  dutch: { el: "φαν Χόορν", en: "van Hoorn" },
+  ottoman: { el: "Κεμάλ", en: "Kemal" },
+  france: { el: "Βαλμπέλ", en: "Valbelle" },
+  genoa: { el: "Ντόρια", en: "Doria" },
+  malta: { el: "Βαλέτ", en: "Valette" },
+  tuscany: { el: "Ινγκιράμι", en: "Inghirami" },
+  barbary: { el: "Ραΐς", en: "Rais" },
+  denmark: { el: "Τρόλε", en: "Trolle" },
+  sweden: { el: "Φλέμινγκ", en: "Fleming" },
+  hansa: { el: "Κάρστεν", en: "Karsten" },
+  poland: { el: "Ντικμαν", en: "Dickman" },
+  maniots: { el: "Μαυρομιχάλης", en: "Mavromichalis" },
+  uskoks: { el: "Σενιάνιν", en: "Senjanin" },
+  corsairs: { el: "Μαυρογένης", en: "Mavrogenis" }
+};
+
+function getPlayerCaptainName(nationIdOverride) {
+  if (typeof state !== "undefined" && state && state.captain && state.captain.name) {
+    return String(state.captain.name);
+  }
+  const natId = nationIdOverride || (typeof state !== "undefined" && state && state.nation) || "venice";
+  const entry = CAPTAIN_DEFAULT_NAMES[natId] || CAPTAIN_DEFAULT_NAMES[getPlayerFactionId(natId)] || { el: "Μοροζίνι", en: "Morosini" };
+  return (typeof state !== "undefined" && state && state.lang === "en") ? entry.en : entry.el;
+}
 
 function getFactionNomEl(id) {
   const fac = FACTIONS[id] || (OWNER_TO_FACTION[id] && FACTIONS[OWNER_TO_FACTION[id]]) || null;
@@ -3370,20 +3452,39 @@ function computePortPop(portOrId, year = getCurrentYear()) {
   const id = typeof portOrId === "string" ? portOrId : (portOrId && portOrId.id);
   if (!id) return 0;
   const frames = POP_KEYS_TABLE[id];
-  if (!frames || !frames.length) return POP1600[id] || 0;
-  if (year <= frames[0].year) return frames[0].pop;
-  const last = frames[frames.length - 1];
-  if (year >= last.year) return last.pop;
-  for (let i = 0; i < frames.length - 1; i++) {
-    const a = frames[i], b = frames[i + 1];
-    if (year >= a.year && year <= b.year) {
-      const span = b.year - a.year;
-      if (span <= 0) return b.pop;
-      const frac = (year - a.year) / span;
-      return a.pop + (b.pop - a.pop) * frac;
+  let basePop = 0;
+  if (!frames || !frames.length) {
+    basePop = POP1600[id] || 0;
+  } else if (year <= frames[0].year) {
+    basePop = frames[0].pop;
+  } else {
+    const last = frames[frames.length - 1];
+    if (year >= last.year) {
+      basePop = last.pop;
+    } else {
+      basePop = last.pop;
+      for (let i = 0; i < frames.length - 1; i++) {
+        const a = frames[i], b = frames[i + 1];
+        if (year >= a.year && year <= b.year) {
+          const span = b.year - a.year;
+          basePop = span <= 0 ? b.pop : a.pop + (b.pop - a.pop) * ((year - a.year) / span);
+          break;
+        }
+      }
     }
   }
-  return last.pop;
+  if (basePop > 0 && typeof state !== "undefined" && state && state.portSackMods && state.portSackMods[id]) {
+    const mod = state.portSackMods[id];
+    const recYears = Math.max(1, Number(CONFIG.SACK_RECOVERY_YEARS) || 10);
+    const startYear = Number(mod.startYear) || year;
+    const elapsed = Math.max(0, year - startYear);
+    if (elapsed < recYears) {
+      const m = Math.max(0.1, Math.min(1, Number(mod.mult) || 1));
+      const effMult = m + (1 - m) * (elapsed / recYears);
+      basePop *= effMult;
+    }
+  }
+  return basePop;
 }
 
 function updatePortPopulations() {
@@ -6615,6 +6716,9 @@ function saveGame() {
     navalLossSpots: state.navalLossSpots,
     warTornPorts: state.warTornPorts,
     portGarrisonLoss: state.portGarrisonLoss,
+    portSackMods: state.portSackMods,
+    portBans: state.portBans,
+    playerCaptures: state.playerCaptures,
     assault: state.assault,
     lastSiegeCheckDay: state.lastSiegeCheckDay,
     siegeCaptureHistory: state.siegeCaptureHistory,
@@ -6718,6 +6822,7 @@ function loadGame() {
   state.deeds.captivesFreed = Math.max(0, Math.floor(Number(savedDeeds.captivesFreed) || 0));
   state.deeds.enemyShipsTaken = Math.max(0, Math.floor(Number(savedDeeds.enemyShipsTaken) || 0));
   state.deeds.missionsDone = Math.max(0, Math.floor(Number(savedDeeds.missionsDone) || 0));
+  state.deeds.townsCaptured = Math.max(0, Math.floor(Number(savedDeeds.townsCaptured) || 0));
   state.nextLandIncomeDay = Math.max(1, Math.floor(Number(data.nextLandIncomeDay) || CONFIG.LAND_INCOME_FIRST_DAY));
   state.landGrants = [];
   if (Array.isArray(data.landGrants)) {
@@ -6867,7 +6972,9 @@ function loadGame() {
           key: String(it.key || ""),
           historic: Boolean(it.historic),
           portId: it.portId ? String(it.portId) : undefined,
-          gold: Number.isFinite(Number(it.gold)) ? Number(it.gold) : undefined
+          gold: Number.isFinite(Number(it.gold)) ? Number(it.gold) : undefined,
+          captain: it.captain ? String(it.captain) : undefined,
+          captainNation: it.captainNation ? String(it.captainNation) : undefined
         });
       }
     }
@@ -7022,16 +7129,53 @@ function loadGame() {
       state.assault = {
         portId: ap.id,
         garrison: Math.max(0, Math.round(Number(data.assault.garrison) || 0)),
+        initialGarrison: Math.max(0, Math.round(Number(data.assault.initialGarrison) || Number(data.assault.garrison) || 0)),
         fortHull: Math.max(0, Math.round(Number(data.assault.fortHull) || 0)),
+        maxFortHull: Math.max(0, Math.round(Number(data.assault.maxFortHull) || 0)),
         fortGuns: Math.max(0, Math.round(Number(data.assault.fortGuns) || 0)),
+        hasFortress: Boolean(data.assault.hasFortress),
+        isVillage: Boolean(data.assault.isVillage),
+        ownerFaction: FACTIONS[data.assault.ownerFaction] ? data.assault.ownerFaction : getPortFaction(ap),
+        piracy: Boolean(data.assault.piracy),
+        piracyAppliedOnStart: Boolean(data.assault.piracyAppliedOnStart),
+        crewLost: Math.max(0, Math.round(Number(data.assault.crewLost) || 0)),
+        duelWon: Boolean(data.assault.duelWon),
         phase: String(data.assault.phase || "BOMBARD"),
         startDay: Math.max(1, Math.floor(Number(data.assault.startDay) || state.day))
       };
     }
   }
   // Battles are not saved mid-fight; clear unfinished assault state on load
-  if (state.assault && !state.battle) {
+  if (state.assault && !state.battle && state.assault.phase === "BOMBARD") {
     state.assault = null;
+  }
+  state.portSackMods = Object.create(null);
+  if (data.portSackMods && typeof data.portSackMods === "object") {
+    const recY = Math.max(1, Number(CONFIG.SACK_RECOVERY_YEARS) || 10);
+    const curY = getCurrentYear();
+    for (const pId in data.portSackMods) {
+      const m = data.portSackMods[pId];
+      if (!m || !PORTS.some((p) => p.id === pId)) continue;
+      const mult = Number(m.mult);
+      const startYear = Math.floor(Number(m.startYear) || curY);
+      if (Number.isFinite(mult) && mult > 0 && mult < 1 && (curY - startYear) < recY) {
+        state.portSackMods[pId] = { mult: Math.max(0.1, Math.min(1, mult)), startYear };
+      }
+    }
+  }
+  state.portBans = Object.create(null);
+  if (data.portBans && typeof data.portBans === "object") {
+    for (const pId in data.portBans) {
+      const until = Math.floor(Number(data.portBans[pId]) || 0);
+      if (until > state.day && PORTS.some((p) => p.id === pId)) state.portBans[pId] = until;
+    }
+  }
+  state.playerCaptures = Object.create(null);
+  if (data.playerCaptures && typeof data.playerCaptures === "object") {
+    for (const pId in data.playerCaptures) {
+      const until = Math.floor(Number(data.playerCaptures[pId]) || 0);
+      if (until > state.day && PORTS.some((p) => p.id === pId)) state.playerCaptures[pId] = until;
+    }
   }
   state.assaultConfirm = null;
   state.assaultLandingStub = null;
@@ -7264,7 +7408,13 @@ function loadGame() {
   resetChartView();
   lastObservedGold = state.gold;
   state.paused = false;
-  state.screen = "MAP";
+  if (state.assault && (state.assault.phase === "LANDING" || state.assault.phase === "RESULT")) {
+    state.screen = state.assault.phase === "RESULT" ? "ASSAULT_RESULT" : "ASSAULT_LANDING";
+    state.assaultBtnIndex = 0;
+    if (typeof modalBgKey !== "undefined") modalBgKey = "";
+  } else {
+    state.screen = "MAP";
+  }
   state.titleNoticeKey = "";
   clearHeldKeys();
   playBeep(523, 0.07, 784);
@@ -7365,7 +7515,8 @@ function getDeedPoints() {
   return (Number(d.corsairsDefeated) || 0) * w.corsair
     + (Number(d.captivesFreed) || 0) * w.captive
     + (Number(d.enemyShipsTaken) || 0) * w.prize
-    + (Number(d.missionsDone) || 0) * (w.mission || w.corsair || 4);
+    + (Number(d.missionsDone) || 0) * (w.mission || w.corsair || 4)
+    + (Number(d.townsCaptured) || 0) * (Number(CONFIG.CAPTURE_RANK_POINTS) || 12);
 }
 
 function getEarnedVeniceRank(nationId = state.nation) {
@@ -7703,7 +7854,7 @@ const state = {
   rank: 0,
   pendingRank: -1,
   disgrace: 0,
-  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0, missionsDone: 0 },
+  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0, missionsDone: 0, townsCaptured: 0 },
   promotion: null,          // { rank, portId, reward } while the ceremony is open
   promotionBtnIndex: 0,
   governorBtnIndex: 0,
@@ -7790,6 +7941,9 @@ const state = {
   navalLossSpots: [],
   warTornPorts: Object.create(null),
   portGarrisonLoss: Object.create(null),
+  portSackMods: Object.create(null),
+  portBans: Object.create(null),
+  playerCaptures: Object.create(null),
   assault: null,
   assaultConfirm: null,
   assaultBtnIndex: 0,
@@ -8049,7 +8203,8 @@ function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
-  if (item.key === "EV_SIEGE_FALL") return CPC.FADED_RED;
+  if (item.key === "EV_SIEGE_FALL" || item.key === "EV_SACK") return CPC.FADED_RED;
+  if (item.key === "EV_PLAYER_CAPTURE") return PALETTE[84];
   if (item.key === "EV_SIEGE_START") return CPC.INK_BROWN;
   if (item.key === "EV_SIEGE_LIFT" || item.key === "EV_SIEGE_REWARD") return PALETTE[84];
   if (item.to === "war") return CPC.FADED_RED;
@@ -8087,12 +8242,18 @@ function formatWorldNewsText(item) {
   const bStr = (state.lang === "en" && item.key === "EV_PIRACY")
     ? getFactionNameEn(item.b, true)
     : getWorldNewsFactionShort(item.b);
+  const captainStr = item.captain || getPlayerCaptainName(item.captainNation);
+  const factionAccEl = typeof getFactionAccEl === "function" ? getFactionAccEl(item.a) : nomInfo.nom;
+  const factionEnStr = getFactionNameEn(item.a, true);
   return tpl
     .replace("{nom}", nomInfo.nom)
     .replace("{attacker}", attackerName)
     .replace("{a}", getWorldNewsFactionShort(item.a))
     .replace("{b}", bStr)
     .replace("{port}", portName)
+    .replace("{captain}", captainStr)
+    .replace("{faction}", factionAccEl)
+    .replace("{factionEn}", factionEnStr)
     .replace("{gold}", String(item.gold || 0));
 }
 
@@ -8110,6 +8271,8 @@ function recordWorldNews(a, b, fromStatus, toStatus, key, historic, extra) {
   };
   if (extra && extra.portId) entry.portId = String(extra.portId);
   if (extra && Number.isFinite(Number(extra.gold))) entry.gold = Number(extra.gold);
+  if (extra && extra.captain) entry.captain = String(extra.captain);
+  if (extra && extra.captainNation) entry.captainNation = String(extra.captainNation);
   state.world.news.push(entry);
   if (state.world.news.length > cap) {
     state.world.news.splice(0, state.world.news.length - cap);
@@ -8542,6 +8705,78 @@ function startSiegeOnPort(port, attacker, defender) {
   return siege;
 }
 
+function isPlayerCapturedPort(portId) {
+  if (!portId || !state.playerCaptures) return false;
+  const until = Number(state.playerCaptures[portId]) || 0;
+  return until > (Number(state.day) || 1);
+}
+
+function getPortSiegeMonthlyChance(port) {
+  const base = Number(CONFIG.SIEGE_MONTHLY_CHANCE) || 0.04;
+  if (!port || !port.id) return base;
+  return isPlayerCapturedPort(port.id)
+    ? base * (Number(CONFIG.PLAYER_CAPTURE_SIEGE_MULT) || 2)
+    : base;
+}
+
+function transferPortOwner(portId, newOwner, oldOwner, cause = "siege") {
+  const port = PORTS.find((p) => p.id === portId);
+  if (!port || !newOwner) return false;
+  const prevOwner = oldOwner || getPortFaction(port);
+  if (newOwner === prevOwner) return false;
+
+  recordPortCultureCapture(portId, newOwner);
+  if (!state.portOwners) state.portOwners = Object.create(null);
+  state.portOwners[portId] = newOwner;
+  if (!state.warTornPorts) state.warTornPorts = Object.create(null);
+  state.warTornPorts[portId] = (Number(state.day) || 1) + (Number(CONFIG.SIEGE_WARTORN_DAYS) || 60);
+  if (prevOwner) recordPairCapture(newOwner, prevOwner);
+  const market = state.markets && state.markets[portId];
+  if (market) {
+    for (const gId in market) {
+      if (market[gId]) market[gId].stock = Math.floor((Number(market[gId].stock) || 0) * 0.5);
+    }
+  }
+  if (state.portBans && state.portBans[portId]) delete state.portBans[portId];
+  invalidatePortOwnerCaches(portId);
+
+  if (cause === "player") {
+    recordWorldNews(newOwner, prevOwner || newOwner, "war", "war", "EV_PLAYER_CAPTURE", false, {
+      portId,
+      captain: (state.captain && state.captain.name) ? state.captain.name : "",
+      captainNation: state.nation
+    });
+  } else {
+    recordWorldNews(newOwner, prevOwner || newOwner, "war", "war", "EV_SIEGE_FALL", false, { portId });
+  }
+
+  // Relocate player's home/promotion port if captured from player's nation
+  if (!isPirateNation()) {
+    const ownFac = getPlayerFactionId();
+    if (ownFac && prevOwner === ownFac) {
+      const nat = getNation(state.nation);
+      const wasHome = portId === state.homePortId;
+      const wasPromo = (nat && Array.isArray(nat.homes) && nat.homes.includes(portId)) ||
+        (Array.isArray(state.extraPromoPorts) && state.extraPromoPorts.includes(portId));
+      if (wasHome || wasPromo) {
+        const nearest = findNearestOwnedPort(port, ownFac, portId);
+        if (nearest) {
+          if (wasHome) state.homePortId = nearest.id;
+          if (!Array.isArray(state.extraPromoPorts)) state.extraPromoPorts = [];
+          if (!state.extraPromoPorts.includes(nearest.id)) state.extraPromoPorts.push(nearest.id);
+          if (state.shipOffer && state.shipOffer.portId === portId) {
+            state.shipOffer.portId = nearest.id;
+          }
+          state.hudNoticeKey = "";
+          state.hudNoticeText = t("HOME_PORT_MOVED").replace("{port}", getPortDisplayName(nearest, false));
+          state.hudNoticeUntil = performance.now() + 4200;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 function resolveSiege(siege, won, liftedByPeace) {
   if (!siege) return;
   const idx = Array.isArray(state.sieges) ? state.sieges.indexOf(siege) : -1;
@@ -8549,50 +8784,11 @@ function resolveSiege(siege, won, liftedByPeace) {
   if (typeof removeBlockadeShipsForSiege === "function") {
     removeBlockadeShipsForSiege(siege.portId);
   }
-  const port = PORTS.find((p) => p.id === siege.portId);
   if (liftedByPeace || !won) {
     clearPriceCache();
     recordWorldNews(siege.attacker, siege.defender, "hostile", "peace", "EV_SIEGE_LIFT", false, { portId: siege.portId });
   } else {
-    recordPortCultureCapture(siege.portId, siege.attacker);
-    if (!state.portOwners) state.portOwners = Object.create(null);
-    state.portOwners[siege.portId] = siege.attacker;
-    if (!state.warTornPorts) state.warTornPorts = Object.create(null);
-    state.warTornPorts[siege.portId] = (Number(state.day) || 1) + (Number(CONFIG.SIEGE_WARTORN_DAYS) || 60);
-    recordPairCapture(siege.attacker, siege.defender);
-    const market = state.markets && state.markets[siege.portId];
-    if (market) {
-      for (const gId in market) {
-        if (market[gId]) market[gId].stock = Math.floor((Number(market[gId].stock) || 0) * 0.5);
-      }
-    }
-    invalidatePortOwnerCaches(siege.portId);
-    recordWorldNews(siege.attacker, siege.defender, "war", "war", "EV_SIEGE_FALL", false, { portId: siege.portId });
-
-    // Relocate player's home/promotion port if captured from player's nation
-    if (port && !isPirateNation()) {
-      const ownFac = getPlayerFactionId();
-      if (ownFac && siege.defender === ownFac) {
-        const nat = getNation(state.nation);
-        const wasHome = siege.portId === state.homePortId;
-        const wasPromo = (nat && Array.isArray(nat.homes) && nat.homes.includes(siege.portId)) ||
-          (Array.isArray(state.extraPromoPorts) && state.extraPromoPorts.includes(siege.portId));
-        if (wasHome || wasPromo) {
-          const nearest = findNearestOwnedPort(port, ownFac, siege.portId);
-          if (nearest) {
-            if (wasHome) state.homePortId = nearest.id;
-            if (!Array.isArray(state.extraPromoPorts)) state.extraPromoPorts = [];
-            if (!state.extraPromoPorts.includes(nearest.id)) state.extraPromoPorts.push(nearest.id);
-            if (state.shipOffer && state.shipOffer.portId === siege.portId) {
-              state.shipOffer.portId = nearest.id;
-            }
-            state.hudNoticeKey = "";
-            state.hudNoticeText = t("HOME_PORT_MOVED").replace("{port}", getPortDisplayName(nearest, false));
-            state.hudNoticeUntil = performance.now() + 4200;
-          }
-        }
-      }
-    }
+    transferPortOwner(siege.portId, siege.attacker, siege.defender, "siege");
   }
 
   // Player help reward (on natural siege end, not peace truce)
@@ -8707,6 +8903,13 @@ function updateSiegesDaily() {
     }
   }
 
+  if (state.playerCaptures) {
+    const cDay = Math.max(1, Math.floor(Number(state.day) || 1));
+    for (const pid in state.playerCaptures) {
+      if ((Number(state.playerCaptures[pid]) || 0) <= cDay) delete state.playerCaptures[pid];
+    }
+  }
+
   for (let i = 0; i < fKeys.length && state.sieges.length < maxActive; i++) {
     for (let j = i + 1; j < fKeys.length && state.sieges.length < maxActive; j++) {
       const fa = fKeys[i];
@@ -8714,7 +8917,6 @@ function updateSiegesDaily() {
       if (!isAtWar(fa, fb)) continue;
       if (!getSiegeFrontBoxes(fa, fb)) continue;
       if (getPairRecentCaptureCount(fa, fb) >= maxPairCaps) continue;
-      if (Math.random() >= chance) continue;
 
       const strA = getFactionSiegeStrength(fa);
       const strB = getFactionSiegeStrength(fb);
@@ -8729,6 +8931,7 @@ function updateSiegesDaily() {
       if (!attBases.length || !defPorts.length) continue;
 
       const targets = [];
+      let hasPlayerCaptureTarget = false;
       for (let di = 0; di < defPorts.length; di++) {
         const dp = defPorts[di];
         if (isPortSiegeLocked(dp) || getActiveSiege(dp.id) || isPortWarTorn(dp.id)) continue;
@@ -8740,9 +8943,19 @@ function updateSiegesDaily() {
             break;
           }
         }
-        if (hasBase) targets.push(dp);
+        if (hasBase) {
+          targets.push(dp);
+          if (isPlayerCapturedPort(dp.id)) {
+            hasPlayerCaptureTarget = true;
+            targets.push(dp); // 2x weight among candidate targets while retake window lasts
+          }
+        }
       }
       if (!targets.length) continue;
+      const pairChance = hasPlayerCaptureTarget
+        ? chance * (Number(CONFIG.PLAYER_CAPTURE_SIEGE_MULT) || 2)
+        : chance;
+      if (Math.random() >= pairChance) continue;
       const pick = targets[Math.floor(Math.random() * targets.length)];
       if (startSiegeOnPort(pick, attacker, defender)) {
         return; // at most one new siege per monthly check
@@ -12973,6 +13186,212 @@ function launchAssaultLanding() {
   return true;
 }
 
+function getAssaultCaptureOption(portOrId, ownerFaction) {
+  const p = resolvePortById(portOrId);
+  if (!p) return { allowed: false, issuer: null, reasonKey: "ASSAULT_CAP_LOCKED_REASON" };
+  if (isPortSiegeLocked(p)) {
+    return { allowed: false, issuer: null, reasonKey: "ASSAULT_CAP_LOCKED_REASON" };
+  }
+  const owner = ownerFaction || getPortFaction(p);
+  const held = getHeldLetterIssuers();
+  const own = getPlayerFactionId();
+  const ordered = own && held.includes(own)
+    ? [own, ...held.filter((k) => k !== own)]
+    : held;
+  for (let i = 0; i < ordered.length; i++) {
+    const issuer = ordered[i];
+    if (issuer !== owner && isAtWar(issuer, owner)) {
+      return { allowed: true, issuer, reasonKey: "" };
+    }
+  }
+  return { allowed: false, issuer: null, reasonKey: "ASSAULT_CAP_NO_LETTER_REASON" };
+}
+
+function openAssaultResultModal() {
+  const a = state.assault;
+  if (!a) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return false;
+  }
+  if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {
+    captureModalBackgroundFromScreen();
+  } else if (typeof modalBgKey !== "undefined") {
+    modalBgKey = "";
+  }
+  a.phase = "RESULT";
+  state.assaultBtnIndex = 0;
+  state.screen = "ASSAULT_RESULT";
+  clearHeldKeys();
+  return true;
+}
+
+function getSackEstimatedGold(port) {
+  const p = resolvePortById(port);
+  const popK = p ? Math.max(0, Number(getPortPop(p)) || 0) : 0;
+  const perPop = Number(CONFIG.SACK_GOLD_PER_POP) || 40;
+  const minGold = Number(CONFIG.SACK_MIN_GOLD) || 150;
+  return Math.max(minGold, Math.round(perPop * popK));
+}
+
+function executeTownSack() {
+  const a = state.assault;
+  const p = a ? resolvePortById(a.portId) : null;
+  if (!p) {
+    state.assault = null;
+    state.screen = "MAP";
+    clearHeldKeys();
+    return false;
+  }
+  const ownerFac = a.ownerFaction || getPortFaction(p);
+  const ownFaction = getPlayerFactionId();
+
+  // 1. Gold & market stock loot
+  const gold = getSackEstimatedGold(p);
+  state.gold = (Number(state.gold) || 0) + gold;
+  addGoldFloat(gold, 160, 80);
+
+  const share = Number(CONFIG.SACK_STOCK_SHARE) || 0.3;
+  let totalLoaded = 0;
+  const gKeys = Object.keys(GOODS);
+  for (let i = 0; i < gKeys.length; i++) {
+    const gId = gKeys[i];
+    const entry = getPortMarketEntry(p, gId);
+    const stock = Math.max(0, Math.floor(Number(entry && entry.stock) || 0));
+    const take = Math.floor(stock * share);
+    if (take > 0) {
+      entry.stock = Math.max(0, stock - take);
+      const free = getFreeCargoSpace();
+      const loaded = Math.min(free, take);
+      if (loaded > 0) {
+        state.cargo[gId] = (state.cargo[gId] || 0) + loaded;
+        totalLoaded += loaded;
+      }
+    }
+  }
+
+  // 2. Population drop 10-20% recovering linearly over SACK_RECOVERY_YEARS
+  const dropMin = Number(CONFIG.SACK_POP_DROP_MIN) || 0.10;
+  const dropMax = Number(CONFIG.SACK_POP_DROP_MAX) || 0.20;
+  const dropFrac = dropMin + Math.random() * Math.max(0, dropMax - dropMin);
+  const curYear = getCurrentYear();
+  let prevEff = 1;
+  if (state.portSackMods && state.portSackMods[p.id]) {
+    const m = state.portSackMods[p.id];
+    const recY = Math.max(1, Number(CONFIG.SACK_RECOVERY_YEARS) || 10);
+    const el = Math.max(0, curYear - (Number(m.startYear) || curYear));
+    if (el < recY) prevEff = (Number(m.mult) || 1) + (1 - (Number(m.mult) || 1)) * (el / recY);
+  }
+  if (!state.portSackMods) state.portSackMods = Object.create(null);
+  state.portSackMods[p.id] = {
+    mult: Math.max(0.1, Math.min(1, prevEff * (1 - dropFrac))),
+    startYear: curYear
+  };
+  updatePortPopulations();
+
+  // 3. Reputation & piracy
+  adjustRelation(ownerFac, -(Number(CONFIG.SACK_REP_LOSS) || 40));
+  const allies = getAllies(ownerFac);
+  const allyLoss = Number(CONFIG.SACK_ALLY_REP_LOSS) || 15;
+  for (let i = 0; i < allies.length; i++) {
+    if (allies[i] !== ownFaction && allies[i] !== ownerFac) {
+      adjustRelation(allies[i], -allyLoss);
+    }
+  }
+  if (!isPirateNation() && !getMatchingLetterIssuer(ownerFac)) {
+    if (!a.piracyAppliedOnStart) {
+      addDisgrace(CONFIG.DISGRACE_NEUTRAL);
+      if (ownFaction) adjustRelation(ownFaction, -8);
+      if (typeof recordWorldNews === "function") {
+        recordWorldNews(ownFaction, ownerFac, "neutral", "war", "EV_PIRACY", false);
+      }
+    }
+  }
+
+  // 4. 5-year port ban
+  if (!state.portBans) state.portBans = Object.create(null);
+  state.portBans[p.id] = Math.floor(state.day) + Math.round((Number(CONFIG.SACK_BAN_YEARS) || 5) * CONFIG.DAYS_PER_YEAR);
+
+  // 5. News
+  if (typeof recordWorldNews === "function") {
+    recordWorldNews(ownFaction || ownerFac, ownerFac, "war", "war", "EV_SACK", false, {
+      portId: p.id,
+      captain: (state.captain && state.captain.name) ? state.captain.name : "",
+      captainNation: state.nation
+    });
+  }
+
+  state.assault = null;
+  state.screen = "MAP";
+  const goodsTxt = totalLoaded > 0 ? (state.lang === "el" ? ` (+${totalLoaded} φορτίο)` : ` (+${totalLoaded} cargo)`) : "";
+  state.hudNoticeKey = "";
+  state.hudNoticeText = t("ASSAULT_SACK_DONE")
+    .replace("{port}", getPortDisplayName(p, false))
+    .replace("{gold}", String(gold))
+    .replace("{goods}", goodsTxt);
+  state.hudNoticeUntil = performance.now() + 4200;
+  clearHeldKeys();
+  playArcadeSound("goldGain");
+  return true;
+}
+
+function executeTownCapture() {
+  const a = state.assault;
+  const p = a ? resolvePortById(a.portId) : null;
+  if (!p) {
+    state.assault = null;
+    state.screen = "MAP";
+    clearHeldKeys();
+    return false;
+  }
+  const ownerFac = a.ownerFaction || getPortFaction(p);
+  const opt = getAssaultCaptureOption(p, ownerFac);
+  if (!opt.allowed || !opt.issuer) {
+    playArcadeSound("warning");
+    return false;
+  }
+  const newOwner = opt.issuer;
+  const activeSiege = typeof getActiveSiege === "function" ? getActiveSiege(p.id) : null;
+  if (activeSiege) {
+    const sIdx = state.sieges.indexOf(activeSiege);
+    if (sIdx >= 0) state.sieges.splice(sIdx, 1);
+    if (typeof removeBlockadeShipsForSiege === "function") removeBlockadeShipsForSiege(p.id);
+  }
+  transferPortOwner(p.id, newOwner, ownerFac, "player");
+
+  const repGain = Number(CONFIG.CAPTURE_REP_GAIN) || 30;
+  const repLoss = Number(CONFIG.CAPTURE_REP_LOSS) || 35;
+  adjustRelation(newOwner, repGain);
+  adjustRelation(ownerFac, -repLoss);
+  state.deeds.townsCaptured = (Number(state.deeds.townsCaptured) || 0) + 1;
+  addFame(15);
+  updateVeniceRank();
+
+  if (!state.playerCaptures) state.playerCaptures = Object.create(null);
+  state.playerCaptures[p.id] = Math.floor(state.day) + Math.round((Number(CONFIG.PLAYER_CAPTURE_RETAKE_YEARS) || 2) * CONFIG.DAYS_PER_YEAR);
+
+  state.assault = null;
+  state.screen = "MAP";
+  const facStr = state.lang === "el" ? getFactionAccEl(newOwner) : getFactionNameEn(newOwner, true);
+  state.hudNoticeKey = "";
+  state.hudNoticeText = t("ASSAULT_CAPTURE_DONE")
+    .replace("{port}", getPortDisplayName(p, false))
+    .replace("{faction}", facStr)
+    .replace("{rep}", String(repGain));
+  state.hudNoticeUntil = performance.now() + 4500;
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+  return true;
+}
+
+function leaveTownAfterAssault() {
+  state.assault = null;
+  state.assaultLandingStub = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
 function openAssaultLandingStub(port) {
   return openAssaultLandingModal(port);
 }
@@ -13005,6 +13424,7 @@ function confirmTownAssault() {
     isVillage: def.isVillage,
     ownerFaction: portFac,
     piracy: Boolean(c.isPiracy),
+    piracyAppliedOnStart: Boolean(c.isPiracy),
     phase: skipBombard ? "LANDING" : "BOMBARD",
     startDay: Math.max(1, Math.floor(Number(state.day) || 1))
   };
@@ -16223,6 +16643,19 @@ function openPortScreen(port) {
   }
   const hideout = isHideoutPort(port);
   markFactionMet(getPortFaction(port));
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const banUntil = state.portBans ? (Number(state.portBans[port.id]) || 0) : 0;
+  if (!hideout && banUntil > curDay) {
+    state.nearPort = port;
+    state.hudNoticeKey = "";
+    state.hudNoticeText = t("PORT_BANNED").replace("{port}", getPortDisplayName(port, false));
+    state.hudNoticeUntil = performance.now() + 3200;
+    clearHeldKeys();
+    playArcadeSound("warning");
+    return false;
+  } else if (state.portBans && state.portBans[port.id]) {
+    delete state.portBans[port.id];
+  }
   // Hideouts and pirate-friendly havens welcome their crews; other hostile ports bar the harbour.
   const pirateHaven = isPirateNation() && isPirateFriendlyPort(port);
   const portFac = getPortFaction(port);
@@ -18245,6 +18678,9 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.navalLossSpots = [];
   state.warTornPorts = Object.create(null);
   state.portGarrisonLoss = Object.create(null);
+  state.portSackMods = Object.create(null);
+  state.portBans = Object.create(null);
+  state.playerCaptures = Object.create(null);
   state.assault = null;
   state.assaultConfirm = null;
   state.assaultBtnIndex = 0;
@@ -18292,6 +18728,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.deeds.captivesFreed = 0;
   state.deeds.enemyShipsTaken = 0;
   state.deeds.missionsDone = 0;
+  state.deeds.townsCaptured = 0;
   state.governorTab = "MISSION";
   state.governorMsgKey = "";
   state.governorMsgGold = 0;
@@ -20198,6 +20635,10 @@ window.addEventListener("keydown", (e) => {
       closeAssaultLandingStub();
       return;
     }
+    if (state.screen === "ASSAULT_RESULT") {
+      leaveTownAfterAssault();
+      return;
+    }
     if (state.screen === "BATTLE") {
       if (state.battle && state.battle.ending) resolveSeaBattle(state.battle.ending.outcome);
       else if (state.battle && state.battle.grappling) {
@@ -20363,6 +20804,28 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       if ((state.assaultBtnIndex || 0) === 0) launchAssaultLanding();
       else retreatFromAssaultLanding();
+    }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_RESULT") {
+    const a = state.assault;
+    const capOpt = a ? getAssaultCaptureOption(a.portId, a.ownerFaction) : { allowed: false };
+    const step = (dir) => {
+      let next = ((state.assaultBtnIndex || 0) + dir + 3) % 3;
+      if (next === 1 && !capOpt.allowed) next = (next + dir + 3) % 3;
+      state.assaultBtnIndex = next;
+      playBeep(520, 0.04);
+    };
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      step(-1);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      step(1);
+    } else if (isEnter || code === "Space") {
+      const idx = state.assaultBtnIndex || 0;
+      if (idx === 0) executeTownSack();
+      else if (idx === 1) executeTownCapture();
+      else leaveTownAfterAssault();
     }
     return;
   }
@@ -38477,6 +38940,11 @@ const ASSAULT_LANDING_BTN_RECTS = [
   { x: 74,  y: 122, w: 78, h: 16 },
   { x: 168, y: 122, w: 78, h: 16 }
 ];
+const ASSAULT_RESULT_BTN_RECTS = [
+  { x: 42,  y: 138, w: 74, h: 16 },
+  { x: 123, y: 138, w: 74, h: 16 },
+  { x: 204, y: 138, w: 74, h: 16 }
+];
 const ASSAULT_STUB_BTN_RECT = { x: 120, y: 114, w: 80, h: 14 };
 const TOLL_BTN_RECTS_3 = [
   { x: 49,  y: 115, w: 70, h: 16 },
@@ -38744,6 +39212,20 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "ASSAULT_RESULT") {
+    const a = state.assault;
+    const capOpt = a ? getAssaultCaptureOption(a.portId, a.ownerFaction) : { allowed: false };
+    for (let i = 0; i < ASSAULT_RESULT_BTN_RECTS.length; i++) {
+      const b = ASSAULT_RESULT_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        if (i === 1 && !capOpt.allowed) return;
+        state.assaultBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "MARKET") {
     const goodList = Object.keys(GOODS);
     const startY = 46;
@@ -38879,6 +39361,19 @@ canvas.addEventListener("click", (e) => {
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         if (i === 0) launchAssaultLanding();
         else retreatFromAssaultLanding();
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_RESULT") {
+    for (let i = 0; i < ASSAULT_RESULT_BTN_RECTS.length; i++) {
+      const b = ASSAULT_RESULT_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        if (i === 0) executeTownSack();
+        else if (i === 1) executeTownCapture();
+        else leaveTownAfterAssault();
         return;
       }
     }
@@ -44851,6 +45346,71 @@ function drawAssaultLandingModal() {
 
 function drawAssaultLandingStubModal() {
   return drawAssaultLandingModal();
+}
+
+function drawAssaultResultModal() {
+  const a = state.assault;
+  if (!a) return;
+  const p = resolvePortById(a.portId);
+  const ownerFac = a.ownerFaction || (p ? getPortFaction(p) : "ottoman");
+  const px = 34, py = 30, pw = 252, ph = 134;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const titleStr = t("ASSAULT_RESULT_TITLE");
+  drawUiIcon("coin", px + 11, py + 11.2, 0.9);
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.6, true);
+  drawPeriodFlag(px + pw - 22, py + 6.5, { factionId: ownerFac, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 9, py + 18.2, pw - 18, CPC.SEPIA);
+
+  const portName = p ? getPortDisplayName(p, true) : getPortDisplayNameById(a.portId, true);
+  drawText(ctx, fitTextEllipsis(ctx, portName, pw - 24, 6.8, true), px + 12, py + 22.0, CPC.INK_BROWN, null, 6.8, true);
+
+  let yCur = py + 33.0;
+  if (a.duelWon) {
+    drawText(ctx, fitTextEllipsis(ctx, t("ASSAULT_RESULT_DUEL_WON"), pw - 24, 5.2, true), px + 12, yCur, PALETTE[84], null, 5.2, true);
+    yCur += 9.5;
+  }
+  const crewLine = t("ASSAULT_RESULT_CREW_LOST")
+    .replace("{loss}", String(Math.max(0, Number(a.crewLost) || 0)))
+    .replace("{crew}", String(Math.max(0, Math.floor(Number(state.crew) || 0))));
+  drawText(ctx, fitTextEllipsis(ctx, crewLine, pw - 24, 5.3), px + 12, yCur, CPC.INK_BROWN, null, 5.3);
+  yCur += 10.5;
+
+  drawHeadingRule(px + 12, yCur, pw - 24, CPC.SEPIA);
+  yCur += 5.5;
+
+  const estGold = getSackEstimatedGold(p || a.portId);
+  const sharePct = Math.round((Number(CONFIG.SACK_STOCK_SHARE) || 0.3) * 100);
+  const banY = Number(CONFIG.SACK_BAN_YEARS) || 5;
+  const sackLine = t("ASSAULT_RESULT_SACK_PREVIEW")
+    .replace("{gold}", String(estGold))
+    .replace("{share}", String(sharePct))
+    .replace("{years}", String(banY));
+  drawWrappedText(ctx, sackLine, px + 12, yCur, pw - 24, 6.4, CPC.INK_BROWN, null, 4.9);
+  yCur += 15.0;
+
+  const capOpt = getAssaultCaptureOption(a.portId, ownerFac);
+  if (capOpt.allowed && capOpt.issuer) {
+    const facStr = state.lang === "el" ? getFactionAccEl(capOpt.issuer) : getFactionNameEn(capOpt.issuer, true);
+    const capLine = t("ASSAULT_RESULT_CAP_FOR").replace("{faction}", facStr);
+    drawText(ctx, fitTextEllipsis(ctx, capLine, pw - 24, 5.2, true), px + 12, yCur, PALETTE[84], null, 5.2, true);
+  } else {
+    drawWrappedText(ctx, t(capOpt.reasonKey || "ASSAULT_CAP_NO_LETTER_REASON"), px + 12, yCur, pw - 24, 6.2, CPC.SEPIA, null, 4.8);
+  }
+
+  const labels = [t("ASSAULT_BTN_SACK"), t("ASSAULT_BTN_CAPTURE"), t("ASSAULT_BTN_LEAVE")];
+  for (let i = 0; i < ASSAULT_RESULT_BTN_RECTS.length; i++) {
+    const b = ASSAULT_RESULT_BTN_RECTS[i];
+    const disabled = (i === 1 && !capOpt.allowed);
+    if (disabled) {
+      drawRoundedPanel(b.x, b.y, b.w, b.h, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.55, false);
+      const lw = measureTextWidth(ctx, labels[i], 5.1);
+      drawText(ctx, labels[i], b.x + (b.w - lw) * 0.5, b.y + (b.h - 5.1) * 0.5 - 0.3, CPC.SEPIA, null, 5.1);
+    } else {
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.assaultBtnIndex === i, 5.1, 3.6);
+    }
+  }
 }
 
 function drawEncounterModal() {
@@ -59142,7 +59702,8 @@ function isModalScreen() {
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
-    state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING";
+    state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING" ||
+    state.screen === "ASSAULT_RESULT";
 }
 
 // Modal background: map art at scene scale, upscaled into a 1280x720 sheet,
@@ -59794,6 +60355,8 @@ function drawModalContent() {
     drawAssaultConfirmModal();
   } else if (state.screen === "ASSAULT_LANDING") {
     drawAssaultLandingStubModal();
+  } else if (state.screen === "ASSAULT_RESULT") {
+    drawAssaultResultModal();
   } else if (state.screen === "MENU") {
     drawMenuModal();
   }

@@ -1312,7 +1312,9 @@ const CONFIG = {
   SNEAK_SMUGGLER_BUY_MOD: 1.3,
   SNEAK_SMUGGLER_SELL_MOD: 0.7,
   SNEAK_SMUGGLER_MERCH_BUY_MOD: 1.15,
-  SNEAK_SMUGGLER_MERCH_SELL_MOD: 0.8
+  SNEAK_SMUGGLER_MERCH_SELL_MOD: 0.8,
+  SNEAK_BRIBE_CHANCE: 0.35,
+  BRIBE_COST_PER_SIZE: 300
 };
 
 // === SECTION: STRINGS ===
@@ -2064,6 +2066,11 @@ const STRINGS = {
     SNEAK_SMUGGLER_RATES: "Αγορά ×1.3 · Πώληση ×0.7",
     SNEAK_SMUGGLER_MERCHANT_RATES: "Έμπορος: ×1.15 / ×0.8",
     SNEAK_SMUGGLER_CAP_ERR: "Όριο επίσκεψης ({max} μον.) συμπληρώθηκε.",
+    SNEAK_GOV_BRIBE: "Ο γραμματέας ψιθυρίζει: για {cost} χρυσά, οι πόρτες θα ξανανοίξουν.",
+    SNEAK_GOV_NOBODY: "Ο κυβερνήτης δεν δέχεται κανέναν τέτοια ώρα.",
+    SNEAK_GOV_BTN_BRIBE: "ΔΩΡΟΔΟΚΙΑ ({cost})",
+    SNEAK_GOV_BRIBE_PAID: "Οι πόρτες ξανανοίγουν! Φήμη με τον κυρίαρχο: {rel}.",
+    SNEAK_GOV_BRIBE_BAN_STAYS: "Η φήμη έγινε {rel}, αλλά η απαγόρευση λεηλασίας παραμένει.",
     DIFF_TITLE: "ΕΠΙΛΟΓΗ ΔΥΣΚΟΛΙΑΣ",
     DIFF_PORT_TITLE: "ΑΛΛΑΓΗ ΔΥΣΚΟΛΙΑΣ",
     DIFF_BTN: "ΔΥΣΚΟΛΙΑ",
@@ -2962,6 +2969,11 @@ const STRINGS = {
     SNEAK_SMUGGLER_RATES: "Buy ×1.3 · Sell ×0.7",
     SNEAK_SMUGGLER_MERCHANT_RATES: "Merchant: ×1.15 / ×0.8",
     SNEAK_SMUGGLER_CAP_ERR: "Visit limit ({max} units) reached.",
+    SNEAK_GOV_BRIBE: "The secretary whispers: for {cost} gold, the gates will open again.",
+    SNEAK_GOV_NOBODY: "The governor receives no one at this hour.",
+    SNEAK_GOV_BTN_BRIBE: "PAY BRIBE ({cost})",
+    SNEAK_GOV_BRIBE_PAID: "The gates will open again! Owner relation: {rel}.",
+    SNEAK_GOV_BRIBE_BAN_STAYS: "Relations restored to {rel}, but the sack ban remains.",
     DIFF_TITLE: "CHOOSE DIFFICULTY",
     DIFF_PORT_TITLE: "CHANGE DIFFICULTY",
     DIFF_BTN: "DIFFICULTY",
@@ -20986,7 +20998,7 @@ function checkMissionOnPortEnter(port) {
   if (port.id !== m.toPort) return false;
   if (state.day > m.deadlineDay) {
     failActiveMission("MISSION_FAIL_LATE");
-    saveGame();
+    if (state.screen !== "SNEAK") saveGame();
     return true;
   }
   if (m.type === "escort") {
@@ -20999,19 +21011,19 @@ function checkMissionOnPortEnter(port) {
       return false;
     }
     completeActiveMission();
-    saveGame();
+    if (state.screen !== "SNEAK") saveGame();
     return true;
   }
   if (m.type === "cargo" && m.cargo) {
     const minNeed = Math.ceil(m.cargo.startUnits * (Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO) || 0.75));
     if (m.cargo.units < minNeed) {
       failActiveMission("MISSION_FAIL_LOST_CARGO");
-      saveGame();
+      if (state.screen !== "SNEAK") saveGame();
       return true;
     }
   }
   completeActiveMission();
-  saveGame();
+  if (state.screen !== "SNEAK") saveGame();
   return true;
 }
 
@@ -66427,7 +66439,88 @@ function openSneakDoorModal(sc, port, role) {
     };
     return;
   }
+  if (role === "governor") {
+    let missionRes = null;
+    const m = state.mission;
+    if (p && m && m.status === "ACTIVE" && m.toPort === p.id && m.type !== "hunt" && m.type !== "blockade") {
+      const mTitle = getMissionTitleText(m);
+      const mGold = Math.max(0, Math.floor(Number(m.reward && m.reward.gold) || 0));
+      const handled = checkMissionOnPortEnter(p);
+      if (handled) {
+        const ok = state.hudNoticeKey === "MISSION_COMPLETE_NOTICE";
+        missionRes = { ok, title: mTitle, msg: state.hudNoticeText || "" };
+        if (ok && mGold > 0) {
+          addGoldFloat(mGold, 120, 48);
+          if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+        }
+      } else {
+        missionRes = { ok: false, title: mTitle, msg: t("MISSION_ESCORT_WAIT") };
+      }
+    }
+    let bribe = null;
+    if (p && !isHideoutPort(p)) {
+      const portFac = getPortFaction(p);
+      const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+      const warShift = isAtWar(getPlayerFactionId(), portFac) ? (Number(CONFIG.WORLD_WAR_REFUSE_SHIFT) || 20) : 0;
+      const refuseThreshold = CONFIG.HOSTILE_REFUSE_AT + warShift;
+      const rel = Number(state.relations && state.relations[portFac]) || 0;
+      const isBanned = Boolean(state.portBans && (Number(state.portBans[p.id]) || 0) > curDay);
+      const chance = Number(CONFIG.SNEAK_BRIBE_CHANCE);
+      if (rel <= refuseThreshold && Math.random() < (Number.isFinite(chance) ? chance : 0.35)) {
+        const cost = Math.max(1, Math.round((Number(CONFIG.BRIBE_COST_PER_SIZE) || 300) * Math.max(1, Number(p.size) || 1)));
+        bribe = { portFac, cost, targetRel: refuseThreshold + 1, isBanned, paid: false };
+      }
+    }
+    sc.modal = {
+      kind: "door",
+      role: "governor",
+      missionRes,
+      bribe,
+      btnIdx: 0,
+      msgKey: "",
+      msgText: ""
+    };
+    return;
+  }
   sc.modal = { kind: "door", role };
+}
+
+function paySneakBribe() {
+  const sc = state.sneak;
+  const modal = sc && sc.modal;
+  const bribe = modal && modal.bribe;
+  if (!sc || !modal || modal.role !== "governor" || !bribe || bribe.paid) return false;
+  if (state.gold < bribe.cost) {
+    modal.msgKey = "ERR_NO_GOLD";
+    modal.msgText = t("ERR_NO_GOLD");
+    playArcadeSound("warning");
+    return false;
+  }
+  state.gold -= bribe.cost;
+  const curRel = Number(state.relations && state.relations[bribe.portFac]) || 0;
+  if (curRel < bribe.targetRel) {
+    adjustRelation(bribe.portFac, bribe.targetRel - curRel);
+  }
+  const newRel = Number(state.relations && state.relations[bribe.portFac]) || 0;
+  bribe.paid = true;
+  const relStr = (newRel > 0 ? "+" : "") + String(newRel);
+  modal.msgKey = bribe.isBanned ? "SNEAK_GOV_BRIBE_BAN_STAYS" : "SNEAK_GOV_BRIBE_PAID";
+  modal.msgText = t(modal.msgKey).replace("{rel}", relStr);
+  modal.btnIdx = 0;
+  addGoldFloat(-bribe.cost, 120, 48);
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  playArcadeSound("buy");
+  return true;
+}
+
+function getSneakGovernorBtnRects(modal) {
+  if (modal && modal.bribe && !modal.bribe.paid) {
+    return [
+      { x: 76, y: 136, w: 92, h: 15 },
+      { x: 176, y: 136, w: 72, h: 15 }
+    ];
+  }
+  return [{ x: 120, y: 136, w: 80, h: 15 }];
 }
 
 function hireSneakRogues() {
@@ -66635,6 +66728,20 @@ function handleSneakModalKey(e, code, isEnter) {
     }
     return;
   }
+  if (m.kind === "door" && m.role === "governor") {
+    const rects = getSneakGovernorBtnRects(m);
+    if (rects.length > 1 && (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW" ||
+        code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS")) {
+      m.btnIdx = ((m.btnIdx || 0) + 1) % rects.length;
+      playBeep(480, 0.04);
+    } else if (code === "Escape") {
+      closeSneakModal();
+    } else if (isEnter || code === "Space") {
+      if (m.bribe && !m.bribe.paid && (m.btnIdx || 0) === 0) paySneakBribe();
+      else closeSneakModal();
+    }
+    return;
+  }
   if (isEnter || code === "Space" || (m.kind === "door" && code === "Escape")) {
     closeSneakModal();
   }
@@ -66680,6 +66787,19 @@ function handleSneakModalClick(vx, vy, e) {
     const bb = SNEAK_SMUGGLER_BACK_RECT;
     if (vx >= bb.x && vx <= bb.x + bb.w && vy >= bb.y && vy <= bb.y + bb.h) {
       closeSneakModal();
+    }
+    return;
+  }
+  if (m.kind === "door" && m.role === "governor") {
+    const rects = getSneakGovernorBtnRects(m);
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        m.btnIdx = i;
+        if (m.bribe && !m.bribe.paid && i === 0) paySneakBribe();
+        else closeSneakModal();
+        return;
+      }
     }
     return;
   }
@@ -66889,6 +67009,69 @@ function drawSneakSmugglerModal(sc, modal) {
   drawUiButton(bb.x, bb.y, bb.w, bb.h, t("SNEAK_BTN_OK"), modal.row === goodList.length, 5.4, 3.8);
 }
 
+function drawSneakGovernorModal(sc, modal) {
+  const p = resolvePortById(sc.portId) || getPlayerHomePort();
+  const fac = getPortFaction(p);
+  const rel = Number(state.relations && state.relations[fac]) || 0;
+  const hs = getHudScale();
+  const fTitle = getHudFontSize(14.5, hs);
+  const fBody = getHudFontSize(10.2, hs);
+  const fSmall = getHudFontSize(9.2, hs);
+
+  const px = 32, py = 26, pw = 256, ph = 134;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const fW = 40 / VIEW_SCALE;
+  const fH = 26 / VIEW_SCALE;
+  const flagX = px + pw - 10 - fW;
+  drawGoldFlagFrame(flagX, py + 5.0, fW, fH);
+  drawPeriodFlag(flagX, py + 5.0, { port: p, w: 40, h: 26, border: false, outline: false });
+
+  const hdrTitle = `${getGovernorHeaderTitle(p, fac)} — ${getPortDisplayName(p, false)}`;
+  drawText(ctx, fitTextEllipsis(ctx, hdrTitle, flagX - (px + 12), fTitle, true), px + 10, py + 5.5, CPC.FADED_RED, null, fTitle, true);
+  drawHeadingRule(px + 10, py + 17.5, pw - 20, CPC.SEPIA);
+
+  const talkSig = `SNEAK_GOV|${p.id}|${modal.msgKey || ""}|${modal.bribe && modal.bribe.paid ? 1 : 0}`;
+  drawScreenPortrait("governor", p, px + 10, py + 21.5, talkSig);
+
+  const colX = px + 60, colW = pw - 70;
+  drawRoundedPanel(colX - 2, py + 21.5, colW + 2, 86, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+
+  drawUiIcon("coin", colX + 3, py + 26.5, 0.78);
+  const relStr = (rel > 0 ? "+" : "") + String(rel);
+  const statStr = `${t("GOLD")} ${state.gold}   ${t("GOV_STANDING").replace("{rel}", relStr).replace("{tier}", "")}`;
+  drawText(ctx, fitTextEllipsis(ctx, statStr, colW - 8, fSmall), colX + 7.2, py + 23.8, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall);
+  drawHeadingRule(colX + 2, py + 32.5, colW - 4, CPC.SEPIA);
+
+  let cy = py + 35.5;
+  if (modal.missionRes) {
+    drawText(ctx, fitTextEllipsis(ctx, modal.missionRes.title, colW - 6, fBody, true), colX + 2, cy, CPC.FADED_RED, null, fBody, true);
+    cy += 7.5;
+    cy = drawWrappedText(ctx, modal.missionRes.msg, colX + 2, cy, colW - 6, 6.4, modal.missionRes.ok ? PALETTE[84] : CPC.FADED_RED, null, fSmall, true) + 3.0;
+  }
+  if (modal.bribe && !modal.bribe.paid) {
+    const bText = t("SNEAK_GOV_BRIBE").replace("{cost}", String(modal.bribe.cost));
+    cy = drawWrappedText(ctx, bText, colX + 2, cy, colW - 6, 6.5, CPC.INK_BROWN, null, fBody, true) + 2.0;
+  }
+  if (!modal.missionRes && (!modal.bribe || modal.bribe.paid) && !modal.msgText) {
+    drawWrappedText(ctx, t("SNEAK_GOV_NOBODY"), colX + 2, cy + 4, colW - 6, 6.8, CPC.SEPIA, null, fBody);
+  }
+  if (modal.msgText) {
+    const msgCol = modal.msgKey === "ERR_NO_GOLD" || modal.msgKey === "SNEAK_GOV_BRIBE_BAN_STAYS" ? CPC.FADED_RED : PALETTE[84];
+    drawWrappedText(ctx, modal.msgText, colX + 2, Math.max(cy + 1, py + 76), colW - 6, 6.2, msgCol, null, fSmall, true);
+  }
+
+  drawHeadingRule(px + 10, py + 109.5, pw - 20, CPC.SEPIA);
+  const rects = getSneakGovernorBtnRects(modal);
+  if (rects.length > 1) {
+    const bLbl = t("SNEAK_GOV_BTN_BRIBE").replace("{cost}", String(modal.bribe.cost));
+    drawUiButton(rects[0].x, rects[0].y, rects[0].w, rects[0].h, bLbl, (modal.btnIdx || 0) === 0, 4.8, 3.8);
+    drawUiButton(rects[1].x, rects[1].y, rects[1].w, rects[1].h, t("SNEAK_BTN_OK"), (modal.btnIdx || 0) === 1, 5.2, 3.8);
+  } else {
+    drawUiButton(rects[0].x, rects[0].y, rects[0].w, rects[0].h, t("SNEAK_BTN_OK"), true, 5.2, 3.8);
+  }
+}
+
 function drawSneakModal() {
   const sc = state.sneak;
   if (!sc || !sc.modal) return;
@@ -66898,6 +67081,10 @@ function drawSneakModal() {
   }
   if (sc.modal.kind === "door" && sc.modal.role === "smuggler") {
     drawSneakSmugglerModal(sc, sc.modal);
+    return;
+  }
+  if (sc.modal.kind === "door" && sc.modal.role === "governor") {
+    drawSneakGovernorModal(sc, sc.modal);
     return;
   }
   const px = 54, py = 54, pw = 212, ph = 88;

@@ -94,7 +94,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 
 /* ==========================================================================
    TABLE OF CONTENTS (Main Script Sections & Functions)
-   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, GFX_PHASE_NAMES, GFX_PHASE_REMAP, GFX_PHASE_REMAP_U32, rgbToHsl01, hsl01ToRgb, hueDiffDeg, shiftHueTowardDeg, remapPaletteIndexForPhase, remapPaletteHexForPhase, zeroCanvasBackingStore, lruGet, lruSet, registerSprite, getSprite, pixelizeSprite, remapPixelizedCanvasToPhase, clearSpriteCache, nearestPaletteIndex, snapPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
+   - CONFIG     (PALETTE, PAL, CPC, CONFIG, WORLD, UI_FONT_FAMILY, setFont, measureTextWidth, drawText, fitTextEllipsis, GFX_PHASE_NAMES, GFX_PHASE_REMAP, GFX_PHASE_REMAP_U32, rgbToHsl01, hsl01ToRgb, hueDiffDeg, shiftHueTowardDeg, remapPaletteIndexForPhase, remapPaletteHexForPhase, zeroCanvasBackingStore, lruGet, lruSet, registerSprite, getSprite, pixelizeSprite, remapPixelizedCanvasToPhase, clearSpriteCache, nearestPaletteIndex, snapPaletteIndex, snapPaletteU32, loadPref, savePref, SAVE_KEY, settings, gfxScale, getMapZoom, setGfxMode, toggleGfxMode, cycleMapZoom, applyGfxMode, hasSave, readSave, isValidMinimapZoom, saveGame, loadGame, createCaptain, getCaptainSkill, getCaptainSkillFactor, getPlayerMaxCrew, getPlayerShipMaxHull, getShipNamePoolKey, pickShipName, allocateFleetUid, createFleetShip, getFlagship, getActiveFleet, syncFlagshipToShip, syncShipToFlagship, getFleetMax, updateCaptainDaily, recoverCaptainHealthInPort, getDeedPoints, getEarnedVeniceRank, updateVeniceRank, getVeniceRankName, getRankTitle, getPromotionCeremony, addFame, addDisgrace, getRankReward, payLandIncomeIfDue, maybeStartPromotion, acceptPromotion, state, getClearStartHeading, resetNewGame, toggleLanguage, toggleMute, toggleMinimap, togglePortLabels, toggleTerrainGlyphs, toggleScreenShake, addGoldFloat, addUiFlash, toggleControlsHint, togglePause)
    - STRINGS    (STRINGS, t, PORT_ID_ALIASES, resolvePortById, getPortDisplayName, getPortDisplayNameById, getShipTypeName, getGoodName, getPortFlavourText)
    - DATA       (FACTIONS, getFactionAccEl, getFactionSeAccEl, getFactionNomEl, getFactionNameEn, OWNER_TO_FACTION, REGIONS, CORSAIR_NAME_PARTS, generateCorsairName, HUNT_CORSAIR_POOL, FAMOUS_CAPTAINS, getFamousCaptain, isFamousCaptainActive, getFamousHomePort, LARGE_PORT_IDS, CAPITAL_PORT_IDS, GREEK_ISLAND_PORT_IDS, RIVER_SEAPORT_IDS, POP1600_RAW, POP1600_ALIASES, POP1600, POP1600_PORT_MAP, initPop1600Table, getPortPop1600, POP_KEYS_TABLE, MISSING_POP_KEY_IDS, POP_EVENTS_BY_KEY, initPopKeysTable, isPortPlagued, updatePopEventsDaily, computePortPop, updatePortPopulations, getPortPop, isPopTrackedPort, recomputePortSizesFromPop, formatPortPopulation, formatMen, formatMenSignedLoss, getPortBaseGarrison, getPortGarrison, recordPortGarrisonLoss, hasPortFortress, isPortVillage, getPortFortGuns, getPortFortMaxHull, getPortDefenceInfo, MAP_LANDMARKS, getPortFaction, getCultureForFaction, getPortCulture, getPortImportance, isInlandRiverPort, getNation, getNationFaction, getNationHomePorts, getNationStartShip, getNationName, getNationPerk, hasPerk, getSoundTollGold, getMoraleGain, getPlayerFactionId, getNationIdForFaction, getFactionFlagColour, getNationFlagPalette, getPlayerHomePort, isChristianFaction, initLetters, getHeldLetterIssuers, getLetterTargets, getMatchingLetterIssuer, isLegalTarget, checkLetterRevocations, getConflictingLetterPairs, maybeDiscoverEnemyLetters, getLetterOfMarqueText, getCurrentYear, getMapPortData, isHideoutPort, isPortActive, isPirateHaven, isPirateNation, isPirateFriendlyPort, hasLetterOfMarque, getNewGameNationId, getNewGameHomes, getNewGameHomePort, setNewGameNation, moveNewGameNation, moveNewGameHome, cycleDebugNation, markFactionMet, getMetFactionKeys, GOODS, CAPTAIN_SKILLS, CAPTAIN_SPECIALTIES, NATIONS, NATION_ORDER, NATION_RELATIONS, VENICE_RANKS, SHIPS, SHIP_TYPES, SHIPYARD_LISTS, G2A_REF_PX, SAIL_MAST_POS, OARED_SHIP_LOOKS, SAIL_SHIP_LOOKS, getShipLook, getShipLookDef, PORTS, generatePortsFromMapData, getMapBBox, isMercatorMap, projectLonLat, worldToLonLat, computeWorldSize, getLatitudeSpeedFactor, isOpenSeaRisk, syncMapAndPortsFromData)
    - AUDIO      (ensureNoiseBuffer, ensureAudioCtx, playToneSequence, playSoftNoiseBurst, playBeep, playArcadeSound)
@@ -332,7 +332,20 @@ const CONFIG = {
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 6,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 7,            // bump when the saved game format changes (older saves load with defaults)
+
+  // Fleet (Step 7G-1)
+  FLEET_ABS_MAX: 8,
+  FLEET_MAX_BY_RANK: [2, 3, 4, 6, 8],
+  SHIP_NAME_POOLS: {
+    venetian: ["Santa Maria", "San Marco", "Fortuna", "Leon d'Oro", "San Giorgio", "Stella Maris", "Vittoria", "Concordia"],
+    ottoman:  ["Fethiye", "Mansure", "Reis", "Yıldız", "Hilal", "Şahin", "Kızıl Elma", "Zafer"],
+    spanish:  ["San Martín", "Nuestra Señora", "Santa Ana", "Santiago", "San Juan", "San Mateo", "La Concepción", "El Salvador"],
+    dutch:    ["De Zeven Provinciën", "Gouden Leeuw", "Eendracht", "Fortuin", "Prins Maurits", "Witte Raaf", "Zeehond", "Vliegend Hart"],
+    english:  ["Ark Royal", "Golden Hind", "Revenge", "Vanguard", "Swiftsure", "Dreadnought", "Defiance", "Mermaid"],
+    french:   ["La Royale", "Saint-Louis", "Soleil", "Dauphin", "Couronne", "Étoile", "Victoire", "Triton"],
+    greek:    ["Παναγία", "Άγιος Νικόλαος", "Γοργόνα", "Θάλασσα", "Αετός", "Ελευθερία", "Κύμα", "Ποσειδών"]
+  },
 
   // Captain (Step 5A)
   CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
@@ -7034,6 +7047,7 @@ function isValidMinimapZoom(value) {
 
 // Serialize the whole voyage: resources, ship, cargo, markets, relations and sailor pools.
 function saveGame() {
+  syncShipToFlagship();
   const data = {
     version: CONFIG.SAVE_VERSION,
     day: state.day,
@@ -7072,6 +7086,17 @@ function saveGame() {
       angle: state.ship.angle,
       sailLevel: state.ship.sailLevel
     },
+    fleet: (state.fleet || []).slice(0, CONFIG.FLEET_ABS_MAX || 8).map((s) => ({
+      uid: s.uid,
+      type: s.type,
+      name: s.name,
+      hull: s.hull,
+      maxHull: s.maxHull,
+      guns: s.guns,
+      laidUpPortId: s.laidUpPortId || null
+    })),
+    flagshipUid: state.flagshipUid,
+    nextShipUid: state.nextShipUid,
     wind: {
       angle: state.wind.angle,
       targetAngle: state.wind.targetAngle,
@@ -7251,6 +7276,40 @@ function loadGame() {
   const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
   state.ship.maxHull = getPlayerShipMaxHull(spec);
   state.ship.hull = Math.max(1, Math.min(state.ship.maxHull, Number(sd.hull) || state.ship.maxHull));
+  state.nextShipUid = Math.max(1, Math.floor(Number(data.nextShipUid) || 1));
+  state.fleet = [];
+  const absMaxFleet = Math.max(1, Number(CONFIG.FLEET_ABS_MAX) || 8);
+  if (Array.isArray(data.fleet) && data.fleet.length > 0) {
+    const seenUids = new Set();
+    for (let i = 0; i < data.fleet.length && state.fleet.length < absMaxFleet; i++) {
+      const fs = data.fleet[i];
+      if (!fs || !SHIP_TYPES[fs.type]) continue;
+      let uid = fs.uid ? String(fs.uid) : allocateFleetUid();
+      if (seenUids.has(uid)) uid = allocateFleetUid();
+      seenUids.add(uid);
+      state.fleet.push(createFleetShip(fs.type, {
+        uid,
+        name: fs.name,
+        hull: fs.hull,
+        maxHull: fs.maxHull,
+        guns: fs.guns,
+        laidUpPortId: fs.laidUpPortId
+      }));
+    }
+  }
+  if (state.fleet.length === 0) {
+    const starter = createFleetShip(state.ship.type, {
+      hull: state.ship.hull,
+      maxHull: state.ship.maxHull
+    });
+    state.fleet.push(starter);
+    state.flagshipUid = starter.uid;
+  } else {
+    const wantUid = data.flagshipUid ? String(data.flagshipUid) : "";
+    const match = wantUid ? state.fleet.find((s) => s.uid === wantUid) : null;
+    state.flagshipUid = match ? match.uid : (state.fleet.find((s) => !s.laidUpPortId) || state.fleet[0]).uid;
+  }
+  syncFlagshipToShip();
   state.ship.openSeaZone = false;
   state.ship.openSeaWarningTimer = 0;
   state.ship.openSeaStormTimer = 0;
@@ -7917,6 +7976,133 @@ function getPlayerShipMaxHull(spec) {
   return Math.max(1, Math.round(base * (hasPerk("hull_15") ? CONFIG.PERK_HULL_MULT : 1)));
 }
 
+// Fleet helpers (Step 7G-1)
+function getShipNamePoolKey(nationOrCulture) {
+  const k = String(nationOrCulture || (typeof state !== "undefined" && state && state.nation) || "venice").toLowerCase();
+  if (k === "venice" || k === "genoa" || k === "tuscany" || k === "malta" || k === "venetian" || k === "papal" || k === "savoy" || k === "ragusa" || k === "italian_duchies") return "venetian";
+  if (k === "ottoman" || k === "barbary" || k === "morocco" || k === "crimea") return "ottoman";
+  if (k === "spain" || k === "iberian") return "spanish";
+  if (k === "dutch" || k === "hansa" || k === "denmark" || k === "sweden" || k === "poland" || k === "northern" || k === "prussia" || k === "hre") return "dutch";
+  if (k === "england" || k === "scotland" || k === "english") return "english";
+  if (k === "france" || k === "french") return "french";
+  if (k === "maniots" || k === "uskoks" || k === "greek" || k === "corsairs") return "greek";
+  return "venetian";
+}
+
+function pickShipName(nationOrCulture, extraUsed) {
+  const pools = CONFIG.SHIP_NAME_POOLS || {};
+  const pool = pools[getShipNamePoolKey(nationOrCulture)] || pools.venetian || ["Santa Maria"];
+  const used = new Set();
+  if (typeof state !== "undefined" && state && Array.isArray(state.fleet)) {
+    for (let i = 0; i < state.fleet.length; i++) {
+      if (state.fleet[i] && state.fleet[i].name) used.add(state.fleet[i].name);
+    }
+  }
+  if (Array.isArray(extraUsed)) {
+    for (let i = 0; i < extraUsed.length; i++) used.add(extraUsed[i]);
+  }
+  const avail = pool.filter((n) => !used.has(n));
+  if (avail.length > 0) return avail[Math.floor(Math.random() * avail.length)];
+  const base = pool[Math.floor(Math.random() * pool.length)] || "Santa Maria";
+  for (let n = 2; n < 20; n++) {
+    const cand = `${base} ${n}`;
+    if (!used.has(cand)) return cand;
+  }
+  return base;
+}
+
+function allocateFleetUid() {
+  let maxSeen = 0;
+  if (typeof state !== "undefined" && state && Array.isArray(state.fleet)) {
+    for (let i = 0; i < state.fleet.length; i++) {
+      const m = /^s(\d+)$/.exec(String((state.fleet[i] && state.fleet[i].uid) || ""));
+      if (m) maxSeen = Math.max(maxSeen, Number(m[1]) || 0);
+    }
+  }
+  const cur = Math.max(1, Math.floor(Number(state.nextShipUid) || 1), maxSeen + 1);
+  state.nextShipUid = cur + 1;
+  return "s" + cur;
+}
+
+function createFleetShip(type, opts) {
+  const o = opts || {};
+  const spec = SHIP_TYPES[type] || SHIP_TYPES.brigantine;
+  const maxHull = Math.max(1, Math.round(Number(o.maxHull) || getPlayerShipMaxHull(spec)));
+  const hull = Math.max(1, Math.min(maxHull, Math.round(Number.isFinite(Number(o.hull)) ? Number(o.hull) : maxHull)));
+  const guns = Math.max(2, Math.round(Number(o.guns) || spec.cannons || ((spec.cannonsPerSide || 3) * 2)));
+  const uid = o.uid ? String(o.uid) : allocateFleetUid();
+  const name = o.name ? String(o.name) : pickShipName(o.culture || (typeof state !== "undefined" && state && state.nation));
+  let laidUpPortId = null;
+  if (o.laidUpPortId) {
+    const rp = resolvePortById(o.laidUpPortId);
+    if (rp) laidUpPortId = rp.id;
+  }
+  return { uid, type: spec.id, name, hull, maxHull, guns, laidUpPortId };
+}
+
+function getFlagship() {
+  if (!state || !Array.isArray(state.fleet) || state.fleet.length === 0) return null;
+  if (state.flagshipUid) {
+    const found = state.fleet.find((s) => s && s.uid === state.flagshipUid);
+    if (found) return found;
+  }
+  const active = state.fleet.find((s) => s && !s.laidUpPortId);
+  return active || state.fleet[0] || null;
+}
+
+function getActiveFleet() {
+  if (!state || !Array.isArray(state.fleet)) return [];
+  return state.fleet.filter((s) => s && !s.laidUpPortId);
+}
+
+function syncFlagshipToShip() {
+  const fs = getFlagship();
+  if (!fs || !state || !state.ship) return;
+  if (fs.laidUpPortId) fs.laidUpPortId = null;
+  state.flagshipUid = fs.uid;
+  const spec = SHIP_TYPES[fs.type] || SHIP_TYPES.brigantine;
+  fs.type = spec.id;
+  fs.maxHull = getPlayerShipMaxHull(spec);
+  fs.hull = Math.max(0, Math.min(fs.maxHull, Math.round(Number(fs.hull) || fs.maxHull)));
+  fs.guns = Math.max(2, Math.round(Number(fs.guns) || spec.cannons || ((spec.cannonsPerSide || 3) * 2)));
+  state.ship.type = fs.type;
+  state.ship.maxHull = fs.maxHull;
+  state.ship.hull = fs.hull;
+}
+
+function syncShipToFlagship() {
+  if (!state || !state.ship) return;
+  if (!Array.isArray(state.fleet)) state.fleet = [];
+  let fs = getFlagship();
+  if (!fs) {
+    fs = createFleetShip(state.ship.type, {
+      hull: state.ship.hull,
+      maxHull: state.ship.maxHull
+    });
+    state.fleet.push(fs);
+  }
+  if (fs.laidUpPortId) fs.laidUpPortId = null;
+  state.flagshipUid = fs.uid;
+  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
+  fs.type = spec.id;
+  fs.maxHull = getPlayerShipMaxHull(spec);
+  fs.hull = Math.max(0, Math.min(fs.maxHull, Math.round(Number(state.ship.hull) || 0)));
+  fs.guns = spec.cannons || ((spec.cannonsPerSide || 3) * 2);
+  state.ship.maxHull = fs.maxHull;
+}
+
+function getFleetMax() {
+  const caps = Array.isArray(CONFIG.FLEET_MAX_BY_RANK) ? CONFIG.FLEET_MAX_BY_RANK : [2, 3, 4, 6, 8];
+  const nation = getNation(state && state.nation);
+  let tier = Math.max(0, Math.floor(Number(state && state.rank) || 0));
+  if (nation && nation.type === "pirate") {
+    tier = Math.max(tier, getEarnedVeniceRank(nation.id));
+  }
+  const idx = Math.min(caps.length - 1, Math.max(0, tier));
+  const absMax = Math.max(1, Number(CONFIG.FLEET_ABS_MAX) || 8);
+  return Math.min(absMax, Math.max(1, Number(caps[idx]) || 2));
+}
+
 // Called whenever a game day passes: birthdays and old-age decline.
 function updateCaptainDaily() {
   const captain = state.captain;
@@ -8095,6 +8281,7 @@ function buyOfferedShip() {
   const newMaxHull = getPlayerShipMaxHull(spec);
   state.ship.maxHull = newMaxHull;
   state.ship.hull = newMaxHull;
+  syncShipToFlagship();
   state.shipOffer = null;
   setPortNotice("SHIP_BOUGHT");
   addGoldFloat(-offer.price, 195, 152);
@@ -8309,14 +8496,14 @@ const state = {
   // Player ship starting at Candia harbor entrance
   ship: {
     type: "brigantine",
-    hull: SHIPS.brigantine.maxHull,
-    maxHull: SHIPS.brigantine.maxHull,
-    x: candiaPort.seaX,
-    y: candiaPort.seaY,
-    angle: -Math.PI / 2, // Facing North into the Aegean
+    hull: 100,
+    maxHull: 100,
+    x: 700,
+    y: 520,
+    angle: -Math.PI / 2,
     turnVel: 0,
-    sailLevel: 0,        // 0..3 (0%, 35%, 70%, 100%)
-    sailFill: 0,         // 0..1 smooth canvas fill
+    sailLevel: 0,
+    sailFill: 0,
     speed: 0,
     pointOfSailKey: "POS_BECALMED",
     landWarningTimer: 0,
@@ -8327,6 +8514,9 @@ const state = {
     openSeaStormTimer: 0,
     riverWarningTimer: 0
   },
+  fleet: [],
+  flagshipUid: null,
+  nextShipUid: 1,
 
   // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
   wind: {
@@ -10352,6 +10542,7 @@ function maybeRiverEvent() {
     const dmg = 2 + Math.floor(Math.random() * 5);
     state.gold -= taken;
     state.ship.hull = Math.max(1, state.ship.hull - dmg);
+    syncShipToFlagship();
     const key = taken > 0 ? "RIVER_BANDITS_EVENT" : "RIVER_BANDITS_EMPTY";
     msg = t(key).replace("{gold}", String(taken)).replace("{hull}", String(dmg));
   }
@@ -10508,6 +10699,7 @@ function activateTollButton(idx) {
   if (Math.random() < shotChance) {
     const hullDmg = Number(tm.shotHull) || Number(CONFIG.RIVER_TOLL_SHOT_HULL) || 5;
     state.ship.hull = Math.max(1, state.ship.hull - hullDmg);
+    syncShipToFlagship();
     spawnWorldCannonSmoke(tm.shotX ?? state.ship.x, tm.shotY ?? state.ship.y);
     spawnWorldCannonSmoke(state.ship.x, state.ship.y);
     notice = t(tm.kind === "sound" ? "SOUND_TOLL_SHOT_HUD" : "RIVER_TOLL_SHOT_HUD").replace("{hull}", String(hullDmg));
@@ -14584,6 +14776,7 @@ function cycleDebugTestBattle() {
   state.ship.type = pair.pType;
   state.ship.maxHull = getPlayerShipMaxHull(pSpec);
   state.ship.hull = state.ship.maxHull;
+  syncShipToFlagship();
   state.crew = Math.max(CONFIG.MIN_CREW_TO_FIGHT + 6, Math.round(pSpec.maxCrew * 0.85));
 
   state.battle = {
@@ -14850,6 +15043,7 @@ function resolveSeaBattle(outcome) {
       const oldCrew = state.crew;
       state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
       state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
+      syncShipToFlagship();
       summary.goldDelta = -lost.lostGold;
       summary.cargoDelta = -lost.totalLostCargo;
       summary.crewDelta = state.crew - oldCrew;
@@ -14994,6 +15188,7 @@ function resolveSeaBattle(outcome) {
     const oldCrew = state.crew;
     state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
     state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
+    syncShipToFlagship();
 
     summary.goldDelta = -lost.lostGold;
     summary.cargoDelta = -lost.totalLostCargo;
@@ -17838,6 +18033,7 @@ function repairHullAtShipyard() {
   const cost = points * costPerPoint;
   state.gold -= cost;
   state.ship.hull += points;
+  syncShipToFlagship();
   setPortNotice("SHIPYARD_REPAIRED");
   addGoldFloat(-cost, 195, 152);
   addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
@@ -17941,6 +18137,7 @@ function repairHullAtHideout() {
   const cost = points;
   state.gold -= cost;
   state.ship.hull += points;
+  syncShipToFlagship();
   setPortNotice("HIDEOUT_REPAIRED");
   addGoldFloat(-cost, 195, 152);
   addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
@@ -19576,6 +19773,15 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   const startMaxHull = getPlayerShipMaxHull(shipSpec);
   state.ship.hull = startMaxHull;
   state.ship.maxHull = startMaxHull;
+  state.nextShipUid = 1;
+  const startFleetShip = createFleetShip(shipSpec.id, {
+    hull: startMaxHull,
+    maxHull: startMaxHull,
+    culture: chosenNation
+  });
+  state.fleet = [startFleetShip];
+  state.flagshipUid = startFleetShip.uid;
+  syncFlagshipToShip();
   state.ship.x = startX;
   state.ship.y = startY;
   state.ship.angle = getClearStartHeading(startX, startY, -Math.PI / 2);
@@ -22585,6 +22791,7 @@ function updateBattleSimulation(dt) {
             }
           } else if (!cb.fromPlayer) {
             state.ship.hull = Math.max(0, state.ship.hull - cb.hullDmg);
+            syncShipToFlagship();
             if (state.crew > 5 && Math.random() < CONFIG.BATTLE_CREW_HIT_PLAYER) {
               state.crew = Math.max(5, state.crew - cb.crewDmg);
             }
@@ -22937,6 +23144,7 @@ function updateSimulation(dt) {
         const R = CONFIG.OPEN_SEA_RISK;
         const dmg = R.STORM_HULL_MIN + Math.floor(Math.random() * (R.STORM_HULL_MAX - R.STORM_HULL_MIN + 1));
         state.ship.hull = Math.max(1, state.ship.hull - dmg);
+        syncShipToFlagship();
         state.ship.openSeaWarningTimer = R.WARN_SEC;
         playArcadeSound("warning");
       }

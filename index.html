@@ -1292,7 +1292,11 @@ const CONFIG = {
     HARD:    { id: "HARD",    scoreMult: 1.5, coneVis: "hard",    sneakDetMult: 1.3 },
     HARDEST: { id: "HARDEST", scoreMult: 2.0, coneVis: "hardest", sneakDetMult: 1.6 }
   },
-  SNEAK_DETECT_MULT: { EASY: 0.7, NORMAL: 1.0, HARD: 1.3, HARDEST: 1.6 }
+  SNEAK_DETECT_MULT: { EASY: 0.7, NORMAL: 1.0, HARD: 1.3, HARDEST: 1.6 },
+  GUARD_DUEL_MOD: 0.7,
+  SNEAK_ALARM_EXTRA_GUARDS: { EASY: 1, NORMAL: 2, HARD: 3, HARDEST: 4 },
+  SNEAK_RUN_MULT: 2.4,
+  SNEAK_RUN_VIS_MULT: 1.5
 };
 
 // === SECTION: STRINGS ===
@@ -2004,8 +2008,18 @@ const STRINGS = {
     SNEAK_DOOR_TAVERN: "ΤΑΒΕΡΝΑ",
     SNEAK_DOOR_SMUGGLER: "ΛΑΘΡΕΜΠΟΡΟΣ",
     SNEAK_DOOR_GOVERNOR: "ΚΥΒΕΡΝΗΤΗΣ",
-    SNEAK_DOOR_PLACEHOLDER: "Οι επιλογές της επίσκεψης έρχονται στο 7H-2.",
-    SNEAK_GUARD_STOP: "Ο φρουρός σε σταμάτησε! (μονομαχία στο 7H-2)",
+    SNEAK_DOOR_PLACEHOLDER: "Οι επιλογές της επίσκεψης έρχονται στο 7H-3.",
+    SNEAK_GUARD_STOP: "Αλτ! Ποιος είναι εκεί;",
+    SNEAK_GUARD_SERGEANT_STOP: "Αλτ! Λοχίας της φρουράς — στάσου!",
+    SNEAK_ALARM_LABEL: "ΣΥΝ",
+    SNEAK_ALARM1_MSG: "Η φρουρά ειδοποιήθηκε! Περισσότερες περίπολοι.",
+    SNEAK_ALARM2_TITLE: "ΣΥΝΑΓΕΡΜΟΣ!",
+    SNEAK_ALARM2_MSG: "Συναγερμός! Τρέξε για την ακτή!",
+    DUEL_GUARD_TITLE: "ΜΟΝΟΜΑΧΙΑ ΣΤΟ ΣΟΚΑΚΙ",
+    DUEL_GUARD: "ΝΥΧΤΕΡΙΝΟΣ ΦΡΟΥΡΟΣ",
+    DUEL_SERGEANT: "ΛΟΧΙΑΣ ΤΗΣ ΦΡΟΥΡΑΣ",
+    DUEL_GUARD_NAME: "ΦΡΟΥΡΟΣ",
+    DUEL_SERGEANT_NAME: "ΛΟΧΙΑΣ",
     SNEAK_DAWN_MSG: "Ξημερώνει! Γύρνα στην ακτή.",
     SNEAK_DOORS_CLOSED: "Οι πόρτες έκλεισαν! Ξημερώνει — γύρνα στην ακτή.",
     SNEAK_BTN_OK: "ΣΥΝΕΧΕΙΑ",
@@ -2868,8 +2882,18 @@ const STRINGS = {
     SNEAK_DOOR_TAVERN: "TAVERN",
     SNEAK_DOOR_SMUGGLER: "SMUGGLER",
     SNEAK_DOOR_GOVERNOR: "GOVERNOR",
-    SNEAK_DOOR_PLACEHOLDER: "Visit options are coming in 7H-2.",
-    SNEAK_GUARD_STOP: "A guard stops you! (duel in 7H-2)",
+    SNEAK_DOOR_PLACEHOLDER: "Visit options are coming in 7H-3.",
+    SNEAK_GUARD_STOP: "Halt! Who goes there?",
+    SNEAK_GUARD_SERGEANT_STOP: "Halt! Sergeant of the watch — stand!",
+    SNEAK_ALARM_LABEL: "ALR",
+    SNEAK_ALARM1_MSG: "The watch is alerted! Extra patrols deployed.",
+    SNEAK_ALARM2_TITLE: "ALARM!",
+    SNEAK_ALARM2_MSG: "Alarm! Run for the beach!",
+    DUEL_GUARD_TITLE: "NIGHT STREET DUEL",
+    DUEL_GUARD: "NIGHT WATCHMAN",
+    DUEL_SERGEANT: "WATCH SERGEANT",
+    DUEL_GUARD_NAME: "GUARD",
+    DUEL_SERGEANT_NAME: "SERGEANT",
     SNEAK_DAWN_MSG: "Dawn! Back to the beach.",
     SNEAK_DOORS_CLOSED: "The doors are closed! Dawn is breaking — back to the beach.",
     SNEAK_BTN_OK: "CONTINUE",
@@ -16237,31 +16261,45 @@ function startDuel(enemyRef) {
     const facList = SHIPYARD_LISTS[enemyFaction];
     enemyShipType = (facList && facList[0]) || "galley";
   }
+  const isCommander = Boolean(!practice && enemyRef && enemyRef.isCommander);
+  const isGuard = Boolean(!practice && enemyRef && enemyRef.isGuard);
+  const isSergeant = Boolean(isGuard && enemyRef.isSergeant);
+  if (isGuard) {
+    enemyCrew = playerCrew;
+  }
   const totalCrew = playerCrew + enemyCrew;
   const crewShare = totalCrew > 0 ? playerCrew / totalCrew : 0.5;
   let enemyMax = 100;
-  if (crewShare > CONFIG.DUEL_CREW_EDGE) {
+  if (!isGuard && crewShare > CONFIG.DUEL_CREW_EDGE) {
     const edgeSpan = Math.max(0.001, 1 - CONFIG.DUEL_CREW_EDGE);
     const excess = Math.min(1, (crewShare - CONFIG.DUEL_CREW_EDGE) / edgeSpan);
     enemyMax = 100 * (1 - (1 - CONFIG.DUEL_CREW_STAMINA_PENALTY) * excess);
   }
+  const guardMod = isGuard ? (isSergeant ? 1.0 : (Number(CONFIG.GUARD_DUEL_MOD) || 0.7)) : 1.0;
+  if (isGuard) enemyMax = Math.round(100 * guardMod);
 
-  const enemySpeed = CONFIG.DUEL_FENCE_SPEED_BASE + CONFIG.DUEL_ENEMY_SKILL * CONFIG.DUEL_FENCE_SPEED_PER_POINT;
-  const isCommander = Boolean(!practice && enemyRef && enemyRef.isCommander);
-  const cmdPort = isCommander && enemyRef.portId ? resolvePortById(enemyRef.portId) : null;
+  const enemySkillVal = (Number(CONFIG.DUEL_ENEMY_SKILL) || 5) * guardMod;
+  const enemySpeed = CONFIG.DUEL_FENCE_SPEED_BASE + enemySkillVal * CONFIG.DUEL_FENCE_SPEED_PER_POINT;
+  const cmdPort = (isCommander || isGuard) && enemyRef.portId ? resolvePortById(enemyRef.portId) : null;
 
   state.duel = {
     practice,
     isCommander,
+    isGuard,
+    isSergeant,
+    guardPortId: isGuard ? enemyRef.portId : null,
+    guardIdx: isGuard && Number.isInteger(enemyRef.guardIdx) ? enemyRef.guardIdx : -1,
     assaultPortId: isCommander ? enemyRef.portId : null,
-    enemyLabel: isCommander && enemyRef.name ? enemyRef.name : null,
+    enemyLabel: isGuard
+      ? t(isSergeant ? "DUEL_SERGEANT_NAME" : "DUEL_GUARD_NAME")
+      : (isCommander && enemyRef.name ? enemyRef.name : null),
     enemyRef: enemyRef || null,
     enemyFaction,
     enemyFamousId,
     enemyShipType,
     enemyShipId: enemyRef && enemyRef.id ? enemyRef.id : 1,
     enemyIsMerchant: !!(enemyRef && enemyRef.isMerchant),
-    stage: isCommander ? "wall" : "deck",
+    stage: isGuard ? "street" : (isCommander ? "wall" : "deck"),
     stagePort: cmdPort || null,
     stageCulture: null,
     debugLabel: "",
@@ -16297,15 +16335,21 @@ function startDuel(enemyRef) {
   state.duel.enemy.shipType = enemyShipType;
   state.duel.enemy.isMerchant = state.duel.enemyIsMerchant;
   state.duel.enemy.isCommander = isCommander;
-  state.duel.enemy.portId = isCommander ? enemyRef.portId : null;
+  state.duel.enemy.isGuard = isGuard;
+  state.duel.enemy.isSergeant = isSergeant;
+  state.duel.enemy.portId = (isCommander || isGuard) ? enemyRef.portId : null;
   if (isCommander) {
     state.duel.enemy.portraitSeed = enemyRef.portId ? ("gov|" + enemyRef.portId) : ("gov|" + enemyFaction);
+  } else if (isGuard) {
+    state.duel.enemy.portraitSeed = `grd|${enemyRef.portId || enemyFaction}|${isSergeant ? "sgt" : "w"}|${enemyRef.guardIdx || 0}`;
   }
   state.duel.rng = makeDuelRng((Math.random() * 0xffffffff) >>> 0);
   const skillCfg = CONFIG.DUEL_AI_SKILL || { merchant: 0.7, normal: 1.0, famous: 1.25 };
-  state.duel.enemy.aiSkill = state.duel.enemyIsMerchant
-    ? skillCfg.merchant
-    : (enemyFamousId ? skillCfg.famous : skillCfg.normal);
+  state.duel.enemy.aiSkill = isGuard
+    ? skillCfg.normal * guardMod
+    : (state.duel.enemyIsMerchant
+      ? skillCfg.merchant
+      : (enemyFamousId ? skillCfg.famous : skillCfg.normal));
   state.duel.enemy.aiTimer = (CONFIG.DUEL_AI_GAP_MIN + state.duel.rng() * (CONFIG.DUEL_AI_GAP_MAX - CONFIG.DUEL_AI_GAP_MIN)) / state.duel.enemy.speed;
   state.screen = "DUEL";
   clearHeldKeys();
@@ -16748,9 +16792,24 @@ function finishDuel(winner, reason) {
   // loot, loss shares, deeds, enemy respawn and the hull cap all stay in one place.
   const won = winner === "PLAYER";
   const wasCommander = Boolean(duel.isCommander);
+  const wasGuard = Boolean(duel.isGuard);
+  const guardCtx = wasGuard ? {
+    portId: duel.guardPortId,
+    faction: duel.enemyFaction,
+    guardIdx: duel.guardIdx,
+    isSergeant: Boolean(duel.isSergeant)
+  } : null;
   state.duel = null;
   if (wasCommander) {
     resolveCommanderDuel(won);
+    return;
+  }
+  if (wasGuard) {
+    if (typeof resolveSneakGuardDuel === "function") {
+      resolveSneakGuardDuel(won, guardCtx);
+    } else {
+      exitSneakSceneToMap();
+    }
     return;
   }
   if (!state.battle) {
@@ -17336,6 +17395,19 @@ function resolveDuelPortraitRecipe(fencer, isPlayer, baseCostume) {
     const cmdSeed = cmdPort ? ("gov|" + cmdPort.id) : ("gov|" + cmdFac);
     return buildG7PortraitRecipe({ role: "governor", culture: cmdCult, subNation: cmdFac, seed: cmdSeed, expr: 0 });
   }
+  if (!isPlayer && fencer && fencer.isGuard) {
+    const gPort = fencer.portId ? resolvePortById(fencer.portId) : null;
+    const gFac = (fencer && fencer.faction) || "venice";
+    const gCult = resolveG7Culture(gFac, gPort);
+    const gSeed = fencer.portraitSeed || `grd|${fencer.portId || gFac}|0`;
+    return buildG7PortraitRecipe({
+      role: fencer.isSergeant ? "captain" : "soldier",
+      culture: gCult,
+      subNation: gFac,
+      seed: gSeed,
+      expr: 0
+    });
+  }
   const fac = (fencer && fencer.faction) || "corsairs";
   const cult = (baseCostume && baseCostume.culture) || resolveG7Culture(fac, null);
   const role = (fencer && fencer.isMerchant) ? "merchant" : (fac === "corsairs" ? "pirate_chief" : "captain");
@@ -17357,7 +17429,7 @@ function getDuelFencerCostume(fencer, isPlayer) {
   const gKey = (fencer && fencer.gender) || "m";
   const seedKey = (fencer && fencer.portraitSeed !== undefined)
     ? fencer.portraitSeed
-    : (fencer && fencer.isCommander ? `cmd|${fencer.portId || ""}` : (fencer && fencer.shipId ? `${fencer.shipId}:${fencer.shipType || ""}` : ""));
+    : (fencer && fencer.isCommander ? `cmd|${fencer.portId || ""}` : (fencer && fencer.isGuard ? `grd|${fencer.portId || ""}` : (fencer && fencer.shipId ? `${fencer.shipId}:${fencer.shipType || ""}` : "")));
   const key = `${fencer && fencer.faction ? fencer.faction : ""}|${isPlayer ? "P" : "E"}|${fencer && fencer.famousId ? fencer.famousId : ""}|${natKey}|${specKey}|${ageKey}|${gKey}|${seedKey}`;
   if (fencer && fencer.costumeCache && fencer.costumeCache.key === key) {
     return fencer.costumeCache.costume;
@@ -57752,10 +57824,10 @@ function drawDuelScreen() {
   ctx.restore();
 
   // Title and practice/stage label on a soft parchment ribbon
-  const title = duel.isCommander ? t("DUEL_COMMANDER_TITLE") : t("DUEL_TITLE");
+  const title = duel.isGuard ? t("DUEL_GUARD_TITLE") : (duel.isCommander ? t("DUEL_COMMANDER_TITLE") : t("DUEL_TITLE"));
   const titleSize = 8.2;
   const titleW = measureTextWidth(ctx, title, titleSize, true);
-  const subtitle = t(duel.practice ? "DUEL_PRACTICE" : (duel.isCommander ? "DUEL_COMMANDER" : "DUEL_BOARD"));
+  const subtitle = t(duel.practice ? "DUEL_PRACTICE" : (duel.isGuard ? (duel.isSergeant ? "DUEL_SERGEANT" : "DUEL_GUARD") : (duel.isCommander ? "DUEL_COMMANDER" : "DUEL_BOARD")));
   const subtitleSize = 5.2;
   const subtitleW = measureTextWidth(ctx, subtitle, subtitleSize, true);
   const ribbonW = Math.max(titleW, subtitleW) + 14;
@@ -65020,7 +65092,8 @@ function drawG8c2Hud(s, sc) {
 
   // Compact parchment plaque top-left in scene pixels
   const px = (v) => Math.round(v * s);
-  const x0 = px(14), y0 = px(12), pw = px(148), ph = px(44);
+  const alarm = Math.max(0, Math.min(2, src.alarm || 0));
+  const x0 = px(14), y0 = px(12), pw = px(src.isReal ? 196 : 148), ph = px(44);
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -65135,6 +65208,26 @@ function drawG8c2Hud(s, sc) {
     ctx.fillRect(tx0, ty0, tw0, th0);
     ctx.fillStyle = PALETTE[152];
     ctx.fillRect(tx0, ty0, Math.round(tw0 * frac), th0);
+  }
+  if (src.isReal) {
+    // 3) Alarm compartment (2 wrought-iron / crimson alarm pips)
+    ctx.fillStyle = CPC.SEPIA;
+    ctx.fillRect(x0 + px(147), y0 + px(8), Math.max(1, px(1)), ph - px(16));
+    for (let ai = 0; ai < 2; ai++) {
+      const active = ai < alarm;
+      const ax = x0 + px(155 + ai * 13);
+      const ay = y0 + px(22);
+      ctx.fillStyle = PALETTE[216];
+      ctx.fillRect(ax - px(1), ay - px(1), px(10), px(11));
+      ctx.fillStyle = active ? (alarm >= 2 ? PALETTE[165] : PALETTE[194]) : PALETTE[220];
+      ctx.fillRect(ax, ay, px(8), px(9));
+      if (active) {
+        ctx.fillStyle = PALETTE[155];
+        ctx.fillRect(ax + px(2), ay + px(2), px(4), px(3));
+      }
+      ctx.fillStyle = PALETTE[148];
+      ctx.fillRect(ax + px(2), ay + px(9), px(4), px(2));
+    }
   }
 
   ctx.restore();
@@ -65640,7 +65733,7 @@ function openSneakScene(port) {
     portId: p.id,
     portFac: getPortFaction(p),
     isReal: true,
-    coneVis: "normal",
+    coneVis: getDifficultySpec().coneVis,
     capX: lay.spawnX,
     capY: lay.spawnY,
     capDir: 0,
@@ -65653,6 +65746,8 @@ function openSneakScene(port) {
     gender: (state.captain && state.captain.gender) || "m",
     hoursLeft: Math.max(1, Math.floor(Number(CONFIG.SNEAK_NIGHT_HOURS) || 3)),
     hourTimer: 0,
+    alarm: 0,
+    postDuelGrace: 0,
     doorsClosed: false,
     leftBeach: false,
     spawnAge: 0,
@@ -65699,26 +65794,111 @@ function exitSneakSceneToMap() {
   playBeep(392, 0.06);
 }
 
+function spawnSneakExtraGuards(sc, lay, count) {
+  const patrols = (lay && lay.patrols) || [];
+  if (!sc || !patrols.length || count <= 0) return;
+  const added = [];
+  let attempt = 0;
+  while (added.length < count && attempt < count * 8) {
+    const loop = patrols[(sc.alarm * 3 + attempt) % patrols.length];
+    attempt++;
+    if (!loop || !loop.length) continue;
+    let bestCand = null;
+    let bestScore = -1e9;
+    const steps = 16;
+    for (let k = 0; k < steps; k++) {
+      const f = ((attempt * 0.37) + k / steps) % 1;
+      const cand = sampleG8c2PatrolLoop(loop, f);
+      if (cand.y >= lay.seaWallY - 0.4) continue;
+      const dCap = Math.hypot(cand.x - sc.capX, cand.y - sc.capY);
+      if (dCap < 6.5) continue;
+      const seesCap = isPointInG8c2FirstCone(lay, cand.x, cand.y, cand.dir, sc.capX, sc.capY);
+      const score = Math.min(20, dCap) - (seesCap ? 50 : 0);
+      if (score > bestScore) { bestScore = score; bestCand = cand; }
+    }
+    if (!bestCand) bestCand = sampleG8c2PatrolLoop(loop, (attempt * 0.41) % 1);
+    const ng = {
+      x: bestCand.x,
+      y: bestCand.y,
+      wpIdx: bestCand.wpIdx,
+      dir: bestCand.dir,
+      anim: attempt * 1.13,
+      seed: (attempt + sc.alarm) & 3,
+      loop,
+      coneWidthDeg: Number(CONFIG.SNEAK_CONE_WIDTH_DEG) || 32,
+      coneLenTiles: Number(CONFIG.SNEAK_CONE_LEN_TILES) || 6.5,
+      det: 0
+    };
+    sc.guards.push(ng);
+    added.push(ng);
+  }
+}
+
+function resolveSneakGuardDuel(won, ctx) {
+  const sc = state.sneak;
+  if (!won) {
+    const pid = (ctx && ctx.portId) || (sc && sc.portId) || null;
+    if (typeof openSneakJail === "function") {
+      openSneakJail(pid);
+    } else {
+      exitSneakSceneToMap();
+    }
+    return;
+  }
+  if (!sc) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return;
+  }
+  if (ctx && Number.isInteger(ctx.guardIdx) && ctx.guardIdx >= 0 && ctx.guardIdx < sc.guards.length) {
+    sc.guards.splice(ctx.guardIdx, 1);
+  }
+  for (let i = 0; i < sc.guards.length; i++) sc.guards[i].det = 0;
+  sc.meter = 0;
+  sc.postDuelGrace = 1.6;
+  sc.alarm = (sc.alarm || 0) + 1;
+  const p = resolvePortById(sc.portId);
+  if (p) {
+    const mode = gfxScale() >= 1 ? "fine" : "retro";
+    const entry = getG8c2BakedTown(p, mode);
+    const extraByDiff = CONFIG.SNEAK_ALARM_EXTRA_GUARDS || { EASY: 1, NORMAL: 2, HARD: 3, HARDEST: 4 };
+    const extraCount = Math.max(1, Number(extraByDiff[getDifficulty()]) || 2);
+    spawnSneakExtraGuards(sc, entry.lay, extraCount);
+  }
+  if (sc.alarm >= 2) {
+    sc.doorsClosed = true;
+    sc.modal = { kind: "alarm2" };
+  } else {
+    state.hudNoticeKey = "SNEAK_ALARM1_MSG";
+    state.hudNoticeText = t("SNEAK_ALARM1_MSG");
+    state.hudNoticeUntil = performance.now() + 3800;
+  }
+  state.screen = "SNEAK";
+  clearHeldKeys();
+  playArcadeSound("warning");
+}
+
 function closeSneakModal() {
   const sc = state.sneak;
   if (!sc || !sc.modal) return;
-  const kind = sc.modal.kind;
+  const modal = sc.modal;
+  const kind = modal.kind;
   sc.modal = null;
   clearHeldKeys();
   const mode = gfxScale() >= 1 ? "fine" : "retro";
   const entry = getG8c2BakedTown(resolvePortById(sc.portId), mode);
   const lay = entry.lay;
   if (kind === "caught") {
-    sc.capX = lay.spawnX;
-    sc.capY = lay.spawnY;
-    sc.camX = lay.spawnX;
-    sc.camY = lay.spawnY;
-    sc.capDir = 0;
-    sc.capMoving = false;
-    sc.leftBeach = false;
-    sc.spawnAge = 0;
-    sc.meter = 0;
-    sc.guards = spawnG8c2GuardsFromPatrols(lay);
+    startDuel({
+      isGuard: true,
+      isSergeant: Boolean(modal.isSergeant || (sc.alarm || 0) >= 1),
+      portId: sc.portId,
+      faction: sc.portFac,
+      guardIdx: Number.isInteger(modal.guardIdx) ? modal.guardIdx : 0
+    });
+    return;
+  } else if (kind === "alarm2") {
+    sc.postDuelGrace = Math.max(sc.postDuelGrace || 0, 1.0);
   } else if (kind === "door") {
     if (sc.hoursLeft <= 0 && !sc.doorsClosed) triggerSneakDawn(sc, lay);
   }
@@ -65755,6 +65935,7 @@ function updateSneakScene(dt) {
 
   sc.spawnAge += dt;
   if (sc.doorCooldown > 0) sc.doorCooldown = Math.max(0, sc.doorCooldown - dt);
+  if (sc.postDuelGrace > 0) sc.postDuelGrace = Math.max(0, sc.postDuelGrace - dt);
 
   if (!sc.doorsClosed && sc.hoursLeft > 0) {
     sc.hourTimer += dt;
@@ -65772,11 +65953,14 @@ function updateSneakScene(dt) {
   if (keys["ArrowUp"] || keys["KeyW"]) dy -= 1;
   if (keys["ArrowDown"] || keys["KeyS"]) dy += 1;
   const creep = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
+  const running = !creep && (sc.alarm || 0) >= 2;
   sc.capCreep = creep;
 
   if (dx !== 0 || dy !== 0) {
     const inv = (dx !== 0 && dy !== 0) ? Math.SQRT1_2 : 1;
-    const spd = (creep ? (Number(CONFIG.SNEAK_CREEP_SPEED) || 3.3) : (Number(CONFIG.SNEAK_WALK_SPEED) || 6.2)) * dt;
+    const walkSpd = Number(CONFIG.SNEAK_WALK_SPEED) || 6.2;
+    const runSpd = walkSpd + (Number(CONFIG.SNEAK_RUN_MULT) || 2.4);
+    const spd = (creep ? (Number(CONFIG.SNEAK_CREEP_SPEED) || 3.3) : (running ? runSpd : walkSpd)) * dt;
     const vx = dx * inv * spd, vy = dy * inv * spd;
     if (Math.abs(dx) >= Math.abs(dy)) sc.capDir = dx > 0 ? 1 : 3;
     else sc.capDir = dy > 0 ? 2 : 0;
@@ -65793,7 +65977,7 @@ function updateSneakScene(dt) {
       isG8c2TileWalkable(lay, sc.capX - r, ny + r) && isG8c2TileWalkable(lay, sc.capX + r, ny + r)
     ) sc.capY = ny;
     sc.capMoving = true;
-    sc.capAnim += dt * (creep ? 5.2 : 9.0);
+    sc.capAnim += dt * (creep ? 5.2 : (running ? 12.6 : 9.0));
   } else {
     sc.capMoving = false;
   }
@@ -65839,6 +66023,7 @@ function updateSneakScene(dt) {
   const baseDet = Number(CONFIG.SNEAK_DET_BASE) || 0.58;
   const underArch = Boolean(lay.archMask && lay.archMask[cTy * lay.tw + cTx]);
   let maxDet = 0;
+  let caughtGuardIdx = -1;
 
   for (let i = 0; i < sc.guards.length; i++) {
     const g = sc.guards[i];
@@ -65866,24 +66051,28 @@ function updateSneakScene(dt) {
       ((dxC * dirVx + dyC * dirVy) / distC) >= Math.cos(halfRad);
     const inLanternBump = distC <= 1.05;
     let spotted = false;
-    if ((inCone || inLanternBump) && hasG8c2LineOfSight(lay, g.x, g.y, sc.capX, sc.capY)) {
+    if ((sc.postDuelGrace || 0) <= 0 && (inCone || inLanternBump) && hasG8c2LineOfSight(lay, g.x, g.y, sc.capX, sc.capY)) {
       const capLight = getG8c2LightAtPos(entry, sc.guards, sc.capX, sc.capY);
       const stillInShadow = !sc.capMoving && (underArch || staticLight < shadowThresh) && distC > 1.15;
       if (!stillInShadow) {
         spotted = true;
         const distF = Math.max(0.25, 1.35 - (distC / Math.max(2.0, maxTiles)) * 0.95);
         const lightF = capLight >= 120 ? 1.45 : (capLight >= shadowThresh ? 1.0 : 0.42);
-        const moveF = !sc.capMoving ? (Number(CONFIG.SNEAK_STILL_VIS_MULT) || 0.30) : (sc.capCreep ? (Number(CONFIG.SNEAK_CREEP_VIS_MULT) || 0.42) : 1.0);
+        const moveF = !sc.capMoving
+          ? (Number(CONFIG.SNEAK_STILL_VIS_MULT) || 0.30)
+          : (sc.capCreep
+            ? (Number(CONFIG.SNEAK_CREEP_VIS_MULT) || 0.42)
+            : (running ? (Number(CONFIG.SNEAK_RUN_VIS_MULT) || 1.5) : 1.0));
         const diffDetMult = (CONFIG.SNEAK_DETECT_MULT && CONFIG.SNEAK_DETECT_MULT[getDifficulty()]) || 1.0;
         g.det = Math.min(1.0, g.det + baseDet * diffDetMult * distF * lightF * moveF * dt);
       }
     }
     if (!spotted) g.det = Math.max(0, g.det - drainRate * dt);
-    if (g.det > maxDet) maxDet = g.det;
+    if (g.det > maxDet) { maxDet = g.det; caughtGuardIdx = i; }
   }
   sc.meter = maxDet;
   if (maxDet >= 1.0) {
-    sc.modal = { kind: "caught" };
+    sc.modal = { kind: "caught", guardIdx: Math.max(0, caughtGuardIdx), isSergeant: (sc.alarm || 0) >= 1 };
     clearHeldKeys();
     playArcadeSound("warning");
   }
@@ -65898,7 +66087,10 @@ function drawSneakModal() {
   let bodyStr = "";
   if (sc.modal.kind === "caught") {
     titleStr = getPortDisplayNameById(sc.portId, true);
-    bodyStr = t("SNEAK_GUARD_STOP");
+    bodyStr = t(sc.modal.isSergeant ? "SNEAK_GUARD_SERGEANT_STOP" : "SNEAK_GUARD_STOP");
+  } else if (sc.modal.kind === "alarm2") {
+    titleStr = t("SNEAK_ALARM2_TITLE");
+    bodyStr = t("SNEAK_ALARM2_MSG");
   } else {
     const rKey = sc.modal.role === "tavern" ? "SNEAK_DOOR_TAVERN"
       : (sc.modal.role === "smuggler" ? "SNEAK_DOOR_SMUGGLER" : "SNEAK_DOOR_GOVERNOR");
@@ -65924,13 +66116,17 @@ function drawSneakScreen() {
 
   ctx.save();
   applyGfxViewTransform();
+  const alrStr = `${t("SNEAK_ALARM_LABEL")} ${sc.alarm || 0}`;
+  const alrCol = (sc.alarm || 0) >= 2 ? CPC.FADED_RED : ((sc.alarm || 0) === 1 ? PALETTE[194] : CPC.INK_BROWN);
+  drawText(ctx, alrStr, (14 + 151 - VIEW_OFFSET_X) / VIEW_SCALE, (12 + 7) / VIEW_SCALE, alrCol, null, 3.2, true);
+
   const pName = getPortDisplayName(p, true);
   const nw = measureTextWidth(ctx, pName, 5.4, true);
   drawRoundedPanel(VIEW.W - nw - 16, 6, nw + 10, 13, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, false);
   drawText(ctx, pName, VIEW.W - nw - 11, 9.2, CPC.INK_BROWN, null, 5.4, true);
 
   if (sc.doorsClosed) {
-    const dm = t("SNEAK_DAWN_MSG");
+    const dm = (sc.alarm || 0) >= 2 ? t("SNEAK_ALARM2_MSG") : t("SNEAK_DAWN_MSG");
     const dw = measureTextWidth(ctx, dm, 5.6, true);
     drawRoundedPanel((VIEW.W - dw - 14) * 0.5, 6, dw + 14, 14, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 1, false);
     drawText(ctx, dm, (VIEW.W - dw) * 0.5, 9.4, CPC.FADED_RED, null, 5.6, true);

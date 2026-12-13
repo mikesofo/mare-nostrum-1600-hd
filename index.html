@@ -1270,6 +1270,20 @@ const CONFIG = {
     kardamyli: "RING",
     vitylo: "RING",
     porto_kagio: "RING"
+  },
+  SNEAK_TREE_DENSITY: {
+    default: 0.10,
+    canal: 0.012,
+    GRID: 0.03,
+    RING: 0.08,
+    venetian: 0.04,
+    northern: 0.16,
+    greek: 0.14,
+    ottoman: 0.10,
+    barbary: 0.12,
+    iberian: 0.08,
+    french: 0.13,
+    maltese: 0.03
   }
 };
 
@@ -61861,6 +61875,12 @@ function populateG8c2TownFeatures(lay, portObj) {
       for (let yy = cy; yy < cy + ch; yy++) for (let xx = cx; xx < cx + cw; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
     }
   }
+  const tdCfg = CONFIG.SNEAK_TREE_DENSITY || {};
+  const isCanalOrg = lay.hasCanals && layoutType !== "GRID" && layoutType !== "RING";
+  const treeDensity = isCanalOrg
+    ? (Number(tdCfg.canal) || 0.012)
+    : ((Number(tdCfg[culture] !== undefined ? tdCfg[culture] : tdCfg.default) || 0.10) * 0.65 +
+       (Number(tdCfg[layoutType] !== undefined ? tdCfg[layoutType] : tdCfg.default) || 0.10) * 0.35);
   const maxHouseArea = Math.max(9, Number(CONFIG.SNEAK_MAX_HOUSE) || 20);
   const templates = (layoutType === "RING" || layoutType === "GRID"
     ? [[3, 3], [3, 2], [2, 3], [2, 2], [2, 1], [1, 2]]
@@ -61876,7 +61896,7 @@ function populateG8c2TownFeatures(lay, portObj) {
   for (let y = inY0; y < inY1; y++) {
     for (let x = inX0; x < inX1; x++) {
       if (assigned[y * tw + x]) continue;
-      if (layoutType !== "GRID" && !lay.isKastro && !lay.hasCanals && rng() < 0.10 && canFit(x, y, 3, 3)) {
+      if (layoutType !== "GRID" && !lay.isKastro && !lay.hasCanals && rng() < treeDensity && canFit(x, y, 3, 3)) {
         claimRect(x, y, 3, 3);
         for (let yy = y; yy < y + 3; yy++) for (let xx = x; xx < x + 3; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
         trees.push({ tx: x + 1.5, ty: y + 1.5, r: 1.0 + rng() * 0.35 });
@@ -61907,7 +61927,7 @@ function populateG8c2TownFeatures(lay, portObj) {
           const adjWalk = isDoorApproach(grid[y * tw + x - 1]) || isDoorApproach(grid[y * tw + x + 1]) ||
             isDoorApproach(grid[(y - 1) * tw + x]) || isDoorApproach(grid[(y + 1) * tw + x]);
           grid[y * tw + x] = adjWalk ? G8C2_T_ALLEY : G8C2_T_GARDEN;
-          if (!adjWalk && !lay.hasCanals && rng() < 0.25) trees.push({ tx: x + 0.5, ty: y + 0.5, r: 0.85 });
+          if (!adjWalk && !lay.hasCanals && rng() < Math.min(0.45, treeDensity * 2.5)) trees.push({ tx: x + 0.5, ty: y + 0.5, r: 0.85 });
         }
       }
     }
@@ -61915,7 +61935,8 @@ function populateG8c2TownFeatures(lay, portObj) {
 
   if (lay.isKastro && lay.ringSpec) {
     const { rcx, rcy, rx, ry } = lay.ringSpec;
-    for (let t = 0; t < 36; t++) {
+    const triesOut = Math.round(14 + treeDensity * 220);
+    for (let t = 0; t < triesOut; t++) {
       const tx = inX0 + 2 + rng() * Math.max(4, inX1 - inX0 - 4);
       const ty = inY0 + 2 + rng() * Math.max(4, quayY - inY0 - 4);
       if (Math.hypot((tx - rcx) / rx, (ty - rcy) / ry) < 1.12) continue;
@@ -61924,15 +61945,16 @@ function populateG8c2TownFeatures(lay, portObj) {
         trees.push({ tx, ty, r: 0.95 + rng() * 0.4 });
       }
     }
-  } else {
-    for (let t = 0; t < 10; t++) {
-      const ox = t < 5 ? (1.4 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
-      trees.push({ tx: ox, ty: wallN + 2 + rng() * (seaWallY - wallN - 5), r: 1.05 + rng() * 0.4 });
+  } else if (!isCanalOrg) {
+    const nOut = Math.max(2, Math.round(4 + treeDensity * 100));
+    for (let t = 0; t < nOut; t++) {
+      const ox = (t & 1) === 0 ? (1.4 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
+      trees.push({ tx: ox, ty: wallN + 2 + rng() * (seaWallY - wallN - 5), r: 1.0 + rng() * 0.4 });
     }
   }
   for (let s = 0; s < squares.length; s++) {
     const sq = squares[s];
-    if (!lay.isKastro && !lay.hasCanals) {
+    if (!lay.isKastro && !isCanalOrg && (treeDensity >= 0.04 || s === 0)) {
       trees.push({ tx: sq.x + 1.6, ty: sq.y + 1.6, r: 0.95 });
       trees.push({ tx: sq.x + sq.w - 1.6, ty: sq.y + 1.6, r: 0.95 });
     }
@@ -62471,17 +62493,8 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       ops.drawDiscPx(bx + (fine ? 7 : 4), by + (fine ? 4 : 2), fine ? 6 : 3, 121, 118, 115, 112, false);
       for (let i = 0; i < squares.length; i++) {
         const sq = squares[i];
-        const cx = (sq.x + sq.w * 0.5) * ts, cy = (sq.y + sq.h * 0.5) * ts;
         ops.strokeRect1Px(sq.x * ts, sq.y * ts, sq.w * ts, sq.h * ts, st.wallOut);
-        if (sq.kind === "fountain") {
-          ops.drawDiscPx(cx, cy, ts * 1.15, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-          ops.drawDiscPx(cx, cy, ts * 0.82, 26, 24, 21, st.wallShd, false);
-          ops.drawDiscPx(cx, cy, ts * 0.30, st.wallTop, st.wallLit, st.wallOut, -1, false);
-        } else {
-          ops.drawDiscPx(cx, cy, ts * 0.80, st.wallLit, st.wallMid, st.wallShd, st.wallOut, true);
-          ops.drawDiscPx(cx, cy, ts * 0.44, 216, 216, 216, st.wallOut, false);
-          ops.fillRectPx(cx - ts * 0.65, cy - (fine ? 2 : 1), ts * 1.3, fine ? 3 : 2, 118);
-        }
+        drawG8c2WellOrFountain(ops, sq, st, ts, fine, false);
       }
       for (let i = 0; i < (lay.steps ? lay.steps.length : 0); i++) {
         const sp = lay.steps[i];
@@ -62720,6 +62733,19 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
         if (fine) nOps.setPx(w.px + 1, w.py, 216);
       }
       for (let i = 0; i < doors.length; i++) drawG8c2DoorAndSign(nOps, doors[i], ts, fine);
+      // Moonlit wells, fountains & trees (never flat black holes in unlit ground)
+      for (let i = 0; i < squares.length; i++) {
+        const sq = squares[i];
+        const scx = Math.max(0, Math.min(pw - 1, Math.round((sq.x + sq.w * 0.5) * ts)));
+        const scy = Math.max(0, Math.min(ph - 1, Math.round((sq.y + sq.h * 0.5) * ts)));
+        if (lightMap[scy * pw + scx] < 96) drawG8c2WellOrFountain(nOps, sq, st, ts, fine, true);
+      }
+      for (let i = 0; i < lay.trees.length; i++) {
+        const tr = lay.trees[i];
+        const tcx = Math.max(0, Math.min(pw - 1, Math.round(tr.tx * ts)));
+        const tcy = Math.max(0, Math.min(ph - 1, Math.round(tr.ty * ts)));
+        if (lightMap[tcy * pw + tcx] < 96) drawG8c2Tree(nOps, tr, culture, st, ts, fine, i, true);
+      }
       nc.putImageData(nImg, 0, 0);
       tk.u32 = null;
       tk.dayIdxArr = null;
@@ -62753,6 +62779,50 @@ function getG8c2BakedTown(port, modeName) {
   if (hit && hit.can && hit.can.width > 0) return hit;
   while (!stepG8c2TownBake(portObj, mode, 1e9)) { /* finish synchronously */ }
   return lruGet(G8C2_TOWN_CACHE, cacheKey);
+}
+
+function drawG8c2WellOrFountain(ops, sq, st, ts, fine, moonlit) {
+  const cx = (sq.x + sq.w * 0.5) * ts, cy = (sq.y + sq.h * 0.5) * ts;
+  const rimTop = moonlit ? 229 : 230, rimLit = moonlit ? 227 : st.wallTop, rimMid = moonlit ? 224 : st.wallMid, rimShd = moonlit ? 221 : st.wallShd;
+  if (sq.kind === "fountain") {
+    // Stone basin with lighter rim and dark blue water inside
+    ops.drawDiscPx(cx, cy, ts * 1.18, rimTop, rimMid, rimShd, 216, true);
+    ops.drawDiscPx(cx, cy, ts * 0.96, rimLit, rimLit, rimMid, -1, false);
+    ops.drawDiscPx(cx, cy, ts * 0.78, 21, 18, 17, 216, false);
+    if (fine) ops.fillRectPx(Math.round(cx - ts * 0.45), Math.round(cy - ts * 0.35), Math.max(2, Math.round(ts * 0.35)), 1, 24);
+    ops.drawDiscPx(cx, cy, ts * 0.28, rimTop, rimLit, rimShd, 216, false);
+    if (fine) ops.setPx(Math.round(cx - 1), Math.round(cy - 1), 26);
+  } else {
+    // Grey stone ring with dark water inside
+    ops.drawDiscPx(cx, cy, ts * 0.82, rimLit, rimMid, rimShd, 216, true);
+    ops.drawDiscPx(cx, cy, ts * 0.46, 17, 16, 18, 216, false);
+    ops.setPx(Math.round(cx - ts * 0.14), Math.round(cy - ts * 0.14), 21);
+    ops.fillRectPx(cx - ts * 0.62, cy - (fine ? 2 : 1), ts * 1.24, fine ? 3 : 2, moonlit ? 115 : 118);
+  }
+}
+
+function drawG8c2Tree(ops, tr, culture, st, ts, fine, idx, moonlit) {
+  const cx = tr.tx * ts, cy = tr.ty * ts, r = tr.r * ts;
+  const cLit = moonlit ? 85 : st.treeLit;
+  const cMid = moonlit ? 82 : st.treeMid;
+  const cShd = moonlit ? 81 : st.treeShd;
+  const cHi  = moonlit ? 86 : st.treeLit;
+  if (culture === "barbary") {
+    for (let f = 0; f < 6; f++) {
+      const a = (f / 6) * Math.PI * 2 + (idx & 1) * 0.4;
+      const fx = cx + Math.cos(a) * r * 0.95, fy = cy + Math.sin(a) * r * 0.95;
+      const mx = cx + Math.cos(a) * r * 0.5, my = cy + Math.sin(a) * r * 0.5;
+      ops.drawLine1Px(cx, cy, fx, fy, 216);
+      ops.drawDiscPx(mx, my, Math.max(2, r * 0.28), cHi, cMid, cShd, 216, false);
+      ops.drawDiscPx(fx, fy, Math.max(1.5, r * 0.16), cLit, cMid, cShd, 216, false);
+    }
+    ops.drawDiscPx(cx, cy, Math.max(2, r * 0.22), moonlit ? 116 : 119, 115, 113, 216, false);
+  } else {
+    // Dark green canopy with lighter top-left highlight and crisp 1 px dark outline (no giant black hole shadow)
+    ops.drawDiscPx(cx + (fine ? 2 : 1), cy + (fine ? 2 : 1), r * 0.96, 218, 218, 218, -1, false);
+    ops.drawDiscPx(cx, cy, r, cLit, cMid, cShd, 216, true);
+    if (r >= 5) ops.drawDiscPx(cx - r * 0.28, cy - r * 0.28, r * 0.44, cHi, cLit, cMid, -1, false);
+  }
 }
 
 function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
@@ -62875,24 +62945,7 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
 
   // Trees & walled gardens (palms in Barbary, olive/cypress/oak elsewhere)
   for (let i = 0; i < trees.length; i++) {
-    const tr = trees[i];
-    const cx = tr.tx * ts, cy = tr.ty * ts, r = tr.r * ts;
-    if (lay.culture === "barbary") {
-      ops.drawDiscPx(cx + (fine ? 3 : 2), cy + (fine ? 3 : 2), r * 0.85, 217, 217, 217, -1, false);
-      for (let f = 0; f < 6; f++) {
-        const a = (f / 6) * Math.PI * 2 + (i & 1) * 0.4;
-        const fx = cx + Math.cos(a) * r * 0.95, fy = cy + Math.sin(a) * r * 0.95;
-        const mx = cx + Math.cos(a) * r * 0.5, my = cy + Math.sin(a) * r * 0.5;
-        ops.drawLine1Px(cx, cy, fx, fy, st.treeOut);
-        ops.drawDiscPx(mx, my, Math.max(2, r * 0.28), st.treeLit, st.treeMid, st.treeShd, -1, false);
-        ops.drawDiscPx(fx, fy, Math.max(1.5, r * 0.16), st.treeLit, st.treeMid, st.treeShd, -1, false);
-      }
-      ops.drawDiscPx(cx, cy, Math.max(2, r * 0.22), 119, 117, 114, 216, false);
-    } else {
-      ops.drawDiscPx(cx + (fine ? 3 : 1), cy + (fine ? 3 : 1), r * 0.92, 217, 217, 217, -1, false);
-      ops.drawDiscPx(cx, cy, r, st.treeLit, st.treeMid, st.treeShd, st.treeOut, true);
-      if (fine && r >= 10) ops.drawDiscPx(cx - r * 0.25, cy - r * 0.25, r * 0.42, st.treeLit, st.treeLit, st.treeMid, -1, false);
-    }
+    drawG8c2Tree(ops, trees[i], lay.culture, st, ts, fine, i, false);
   }
 }
 
@@ -63395,6 +63448,16 @@ function ensureG8c2NightLuts() {
       const nr = Math.round(r * 0.14 + lum * 0.08 + 5);
       const ng = Math.round(g * 0.18 + lum * 0.10 + 10);
       const nb = Math.round(b * 0.30 + lum * 0.14 + 24);
+      const ni = nearestPaletteIndex(nr, ng, nb);
+      G8C2_NIGHT_IDX[i] = ni;
+      G8C2_NIGHT_U32[i] = GFX_PALETTE_U32[ni];
+      G8C2_NIGHT_ROOF_IDX[i] = ni;
+      G8C2_NIGHT_ROOF_U32[i] = GFX_PALETTE_U32[ni];
+    } else if (g > r + 10 && g >= b) {
+      // Foliage / garden turf: keep dark moonlit forest green instead of collapsing to pitch black
+      const nr = Math.min(255, Math.round(r * 0.24 + 5));
+      const ng = Math.min(255, Math.round(g * 0.36 + 12));
+      const nb = Math.min(255, Math.round(b * 0.30 + 16));
       const ni = nearestPaletteIndex(nr, ng, nb);
       G8C2_NIGHT_IDX[i] = ni;
       G8C2_NIGHT_U32[i] = GFX_PALETTE_U32[ni];

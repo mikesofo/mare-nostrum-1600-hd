@@ -1718,6 +1718,31 @@ const STRINGS = {
     PRIZE_SOLD_PORT: "Πουλήθηκε το αιχμαλωτισμένο {ship} για {gold} δουκάτα!",
     LOG_PRIZE_SOLD: "Πώληση λείας: {ship} (+{gold}δ στο {port})",
     LOG_TOWED_PRIZE: "Ρυμ.: {ship} (~{gold}δ)",
+    SHIPYARD_TITLE: "ΝΑΥΠΗΓΕΙΟ",
+    SHIPYARD_YOUR_FLEET: "Ο ΣΤΟΛΟΣ ΣΟΥ",
+    SHIPYARD_BUY_SHIP: "ΑΓΟΡΑ ΠΛΟΙΟΥ",
+    SHIPYARD_LAID_ELSEWHERE: "Δεμένα αλλού: {n}",
+    SHIPYARD_LAID_HERE: "Δεμένο: {port}",
+    SHIPYARD_LAID_TAG: "ΔΕΜ",
+    SHIPYARD_BTN_REPAIR: "ΕΠΙΣΚΕΥΗ",
+    SHIPYARD_BTN_SELL: "ΠΩΛΗΣΗ",
+    SHIPYARD_BTN_FLAGSHIP: "ΝΑΥΑΡΧΙΔΑ",
+    SHIPYARD_BTN_LAYUP: "ΔΕΣΙΜΟ",
+    SHIPYARD_BTN_COLLECT: "ΑΠΟΠΛΟΥΣ",
+    SHIPYARD_BTN_BUY: "ΑΓΟΡΑ",
+    SHIPYARD_BTN_CANCEL: "ΑΚΥΡΟ",
+    SHIPYARD_BTN_TRADE: "ΠΩΛΗΣΗ & ΑΓΟΡΑ",
+    SHIPYARD_TRADE_TITLE: "ΣΤΟΛΟΣ ΠΛΗΡΗΣ - ΔΙΑΛΕΞΕ ΠΛΟΙΟ ΓΙΑ ΠΩΛΗΣΗ",
+    SHIPYARD_TRADE_SUB: "Αγορά {ship} ({price} δουκ.) · Καθαρό: {net}",
+    SHIPYARD_ERR_LAST_SHIP: "Δεν μπορείς να αφήσεις το τελευταίο ενεργό πλοίο!",
+    SHIPYARD_ERR_CARGO_OVER: "Το φορτίο δεν χωράει στον υπόλοιπο στόλο!",
+    SHIPYARD_ERR_LAID_FLAG: "Βγάλε πρώτα το πλοίο σε απόπλου για να γίνει ναυαρχίδα.",
+    SHIPYARD_MSG_FLAGSHIP: "Νέα ναυαρχίδα: {ship}",
+    SHIPYARD_MSG_LAID_UP: "Το {ship} δέθηκε στο λιμάνι (2 δ/μήνα).",
+    SHIPYARD_MSG_COLLECTED: "Το {ship} επέστρεψε στον ενεργό στόλο.",
+    SHIPYARD_MSG_SOLD: "Πουλήθηκε το {ship} για +{gold} δουκάτα.",
+    SHIPYARD_MSG_BOUGHT: "Αγοράστηκε {ship} (-{gold} δουκ.)!",
+    SHIPYARD_DETAIL_FMT: "{name} · ΣΚ:{hull}/{max} · ΠΥΡ:{guns} · ΠΛ:{crew} · ΦΟΡ:{cargo} · Συντ:{upkeep}δ/μ",
     LOG_AT_WAR_WITH: "Σε πόλεμο με:",
     LOG_AT_WAR_NONE: "Κανέναν",
     LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
@@ -2515,6 +2540,31 @@ const STRINGS = {
     PRIZE_SOLD_PORT: "Sold captured {ship} for {gold} ducats!",
     LOG_PRIZE_SOLD: "Prize sold: {ship} (+{gold}g at {port})",
     LOG_TOWED_PRIZE: "Tow: {ship} (~{gold}g)",
+    SHIPYARD_TITLE: "SHIPYARD",
+    SHIPYARD_YOUR_FLEET: "YOUR FLEET",
+    SHIPYARD_BUY_SHIP: "BUY SHIP",
+    SHIPYARD_LAID_ELSEWHERE: "Laid up elsewhere: {n}",
+    SHIPYARD_LAID_HERE: "Laid up: {port}",
+    SHIPYARD_LAID_TAG: "LAID",
+    SHIPYARD_BTN_REPAIR: "REPAIR",
+    SHIPYARD_BTN_SELL: "SELL",
+    SHIPYARD_BTN_FLAGSHIP: "SET FLAGSHIP",
+    SHIPYARD_BTN_LAYUP: "LAY UP",
+    SHIPYARD_BTN_COLLECT: "COLLECT",
+    SHIPYARD_BTN_BUY: "BUY",
+    SHIPYARD_BTN_CANCEL: "CANCEL",
+    SHIPYARD_BTN_TRADE: "SELL & BUY",
+    SHIPYARD_TRADE_TITLE: "FLEET FULL - SELL A SHIP FIRST",
+    SHIPYARD_TRADE_SUB: "Buying {ship} ({price}g) · Net: {net}",
+    SHIPYARD_ERR_LAST_SHIP: "Cannot sell or lay up your last active ship!",
+    SHIPYARD_ERR_CARGO_OVER: "Cargo would exceed remaining hold capacity!",
+    SHIPYARD_ERR_LAID_FLAG: "Collect this ship before making it flagship.",
+    SHIPYARD_MSG_FLAGSHIP: "New flagship: {ship}",
+    SHIPYARD_MSG_LAID_UP: "{ship} laid up in port (2g/mo).",
+    SHIPYARD_MSG_COLLECTED: "{ship} rejoined the active fleet.",
+    SHIPYARD_MSG_SOLD: "Sold {ship} for +{gold} ducats.",
+    SHIPYARD_MSG_BOUGHT: "Bought {ship} (-{gold}g)!",
+    SHIPYARD_DETAIL_FMT: "{name} · HULL:{hull}/{max} · GUNS:{guns} · CREW:{crew} · HOLD:{cargo} · Upkeep:{upkeep}g/m",
     LOG_AT_WAR_WITH: "At war with:",
     LOG_AT_WAR_NONE: "None",
     LOG_NO_NEWS: "No political news has reached the seas yet.",
@@ -8730,19 +8780,38 @@ function getActiveShipOffer() {
 
 function buyOfferedShip() {
   const offer = getActiveShipOffer();
-  if (!offer) return repairHullAtShipyard();
+  if (!offer) {
+    openShipyardScreen();
+    return false;
+  }
+  if (getActiveFleet().length >= getFleetMax()) {
+    openShipyardScreen();
+    state.shipyardTradeIn = {
+      buyType: offer.type,
+      price: offer.price,
+      isOffer: true,
+      selectedIndex: 0
+    };
+    return true;
+  }
   if (state.gold < offer.price) {
     setPortNotice("ERR_NO_GOLD");
     playArcadeSound("warning");
     return false;
   }
   state.gold -= offer.price;
-  state.ship.type = offer.type;
-  const spec = SHIPS[offer.type];
+  const spec = SHIPS[offer.type] || SHIPS.brigantine;
   const newMaxHull = getPlayerShipMaxHull(spec);
-  state.ship.maxHull = newMaxHull;
-  state.ship.hull = newMaxHull;
-  syncShipToFlagship();
+  const newShip = createFleetShip(offer.type, {
+    hull: newMaxHull,
+    maxHull: newMaxHull
+  });
+  state.fleet.push(newShip);
+  state.flagshipUid = newShip.uid;
+  syncFlagshipToShip();
+  if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+    seedEscortTrailFromShip();
+  }
   state.shipOffer = null;
   setPortNotice("SHIP_BOUGHT");
   addGoldFloat(-offer.price, 195, 152);
@@ -8984,6 +9053,15 @@ const state = {
   towedPrize: null,
   lastPrizeSaleLog: null,
   battleResultBtnIndex: 0,
+  shipyardFocus: "FLEET",
+  shipyardFleetIndex: 0,
+  shipyardBuyIndex: 0,
+  shipyardBtnIndex: 0,
+  shipyardFleetScroll: 0,
+  shipyardMsgKey: "",
+  shipyardMsgText: "",
+  shipyardMsgIsErr: false,
+  shipyardTradeIn: null,
 
   // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
   wind: {
@@ -18656,6 +18734,364 @@ function repairHullAtShipyard() {
   return true;
 }
 
+const SHIPYARD_FALLBACK_LIST = {
+  italian_duchies: "genoa",
+  papal: "genoa",
+  savoy: "genoa",
+  scotland: "england",
+  prussia: "hansa",
+  hre: "hansa",
+  crimea: "ottoman",
+  wallachia: "ottoman",
+  georgia: "ottoman",
+  morocco: "barbary",
+  corsairs: "barbary"
+};
+
+function getPortShipyardTypes(port) {
+  const p = port || state.currentPort || state.nearPort;
+  let fac = p ? getPortFaction(p) : "venice";
+  if (fac === "barbary" && typeof getWorldYear === "function" && getWorldYear() >= 1606 && SHIPYARD_LISTS.barbary_1606) {
+    fac = "barbary_1606";
+  }
+  if (!SHIPYARD_LISTS[fac] && SHIPYARD_FALLBACK_LIST[fac]) {
+    fac = SHIPYARD_FALLBACK_LIST[fac];
+  }
+  const list = SHIPYARD_LISTS[fac] || SHIPYARD_LISTS.venice || ["brigantine", "galley"];
+  return list.filter((id) => !!SHIP_TYPES[id]);
+}
+
+function getShipyardVisibleFleet(port) {
+  const p = port || state.currentPort || state.nearPort;
+  const pid = p ? p.id : null;
+  return (state.fleet || []).filter((s) => s && (!s.laidUpPortId || (pid && s.laidUpPortId === pid)));
+}
+
+function getLaidUpElsewhereCount(port) {
+  const p = port || state.currentPort || state.nearPort;
+  const pid = p ? p.id : null;
+  let count = 0;
+  for (let i = 0; i < (state.fleet || []).length; i++) {
+    const s = state.fleet[i];
+    if (s && s.laidUpPortId && s.laidUpPortId !== pid) count++;
+  }
+  return count;
+}
+
+function setShipyardMessage(key, text, isErr = false) {
+  state.shipyardMsgKey = key || "";
+  state.shipyardMsgText = text != null ? text : (key ? t(key) : "");
+  state.shipyardMsgIsErr = !!isErr;
+}
+
+function openShipyardScreen() {
+  const port = state.currentPort || state.nearPort || getPlayerHomePort();
+  state.screen = "SHIPYARD";
+  state.shipyardFocus = "FLEET";
+  state.shipyardFleetIndex = 0;
+  state.shipyardBuyIndex = 0;
+  state.shipyardBtnIndex = 0;
+  state.shipyardFleetScroll = 0;
+  state.shipyardTradeIn = null;
+  setShipyardMessage("", "");
+  const vis = getShipyardVisibleFleet(port);
+  const fs = getFlagship();
+  if (fs) {
+    const fi = vis.findIndex((s) => s.uid === fs.uid);
+    if (fi >= 0) state.shipyardFleetIndex = fi;
+  }
+  clearHeldKeys();
+  playBeep(587, 0.06, 784);
+  return true;
+}
+
+function clampShipyardIndices() {
+  const port = state.currentPort || state.nearPort;
+  const vis = getShipyardVisibleFleet(port);
+  const buyList = getPortShipyardTypes(port);
+  state.shipyardFleetIndex = Math.max(0, Math.min(Math.max(0, vis.length - 1), state.shipyardFleetIndex || 0));
+  state.shipyardBuyIndex = Math.max(0, Math.min(Math.max(0, buyList.length - 1), state.shipyardBuyIndex || 0));
+  const maxRows = 7;
+  if (state.shipyardFleetIndex < (state.shipyardFleetScroll || 0)) {
+    state.shipyardFleetScroll = state.shipyardFleetIndex;
+  } else if (state.shipyardFleetIndex >= (state.shipyardFleetScroll || 0) + maxRows) {
+    state.shipyardFleetScroll = state.shipyardFleetIndex - maxRows + 1;
+  }
+  state.shipyardFleetScroll = Math.max(0, Math.min(Math.max(0, vis.length - maxRows), state.shipyardFleetScroll || 0));
+}
+
+function getSelectedShipyardFleetShip() {
+  const port = state.currentPort || state.nearPort;
+  const vis = getShipyardVisibleFleet(port);
+  if (!vis.length) return null;
+  clampShipyardIndices();
+  return vis[state.shipyardFleetIndex] || vis[0];
+}
+
+function shipyardRepairSelected() {
+  const sh = getSelectedShipyardFleetShip();
+  if (!sh) return false;
+  const missing = Math.max(0, sh.maxHull - sh.hull);
+  if (missing <= 0) {
+    setShipyardMessage("SHIPYARD_FULL", t("SHIPYARD_FULL"), false);
+    playBeep(440, 0.05);
+    return false;
+  }
+  if (state.gold < 1) {
+    setShipyardMessage("ERR_NO_GOLD", t("ERR_NO_GOLD"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  const points = Math.min(missing, Math.floor(state.gold));
+  state.gold -= points;
+  sh.hull += points;
+  if (sh.uid === state.flagshipUid) syncFlagshipToShip();
+  setShipyardMessage("SHIPYARD_REPAIRED", t("SHIPYARD_REPAIRED"), false);
+  addGoldFloat(-points, 250, 22);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function shipyardSetFlagship() {
+  const sh = getSelectedShipyardFleetShip();
+  if (!sh) return false;
+  if (sh.laidUpPortId) {
+    setShipyardMessage("SHIPYARD_ERR_LAID_FLAG", t("SHIPYARD_ERR_LAID_FLAG"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  if (sh.uid === state.flagshipUid) {
+    playBeep(480, 0.04);
+    return false;
+  }
+  state.flagshipUid = sh.uid;
+  syncFlagshipToShip();
+  if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+    seedEscortTrailFromShip();
+  }
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  setShipyardMessage("SHIPYARD_MSG_FLAGSHIP", t("SHIPYARD_MSG_FLAGSHIP").replace("{ship}", sh.name), false);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function pickBiggestRemainingActiveShip(excludeUid) {
+  const active = getActiveFleet().filter((s) => s.uid !== excludeUid);
+  if (!active.length) return null;
+  return active.slice().sort((a, b) => {
+    const sa = SHIP_TYPES[a.type] || SHIP_TYPES.brigantine;
+    const sb = SHIP_TYPES[b.type] || SHIP_TYPES.brigantine;
+    return (sb.maxHull - sa.maxHull) || (sb.cargo - sa.cargo) || (b.guns - a.guns);
+  })[0];
+}
+
+function shipyardSellSelected() {
+  const sh = getSelectedShipyardFleetShip();
+  if (!sh) return false;
+  const active = getActiveFleet();
+  if (!sh.laidUpPortId && active.length <= 1) {
+    setShipyardMessage("SHIPYARD_ERR_LAST_SHIP", t("SHIPYARD_ERR_LAST_SHIP"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  if (!sh.laidUpPortId) {
+    const sp = SHIP_TYPES[sh.type] || SHIP_TYPES.brigantine;
+    const newCap = Math.max(0, getCargoCapacity() - (Number(sp.cargo) || 0));
+    if (getCargoUsed() > newCap) {
+      setShipyardMessage("SHIPYARD_ERR_CARGO_OVER", t("SHIPYARD_ERR_CARGO_OVER"), true);
+      playArcadeSound("warning");
+      return false;
+    }
+  }
+  const salePrice = getShipSellPrice(sh);
+  const idx = state.fleet.findIndex((s) => s && s.uid === sh.uid);
+  if (idx >= 0) state.fleet.splice(idx, 1);
+  state.gold += salePrice;
+  if (sh.uid === state.flagshipUid) {
+    const nextFs = pickBiggestRemainingActiveShip(sh.uid) || getActiveFleet()[0];
+    if (nextFs) state.flagshipUid = nextFs.uid;
+  }
+  state.crew = Math.max(1, Math.min(state.crew, getPlayerMaxCrew()));
+  syncFlagshipToShip();
+  if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+    seedEscortTrailFromShip();
+  } else if (typeof resetEscortTrail === "function") {
+    resetEscortTrail();
+  }
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  clampShipyardIndices();
+  setShipyardMessage("SHIPYARD_MSG_SOLD", t("SHIPYARD_MSG_SOLD").replace("{ship}", sh.name).replace("{gold}", String(salePrice)), false);
+  addGoldFloat(salePrice, 250, 22);
+  playArcadeSound("sell");
+  saveGame();
+  return true;
+}
+
+function shipyardToggleLayUp() {
+  const port = state.currentPort || state.nearPort;
+  const sh = getSelectedShipyardFleetShip();
+  if (!sh || !port) return false;
+  const active = getActiveFleet();
+  if (!sh.laidUpPortId) {
+    if (active.length <= 1) {
+      setShipyardMessage("SHIPYARD_ERR_LAST_SHIP", t("SHIPYARD_ERR_LAST_SHIP"), true);
+      playArcadeSound("warning");
+      return false;
+    }
+    const sp = SHIP_TYPES[sh.type] || SHIP_TYPES.brigantine;
+    const newCap = Math.max(0, getCargoCapacity() - (Number(sp.cargo) || 0));
+    if (getCargoUsed() > newCap) {
+      setShipyardMessage("SHIPYARD_ERR_CARGO_OVER", t("SHIPYARD_ERR_CARGO_OVER"), true);
+      playArcadeSound("warning");
+      return false;
+    }
+    sh.laidUpPortId = port.id;
+    if (sh.uid === state.flagshipUid) {
+      const nextFs = pickBiggestRemainingActiveShip(sh.uid);
+      if (nextFs) state.flagshipUid = nextFs.uid;
+    }
+    state.crew = Math.max(1, Math.min(state.crew, getPlayerMaxCrew()));
+    syncFlagshipToShip();
+    if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+      seedEscortTrailFromShip();
+    } else if (typeof resetEscortTrail === "function") {
+      resetEscortTrail();
+    }
+    if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+    setShipyardMessage("SHIPYARD_MSG_LAID_UP", t("SHIPYARD_MSG_LAID_UP").replace("{ship}", sh.name), false);
+    playBeep(460, 0.05);
+    saveGame();
+    return true;
+  }
+  if (sh.laidUpPortId === port.id) {
+    if (active.length >= getFleetMax()) {
+      setShipyardMessage("PRIZE_ERR_FLEET_FULL", t("PRIZE_ERR_FLEET_FULL"), true);
+      playArcadeSound("warning");
+      return false;
+    }
+    sh.laidUpPortId = null;
+    syncFlagshipToShip();
+    if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+      seedEscortTrailFromShip();
+    }
+    if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+    setShipyardMessage("SHIPYARD_MSG_COLLECTED", t("SHIPYARD_MSG_COLLECTED").replace("{ship}", sh.name), false);
+    playArcadeSound("buy");
+    saveGame();
+    return true;
+  }
+  return false;
+}
+
+function shipyardBuySelected() {
+  const port = state.currentPort || state.nearPort;
+  const buyList = getPortShipyardTypes(port);
+  if (!buyList.length) return false;
+  clampShipyardIndices();
+  const buyType = buyList[state.shipyardBuyIndex] || buyList[0];
+  const price = getShipBuyPrice(buyType, port);
+  if (getActiveFleet().length >= getFleetMax()) {
+    state.shipyardTradeIn = {
+      buyType,
+      price,
+      isOffer: false,
+      selectedIndex: 0
+    };
+    setShipyardMessage("", "");
+    playBeep(520, 0.04);
+    return true;
+  }
+  if (state.gold < price) {
+    setShipyardMessage("ERR_NO_GOLD", t("ERR_NO_GOLD"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  state.gold -= price;
+  const newShip = createFleetShip(buyType);
+  state.fleet.push(newShip);
+  if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+    seedEscortTrailFromShip();
+  }
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  setShipyardMessage("SHIPYARD_MSG_BOUGHT", t("SHIPYARD_MSG_BOUGHT").replace("{ship}", `${newShip.name} (${getShipTypeName(buyType)})`).replace("{gold}", String(price)), false);
+  addGoldFloat(-price, 250, 22);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function confirmShipyardTradeIn() {
+  const ti = state.shipyardTradeIn;
+  if (!ti) return false;
+  const active = getActiveFleet();
+  if (!active.length) {
+    state.shipyardTradeIn = null;
+    return false;
+  }
+  const idx = Math.max(0, Math.min(active.length - 1, ti.selectedIndex || 0));
+  const sellShip = active[idx];
+  const salePrice = getShipSellPrice(sellShip);
+  const oldSpec = SHIP_TYPES[sellShip.type] || SHIP_TYPES.brigantine;
+  const newSpec = SHIP_TYPES[ti.buyType] || SHIP_TYPES.brigantine;
+  const newCap = Math.max(0, getCargoCapacity() - (Number(oldSpec.cargo) || 0) + (Number(newSpec.cargo) || 0));
+  if (getCargoUsed() > newCap) {
+    setShipyardMessage("SHIPYARD_ERR_CARGO_OVER", t("SHIPYARD_ERR_CARGO_OVER"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  if (state.gold + salePrice < ti.price) {
+    setShipyardMessage("ERR_NO_GOLD", t("ERR_NO_GOLD"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  const rmIdx = state.fleet.findIndex((s) => s && s.uid === sellShip.uid);
+  if (rmIdx >= 0) state.fleet.splice(rmIdx, 1);
+  const delta = salePrice - ti.price;
+  state.gold += delta;
+  const newShip = createFleetShip(ti.buyType);
+  state.fleet.push(newShip);
+  if (sellShip.uid === state.flagshipUid || ti.isOffer) {
+    state.flagshipUid = newShip.uid;
+  }
+  if (ti.isOffer) state.shipOffer = null;
+  state.crew = Math.max(1, Math.min(state.crew, getPlayerMaxCrew()));
+  syncFlagshipToShip();
+  if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+    seedEscortTrailFromShip();
+  }
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  state.shipyardTradeIn = null;
+  clampShipyardIndices();
+  setShipyardMessage("SHIPYARD_MSG_BOUGHT", t("SHIPYARD_MSG_BOUGHT").replace("{ship}", `${newShip.name} (${getShipTypeName(ti.buyType)})`).replace("{gold}", String(ti.price)), false);
+  if (delta !== 0) addGoldFloat(delta, 250, 22);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function activateShipyardButton(btnIdx) {
+  if (state.shipyardFocus === "BUY") {
+    if (btnIdx === 0) shipyardBuySelected();
+    else {
+      state.screen = "PORT";
+      setShipyardMessage("", "");
+      playBeep(440, 0.05);
+    }
+    return;
+  }
+  if (btnIdx === 0) shipyardRepairSelected();
+  else if (btnIdx === 1) shipyardSellSelected();
+  else if (btnIdx === 2) shipyardSetFlagship();
+  else if (btnIdx === 3) shipyardToggleLayUp();
+  else {
+    state.screen = "PORT";
+    setShipyardMessage("", "");
+    playBeep(440, 0.05);
+  }
+}
+
 // Hideout fence: a market screen whose buy prices are 30% below normal.
 function openFenceScreen() {
   state.marketFence = true;
@@ -20238,7 +20674,7 @@ function activatePortButton(idx) {
       openTavernScreen();
     } else if (idx === 2) {
       if (getActiveShipOffer()) buyOfferedShip();
-      else repairHullAtShipyard();
+      else openShipyardScreen();
     } else if (idx === 3) {
       state.screen = "MAP";
       setPortNotice("");
@@ -20253,7 +20689,7 @@ function activatePortButton(idx) {
     openTavernScreen();
   } else if (idx === 2) {
     if (getActiveShipOffer()) buyOfferedShip();
-    else repairHullAtShipyard();
+    else openShipyardScreen();
   } else if (idx === 3) {
     openGovernorScreen();
   } else if (idx === 4) {
@@ -20403,6 +20839,15 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.towedPrize = null;
   state.lastPrizeSaleLog = null;
   state.battleResultBtnIndex = 0;
+  state.shipyardFocus = "FLEET";
+  state.shipyardFleetIndex = 0;
+  state.shipyardBuyIndex = 0;
+  state.shipyardBtnIndex = 0;
+  state.shipyardFleetScroll = 0;
+  state.shipyardMsgKey = "";
+  state.shipyardMsgText = "";
+  state.shipyardMsgIsErr = false;
+  state.shipyardTradeIn = null;
   state.pendingBattleChoice = null;
   state.battleShipUid = null;
   state.battleShipCtx = null;
@@ -22306,29 +22751,26 @@ window.addEventListener("keydown", (e) => {
       } else escapeSeaBattle();
       return;
     }
-  if (state.screen === "BATTLE_RESULT") {
-    const res = state.battleResult;
-    if (res && res.prize) {
-      const keepOk = getPrizeKeepStatus(res.prize).allowed;
-      const sellOk = !state.towedPrize;
-      const enabled = [keepOk, sellOk, true];
-      for (let i = 0; i < BATTLE_RESULT_PRIZE_BTN_RECTS.length; i++) {
-        const pb = BATTLE_RESULT_PRIZE_BTN_RECTS[i];
-        if (enabled[i] && vx >= pb.x && vx <= pb.x + pb.w && vy >= pb.y && vy <= pb.y + pb.h) {
-          state.battleResultBtnIndex = i;
-          return;
-        }
-      }
-    }
-    return;
-  }
-
-  if (state.screen === "ENCOUNTER") {
+    if (state.screen === "ENCOUNTER") {
       activateEncounterButton(1); // Sail away
       return;
     }
     if (state.screen === "BATTLE_SHIP_SELECT") {
       confirmBattleShipChoice(true); // ESC = flagship
+      return;
+    }
+    if (state.screen === "SHIPYARD") {
+      if (state.shipyardTradeIn) {
+        state.shipyardTradeIn = null;
+        state.shipyardMsgText = "";
+        state.shipyardMsgKey = "";
+        playBeep(440, 0.04);
+      } else {
+        state.screen = "PORT";
+        state.shipyardMsgText = "";
+        state.shipyardMsgKey = "";
+        playBeep(440, 0.05);
+      }
       return;
     }
     if (state.screen === "TAVERN") {
@@ -22727,16 +23169,76 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (state.screen === "PORT") {
-    const nBtns = getPortButtonRects(isHideoutPort(state.currentPort || state.nearPort)).length;
-    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
-      state.portBtnIndex = (state.portBtnIndex + nBtns - 1) % nBtns;
-      playBeep(480, 0.04);
-    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
-      state.portBtnIndex = (state.portBtnIndex + 1) % nBtns;
-      playBeep(480, 0.04);
+    if (state.screen === "PORT") {
+      const nBtns = getPortButtonRects(isHideoutPort(state.currentPort || state.nearPort)).length;
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+        state.portBtnIndex = (state.portBtnIndex + nBtns - 1) % nBtns;
+        playBeep(480, 0.04);
+      } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+        state.portBtnIndex = (state.portBtnIndex + 1) % nBtns;
+        playBeep(480, 0.04);
+      } else if (isEnter || code === "Space") {
+        activatePortButton(state.portBtnIndex);
+      }
+      return;
+    }
+
+  if (state.screen === "SHIPYARD") {
+    if (state.shipyardTradeIn) {
+      const active = getActiveFleet();
+      const count = Math.max(1, active.length);
+      if (code === "ArrowUp" || code === "KeyW") {
+        state.shipyardTradeIn.selectedIndex = ((state.shipyardTradeIn.selectedIndex || 0) + count - 1) % count;
+        setShipyardMessage("", "");
+        playBeep(480, 0.03);
+      } else if (code === "ArrowDown" || code === "KeyS") {
+        state.shipyardTradeIn.selectedIndex = ((state.shipyardTradeIn.selectedIndex || 0) + 1) % count;
+        setShipyardMessage("", "");
+        playBeep(420, 0.03);
+      } else if (isEnter || code === "Space") {
+        confirmShipyardTradeIn();
+      }
+      return;
+    }
+    const lay = getShipyardLayout();
+    if (code === "Tab") {
+      e.preventDefault();
+      state.shipyardFocus = state.shipyardFocus === "FLEET" ? "BUY" : "FLEET";
+      state.shipyardBtnIndex = 0;
+      setShipyardMessage("", "");
+      playBeep(520, 0.04);
+    } else if (code === "ArrowUp" || code === "KeyW") {
+      if (state.shipyardFocus === "FLEET") {
+        const n = Math.max(1, lay.vis.length);
+        state.shipyardFleetIndex = ((state.shipyardFleetIndex || 0) + n - 1) % n;
+      } else {
+        const n = Math.max(1, lay.buyList.length);
+        state.shipyardBuyIndex = ((state.shipyardBuyIndex || 0) + n - 1) % n;
+      }
+      clampShipyardIndices();
+      setShipyardMessage("", "");
+      playBeep(480, 0.03);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      if (state.shipyardFocus === "FLEET") {
+        const n = Math.max(1, lay.vis.length);
+        state.shipyardFleetIndex = ((state.shipyardFleetIndex || 0) + 1) % n;
+      } else {
+        const n = Math.max(1, lay.buyList.length);
+        state.shipyardBuyIndex = ((state.shipyardBuyIndex || 0) + 1) % n;
+      }
+      clampShipyardIndices();
+      setShipyardMessage("", "");
+      playBeep(420, 0.03);
+    } else if (code === "ArrowLeft" || code === "KeyA") {
+      const nBtns = state.shipyardFocus === "BUY" ? SHIPYARD_BUY_BTN_RECTS.length : SHIPYARD_FLEET_BTN_RECTS.length;
+      state.shipyardBtnIndex = ((state.shipyardBtnIndex || 0) + nBtns - 1) % nBtns;
+      playBeep(500, 0.03);
+    } else if (code === "ArrowRight" || code === "KeyD") {
+      const nBtns = state.shipyardFocus === "BUY" ? SHIPYARD_BUY_BTN_RECTS.length : SHIPYARD_FLEET_BTN_RECTS.length;
+      state.shipyardBtnIndex = ((state.shipyardBtnIndex || 0) + 1) % nBtns;
+      playBeep(500, 0.03);
     } else if (isEnter || code === "Space") {
-      activatePortButton(state.portBtnIndex);
+      activateShipyardButton(state.shipyardBtnIndex || 0);
     }
     return;
   }
@@ -40988,6 +41490,36 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "SHIPYARD") {
+    if (state.shipyardTradeIn) return;
+    const btns = state.shipyardFocus === "BUY" ? SHIPYARD_BUY_BTN_RECTS : SHIPYARD_FLEET_BTN_RECTS;
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.shipyardBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "BATTLE_RESULT") {
+    const res = state.battleResult;
+    if (res && res.prize) {
+      const keepOk = getPrizeKeepStatus(res.prize).allowed;
+      const sellOk = !state.towedPrize;
+      const enabled = [keepOk, sellOk, true];
+      for (let i = 0; i < BATTLE_RESULT_PRIZE_BTN_RECTS.length; i++) {
+        const pb = BATTLE_RESULT_PRIZE_BTN_RECTS[i];
+        if (enabled[i] && vx >= pb.x && vx <= pb.x + pb.w && vy >= pb.y && vy <= pb.y + pb.h) {
+          state.battleResultBtnIndex = i;
+          return;
+        }
+      }
+    }
+    return;
+  }
+
   if (state.screen === "ENCOUNTER") {
     const rects = getEncounterBtnRects();
     for (let i = 0; i < rects.length; i++) {
@@ -41360,6 +41892,74 @@ canvas.addEventListener("click", (e) => {
       const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         activatePortButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "SHIPYARD") {
+    if (state.shipyardTradeIn) {
+      const active = getActiveFleet();
+      const rowH = active.length <= 5 ? 13.5 : 10.6;
+      const listY = 61;
+      for (let i = 0; i < active.length; i++) {
+        const ry = listY + i * rowH;
+        if (vx >= 50 && vx <= 270 && vy >= ry && vy <= ry + rowH - 1) {
+          state.shipyardTradeIn.selectedIndex = i;
+          setShipyardMessage("", "");
+          playBeep(480, 0.03);
+          return;
+        }
+      }
+      if (vx >= SHIPYARD_TRADE_BTN_RECTS[0].x && vx <= SHIPYARD_TRADE_BTN_RECTS[0].x + SHIPYARD_TRADE_BTN_RECTS[0].w &&
+          vy >= SHIPYARD_TRADE_BTN_RECTS[0].y && vy <= SHIPYARD_TRADE_BTN_RECTS[0].y + SHIPYARD_TRADE_BTN_RECTS[0].h) {
+        confirmShipyardTradeIn();
+        return;
+      }
+      if (vx >= SHIPYARD_TRADE_BTN_RECTS[1].x && vx <= SHIPYARD_TRADE_BTN_RECTS[1].x + SHIPYARD_TRADE_BTN_RECTS[1].w &&
+          vy >= SHIPYARD_TRADE_BTN_RECTS[1].y && vy <= SHIPYARD_TRADE_BTN_RECTS[1].y + SHIPYARD_TRADE_BTN_RECTS[1].h) {
+        state.shipyardTradeIn = null;
+        setShipyardMessage("", "");
+        playBeep(440, 0.04);
+        return;
+      }
+      return;
+    }
+
+    const lay = getShipyardLayout();
+    const fb = lay.fleetBox;
+    const scroll = state.shipyardFleetScroll || 0;
+    const visSlice = lay.vis.slice(scroll, scroll + fb.maxRows);
+    for (let i = 0; i < visSlice.length; i++) {
+      const ry = fb.listY + i * fb.rowH;
+      if (vx >= fb.x && vx <= fb.x + fb.w && vy >= ry && vy <= ry + fb.rowH - 1) {
+        state.shipyardFocus = "FLEET";
+        state.shipyardFleetIndex = scroll + i;
+        state.shipyardBtnIndex = 0;
+        setShipyardMessage("", "");
+        playBeep(480, 0.03);
+        return;
+      }
+    }
+    const bb = lay.buyBox;
+    for (let i = 0; i < lay.buyList.length && i < bb.maxRows; i++) {
+      const ry = bb.listY + i * bb.rowH;
+      if (vx >= bb.x && vx <= bb.x + bb.w && vy >= ry && vy <= ry + bb.rowH - 1) {
+        state.shipyardFocus = "BUY";
+        state.shipyardBuyIndex = i;
+        state.shipyardBtnIndex = 0;
+        setShipyardMessage("", "");
+        playBeep(480, 0.03);
+        return;
+      }
+    }
+    const btns = state.shipyardFocus === "BUY" ? SHIPYARD_BUY_BTN_RECTS : SHIPYARD_FLEET_BTN_RECTS;
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.shipyardBtnIndex = i;
+        activateShipyardButton(i);
         return;
       }
     }
@@ -45824,6 +46424,214 @@ function drawPortScreen() {
   for (let i = 0; i < btnRects.length; i++) {
     const b = btnRects[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, btnFont, btnMinFont);
+  }
+}
+
+const SHIPYARD_FLEET_BTN_RECTS = [
+  { x: 24,  y: 162, w: 50, h: 16 },
+  { x: 78,  y: 162, w: 46, h: 16 },
+  { x: 128, y: 162, w: 58, h: 16 },
+  { x: 190, y: 162, w: 54, h: 16 },
+  { x: 248, y: 162, w: 48, h: 16 }
+];
+const SHIPYARD_BUY_BTN_RECTS = [
+  { x: 96,  y: 162, w: 72, h: 16 },
+  { x: 176, y: 162, w: 72, h: 16 }
+];
+const SHIPYARD_TRADE_BTN_RECTS = [
+  { x: 68,  y: 144, w: 88, h: 15 },
+  { x: 164, y: 144, w: 88, h: 15 }
+];
+
+function getShipyardLayout() {
+  const port = state.currentPort || state.nearPort || getPlayerHomePort();
+  const vis = getShipyardVisibleFleet(port);
+  const buyList = getPortShipyardTypes(port);
+  return {
+    port,
+    vis,
+    buyList,
+    fleetBox: { x: 24, y: 36, w: 162, h: 102, listY: 47, rowH: 11.4, maxRows: 7 },
+    buyBox:   { x: 190, y: 36, w: 106, h: 102, listY: 47, rowH: 17.5, maxRows: 5 }
+  };
+}
+
+function drawShipyardScreen() {
+  clampShipyardIndices();
+  const lay = getShipyardLayout();
+  const p = lay.port;
+  const fs = getFlagship();
+  const active = getActiveFleet();
+  const maxFleet = getFleetMax();
+
+  drawRoundedPanel(18, 12, 284, 174, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  drawUiIcon("hull", 27, 21.5, 0.9);
+  drawText(ctx, `${t("SHIPYARD_TITLE")} — ${getPortDisplayName(p, false)}`, 34, 17.2, CPC.FADED_RED, null, 7.6, true);
+  const hdrRight = `${t("GOLD")}: ${state.gold}   ${active.length}/${maxFleet}   ESC`;
+  const hdrRW = measureTextWidth(ctx, hdrRight, 5.2, true);
+  drawText(ctx, hdrRight, 294 - hdrRW, 19.0, CPC.INK_BROWN, null, 5.2, true);
+  drawHeadingRule(24, 31.0, 272, CPC.SEPIA);
+
+  // Left: Fleet list (active + laid up in this port)
+  const fb = lay.fleetBox;
+  const fleetFocused = state.shipyardFocus === "FLEET";
+  drawRoundedPanel(fb.x, fb.y, fb.w, fb.h, 3, CPC.AGED_PAPER, CPC.PARCHMENT, fleetFocused ? CPC.MUTED_GOLD : CPC.SEPIA, 0.85, fleetFocused);
+  drawText(ctx, t("SHIPYARD_YOUR_FLEET"), fb.x + 5, fb.y + 3.0, CPC.FADED_RED, null, 5.0, true);
+
+  const scroll = state.shipyardFleetScroll || 0;
+  const visSlice = lay.vis.slice(scroll, scroll + fb.maxRows);
+  for (let i = 0; i < visSlice.length; i++) {
+    const absIdx = scroll + i;
+    const sh = visSlice[i];
+    const spec = SHIP_TYPES[sh.type] || SHIP_TYPES.brigantine;
+    const isSel = fleetFocused && absIdx === state.shipyardFleetIndex;
+    const isFlag = fs && sh.uid === fs.uid;
+    const ry = fb.listY + i * fb.rowH;
+    if (isSel) {
+      drawRoundedPanel(fb.x + 3, ry, fb.w - 6, fb.rowH - 1.2, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 1, false);
+    }
+    const tag = isFlag ? "★ " : (sh.laidUpPortId ? `[${t("SHIPYARD_LAID_TAG")}] ` : "");
+    const leftTxt = `${tag}${sh.name} (${getShipTypeName(sh.type)})`;
+    const rightTxt = `${sh.hull}/${sh.maxHull} ${t("GUNS_SHORT")}:${sh.guns} ${t("CREW")}:${spec.maxCrew}`;
+    const rw = measureTextWidth(ctx, rightTxt, 4.1);
+    const maxLW = Math.max(30, fb.w - rw - 12);
+    drawText(ctx, fitTextEllipsis(ctx, leftTxt, maxLW, 4.3, isFlag || isSel), fb.x + 5, ry + 2.5, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.3, isFlag || isSel);
+    drawText(ctx, rightTxt, fb.x + fb.w - rw - 5, ry + 2.6, isSel ? CPC.INK_BROWN : CPC.SEPIA, null, 4.1);
+  }
+
+  const elsewhere = getLaidUpElsewhereCount(p);
+  if (elsewhere > 0) {
+    const ewTxt = t("SHIPYARD_LAID_ELSEWHERE").replace("{n}", String(elsewhere));
+    drawText(ctx, ewTxt, fb.x + 5, fb.y + fb.h - 9.0, CPC.SEPIA, null, 4.4, true);
+  }
+
+  // Right: Buy ships list
+  const bb = lay.buyBox;
+  const buyFocused = state.shipyardFocus === "BUY";
+  drawRoundedPanel(bb.x, bb.y, bb.w, bb.h, 3, CPC.AGED_PAPER, CPC.PARCHMENT, buyFocused ? CPC.MUTED_GOLD : CPC.SEPIA, 0.85, buyFocused);
+  drawText(ctx, t("SHIPYARD_BUY_SHIP"), bb.x + 5, bb.y + 3.0, CPC.FADED_RED, null, 5.0, true);
+
+  for (let i = 0; i < lay.buyList.length && i < bb.maxRows; i++) {
+    const tp = lay.buyList[i];
+    const sp = SHIP_TYPES[tp];
+    const price = getShipBuyPrice(tp, p);
+    const isSel = buyFocused && i === state.shipyardBuyIndex;
+    const ry = bb.listY + i * bb.rowH;
+    if (isSel) {
+      drawRoundedPanel(bb.x + 3, ry, bb.w - 6, bb.rowH - 1.4, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 1, false);
+    }
+    const pStr = `${price}`;
+    const pw = measureTextWidth(ctx, pStr, 4.4, true);
+    drawText(ctx, fitTextEllipsis(ctx, getShipTypeName(tp), bb.w - pw - 13, 4.4, isSel), bb.x + 5, ry + 1.8, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.4, isSel);
+    drawText(ctx, pStr, bb.x + bb.w - pw - 5, ry + 1.8, state.gold >= price ? PALETTE[84] : CPC.FADED_RED, null, 4.4, true);
+    const subStats = `${t("HULL")}:${getPlayerShipMaxHull(sp)} ${t("GUNS_SHORT")}:${sp.cannons} ${t("CREW")}:${sp.maxCrew} ${t("CARGO_HELD")}:${sp.cargo}`;
+    drawText(ctx, fitTextEllipsis(ctx, subStats, bb.w - 10, 3.8), bb.x + 5, ry + 8.6, CPC.SEPIA, null, 3.8);
+  }
+
+  // Detail / status bar
+  let statusLine = state.shipyardMsgText;
+  let statusCol = state.shipyardMsgIsErr ? CPC.FADED_RED : PALETTE[84];
+  if (!statusLine) {
+    statusCol = CPC.INK_BROWN;
+    if (state.shipyardFocus === "FLEET") {
+      const selSh = getSelectedShipyardFleetShip();
+      if (selSh) {
+        const sp = SHIP_TYPES[selSh.type] || SHIP_TYPES.brigantine;
+        const laidTxt = selSh.laidUpPortId
+          ? `  ·  ${t("SHIPYARD_LAID_HERE").replace("{port}", getPortDisplayNameById(selSh.laidUpPortId, false))}`
+          : "";
+        statusLine = t("SHIPYARD_DETAIL_FMT")
+          .replace("{name}", selSh.name)
+          .replace("{hull}", String(selSh.hull))
+          .replace("{max}", String(selSh.maxHull))
+          .replace("{guns}", String(selSh.guns))
+          .replace("{crew}", String(sp.maxCrew))
+          .replace("{cargo}", String(sp.cargo))
+          .replace("{upkeep}", String(getShipUpkeepCost(selSh))) + laidTxt;
+      }
+    } else if (lay.buyList.length) {
+      const tp = lay.buyList[state.shipyardBuyIndex] || lay.buyList[0];
+      const sp = SHIP_TYPES[tp];
+      const price = getShipBuyPrice(tp, p);
+      statusLine = `${getShipTypeName(tp)} · ${t("HULL")}:${getPlayerShipMaxHull(sp)} · ${t("GUNS_SHORT")}:${sp.cannons} · ${t("CREW")}:${sp.maxCrew} · ${t("CARGO_HELD")}:${sp.cargo} · ${price} ${t("GOLD")}`;
+    }
+  }
+  drawRoundedPanel(24, 141, 272, 16, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7, false);
+  drawText(ctx, fitTextEllipsis(ctx, statusLine, 264, 4.6, !!state.shipyardMsgText), 28, 146.2, statusCol, null, 4.6, !!state.shipyardMsgText);
+
+  // Action buttons
+  if (state.shipyardFocus === "FLEET") {
+    const selSh = getSelectedShipyardFleetShip();
+    const isLaidHere = !!(selSh && selSh.laidUpPortId === p.id);
+    const sellPrice = selSh ? getShipSellPrice(selSh) : 0;
+    const sellLbl = sellPrice > 0 ? `${t("SHIPYARD_BTN_SELL")} (${sellPrice})` : t("SHIPYARD_BTN_SELL");
+    const labels = [
+      t("SHIPYARD_BTN_REPAIR"),
+      sellLbl,
+      t("SHIPYARD_BTN_FLAGSHIP"),
+      isLaidHere ? t("SHIPYARD_BTN_COLLECT") : t("SHIPYARD_BTN_LAYUP"),
+      t("BTN_LEAVE")
+    ];
+    for (let i = 0; i < SHIPYARD_FLEET_BTN_RECTS.length; i++) {
+      const b = SHIPYARD_FLEET_BTN_RECTS[i];
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.shipyardBtnIndex === i, 4.7, 3.3);
+    }
+  } else {
+    const labels = [t("SHIPYARD_BTN_BUY"), t("BTN_LEAVE")];
+    for (let i = 0; i < SHIPYARD_BUY_BTN_RECTS.length; i++) {
+      const b = SHIPYARD_BUY_BTN_RECTS[i];
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.shipyardBtnIndex === i, 5.2, 3.6);
+    }
+  }
+
+  // Full-fleet trade-in sub-modal
+  if (state.shipyardTradeIn) {
+    const ti = state.shipyardTradeIn;
+    const px = 42, py = 30, pw = 236, ph = 136;
+    drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 1, true);
+    drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_TRADE_TITLE"), pw - 16, 6.2, true), px + 8, py + 6.5, CPC.FADED_RED, null, 6.2, true);
+    drawHeadingRule(px + 8, py + 17.5, pw - 16, CPC.SEPIA);
+
+    const selIdx = Math.max(0, Math.min(active.length - 1, ti.selectedIndex || 0));
+    const selSell = active[selIdx];
+    const selSalePrice = selSell ? getShipSellPrice(selSell) : 0;
+    const net = ti.price - selSalePrice;
+    const netStr = net >= 0 ? `-${net}` : `+${-net}`;
+    const subStr = t("SHIPYARD_TRADE_SUB")
+      .replace("{ship}", getShipTypeName(ti.buyType))
+      .replace("{price}", String(ti.price))
+      .replace("{net}", netStr);
+    drawText(ctx, fitTextEllipsis(ctx, subStr, pw - 16, 4.8), px + 8, py + 20.5, CPC.INK_BROWN, null, 4.8);
+
+    const rowH = active.length <= 5 ? 13.5 : 10.6;
+    const listY = py + 31;
+    for (let i = 0; i < active.length; i++) {
+      const sh = active[i];
+      const spPrice = getShipSellPrice(sh);
+      const isSel = i === selIdx;
+      const ry = listY + i * rowH;
+      if (isSel) {
+        drawRoundedPanel(px + 8, ry, pw - 16, rowH - 1.2, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.9, true);
+      } else {
+        drawRoundedPanel(px + 8, ry, pw - 16, rowH - 1.2, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.5, false);
+      }
+      const ty = ry + (rowH - 5.2) * 0.5;
+      const leftStr = `${sh.uid === state.flagshipUid ? "★ " : ""}${sh.name} (${getShipTypeName(sh.type)}) ${sh.hull}/${sh.maxHull}`;
+      const rightStr = `+${spPrice}`;
+      const rw = measureTextWidth(ctx, rightStr, 4.6, true);
+      drawText(ctx, fitTextEllipsis(ctx, leftStr, pw - 26 - rw, 4.6, isSel), px + 11, ty, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.6, isSel);
+      drawText(ctx, rightStr, px + pw - 11 - rw, ty, PALETTE[84], null, 4.6, true);
+    }
+
+    if (state.shipyardMsgText) {
+      drawText(ctx, fitTextEllipsis(ctx, state.shipyardMsgText, pw - 16, 4.4, true), px + 8, py + ph - 32, CPC.FADED_RED, null, 4.4, true);
+    }
+
+    const tLabels = [t("SHIPYARD_BTN_TRADE"), t("SHIPYARD_BTN_CANCEL")];
+    for (let i = 0; i < SHIPYARD_TRADE_BTN_RECTS.length; i++) {
+      const b = SHIPYARD_TRADE_BTN_RECTS[i];
+      drawUiButton(b.x, b.y, b.w, b.h, tLabels[i], i === 0, 5.0, 3.6);
+    }
   }
 }
 
@@ -56719,7 +57527,7 @@ function drawFeedbackEffects() {
         newest = gf;
       }
     }
-    if (newest && (state.screen === "MARKET" || state.screen === "TAVERN" || state.screen === "PORT" || state.screen === "LOG")) {
+    if (newest && (state.screen === "MARKET" || state.screen === "TAVERN" || state.screen === "PORT" || state.screen === "LOG" || state.screen === "SHIPYARD")) {
       const p = newest.ageMs / newest.duration;
       const alpha = p < 0.7 ? 1 : (1 - (p - 0.7) / 0.3);
       const isGain = newest.delta > 0;
@@ -56741,6 +57549,10 @@ function drawFeedbackEffects() {
         hx = PORT_SAVE_RECT.x - measureTextWidth(ctx, newest.text, 5.4, true) - 5.5;
         hy = 27.0;
         hfs = 5.4;
+      } else if (state.screen === "SHIPYARD") {
+        hx = 294 - measureTextWidth(ctx, newest.text, 4.8, true);
+        hy = 12.6;
+        hfs = 4.8;
       } else if (state.screen === "LOG" && state.logTab === "CAPTAIN") {
         const hs = getHudScale();
         const fB = getHudFontSize(10.0, hs);
@@ -62536,7 +63348,7 @@ function drawG8c2SneakViewer() {
 function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "GOVERNOR" ||
-    state.screen === "MENU" ||
+    state.screen === "SHIPYARD" || state.screen === "MENU" ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
@@ -63179,6 +63991,8 @@ function drawModalContent() {
     drawTavernScreen();
   } else if (state.screen === "GOVERNOR") {
     drawGovernorScreen();
+  } else if (state.screen === "SHIPYARD") {
+    drawShipyardScreen();
   } else if (state.screen === "ENCOUNTER") {
     drawEncounterModal();
   } else if (state.screen === "BATTLE_SHIP_SELECT") {

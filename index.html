@@ -1019,7 +1019,7 @@ const CONFIG = {
     { id: "pop_naples_plague", year: 1656, month: 5, portId: "napoli_city", kind: "plague", tone: "bad", key: "POP_NAPLES_PLAGUE" },
     { id: "pop_genoa_plague", year: 1656, month: 7, portId: "genova", kind: "plague", tone: "bad", key: "POP_GENOA_PLAGUE" }
   ],
-  // Per-port economy overrides (applied in generatePortsFromMapData)
+  // Per-port economy and 1600 owner overrides (applied in generatePortsFromMapData)
   PORT_OVERRIDES: {
     venezia: {
       produces: ["cloth", "silk", "books"],
@@ -1028,6 +1028,9 @@ const CONFIG = {
         el: "Βενετία: γυαλί από το Μουράνο, μετάξι, και βιβλία από τα τυπογραφεία της Μερτσερίας.",
         en: "Venice: glass from Murano, silk, and books from the printing shops of the Merceria."
       }
+    },
+    esztergom: {
+      owner: "Ottoman"
     }
   },
 
@@ -4988,6 +4991,7 @@ const EXTRA_PORTS = [
     noGovernor: true,
     townSide: "east",
     labelSide: "east",
+    inactive: true,
     produces: ["grain", "wine", "honey", "cheese"],
     wants: ["cloth", "weapons", "timber"],
     flavour: {
@@ -5098,13 +5102,14 @@ function generatePortsFromMapData() {
       },
       river: ep.river || undefined,
       noGovernor: !!ep.noGovernor,
+      inactive: !!ep.inactive,
       townSide: ep.townSide || undefined,
       labelSide: ep.labelSide || undefined,
       checkRiverAnchor: !!ep.river
     });
   }
 
-  // Apply per-port economy overrides (goods and flavour); mark them so getPrice
+  // Apply per-port economy and 1600 owner overrides; mark goods overrides so getPrice
   // uses the port lists before the regional goods table.
   const overrides = CONFIG.PORT_OVERRIDES || {};
   const overrideIds = Object.keys(overrides);
@@ -5114,12 +5119,18 @@ function generatePortsFromMapData() {
     if (!ov) continue;
     const po = PORTS.find((x) => x.id === oid);
     if (!po) continue;
-    if (Array.isArray(ov.produces)) po.produces = ov.produces.slice();
-    if (Array.isArray(ov.wants)) po.wants = ov.wants.slice();
+    if (ov.owner) po.owner = ov.owner;
+    if (Array.isArray(ov.produces)) {
+      po.produces = ov.produces.slice();
+      po.hasGoodsOverride = true;
+    }
+    if (Array.isArray(ov.wants)) {
+      po.wants = ov.wants.slice();
+      po.hasGoodsOverride = true;
+    }
     if (ov.flavour && ov.flavour.el && ov.flavour.en) {
       po.flavour = { el: ov.flavour.el, en: ov.flavour.en };
     }
-    po.hasGoodsOverride = true;
   }
 }
 
@@ -5149,6 +5160,11 @@ function isHideoutPort(portOrId) {
 }
 
 function isPortActive(portOrId) {
+  if (!portOrId) return false;
+  const direct = typeof portOrId === "string"
+    ? PORTS.find((p) => p.id === portOrId || p.mdId === portOrId)
+    : portOrId;
+  if (direct && direct.inactive) return false;
   const mp = getMapPortData(portOrId);
   if (!mp) return true;
   const year = getCurrentYear();
@@ -5639,7 +5655,10 @@ function syncMapAndPortsFromData() {
 
     if (mp.en && !p.period) p.period = mp.en;
     if (mp.el && !p.modernEl) p.modernEl = mp.el;
-    if (mp.owner) {
+    const ov = CONFIG.PORT_OVERRIDES && CONFIG.PORT_OVERRIDES[p.id];
+    if (ov && ov.owner) {
+      p.owner = String(ov.owner);
+    } else if (mp.owner) {
       const ownerName = String(mp.owner);
       p.owner = ownerName;
       if (!OWNER_TO_FACTION[ownerName]) console.warn("Unmapped port owner: " + ownerName);
@@ -7049,6 +7068,7 @@ function loadGame() {
       for (let i = 0; i < data.world.news.length && state.world.news.length < cap; i++) {
         const it = data.world.news[i];
         if (!it || !FACTIONS[it.a] || !FACTIONS[it.b]) continue;
+        const rpNews = it.portId ? resolvePortById(it.portId) : null;
         state.world.news.push({
           day: Math.max(1, Math.floor(Number(it.day) || 1)),
           a: it.a,
@@ -7057,7 +7077,7 @@ function loadGame() {
           to: WORLD_STATUS_ORDER.includes(it.to) ? it.to : "neutral",
           key: String(it.key || ""),
           historic: Boolean(it.historic),
-          portId: it.portId ? String(it.portId) : undefined,
+          portId: rpNews ? rpNews.id : (it.portId ? String(it.portId) : undefined),
           gold: Number.isFinite(Number(it.gold)) ? Number(it.gold) : undefined,
           captain: it.captain ? String(it.captain) : undefined,
           captainNation: it.captainNation ? String(it.captainNation) : undefined
@@ -7118,8 +7138,9 @@ function loadGame() {
   if (data.knownPorts && typeof data.knownPorts === "object") {
     state.knownPorts = Object.create(null);
     for (const pId in data.knownPorts) {
-      if (data.knownPorts[pId] && PORTS.some((p) => p.id === pId)) {
-        state.knownPorts[pId] = true;
+      const rp = data.knownPorts[pId] ? resolvePortById(pId) : null;
+      if (rp) {
+        state.knownPorts[rp.id] = true;
       }
     }
   }
@@ -7194,7 +7215,8 @@ function loadGame() {
   if (data.warTornPorts && typeof data.warTornPorts === "object") {
     for (const pId in data.warTornPorts) {
       const until = Math.floor(Number(data.warTornPorts[pId]) || 0);
-      if (until > state.day && PORTS.some((p) => p.id === pId)) state.warTornPorts[pId] = until;
+      const rp = until > state.day ? resolvePortById(pId) : null;
+      if (rp) state.warTornPorts[rp.id] = until;
     }
   }
   state.portGarrisonLoss = Object.create(null);
@@ -7202,11 +7224,12 @@ function loadGame() {
     const recDays = Math.max(1, Number(CONFIG.GARRISON_RECOVERY_DAYS) || 180);
     for (const pId in data.portGarrisonLoss) {
       const g = data.portGarrisonLoss[pId];
-      if (!g || !PORTS.some((p) => p.id === pId)) continue;
+      const rp = g ? resolvePortById(pId) : null;
+      if (!rp) continue;
       const lost = Math.max(0, Math.round(Number(g.lost) || 0));
       const day = Math.max(1, Math.min(state.day, Math.floor(Number(g.day) || 1)));
       if (lost > 0 && (state.day - day) < recDays) {
-        state.portGarrisonLoss[pId] = { lost, day };
+        state.portGarrisonLoss[rp.id] = { lost, day };
       }
     }
   }
@@ -7243,11 +7266,12 @@ function loadGame() {
     const curY = getCurrentYear();
     for (const pId in data.portSackMods) {
       const m = data.portSackMods[pId];
-      if (!m || !PORTS.some((p) => p.id === pId)) continue;
+      const rp = m ? resolvePortById(pId) : null;
+      if (!rp) continue;
       const mult = Number(m.mult);
       const startYear = Math.floor(Number(m.startYear) || curY);
       if (Number.isFinite(mult) && mult > 0 && mult < 1 && (curY - startYear) < recY) {
-        state.portSackMods[pId] = { mult: Math.max(0.1, Math.min(1, mult)), startYear };
+        state.portSackMods[rp.id] = { mult: Math.max(0.1, Math.min(1, mult)), startYear };
       }
     }
   }
@@ -7255,14 +7279,16 @@ function loadGame() {
   if (data.portBans && typeof data.portBans === "object") {
     for (const pId in data.portBans) {
       const until = Math.floor(Number(data.portBans[pId]) || 0);
-      if (until > state.day && PORTS.some((p) => p.id === pId)) state.portBans[pId] = until;
+      const rp = until > state.day ? resolvePortById(pId) : null;
+      if (rp) state.portBans[rp.id] = until;
     }
   }
   state.playerCaptures = Object.create(null);
   if (data.playerCaptures && typeof data.playerCaptures === "object") {
     for (const pId in data.playerCaptures) {
       const until = Math.floor(Number(data.playerCaptures[pId]) || 0);
-      if (until > state.day && PORTS.some((p) => p.id === pId)) state.playerCaptures[pId] = until;
+      const rp = until > state.day ? resolvePortById(pId) : null;
+      if (rp) state.playerCaptures[rp.id] = until;
     }
   }
   state.assaultConfirm = null;
@@ -7284,13 +7310,14 @@ function loadGame() {
   if (Array.isArray(data.extraPromoPorts)) {
     for (let i = 0; i < data.extraPromoPorts.length; i++) {
       const pid = String(data.extraPromoPorts[i] || "");
-      if (pid && PORTS.some((p) => p.id === pid) && !state.extraPromoPorts.includes(pid)) {
-        state.extraPromoPorts.push(pid);
+      const rp = pid ? resolvePortById(pid) : null;
+      if (rp && !state.extraPromoPorts.includes(rp.id)) {
+        state.extraPromoPorts.push(rp.id);
       }
     }
   }
   if (version >= 5 && savedHomeId) {
-    const savedHomePort = PORTS.find((p) => p.id === savedHomeId);
+    const savedHomePort = resolvePortById(savedHomeId);
     const nat = getNation(nationId);
     const natFac = nat && (OWNER_TO_FACTION[nat.faction] || getNationFaction(nat.id) || nat.id);
     if (savedHomePort && isPortActive(savedHomePort) && !isHideoutPort(savedHomePort) &&
@@ -7307,7 +7334,8 @@ function loadGame() {
     const validCults = { venetian: 1, ottoman: 1, barbary: 1, greek: 1, iberian: 1, northern: 1 };
     for (const pid in data.portCultureHistory) {
       const arr = data.portCultureHistory[pid];
-      if (!Array.isArray(arr) || !PORTS.some((p) => p.id === pid)) continue;
+      const rp = Array.isArray(arr) ? resolvePortById(pid) : null;
+      if (!rp) continue;
       const clean = [];
       for (let i = 0; i < arr.length; i++) {
         const it = arr[i];
@@ -7317,7 +7345,7 @@ function loadGame() {
           clean.push({ pop: popVal, culture: cult });
         }
       }
-      if (clean.length) state.portCultureHistory[pid] = clean;
+      if (clean.length) state.portCultureHistory[rp.id] = clean;
     }
   } else if (state.portOwners) {
     // Pre-7E2 saves with captured ports keep existing buildings in the native culture
@@ -7334,7 +7362,8 @@ function loadGame() {
   if (data.plague && typeof data.plague === "object") {
     for (const pid in data.plague) {
       const until = Math.floor(Number(data.plague[pid]) || 0);
-      if (until > state.day && PORTS.some((p) => p.id === pid)) state.plague[pid] = until;
+      const rp = until > state.day ? resolvePortById(pid) : null;
+      if (rp) state.plague[rp.id] = until;
     }
   }
   recomputePortSizesFromPop();
@@ -7356,13 +7385,14 @@ function loadGame() {
     }
   }
 
-  const nPort = data.nearPortId ? PORTS.find((p) => p.id === data.nearPortId) : null;
+  const nPort = data.nearPortId ? resolvePortById(data.nearPortId) : null;
   state.nearPort = legacyMapSave ? legacyHomePort : (nPort || null);
   markFactionMet(getPortFaction(state.nearPort));
   markPortKnown(state.nearPort);
+  const lastNearResolved = data.lastNearPortId ? resolvePortById(data.lastNearPortId) : null;
   state.lastNearPortId = legacyMapSave
     ? legacyHomePort.id
-    : (data.lastNearPortId || (nPort ? nPort.id : null));
+    : ((lastNearResolved && lastNearResolved.id) || (nPort ? nPort.id : null));
   markPortKnown(state.lastNearPortId);
 
   const savedSoundHunt = Number(data.soundHuntUntilDay);
@@ -7393,11 +7423,17 @@ function loadGame() {
   }
   state.autoPayRiverTolls = Boolean(data.autoPayRiverTolls);
   state.mission = null;
+  const missionFrom = data.mission && data.mission.fromPort ? resolvePortById(data.mission.fromPort) : null;
   if (data.mission && typeof data.mission === "object" && data.mission.status === "ACTIVE" &&
-      FACTIONS[data.mission.issuer] &&
-      PORTS.some((p) => p.id === data.mission.fromPort)) {
+      FACTIONS[data.mission.issuer] && missionFrom) {
     const m = data.mission;
     const mType = ["courier", "cargo", "escort", "hunt", "blockade"].includes(m.type) ? m.type : "courier";
+    const missionTo = m.toPort ? resolvePortById(m.toPort) : null;
+    const toPortId = missionTo ? missionTo.id : missionFrom.id;
+    const missionLastSeen = m.lastSeenPort ? resolvePortById(m.lastSeenPort) : null;
+    const lastSeenId = missionLastSeen ? missionLastSeen.id : toPortId;
+    const missionRoam = m.roamPortId ? resolvePortById(m.roamPortId) : null;
+    const missionSiege = m.siegePortId ? resolvePortById(m.siegePortId) : null;
     const mc = m.cargo && typeof m.cargo === "object" ? {
       id: String(m.cargo.id || ""),
       labelKey: String(m.cargo.labelKey || ""),
@@ -7428,8 +7464,8 @@ function loadGame() {
       id: String(m.id || "m_loaded"),
       type: mType,
       issuer: m.issuer,
-      fromPort: m.fromPort,
-      toPort: m.toPort && PORTS.some((p) => p.id === m.toPort) ? m.toPort : m.fromPort,
+      fromPort: missionFrom.id,
+      toPort: toPortId,
       startDay: Math.max(1, Math.floor(Number(m.startDay) || 1)),
       deadlineDay: Math.max(1, Math.floor(Number(m.deadlineDay) || state.day + 10)),
       reward: {
@@ -7448,13 +7484,15 @@ function loadGame() {
       targetFaction: m.targetFaction && FACTIONS[m.targetFaction] ? m.targetFaction : "corsairs",
       targetShipType: m.targetShipType && SHIPS[m.targetShipType] ? m.targetShipType : "galiot",
       targetStrength: Number(m.targetStrength) || 1.35,
-      lastSeenPort: m.lastSeenPort && PORTS.some((p) => p.id === m.lastSeenPort) ? m.lastSeenPort : m.toPort,
-      roamPortId: m.roamPortId && PORTS.some((p) => p.id === m.roamPortId) ? m.roamPortId : (m.lastSeenPort || m.toPort),
-      roamPorts: Array.isArray(m.roamPorts) ? m.roamPorts.filter((pid) => PORTS.some((p) => p.id === pid)) : [],
+      lastSeenPort: lastSeenId,
+      roamPortId: missionRoam ? missionRoam.id : lastSeenId,
+      roamPorts: Array.isArray(m.roamPorts)
+        ? m.roamPorts.map((pid) => { const rp = resolvePortById(pid); return rp ? rp.id : null; }).filter(Boolean)
+        : [],
       lastHintDay: Math.max(1, Math.floor(Number(m.lastHintDay) || m.startDay || state.day)),
       nextRoamDay: Math.max(1, Math.floor(Number(m.nextRoamDay) || (state.day + (CONFIG.HUNT_HINT_DAYS || 10)))),
       huntShip,
-      siegePortId: m.siegePortId && PORTS.some((p) => p.id === m.siegePortId) ? m.siegePortId : (mType === "blockade" ? m.toPort : null),
+      siegePortId: missionSiege ? missionSiege.id : (mType === "blockade" ? toPortId : null),
       kills: Math.max(0, Math.floor(Number(m.kills) || 0)),
       killsNeeded: Math.max(1, Math.floor(Number(m.killsNeeded) || (CONFIG.BLOCKADE_SHIPS_NEEDED || 2))),
       titleKey: String(m.titleKey || (mType === "cargo" ? "GOV_MISSION_TITLE_CARGO" : "GOV_MISSION_TITLE_COURIER")),
@@ -7470,8 +7508,9 @@ function loadGame() {
   if (data.portMissionOffers && typeof data.portMissionOffers === "object") {
     for (const pId in data.portMissionOffers) {
       const ent = data.portMissionOffers[pId];
-      if (!ent || typeof ent !== "object" || !PORTS.some((p) => p.id === pId)) continue;
-      state.portMissionOffers[pId] = {
+      const rp = ent && typeof ent === "object" ? resolvePortById(pId) : null;
+      if (!rp) continue;
+      state.portMissionOffers[rp.id] = {
         dayGenerated: Math.max(1, Math.floor(Number(ent.dayGenerated) || 1)),
         declined: Boolean(ent.declined),
         offer: ent.offer && typeof ent.offer === "object" ? ent.offer : null
@@ -16643,7 +16682,9 @@ const PORT_ID_ALIASES = {
   napoli_di_romania: "napoli",
   dubrovnik: "ragusa",
   alger: "algeri",
-  algiers: "algeri"
+  algiers: "algeri",
+  pest: "buda",
+  budapest: "buda"
 };
 
 function resolvePortById(portId) {
@@ -22980,6 +23021,7 @@ function buildPortExclusionRects() {
   const rects = [];
   for (let i = 0; i < PORTS.length; i++) {
     const p = PORTS[i];
+    if (!isPortActive(p)) continue;
     const tx = p.townX !== undefined ? p.townX : p.x;
     const ty = p.townY !== undefined ? p.townY : p.y;
     const imp = getPortImportance(p);
@@ -57720,6 +57762,7 @@ function prewarmNearbyPortAndEncounterPortraits() {
     let bestD2 = 160 * 160;
     for (let i = 0; i < PORTS.length; i++) {
       const p = PORTS[i];
+      if (!isPortActive(p)) continue;
       const px = Number.isFinite(p.seaX) ? p.seaX : p.x;
       const py = Number.isFinite(p.seaY) ? p.seaY : p.y;
       const dx = px - sx, dy = py - sy;
@@ -61038,6 +61081,7 @@ function drawDebugOverlay() {
   let nearest = state.nearPort || getPlayerHomePort();
   let best = Infinity;
   for (let i = 0; i < PORTS.length; i++) {
+    if (!isPortActive(PORTS[i])) continue;
     const d = Math.hypot(PORTS[i].x - state.ship.x, PORTS[i].y - state.ship.y);
     if (d < best) {
       best = d;

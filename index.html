@@ -9582,6 +9582,362 @@ function pickPatrolCommander(factionId, opts = null) {
   return { nameEl, nameEn, titleEl, titleEn, rank, huntsUskoks, isMain };
 }
 
+function getWorldMonth(day = state.day) {
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  const dayInYear = (d - 1) % CONFIG.DAYS_PER_YEAR;
+  for (let i = 11; i >= 0; i--) {
+    if (dayInYear >= WORLD_MONTH_OFFSETS[i]) return i + 1;
+  }
+  return 1;
+}
+
+function isCampaignSeason(month = getWorldMonth()) {
+  const mStart = Number(CONFIG.PATROL_SEASON_START_MONTH) || 4;
+  const mEnd = Number(CONFIG.PATROL_SEASON_END_MONTH) || 10;
+  return month >= mStart && month <= mEnd;
+}
+
+function isAtlanticBasePort(portId) {
+  return portId === "cadice" || portId === "lisbona" || portId === "brest" || portId === "la_rochelle";
+}
+
+function getNavySeaType(factionId, basePortId) {
+  const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  if (!spec) return "med";
+  if (spec.seaType === "mixed") {
+    return isAtlanticBasePort(basePortId) ? "sail" : "med";
+  }
+  return spec.seaType || "med";
+}
+
+function isGalleyShipType(typeId) {
+  return typeId === "galley" || typeId === "galley_start" || typeId === "galiot" || typeId === "fusta" || typeId === "galliot_light";
+}
+
+function getCampaignSeasonFactor(factionId, basePortId, month = getWorldMonth()) {
+  const seaType = getNavySeaType(factionId, basePortId);
+  const inSeason = isCampaignSeason(month);
+  if (seaType === "med") {
+    return inSeason ? 1.0 : (Number(CONFIG.PATROL_GALLEY_WINTER_FACTOR) || 0.20);
+  }
+  if (seaType === "barbary") {
+    if (month >= 6 && month <= 8) return 1.0;
+    return inSeason ? 0.85 : (Number(CONFIG.PATROL_BARBARY_WINTER_FACTOR) || 0.55);
+  }
+  if (inSeason) return 1.0;
+  const w = typeof getWeatherState === "function" ? getWeatherState() : "breeze";
+  return w === "storm" ? 0.45 : (Number(CONFIG.PATROL_SAIL_WINTER_FACTOR) || 0.65);
+}
+
+function getPatrolCountForNation(factionId, month = getWorldMonth()) {
+  const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  const str = getNavyStrength(factionId);
+  if (!spec || str < 10) return 0;
+  const summerCount = str >= 80 ? 3 : (str >= 45 ? 2 : 1);
+  if (spec.seaType === "mixed") {
+    const medFac = getCampaignSeasonFactor(factionId, spec.bases[0], month);
+    const atlFac = getCampaignSeasonFactor(factionId, spec.bases[spec.bases.length - 1], month);
+    const medShare = isCampaignSeason(month) ? Math.max(1, Math.round((summerCount - 1) * medFac)) : (((portHash(factionId) + month) % 5 === 0) ? 1 : 0);
+    const atlShare = Math.max(0, Math.round(1 * atlFac));
+    return Math.min(CONFIG.PATROL_MAX_PER_NATION || 3, medShare + atlShare);
+  }
+  const fac = getCampaignSeasonFactor(factionId, spec.bases[0], month);
+  if (spec.seaType === "med" && !isCampaignSeason(month)) {
+    const h = (portHash(factionId) + month) % 5;
+    return h === 0 ? 1 : 0;
+  }
+  const raw = summerCount * fac;
+  return Math.max(fac >= 0.85 ? 1 : 0, Math.min(CONFIG.PATROL_MAX_PER_NATION || 3, Math.round(raw)));
+}
+
+function isNearAnyPort(wx, wy, minClear = 18) {
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (Math.hypot(wx - p.x, wy - p.y) < minClear) return true;
+  }
+  return false;
+}
+
+function findOpenSeaSpawnNearPort(port, minPortClear = 18, minRadius = 16, maxRadius = 36, minPlayerDist = 0) {
+  if (!port || !landCollisionReady) return null;
+  const cx = Number.isFinite(port.seaX) ? port.seaX : port.x;
+  const cy = Number.isFinite(port.seaY) ? port.seaY : port.y;
+  const startA = Math.random() * Math.PI * 2;
+  for (let rad = minRadius; rad <= maxRadius; rad += 4) {
+    for (let step = 0; step < 16; step++) {
+      const ang = startA + (step / 16) * Math.PI * 2;
+      const nx = cx + Math.cos(ang) * rad;
+      const ny = cy + Math.sin(ang) * rad;
+      if (nx < 14 || nx > WORLD.WIDTH - 14 || ny < 14 || ny > WORLD.HEIGHT - 14) continue;
+      if (isHullOnLand(nx, ny, ang) || isPointOnLand(nx, ny)) continue;
+      if (typeof getRiverAt === "function" && getRiverAt(nx, ny)) continue;
+      if (isNearAnyPort(nx, ny, minPortClear)) continue;
+      if (minPlayerDist > 0 && Math.hypot(nx - state.ship.x, ny - state.ship.y) < minPlayerDist) continue;
+      return { x: nx, y: ny, angle: ang };
+    }
+  }
+  return null;
+}
+
+function pickPatrolShipType(factionId, basePortId, isMain) {
+  const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  const seaType = getNavySeaType(factionId, basePortId);
+  const inSeason = isCampaignSeason(getWorldMonth());
+  if (spec && spec.seaType === "mixed") {
+    if (seaType === "sail") return isMain ? "galleon_small" : (Math.random() < 0.55 ? "galleon_small" : "bertone");
+    if (!inSeason) return "brigantine";
+    return "galley";
+  }
+  if (seaType === "med" && !inSeason) {
+    return "brigantine";
+  }
+  const pool = (spec && Array.isArray(spec.ships) && spec.ships.length) ? spec.ships : ["galley"];
+  if (isMain) return pool[0];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function getTheaterBasesForPatrol(factionId, basePortId) {
+  const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  if (!spec || !Array.isArray(spec.bases)) return [];
+  if (spec.seaType === "mixed") {
+    const atl = isAtlanticBasePort(basePortId);
+    const list = spec.bases.filter((bid) => isAtlanticBasePort(bid) === atl);
+    if (list.length) return list;
+  }
+  return spec.bases.slice();
+}
+
+function pickPatrolHomeWaterTarget(ai) {
+  if (!ai) return false;
+  const month = getWorldMonth();
+  if (ai.isOttomanTour) {
+    const repOtt = typeof getReportedLastSeen === "function" ? getReportedLastSeen("ottoman") : null;
+    if (getBounty("ottoman") >= (Number(CONFIG.PATROL_MAIN_MIN_BOUNTY) || 5000) && repOtt) {
+      ai.patrolState = "SEARCH";
+      ai.targetX = repOtt.x;
+      ai.targetY = repOtt.y;
+      ai.targetPortId = null;
+      return true;
+    }
+    if (!isCampaignSeason(month)) {
+      const ist = resolvePortById("constantinople");
+      if (ist) {
+        ai.winterRecall = true;
+        ai.targetPortId = ist.id;
+        ai.targetX = ist.seaX;
+        ai.targetY = ist.seaY;
+        return true;
+      }
+    }
+    const route = CONFIG.OTTOMAN_TOUR_PORTS || ["constantinople", "gallipoli", "scio", "rodi", "malvasia", "navarino"];
+    ai.tourIdx = ((Number.isInteger(ai.tourIdx) ? ai.tourIdx : 0) + 1) % route.length;
+    const tp = resolvePortById(route[ai.tourIdx]);
+    if (tp) {
+      ai.patrolState = "PATROL";
+      ai.targetPortId = tp.id;
+      ai.targetX = tp.seaX;
+      ai.targetY = tp.seaY;
+      return true;
+    }
+  }
+  const basePort = resolvePortById(ai.basePortId) || resolvePortById((CONFIG.NAVIES[ai.faction] || {}).bases && CONFIG.NAVIES[ai.faction].bases[0]);
+  if (!basePort) return false;
+  const maxKm = Number(CONFIG.PATROL_WATER_RADIUS_KM) || 420;
+  const theaterBases = getTheaterBasesForPatrol(ai.faction, basePort.id);
+  const anchor = resolvePortById(theaterBases[Math.floor(Math.random() * theaterBases.length)]) || basePort;
+  const regionPorts = PORTS.filter((p) => isPortActive(p) && !isInlandRiverPort(p) &&
+    (getPortFaction(p) === ai.faction || (typeof getWorldStatus === "function" && getWorldStatus(getPortFaction(p), ai.faction) === "alliance")) &&
+    worldKmBetween(p.seaX, p.seaY, anchor.seaX, anchor.seaY) <= maxKm &&
+    p.id !== ai.targetPortId);
+  if (regionPorts.length && Math.random() < 0.55) {
+    const dest = regionPorts[Math.floor(Math.random() * regionPorts.length)];
+    ai.patrolState = "PATROL";
+    ai.targetPortId = dest.id;
+    ai.targetX = dest.seaX;
+    ai.targetY = dest.seaY;
+    return true;
+  }
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 22 + Math.random() * 88;
+    const tx = anchor.seaX + Math.cos(ang) * rad;
+    const ty = anchor.seaY + Math.sin(ang) * rad;
+    if (tx < 16 || tx > WORLD.WIDTH - 16 || ty < 16 || ty > WORLD.HEIGHT - 16) continue;
+    if (isHullOnLand(tx, ty, ang) || isPointOnLand(tx, ty)) continue;
+    if (typeof getRiverAt === "function" && getRiverAt(tx, ty)) continue;
+    if (isNearAnyPort(tx, ty, 16)) continue;
+    ai.patrolState = "PATROL";
+    ai.targetPortId = anchor.id;
+    ai.targetX = tx;
+    ai.targetY = ty;
+    return true;
+  }
+  ai.patrolState = "PATROL";
+  ai.targetPortId = anchor.id;
+  ai.targetX = anchor.seaX;
+  ai.targetY = anchor.seaY;
+  return true;
+}
+
+function createNavyPatrol(factionId, opts = null) {
+  const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  if (!spec || !Array.isArray(spec.bases) || !spec.bases.length || !landCollisionReady) return null;
+  const isMain = Boolean(opts && opts.isMain);
+  const isOttomanTour = Boolean(opts && opts.isOttomanTour);
+  const ownedBases = [];
+  for (let i = 0; i < spec.bases.length; i++) {
+    const bp = resolvePortById(spec.bases[i]);
+    if (bp && isPortActive(bp) && getPortFaction(bp) === factionId) ownedBases.push(bp);
+  }
+  const fallbackBases = spec.bases.map((id) => resolvePortById(id)).filter((p) => p && isPortActive(p));
+  const poolBases = ownedBases.length ? ownedBases : fallbackBases;
+  if (!poolBases.length) return null;
+
+  let basePort = null;
+  if (opts && opts.basePortId) {
+    basePort = resolvePortById(opts.basePortId);
+  }
+  if (!basePort) {
+    basePort = isOttomanTour ? (resolvePortById("constantinople") || poolBases[0]) : poolBases[Math.floor(Math.random() * poolBases.length)];
+  }
+  const spawn = findOpenSeaSpawnNearPort(basePort, 18, 16, 36, opts && opts.avoidPlayer ? 95 : 0);
+  if (!spawn) return null;
+
+  const warshipCount = isMain
+    ? (5 + Math.floor(Math.random() * 4))
+    : (1 + Math.floor(Math.random() * 3));
+  const leadType = pickPatrolShipType(factionId, basePort.id, isMain);
+  const shipSpec = SHIPS[leadType] || SHIPS.galley;
+  const escortTypes = [];
+  for (let e = 1; e < warshipCount; e++) {
+    escortTypes.push(pickPatrolShipType(factionId, basePort.id, false));
+  }
+  const commander = pickPatrolCommander(factionId, { basePortId: basePort.id, isMain });
+  const id = nextAiShipId++;
+  const crewScale = isMain ? 1.15 : 1.0;
+  const hullScale = isMain ? 1.15 : 1.0;
+  const ai = {
+    id,
+    faction: factionId,
+    type: leadType,
+    isMerchant: false,
+    isPatrol: true,
+    isWarship: true,
+    isMainFleet: isMain,
+    isOttomanTour,
+    warshipCount,
+    escortTypes,
+    basePortId: basePort.id,
+    patrolState: "PATROL",
+    winterRecall: false,
+    searchUntilDay: 0,
+    tourIdx: 0,
+    commander,
+    captainName: {
+      el: `${commander.titleEl} ${commander.nameEl}`,
+      en: `${commander.titleEn} ${commander.nameEn}`
+    },
+    portraitSeed: `pat|${factionId}|${commander.nameEn}|${id}`,
+    x: spawn.x,
+    y: spawn.y,
+    angle: spawn.angle,
+    speed: shipSpec.maxSpeed * 0.55,
+    hull: Math.round(shipSpec.maxHull * hullScale),
+    maxHull: Math.round(shipSpec.maxHull * hullScale),
+    crew: Math.round(shipSpec.maxCrew * crewScale),
+    gold: isMain ? (180 + Math.floor(Math.random() * 140)) : (80 + Math.floor(Math.random() * 80)),
+    cargoGood: "weapons",
+    cargoQty: 6 + Math.floor(Math.random() * 10),
+    targetPortId: basePort.id,
+    targetX: spawn.x,
+    targetY: spawn.y,
+    sailLevel: 3,
+    cooldown: 2.0
+  };
+  pickPatrolHomeWaterTarget(ai);
+  return ai;
+}
+
+function syncNavyPatrols(forceInit = false) {
+  if (!landCollisionReady || !Array.isArray(state.aiShips)) return;
+  const month = getWorldMonth();
+  const inSeason = isCampaignSeason(month);
+  const navies = CONFIG.NAVIES || {};
+
+  for (const fk in navies) {
+    const spec = navies[fk];
+    if (!spec) continue;
+    const str = getNavyStrength(fk);
+    const desired = getPatrolCountForNation(fk, month);
+    const regs = [];
+    let mainFleet = null;
+    for (let i = 0; i < state.aiShips.length; i++) {
+      const ai = state.aiShips[i];
+      if (!ai || !ai.isPatrol || ai.faction !== fk) continue;
+      if (ai.isMainFleet) mainFleet = ai;
+      else regs.push(ai);
+    }
+
+    if (!inSeason) {
+      for (let i = 0; i < regs.length; i++) {
+        const ai = regs[i];
+        if (getNavySeaType(fk, ai.basePortId) === "med" && isGalleyShipType(ai.type) && i >= desired) {
+          ai.winterRecall = true;
+          const bp = resolvePortById(ai.basePortId);
+          if (bp) {
+            ai.targetPortId = bp.id;
+            ai.targetX = bp.seaX;
+            ai.targetY = bp.seaY;
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < regs.length; i++) regs[i].winterRecall = false;
+    }
+
+    const activeRegs = regs.filter((a) => !a.winterRecall).length;
+    if (str >= 10 && activeRegs < desired) {
+      const need = desired - activeRegs;
+      const maxSpawn = forceInit ? need : Math.min(need, 2);
+      const bases = spec.bases || [];
+      for (let s = 0; s < maxSpawn; s++) {
+        const bId = bases[(activeRegs + s) % Math.max(1, bases.length)];
+        const pat = createNavyPatrol(fk, { basePortId: bId, avoidPlayer: !forceInit });
+        if (pat) state.aiShips.push(pat);
+      }
+    }
+
+    // Main fleet (5-8 warships)
+    const minMainStr = Number(CONFIG.PATROL_MAIN_MIN_STRENGTH) || 60;
+    const minMainBounty = Number(CONFIG.PATROL_MAIN_MIN_BOUNTY) || 5000;
+    const bounty = typeof getBounty === "function" ? getBounty(fk) : 0;
+    const wantMain = str >= minMainStr && (
+      fk === "ottoman" ? (inSeason || bounty >= minMainBounty) : (bounty >= minMainBounty)
+    );
+    if (wantMain && !mainFleet) {
+      const mf = createNavyPatrol(fk, {
+        isMain: true,
+        isOttomanTour: fk === "ottoman",
+        basePortId: fk === "ottoman" ? "constantinople" : undefined,
+        avoidPlayer: !forceInit
+      });
+      if (mf) state.aiShips.push(mf);
+    } else if (mainFleet) {
+      if (!wantMain) {
+        mainFleet.winterRecall = true;
+        const bp = resolvePortById(mainFleet.basePortId);
+        if (bp) {
+          mainFleet.targetPortId = bp.id;
+          mainFleet.targetX = bp.seaX;
+          mainFleet.targetY = bp.seaY;
+        }
+      } else {
+        mainFleet.winterRecall = false;
+      }
+    }
+  }
+}
+
 function getShipUpkeepCost(ship) {
   if (!ship) return 0;
   const table = CONFIG.SHIP_UPKEEP || { small: 5, medium: 12, large: 25, laidUp: 2 };
@@ -12235,6 +12591,7 @@ function initAiShips() {
     state.aiShips.push(ship);
   }
   spawnFamousCaptains();
+  if (typeof syncNavyPatrols === "function") syncNavyPatrols(true);
 }
 
 // Bring a roaming ship alongside so ocean encounters keep a steady 2-4 day cadence.
@@ -12243,7 +12600,8 @@ function forceOceanEncounter() {
   if (!state.aiShips.length) return false;
   const roamerIds = [];
   for (let i = 0; i < state.aiShips.length; i++) {
-    if (!state.aiShips[i].famousId) roamerIds.push(i);
+    const s = state.aiShips[i];
+    if (!s.famousId && !s.isPatrol && !s.isSeaHunter) roamerIds.push(i);
   }
   if (!roamerIds.length) return false;
   const ai = state.aiShips[roamerIds[Math.floor(Math.random() * roamerIds.length)]];
@@ -21450,7 +21808,27 @@ function removeMissionAiShips(missionId) {
     if (ai.escortMissionId === missionId) {
       state.aiShips.splice(i, 1);
     } else if (ai.huntMissionId === missionId) {
-      if (ai.famousId) {
+    if (ai.isPatrol) {
+      const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
+      const windA = state.wind ? state.wind.angle : 0;
+      const dxW = Math.cos(windA);
+      const dyW = Math.sin(windA);
+      const px0 = Math.round((s.x - Math.cos(ai.angle) * 2.2 * z) * vs) / vs;
+      const py0 = Math.round((s.y - Math.sin(ai.angle) * 2.2 * z - 4.2 * z) * vs) / vs;
+      const len = (ai.isMainFleet ? 5.6 : 4.2) * Math.max(0.8, z * 0.75);
+      ctx.fillStyle = PALETTE[216];
+      ctx.fillRect(px0, py0 - pxV, pxV, pxV * 4);
+      ctx.fillStyle = ai.isMainFleet ? CPC.MUTED_GOLD : (faction.color || CPC.FADED_RED);
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(px0 + dxW * len, py0 + dyW * len - 1.1);
+      ctx.lineTo(px0 + dxW * len * 0.72, py0 + dyW * len * 0.72 + 0.4);
+      ctx.lineTo(px0 + dxW * len, py0 + dyW * len + 1.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (ai.famousId) {
         delete ai.huntMissionId;
         delete ai.huntRoamPortId;
       } else {
@@ -24278,6 +24656,7 @@ function isHullOnLand(x, y, angle) {
 }
 
 buildLandCollisionGrid();
+if (typeof syncNavyPatrols === "function") syncNavyPatrols(true);
 state.ship.x = candiaPort.seaX;
 state.ship.y = candiaPort.seaY;
 state.camera.x = candiaPort.seaX;
@@ -25482,6 +25861,38 @@ function updateAiShips(dt) {
       if (distToTarget < 10 || worldKmBetween(ai.x, ai.y, bPort.seaX, bPort.seaY) > maxKm) {
         pickBlockadePatrolTarget(ai, bPort);
       }
+    } else if (ai.isPatrol) {
+      if (ai.winterRecall) {
+        const bp = resolvePortById(ai.basePortId);
+        if (bp) {
+          ai.targetPortId = bp.id;
+          ai.targetX = bp.seaX;
+          ai.targetY = bp.seaY;
+          if (Math.hypot(ai.x - bp.seaX, ai.y - bp.seaY) < 16) {
+            state.aiShips.splice(i, 1);
+            i--;
+            continue;
+          }
+        }
+      } else {
+        const hasBounty = typeof isBountyActive === "function" && isBountyActive(ai.faction);
+        const sightR = Number(CONFIG.PATROL_SIGHT_RADIUS) || 105;
+        const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
+        if (hasBounty && distPlayer < sightR && !getRiverAt(state.ship.x, state.ship.y)) {
+          ai.patrolState = "CHASE";
+          ai.targetX = state.ship.x;
+          ai.targetY = state.ship.y;
+          ai.attackOnSight = true;
+        } else {
+          ai.attackOnSight = false;
+          if (ai.patrolState === "CHASE") {
+            ai.patrolState = "PATROL";
+            pickPatrolHomeWaterTarget(ai);
+          } else if (distToTarget < 12) {
+            pickPatrolHomeWaterTarget(ai);
+          }
+        }
+      }
     } else if (famousDef) {
       const hx = Number.isFinite(ai.homeX) ? ai.homeX : ai.x;
       const hy = Number.isFinite(ai.homeY) ? ai.homeY : ai.y;
@@ -25586,6 +25997,8 @@ function updateAiShips(dt) {
           ai.targetY = rPort.seaY;
         }
       }
+    } else if (ai.isPatrol) {
+      if (!ai.winterRecall) pickPatrolHomeWaterTarget(ai);
     } else if (famousDef) {
         pickFamousPatrolTarget(ai);
       } else if (!ai.soundHunterUntilDay) {
@@ -26128,6 +26541,7 @@ function settleDailyUpkeep() {
   payLandIncomeIfDue();
   updateWorldPoliticsDaily();
   if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
+  if (typeof syncNavyPatrols === "function") syncNavyPatrols(false);
   if (typeof updateMissionsDaily === "function") updateMissionsDaily();
   checkLetterRevocations();
   if (state.day - (Number(state.lastLetterCheckDay) || 1) >= (Number(CONFIG.LETTER_DISCOVER_INTERVAL_DAYS) || 30)) {

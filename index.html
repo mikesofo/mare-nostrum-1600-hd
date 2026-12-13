@@ -62371,26 +62371,32 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
     if (g8c2BakeTask && g8c2BakeTask.cacheKey === cacheKey) g8c2BakeTask = null;
     return true;
   }
+  const t0 = performance.now();
   const fine = mode !== "retro";
   const ts = fine ? 16 : 8;
   if (!g8c2BakeTask || g8c2BakeTask.cacheKey !== cacheKey) {
-    const lay = populateG8c2TownFeatures(buildG8c2TownLayout(portObj, 0), portObj);
+    const lay = buildG8c2TownLayout(portObj, 0);
     const st = G8C2_TOWN_STYLE[lay.culture] || G8C2_TOWN_STYLE.venetian;
     const pw = lay.tw * ts, ph = lay.th * ts;
-    const u32 = new Uint32Array(pw * ph);
-    const ops = makeG8c1FortOps(u32, pw, ph);
     g8c2BakeTask = {
-      cacheKey, portId, mode, fine, ts, lay, st, pw, ph, u32, ops,
-      step: 0, rowCursor: 0, houseCursor: 0, accMs: 0,
+      cacheKey, portId, portObj, mode, fine, ts, lay, st, pw, ph, u32: null, ops: null,
+      step: -1, rowCursor: 0, houseCursor: 0, winCursor: 0, accMs: performance.now() - t0,
       nightCan: null, nc: null, nImg: null, nU32: null, nOps: null,
       dayIdxArr: null, nightBaseU32: null, roofBaseU32: null, lightMap: null
     };
   }
   const tk = g8c2BakeTask;
-  const t0 = performance.now();
   while ((performance.now() - t0) < budgetMs) {
     const s0 = performance.now();
-    const { lay, st, ts, fine, pw, ph, u32, ops } = tk;
+    if (tk.step === -1) {
+      tk.lay = populateG8c2TownFeatures(tk.lay, tk.portObj);
+      tk.u32 = new Uint32Array(tk.pw * tk.ph);
+      tk.ops = makeG8c1FortOps(tk.u32, tk.pw, tk.ph);
+      tk.step = 0;
+      tk.accMs += performance.now() - s0;
+      continue;
+    }
+    const { lay, st, ts: _ts, fine: _fine, pw, ph, u32, ops } = tk;
     const { tw, th, grid, culture, tierInfo, doors, lanterns, squares, wallN, beachY, seaY, gateX } = lay;
     if (tk.step === 0) {
       const tyEnd = Math.min(th, tk.rowCursor + 8);
@@ -62674,25 +62680,33 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       }
       tk.lanternCursor = lEnd;
       if (tk.lanternCursor >= lanterns.length) {
-        const { nightWins } = lay;
-        for (let wi = 0; wi < nightWins.length; wi++) {
-          const w = nightWins[wi];
-          const rH = fine ? (w.bright ? 9 : 6) : 4, peak = w.bright ? 168 : 118, wcX = w.px + 1, wcY = w.py + 1;
-          for (let dy = -2; dy <= rH; dy++) {
-            const py = wcY + dy;
-            if (py < 0 || py >= ph) continue;
-            const pRow = py * pw;
-            for (let dx = -rH; dx <= rH; dx++) {
-              const px = wcX + dx;
-              if (px < 0 || px >= pw) continue;
-              const u = Math.hypot(dx, dy) / rH;
-              if (u >= 1.0) continue;
-              const val = Math.round((1 - u) * (1 - u * 0.5) * peak);
-              const p = pRow + px;
-              if (val > lightMap[p]) lightMap[p] = val;
-            }
+        tk.winCursor = 0;
+        tk.step = 36;
+      }
+    } else if (tk.step === 36) {
+      const { lightMap } = tk;
+      const { nightWins } = lay;
+      const wEnd = Math.min(nightWins.length, tk.winCursor + 200);
+      for (let wi = tk.winCursor; wi < wEnd; wi++) {
+        const w = nightWins[wi];
+        const rH = fine ? (w.bright ? 9 : 6) : 4, peak = w.bright ? 168 : 118, wcX = w.px + 1, wcY = w.py + 1;
+        for (let dy = -2; dy <= rH; dy++) {
+          const py = wcY + dy;
+          if (py < 0 || py >= ph) continue;
+          const pRow = py * pw;
+          for (let dx = -rH; dx <= rH; dx++) {
+            const px = wcX + dx;
+            if (px < 0 || px >= pw) continue;
+            const u = Math.hypot(dx, dy) / rH;
+            if (u >= 1.0) continue;
+            const val = Math.round((1 - u) * (1 - u) * peak);
+            const p = pRow + px;
+            if (val > lightMap[p]) lightMap[p] = val;
           }
         }
+      }
+      tk.winCursor = wEnd;
+      if (tk.winCursor >= nightWins.length) {
         tk.rowCursor = 0;
         tk.step = 4;
       }

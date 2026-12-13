@@ -1031,7 +1031,8 @@ const CONFIG = {
   ASSAULT_WARTORN_GARRISON_MULT: 0.7,
   GARRISON_RECOVERY_DAYS: 180,
   FORT_MIN_GARRISON: 60,
-  FORT_HULL_PER_MAN: 3
+  FORT_HULL_PER_MAN: 3,
+  ASSAULT_MIN_GUNS: 6
 };
 
 // === SECTION: STRINGS ===
@@ -1619,6 +1620,27 @@ const STRINGS = {
     ENEMY_SHIP: "ΕΧΘΡΟΣ",
     CANNONS_LABEL: "ΚΑΝΟΝΙΑ [Q/E]",
     SIDE_WARN: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΣΕ ΑΥΤΗ ΤΗΝ ΠΛΕΥΡΑ!",
+    ATTACK_PORT_HINT: "X: ΕΠΙΘΕΣΗ",
+    ASSAULT_CONFIRM_TITLE: "ΕΠΙΘΕΣΗ ΣΕ ΠΟΛΗ",
+    ASSAULT_OWNER_LINE: "Κυρίαρχος: {owner}",
+    ASSAULT_GARRISON_LINE: "Φρουρά: {garrison} άνδρες",
+    ASSAULT_FORT_LINE: "Φρούριο: {fort}   •   Κανόνια φρουρίου: {guns}",
+    ASSAULT_YES: "ΝΑΙ",
+    ASSAULT_NO: "ΟΧΙ",
+    ASSAULT_VILLAGE_TAG: "Χωριό (χωρίς βομβαρδισμό)",
+    ASSAULT_SHIP_LINE: "Το πλοίο σου: {guns} κανόνια   •   {crew} πλήρωμα",
+    ASSAULT_WARN_PIRACY: "ΠΕΙΡΑΤΕΙΑ! Χωρίς επιστολή καταδρομής: απώλεια φήμης με κυρίαρχο & συμμάχους!",
+    ASSAULT_WARN_REP: "Απώλεια φήμης με τον κυρίαρχο και τους συμμάχους του.",
+    BTN_ASSAULT_CONFIRM: "ΕΠΙΘΕΣΗ",
+    BTN_ASSAULT_CANCEL: "ΑΚΥΡΟ",
+    ASSAULT_ERR_SEA_ONLY: "Δεν μπορείς να επιτεθείς σε ποτάμιο λιμάνι ή κρησφύγετο.",
+    ASSAULT_ERR_OWN: "Δεν μπορείς να επιτεθείς σε λιμάνι της δικής σου σημαίας!",
+    ASSAULT_ERR_LETTER: "Δεν μπορείς να επιτεθείς σε σύμμαχο με επιστολή καταδρομής!",
+    ASSAULT_ERR_GUNS: "Χρειάζεσαι τουλάχιστον {guns} κανόνια ενάντια σε φρούριο!",
+    ASSAULT_ERR_LANDING_CREW: "Χρειάζεσαι τουλάχιστον {guns} κανόνια (ή πλήρωμα ≥ μισή φρουρά).",
+    ASSAULT_LANDING_TITLE: "ΑΠΟΒΑΣΗ ΣΤΗΝ ΑΚΤΗ",
+    ASSAULT_LANDING_7F2: "Η απόβαση έρχεται στο 7F-2.",
+    ASSAULT_LANDING_CLOSE: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
     PORT_FLAVOUR_DEFAULT: {
       venice: "Οχυρωμένο βενετσιάνικο λιμάνι με γαλέρες του Αγίου Μάρκου και αποθήκες εμπορίου.",
       ottoman: "Πολυσύχναστο οθωμανικό λιμάνι με τελωνείο, παζάρι και φρουρά γενιτσάρων.",
@@ -2329,6 +2351,27 @@ const STRINGS = {
     ENEMY_SHIP: "ENEMY",
     CANNONS_LABEL: "CANNONS [Q/E]",
     SIDE_WARN: "ENEMY NOT ON THAT BROADSIDE!",
+    ATTACK_PORT_HINT: "X: ATTACK",
+    ASSAULT_CONFIRM_TITLE: "ASSAULT TOWN",
+    ASSAULT_OWNER_LINE: "Owner: {owner}",
+    ASSAULT_GARRISON_LINE: "Garrison: {garrison} men",
+    ASSAULT_FORT_LINE: "Fortress: {fort}   •   Fort guns: {guns}",
+    ASSAULT_YES: "YES",
+    ASSAULT_NO: "NO",
+    ASSAULT_VILLAGE_TAG: "Village (no bombardment)",
+    ASSAULT_SHIP_LINE: "Your ship: {guns} cannons   •   {crew} crew",
+    ASSAULT_WARN_PIRACY: "PIRACY! No letter of marque: reputation loss with owner & allies!",
+    ASSAULT_WARN_REP: "Reputation loss with the owner and their allies.",
+    BTN_ASSAULT_CONFIRM: "ATTACK",
+    BTN_ASSAULT_CANCEL: "CANCEL",
+    ASSAULT_ERR_SEA_ONLY: "Cannot assault river ports or pirate hideouts.",
+    ASSAULT_ERR_OWN: "Cannot assault a port of your own nation!",
+    ASSAULT_ERR_LETTER: "Cannot assault a faction whose letter of marque you hold!",
+    ASSAULT_ERR_GUNS: "Need at least {guns} cannons to assault a fortress!",
+    ASSAULT_ERR_LANDING_CREW: "Need at least {guns} cannons (or crew >= half the garrison).",
+    ASSAULT_LANDING_TITLE: "SHORE LANDING",
+    ASSAULT_LANDING_7F2: "Landing comes in 7F-2.",
+    ASSAULT_LANDING_CLOSE: "ENTER / SPACE: CONTINUE",
     PORT_FLAVOUR_DEFAULT: {
       venice: "A fortified Venetian harbour guarded by galleys of St. Mark and merchant warehouses.",
       ottoman: "A busy Ottoman port with a customs house, covered bazaar, and garrison watchtower.",
@@ -6505,6 +6548,7 @@ function saveGame() {
     navalLossSpots: state.navalLossSpots,
     warTornPorts: state.warTornPorts,
     portGarrisonLoss: state.portGarrisonLoss,
+    assault: state.assault,
     lastSiegeCheckDay: state.lastSiegeCheckDay,
     siegeCaptureHistory: state.siegeCaptureHistory,
     extraPromoPorts: state.extraPromoPorts,
@@ -6904,6 +6948,26 @@ function loadGame() {
       }
     }
   }
+  state.assault = null;
+  if (data.assault && typeof data.assault === "object" && data.assault.portId) {
+    const ap = resolvePortById(data.assault.portId);
+    if (ap) {
+      state.assault = {
+        portId: ap.id,
+        garrison: Math.max(0, Math.round(Number(data.assault.garrison) || 0)),
+        fortHull: Math.max(0, Math.round(Number(data.assault.fortHull) || 0)),
+        fortGuns: Math.max(0, Math.round(Number(data.assault.fortGuns) || 0)),
+        phase: String(data.assault.phase || "BOMBARD"),
+        startDay: Math.max(1, Math.floor(Number(data.assault.startDay) || state.day))
+      };
+    }
+  }
+  // Battles are not saved mid-fight; clear unfinished assault state on load
+  if (state.assault && !state.battle) {
+    state.assault = null;
+  }
+  state.assaultConfirm = null;
+  state.assaultLandingStub = null;
   const savedSiegeCheck = Number(data.lastSiegeCheckDay);
   state.lastSiegeCheckDay = Number.isFinite(savedSiegeCheck) && savedSiegeCheck >= 1
     ? Math.min(state.day, Math.floor(savedSiegeCheck))
@@ -7659,6 +7723,10 @@ const state = {
   navalLossSpots: [],
   warTornPorts: Object.create(null),
   portGarrisonLoss: Object.create(null),
+  assault: null,
+  assaultConfirm: null,
+  assaultBtnIndex: 0,
+  assaultLandingStub: null,
   lastSiegeCheckDay: 1,
   siegeCaptureHistory: Object.create(null),
   extraPromoPorts: [],
@@ -12576,6 +12644,160 @@ function applyAttackRelations(target) {
   return ownDelta;
 }
 
+function canAssaultPort(port) {
+  const p = resolvePortById(port);
+  if (!p) return false;
+  if (!isPortActive(p) || isHideoutPort(p)) return false;
+  if (isInlandRiverPort(p)) return false;
+  const px = Number.isFinite(p.seaX) ? p.seaX : p.x;
+  const py = Number.isFinite(p.seaY) ? p.seaY : p.y;
+  if (typeof getRiverAt === "function" && getRiverAt(px, py)) return false;
+  return true;
+}
+
+function getAssaultBlockReason(port) {
+  const p = resolvePortById(port);
+  if (!canAssaultPort(p)) return { key: "ASSAULT_ERR_SEA_ONLY", text: t("ASSAULT_ERR_SEA_ONLY") };
+  const portFac = getPortFaction(p);
+  const ownFac = getPlayerFactionId();
+  if (portFac && ownFac && portFac === ownFac) {
+    return { key: "ASSAULT_ERR_OWN", text: t("ASSAULT_ERR_OWN") };
+  }
+  if (portFac && state.letters && state.letters[portFac]) {
+    return { key: "ASSAULT_ERR_LETTER", text: t("ASSAULT_ERR_LETTER") };
+  }
+  if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
+    return { key: "ERR_NEED_CREW", text: t("ERR_NEED_CREW") };
+  }
+  const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
+  const shipGuns = Math.max(0, Number(shipSpec.guns) || 0);
+  const minGuns = Math.max(1, Number(CONFIG.ASSAULT_MIN_GUNS) || 6);
+  const def = getPortDefenceInfo(p);
+  if (shipGuns < minGuns) {
+    if (def.hasFortress) {
+      return {
+        key: "",
+        text: t("ASSAULT_ERR_GUNS").replace("{guns}", String(minGuns))
+      };
+    }
+    if (state.crew < Math.ceil(def.garrison * 0.5)) {
+      return {
+        key: "",
+        text: t("ASSAULT_ERR_LANDING_CREW").replace("{guns}", String(minGuns))
+      };
+    }
+  }
+  return null;
+}
+
+function openAssaultConfirmModal(port) {
+  const p = resolvePortById(port);
+  if (!p) return false;
+  const block = getAssaultBlockReason(p);
+  if (block) {
+    state.hudNoticeKey = block.key || "";
+    state.hudNoticeText = block.text;
+    state.hudNoticeUntil = performance.now() + 3400;
+    clearHeldKeys();
+    playArcadeSound("warning");
+    return false;
+  }
+  const portFac = getPortFaction(p);
+  const def = getPortDefenceInfo(p);
+  const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
+  const shipGuns = Math.max(0, Number(shipSpec.guns) || 0);
+  const letterIssuer = isPirateNation() ? null : getMatchingLetterIssuer(portFac);
+  const isPiracy = !isPirateNation() && !letterIssuer;
+  if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {
+    captureModalBackgroundFromScreen();
+  }
+  state.assaultConfirm = {
+    portId: p.id,
+    portFac,
+    garrison: def.garrison,
+    hasFortress: def.hasFortress,
+    isVillage: def.isVillage,
+    fortGuns: def.fortGuns,
+    fortHull: def.fortHull,
+    shipGuns,
+    crew: Math.max(0, Math.floor(Number(state.crew) || 0)),
+    letterIssuer,
+    isPiracy
+  };
+  state.assaultBtnIndex = 0;
+  state.screen = "ASSAULT_CONFIRM";
+  clearHeldKeys();
+  playBeep(520, 0.05);
+  return true;
+}
+
+function cancelTownAssault() {
+  state.assaultConfirm = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function openAssaultLandingStub(port, titleOverride) {
+  const p = resolvePortById(port);
+  if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {
+    captureModalBackgroundFromScreen();
+  }
+  state.assaultLandingStub = {
+    portId: p ? p.id : (state.assault ? state.assault.portId : ""),
+    title: titleOverride || t("ASSAULT_LANDING_TITLE")
+  };
+  state.assault = null;
+  state.screen = "ASSAULT_LANDING";
+  clearHeldKeys();
+}
+
+function closeAssaultLandingStub() {
+  state.assaultLandingStub = null;
+  state.assault = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(523, 0.05, 659);
+}
+
+function confirmTownAssault() {
+  const c = state.assaultConfirm;
+  if (!c) return false;
+  const p = resolvePortById(c.portId);
+  state.assaultConfirm = null;
+  if (!p) {
+    state.screen = "MAP";
+    return false;
+  }
+  const def = getPortDefenceInfo(p);
+  const portFac = getPortFaction(p);
+  applyAttackRelations({ faction: portFac, isMerchant: false });
+  const skipBombard = !def.hasFortress || def.isVillage;
+  state.assault = {
+    portId: p.id,
+    garrison: def.garrison,
+    initialGarrison: def.garrison,
+    fortHull: skipBombard ? 0 : def.fortHull,
+    maxFortHull: skipBombard ? 0 : def.fortHull,
+    fortGuns: skipBombard ? 0 : def.fortGuns,
+    hasFortress: def.hasFortress,
+    isVillage: def.isVillage,
+    ownerFaction: portFac,
+    piracy: Boolean(c.isPiracy),
+    phase: skipBombard ? "LANDING" : "BOMBARD",
+    startDay: Math.max(1, Math.floor(Number(state.day) || 1))
+  };
+  if (skipBombard) {
+    openAssaultLandingStub(p);
+    return true;
+  }
+  if (typeof startAssaultBombardment === "function") {
+    return startAssaultBombardment(p);
+  }
+  openAssaultLandingStub(p);
+  return true;
+}
+
 function startSeaBattle(aiShip) {
   if (getRiverAt(state.ship.x, state.ship.y)) {
     state.hudNoticeText = t("RIVER_NO_BATTLE");
@@ -17463,6 +17685,10 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.navalLossSpots = [];
   state.warTornPorts = Object.create(null);
   state.portGarrisonLoss = Object.create(null);
+  state.assault = null;
+  state.assaultConfirm = null;
+  state.assaultBtnIndex = 0;
+  state.assaultLandingStub = null;
   state.lastSiegeCheckDay = 1;
   state.siegeCaptureHistory = Object.create(null);
   state.extraPromoPorts = [];
@@ -19407,6 +19633,14 @@ window.addEventListener("keydown", (e) => {
       activateTollButton(1); // Esc refuses toll
       return;
     }
+    if (state.screen === "ASSAULT_CONFIRM") {
+      cancelTownAssault();
+      return;
+    }
+    if (state.screen === "ASSAULT_LANDING") {
+      closeAssaultLandingStub();
+      return;
+    }
     if (state.screen === "BATTLE") {
       if (state.battle && state.battle.ending) resolveSeaBattle(state.battle.ending.outcome);
       else if (state.battle && state.battle.grappling) {
@@ -19547,6 +19781,25 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       activateTollButton(state.tollBtnIndex || 0);
     }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_CONFIRM") {
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      state.assaultBtnIndex = ((state.assaultBtnIndex || 0) + 1) % 2;
+      playBeep(520, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.assaultBtnIndex = ((state.assaultBtnIndex || 0) + 1) % 2;
+      playBeep(520, 0.04);
+    } else if (isEnter || code === "Space") {
+      if ((state.assaultBtnIndex || 0) === 0) confirmTownAssault();
+      else cancelTownAssault();
+    }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_LANDING") {
+    if (isEnter || code === "Space") closeAssaultLandingStub();
     return;
   }
 
@@ -19755,6 +20008,15 @@ window.addEventListener("keydown", (e) => {
   // Enter port when near a port and pressing Enter or E
   if (!e.shiftKey && (isEnter || code === "KeyE" || k === "e" || k === "ε") && state.nearPort) {
     openPortScreen(state.nearPort);
+    return;
+  }
+
+  // Assault sea port when near a port and pressing X (Greek layout: χ)
+  if (state.screen === "MAP" && !e.repeat && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey &&
+      (code === "KeyX" || k === "x" || k === "χ") && state.nearPort) {
+    if (canAssaultPort(state.nearPort) && !(typeof getRiverAt === "function" && getRiverAt(state.ship.x, state.ship.y))) {
+      openAssaultConfirmModal(state.nearPort);
+    }
     return;
   }
 
@@ -36362,7 +36624,10 @@ function drawHUDUncached() {
     const p = state.nearPort;
     const portPrefix = `${t("NEAR_PORT")}: `;
     const portNameStr = getPortDisplayName(p, true);
-    const enterHint = t("ENTER_PORT_HINT");
+    const showAttackHint = canAssaultPort(p) && !(typeof getRiverAt === "function" && getRiverAt(state.ship.x, state.ship.y));
+    const enterHint = showAttackHint
+      ? `${t("ENTER_PORT_HINT")}   ${t("ATTACK_PORT_HINT")}`
+      : t("ENTER_PORT_HINT");
     const factionName = t("FACTIONS")[getPortFaction(p)];
     const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
 
@@ -37551,6 +37816,11 @@ const TOLL_BTN_RECTS = [
   { x: 74,  y: 115, w: 78, h: 16 },
   { x: 168, y: 115, w: 78, h: 16 }
 ];
+const ASSAULT_CONFIRM_BTN_RECTS = [
+  { x: 74,  y: 138, w: 78, h: 16 },
+  { x: 168, y: 138, w: 78, h: 16 }
+];
+const ASSAULT_STUB_BTN_RECT = { x: 120, y: 114, w: 80, h: 14 };
 const TOLL_BTN_RECTS_3 = [
   { x: 49,  y: 115, w: 70, h: 16 },
   { x: 125, y: 115, w: 70, h: 16 },
@@ -37795,6 +38065,17 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "ASSAULT_CONFIRM") {
+    for (let i = 0; i < ASSAULT_CONFIRM_BTN_RECTS.length; i++) {
+      const b = ASSAULT_CONFIRM_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.assaultBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "MARKET") {
     const goodList = Object.keys(GOODS);
     const startY = 46;
@@ -37911,6 +38192,26 @@ canvas.addEventListener("click", (e) => {
         activateTollButton(i);
         return;
       }
+    }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_CONFIRM") {
+    for (let i = 0; i < ASSAULT_CONFIRM_BTN_RECTS.length; i++) {
+      const b = ASSAULT_CONFIRM_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        if (i === 0) confirmTownAssault();
+        else cancelTownAssault();
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_LANDING") {
+    const b = ASSAULT_STUB_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      closeAssaultLandingStub();
     }
     return;
   }
@@ -43784,6 +44085,77 @@ function drawTollModal() {
     const b = rects[i];
     drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.tollBtnIndex === i, isSound ? 5.4 : 4.8, 3.6);
   }
+}
+
+function drawAssaultConfirmModal() {
+  const c = state.assaultConfirm;
+  if (!c) return;
+  const p = resolvePortById(c.portId);
+  const px = 38, py = 30, pw = 244, ph = 134;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const titleStr = t("ASSAULT_CONFIRM_TITLE");
+  drawUiIcon("cannon", px + 11, py + 11.2, 0.9);
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.6, true);
+  drawPeriodFlag(px + pw - 22, py + 6.5, { factionId: c.portFac, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 9, py + 18.2, pw - 18, CPC.SEPIA);
+
+  const portName = p ? getPortDisplayName(p, true) : getPortDisplayNameById(c.portId, true);
+  drawText(ctx, fitTextEllipsis(ctx, portName, pw - 24, 6.8, true), px + 12, py + 21.8, CPC.INK_BROWN, null, 6.8, true);
+
+  const ownerStr = state.lang === "el"
+    ? getFactionNomEl(c.portFac).nom
+    : getFactionNameEn(c.portFac, false);
+  const ownerLine = t("ASSAULT_OWNER_LINE").replace("{owner}", ownerStr);
+  drawText(ctx, fitTextEllipsis(ctx, ownerLine, pw - 24, 5.4), px + 12, py + 32.0, CPC.SEPIA, null, 5.4);
+
+  const garLine = t("ASSAULT_GARRISON_LINE").replace("{garrison}", String(c.garrison));
+  drawText(ctx, fitTextEllipsis(ctx, garLine, pw - 24, 5.4), px + 12, py + 41.0, CPC.INK_BROWN, null, 5.4);
+
+  const fortWord = c.hasFortress ? t("ASSAULT_YES") : (c.isVillage ? `${t("ASSAULT_NO")} (${t("ASSAULT_VILLAGE_TAG")})` : t("ASSAULT_NO"));
+  const fortLine = t("ASSAULT_FORT_LINE")
+    .replace("{fort}", fortWord)
+    .replace("{guns}", String(c.fortGuns));
+  drawText(ctx, fitTextEllipsis(ctx, fortLine, pw - 24, 5.4), px + 12, py + 50.0, CPC.INK_BROWN, null, 5.4);
+
+  const shipLine = t("ASSAULT_SHIP_LINE")
+    .replace("{guns}", String(c.shipGuns))
+    .replace("{crew}", String(c.crew));
+  drawText(ctx, fitTextEllipsis(ctx, shipLine, pw - 24, 5.4), px + 12, py + 59.0, CPC.INK_BROWN, null, 5.4);
+
+  drawHeadingRule(px + 12, py + 70.0, pw - 24, CPC.SEPIA);
+  const warnText = c.isPiracy ? t("ASSAULT_WARN_PIRACY") : t("ASSAULT_WARN_REP");
+  drawWrappedText(ctx, warnText, px + 12, py + 74.5, pw - 24, 6.4, CPC.FADED_RED, null, 5.0, true);
+
+  const labels = [t("BTN_ASSAULT_CONFIRM"), t("BTN_ASSAULT_CANCEL")];
+  for (let i = 0; i < ASSAULT_CONFIRM_BTN_RECTS.length; i++) {
+    const b = ASSAULT_CONFIRM_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.assaultBtnIndex === i, 5.4, 3.8);
+  }
+}
+
+function drawAssaultLandingStubModal() {
+  const st = state.assaultLandingStub;
+  if (!st) return;
+  const px = 56, py = 54, pw = 208, ph = 84;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const titleStr = st.title || t("ASSAULT_LANDING_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 8.0, CPC.FADED_RED, null, 7.6, true);
+  drawHeadingRule(px + 10, py + 19.0, pw - 20, CPC.SEPIA);
+  const portName = getPortDisplayNameById(st.portId, false);
+  if (portName) {
+    const pw2 = measureTextWidth(ctx, portName, 6.0, true);
+    drawText(ctx, portName, px + (pw - pw2) * 0.5, py + 23.5, CPC.INK_BROWN, null, 6.0, true);
+  }
+  const msg = t("ASSAULT_LANDING_7F2");
+  const mw = measureTextWidth(ctx, msg, 5.8);
+  drawText(ctx, msg, px + (pw - mw) * 0.5, py + 36.5, CPC.INK_BROWN, null, 5.8);
+  drawUiButton(ASSAULT_STUB_BTN_RECT.x, ASSAULT_STUB_BTN_RECT.y, ASSAULT_STUB_BTN_RECT.w, ASSAULT_STUB_BTN_RECT.h, t("LOG_CLOSE"), true, 5.4);
+  const hint = t("ASSAULT_LANDING_CLOSE");
+  const hw = measureTextWidth(ctx, hint, 4.4);
+  drawText(ctx, hint, px + (pw - hw) * 0.5, py + ph - 9.2, CPC.SEPIA, null, 4.4);
 }
 
 function drawEncounterModal() {
@@ -58010,7 +58382,8 @@ function isModalScreen() {
     state.screen === "MENU" ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
-    state.screen === "NEWS" || state.screen === "TOLL";
+    state.screen === "NEWS" || state.screen === "TOLL" ||
+    state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING";
 }
 
 // Modal background: map art at scene scale, upscaled into a 1280x720 sheet,
@@ -58658,6 +59031,10 @@ function drawModalContent() {
     drawNewsPanelModal();
   } else if (state.screen === "TOLL") {
     drawTollModal();
+  } else if (state.screen === "ASSAULT_CONFIRM") {
+    drawAssaultConfirmModal();
+  } else if (state.screen === "ASSAULT_LANDING") {
+    drawAssaultLandingStubModal();
   } else if (state.screen === "MENU") {
     drawMenuModal();
   }

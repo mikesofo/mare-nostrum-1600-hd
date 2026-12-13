@@ -60820,6 +60820,7 @@ function drawG7PortraitGallery() {
 }
 
 // === G8c2: SNEAK-IN NIGHT TOWN ART & DEBUG VIEWER (Step 7H graphics) ===
+const G8C2_TOWN_CACHE_VER = "v3";
 const G8C2_TOWN_CACHE = new Map();
 const G8C2_SPRITE_CACHE = new Map();
 const G8C2_CONE_CLIP_CACHE = new Map();
@@ -60933,7 +60934,7 @@ function getG8c2PortTierInfo(port) {
   // Population tier (<15 village, 15-99 town, >=100 city); fallback to port.size if unindexed large port
   const effPop = pop > 0 ? pop : ((port && port.size >= 3) ? 110 : ((port && port.size === 2) ? 28 : 6));
   if (effPop >= 100) {
-    return { tier: "city", pop: effPop, tw: 240, th: 96, screens: 4.0, guardCount: 6, squares: 2 };
+    return { tier: "city", pop: effPop, tw: 240, th: 96, screens: 4.0, guardCount: 6, squares: 3 };
   }
   if (effPop >= 15) {
     return { tier: "town", pop: effPop, tw: 180, th: 78, screens: 3.0, guardCount: 6, squares: 2 };
@@ -60955,12 +60956,13 @@ const G8C2_T_WALL   = 9;
 const G8C2_T_GATE   = 10; // solid closed land gate arch / post
 const G8C2_T_WELL   = 11; // solid well/fountain in square
 
-function buildG8c2TownLayout(port) {
+function buildG8c2TownLayout(port, attemptIdx) {
   const portId = (port && port.id) || "venezia";
   const culture = resolveG8c2PortCulture(port);
   const tierInfo = getG8c2PortTierInfo(port);
   const tw = tierInfo.tw, th = tierInfo.th;
-  const rng = g7MakeRng(g7HashStr("g8c2|" + portId));
+  const attempt = attemptIdx | 0;
+  const rng = g7MakeRng(g7HashStr("g8c2_v3|" + portId + "|a" + attempt));
   const grid = new Uint8Array(tw * th);
   const setTile = (x, y, t) => {
     if (x >= 0 && x < tw && y >= 0 && y < th) grid[y * tw + x] = t;
@@ -60972,143 +60974,202 @@ function buildG8c2TownLayout(port) {
       for (let x = Math.max(0, x0); x < x1; x++) grid[ro + x] = t;
     }
   };
+  const fillInterior = (x0, y0, w, h, t, overwriteStreets) => {
+    const x1 = Math.min(wallE - 2, x0 + w), y1 = Math.min(quayY, y0 + h);
+    for (let y = Math.max(wallN + 3, y0); y < y1; y++) {
+      const ro = y * tw;
+      for (let x = Math.max(wallW + 3, x0); x < x1; x++) {
+        if (overwriteStreets || grid[ro + x] === G8C2_T_HOUSE) grid[ro + x] = t;
+      }
+    }
+  };
 
-  // 1) Outer land margin (N/W/E), town wall with towers & land gate, sea/beach/quay on south
+  // 1) Perimeter margins, town wall (N, W, E, and south sea wall with sea gate), quay, quiet beach & sea
   const wallN = 6, wallW = 5, wallE = tw - 6;
-  const seaY = th - 6, beachY = th - 10, quayY = th - 14;
+  const seaY = th - 5, beachY = th - 9, seaWallY = th - 12, quayY = th - 15;
+  const inX0 = wallW + 3, inX1 = wallE - 2;
+  const inY0 = wallN + 3, inY1 = quayY;
+
   fillTiles(0, 0, tw, th, G8C2_T_HOUSE);
   fillTiles(0, 0, tw, wallN, G8C2_T_OUT);
   fillTiles(0, 0, wallW, th, G8C2_T_OUT);
   fillTiles(wallE + 1, 0, tw - wallE - 1, th, G8C2_T_OUT);
 
-  // Town wall perimeter (land side + flanks down to quay)
   fillTiles(wallW, wallN, wallE - wallW + 1, 3, G8C2_T_WALL);
-  fillTiles(wallW, wallN, 3, quayY - wallN, G8C2_T_WALL);
-  fillTiles(wallE - 2, wallN, 3, quayY - wallN, G8C2_T_WALL);
+  fillTiles(wallW, wallN, 3, seaWallY - wallN + 2, G8C2_T_WALL);
+  fillTiles(wallE - 2, wallN, 3, seaWallY - wallN + 2, G8C2_T_WALL);
+  fillTiles(inX0, quayY, inX1 - inX0, seaWallY - quayY, G8C2_T_QUAY);
+  fillTiles(wallW, seaWallY, wallE - wallW + 1, 2, G8C2_T_WALL);
 
-  // Sea, sandy landing beach (exit), and stone/timber quay strip
-  fillTiles(0, quayY, tw, 4, G8C2_T_QUAY);
-  fillTiles(0, beachY, tw, 4, G8C2_T_BEACH);
+  // Quiet sandy beach outside the wall + undulating shoreline
+  fillTiles(0, seaWallY + 2, tw, seaY - (seaWallY + 2), G8C2_T_OUT);
+  fillTiles(Math.max(1, wallW - 2), beachY - 1, (wallE - wallW) + 5, seaY - beachY + 1, G8C2_T_BEACH);
   fillTiles(0, seaY, tw, th - seaY, G8C2_T_SEA);
-  // Subtle shoreline curve along beach/sea
   for (let x = 0; x < tw; x++) {
-    const wave = Math.round(Math.sin(x * 0.09 + rng() * 0.3) * 1.1);
+    const wave = Math.round(Math.sin(x * 0.11 + rng() * 0.25) * 1.15);
     if (wave < 0) setTile(x, seaY - 1, G8C2_T_SEA);
-    else if (wave > 0) setTile(x, seaY, G8C2_T_BEACH);
+    else if (wave > 0 && x >= wallW - 1 && x <= wallE + 1) setTile(x, seaY, G8C2_T_BEACH);
   }
 
-  // 2) Grid of main streets (width 4) and dark narrow alleys (width 2)
-  const inX0 = wallW + 3, inX1 = wallE - 2;
-  const inY0 = wallN + 3, inY1 = quayY;
-  const mainCols = [];
-  const mainRows = [];
-  const gateX = Math.round(tw * 0.5) - 2 + Math.floor((rng() - 0.5) * 8);
+  // Barred north land gate & open south sea gate (offset asymmetrically for c.1600 organic feel)
+  const gateX = Math.max(inX0 + 8, Math.min(inX1 - 12, Math.round(tw * (0.38 + rng() * 0.24))));
+  fillTiles(gateX - 2, wallN - 1, 8, 5, G8C2_T_WALL);
+  fillTiles(gateX, wallN + 1, 4, 2, G8C2_T_GATE);
+  fillTiles(gateX, 0, 4, wallN + 1, G8C2_T_OUT);
 
-  // Main N-S avenues including gate avenue
-  const nAvenues = tierInfo.tier === "city" ? 5 : (tierInfo.tier === "town" ? 4 : 3);
-  for (let i = 0; i < nAvenues; i++) {
-    const frac = (i + 0.7) / (nAvenues + 0.4);
-    let cx = i === Math.floor(nAvenues * 0.5) ? gateX : Math.round(inX0 + 8 + frac * (inX1 - inX0 - 20));
-    cx = Math.max(inX0 + 5, Math.min(inX1 - 9, cx));
-    mainCols.push(cx);
-    fillTiles(cx, inY0, 4, inY1 - inY0, G8C2_T_STREET);
-  }
-  mainCols.sort((a, b) => a - b);
+  const seaGateX = Math.max(inX0 + 8, Math.min(inX1 - 11, Math.round(tw * (0.42 + rng() * 0.22))));
+  const seaGate = { x: seaGateX, y: seaWallY, w: 3, h: 2 };
+  fillTiles(seaGateX - 2, seaWallY - 1, 2, 3, G8C2_T_WALL);
+  fillTiles(seaGateX + 3, seaWallY - 1, 2, 3, G8C2_T_WALL);
+  fillTiles(seaGateX, seaWallY, 3, 2, G8C2_T_QUAY);
+  fillTiles(seaGateX, seaWallY + 2, 3, beachY - (seaWallY + 2), G8C2_T_BEACH);
 
-  // Land gate in north wall aligned with central avenue
-  fillTiles(gateX - 2, wallN - 1, 8, 5, G8C2_T_WALL); // gatehouse bastions
-  fillTiles(gateX, wallN + 1, 4, 2, G8C2_T_GATE);     // barred portcullis gate
-  fillTiles(gateX, 0, 4, wallN + 1, G8C2_T_OUT);      // road outside gate
-  fillTiles(gateX, wallN + 3, 4, inY1 - (wallN + 3), G8C2_T_STREET);
-
-  // Main E-W streets (width 4) + perimeter wall-walk lane (width 2)
-  fillTiles(inX0, inY0, inX1 - inX0, 2, G8C2_T_ALLEY);
-  const nStreets = tierInfo.tier === "city" ? 4 : (tierInfo.tier === "town" ? 3 : 2);
-  for (let j = 0; j < nStreets; j++) {
-    const frac = (j + 0.85) / (nStreets + 0.7);
-    const ry = Math.max(inY0 + 6, Math.min(inY1 - 8, Math.round(inY0 + frac * (inY1 - inY0 - 4))));
-    mainRows.push(ry);
-    fillTiles(inX0, ry, inX1 - inX0, 4, G8C2_T_STREET);
-  }
-  mainRows.sort((a, b) => a - b);
-
-  // Carve narrow dark alleys (width 2) subdividing large blocks — key stealth hiding bands!
-  const xStops = [inX0].concat(mainCols, [inX1]);
-  const yStops = [inY0 + 2].concat(mainRows, [inY1]);
-  const alleyCols = [];
-  const alleyRows = [];
-  for (let ix = 0; ix < xStops.length - 1; ix++) {
-    const xA = xStops[ix] + (ix === 0 ? 0 : 4);
-    const xB = xStops[ix + 1];
-    const span = xB - xA;
-    if (span >= 15) {
-      const ax = xA + Math.floor(span * (0.42 + rng() * 0.16));
-      fillTiles(ax, inY0, 2, inY1 - inY0, G8C2_T_ALLEY);
-      alleyCols.push(ax);
-      if (span >= 28) {
-        const ax2 = xA + Math.floor(span * 0.74);
-        if (ax2 - ax >= 6 && xB - ax2 >= 6) {
-          fillTiles(ax2, inY0, 2, inY1 - inY0, G8C2_T_ALLEY);
-          alleyCols.push(ax2);
-        }
-      }
-    }
-  }
-  for (let iy = 0; iy < yStops.length - 1; iy++) {
-    const yA = yStops[iy] + (iy === 0 ? 0 : 4);
-    const yB = yStops[iy + 1];
-    const span = yB - yA;
-    if (span >= 13) {
-      const ay = yA + Math.floor(span * (0.44 + rng() * 0.14));
-      for (let x = inX0; x < inX1; x++) {
-        if (grid[ay * tw + x] === G8C2_T_HOUSE) grid[ay * tw + x] = G8C2_T_ALLEY;
-        if (grid[(ay + 1) * tw + x] === G8C2_T_HOUSE) grid[(ay + 1) * tw + x] = G8C2_T_ALLEY;
-      }
-      alleyRows.push(ay);
-    }
-  }
-  // Restore main streets where alleys crossed so intersections read cleanly as streets
-  for (let i = 0; i < mainCols.length; i++) fillTiles(mainCols[i], inY0, 4, inY1 - inY0, G8C2_T_STREET);
-  fillTiles(gateX, wallN + 3, 4, inY1 - (wallN + 3), G8C2_T_STREET);
-  for (let j = 0; j < mainRows.length; j++) fillTiles(inX0, mainRows[j], inX1 - inX0, 4, G8C2_T_STREET);
-
-  // 3) Carve 1-2 paved squares with central fountain or well
+  // 2) 1-3 irregular lit squares (with notched corners and central well/fountain)
   const squares = [];
-  const sqRow0 = mainRows[Math.floor(mainRows.length * 0.5)] || (inY0 + 10);
-  const sqW0 = tierInfo.tier === "village" ? 12 : 16;
-  const sqH0 = tierInfo.tier === "village" ? 10 : 12;
-  const sqX0 = Math.max(inX0 + 4, Math.min(inX1 - sqW0 - 4, gateX + 2 - Math.floor(sqW0 * 0.5)));
-  const sqY0 = Math.max(inY0 + 3, Math.min(inY1 - sqH0 - 3, sqRow0 + 2 - Math.floor(sqH0 * 0.5)));
-  fillTiles(sqX0, sqY0, sqW0, sqH0, G8C2_T_SQUARE);
-  fillTiles(sqX0 + Math.floor(sqW0 * 0.5) - 1, sqY0 + Math.floor(sqH0 * 0.5) - 1, 2, 2, G8C2_T_WELL);
-  squares.push({ x: sqX0, y: sqY0, w: sqW0, h: sqH0, kind: tierInfo.tier === "village" ? "well" : "fountain" });
-
-  if (tierInfo.squares >= 2 && mainCols.length >= 3) {
-    const sideCol = mainCols[rng() < 0.5 ? 0 : mainCols.length - 1];
-    const sqRow1 = mainRows[mainRows.length - 1] || sqRow0;
-    const sqW1 = 12, sqH1 = 10;
-    const sqX1 = Math.max(inX0 + 3, Math.min(inX1 - sqW1 - 3, sideCol + 2 - Math.floor(sqW1 * 0.5)));
-    const sqY1 = Math.max(inY0 + 4, Math.min(inY1 - sqH1 - 2, sqRow1 + 2 - Math.floor(sqH1 * 0.5)));
-    if (Math.abs(sqX1 - sqX0) >= sqW0 + 4) {
-      fillTiles(sqX1, sqY1, sqW1, sqH1, G8C2_T_SQUARE);
-      fillTiles(sqX1 + 5, sqY1 + 4, 2, 2, G8C2_T_WELL);
-      squares.push({ x: sqX1, y: sqY1, w: sqW1, h: sqH1, kind: "well" });
-    }
+  const carveSquare = (cx, cy, sw, sh, kind) => {
+    const sx = Math.max(inX0 + 4, Math.min(inX1 - sw - 4, Math.round(cx - sw * 0.5)));
+    const sy = Math.max(inY0 + 3, Math.min(inY1 - sh - 4, Math.round(cy - sh * 0.5)));
+    fillInterior(sx, sy, sw, sh, G8C2_T_SQUARE, true);
+    if (rng() < 0.75) fillInterior(sx, sy, 2, 2, G8C2_T_HOUSE, true);
+    if (rng() < 0.75) fillInterior(sx + sw - 2, sy + sh - 2, 2, 2, G8C2_T_HOUSE, true);
+    const wx = sx + Math.floor(sw * 0.5) - 1, wy = sy + Math.floor(sh * 0.5) - 1;
+    fillTiles(wx, wy, 2, 2, G8C2_T_WELL);
+    squares.push({ x: sx, y: sy, w: sw, h: sh, cx: wx + 1, cy: wy + 1, kind });
+  };
+  const intW = inX1 - inX0, intH = inY1 - inY0;
+  carveSquare(gateX + (rng() - 0.5) * 14, inY0 + intH * 0.36, tierInfo.tier === "village" ? 11 : 14, tierInfo.tier === "village" ? 9 : 10, tierInfo.tier === "village" ? "well" : "fountain");
+  if (tierInfo.squares >= 2) {
+    const s1x = inX0 + intW * (squares[0].cx < tw * 0.5 ? 0.74 : 0.25);
+    carveSquare(s1x, inY0 + intH * 0.68, 11, 9, "well");
+  }
+  if (tierInfo.squares >= 3) {
+    const s2x = inX0 + intW * (squares[0].cx < tw * 0.5 ? 0.22 : 0.78);
+    carveSquare(s2x, inY0 + intH * 0.44, 10, 8, "well");
   }
 
+  // 3) Winding main streets (3-tile wide crooked spines) + irregular wall-lane
+  const streetPts = [];
+  const carveLeg = (ax, ay, bx, by, w, t, horizFirst) => {
+    const x0 = Math.max(inX0, Math.min(inX1 - w, Math.round(ax)));
+    const y0 = Math.max(inY0, Math.min(inY1 - w, Math.round(ay)));
+    const x1 = Math.max(inX0, Math.min(inX1 - w, Math.round(bx)));
+    const y1 = Math.max(inY0, Math.min(inY1 - w, Math.round(by)));
+    const ow = t === G8C2_T_STREET;
+    if (horizFirst) {
+      fillInterior(Math.min(x0, x1), y0, Math.abs(x1 - x0) + w, w, t, ow);
+      fillInterior(x1, Math.min(y0, y1), w, Math.abs(y1 - y0) + w, t, ow);
+    } else {
+      fillInterior(x0, Math.min(y0, y1), w, Math.abs(y1 - y0) + w, t, ow);
+      fillInterior(Math.min(x0, x1), y1, Math.abs(x1 - x0) + w, w, t, ow);
+    }
+  };
+  const carveWindingStreet = (x0, y0, x1, y1, w, t, segs) => {
+    let px = x0, py = y0;
+    for (let s = 1; s <= segs; s++) {
+      const f = s / segs;
+      const nx = s === segs ? x1 : Math.round(x0 + (x1 - x0) * f + (rng() - 0.5) * 14);
+      const ny = s === segs ? y1 : Math.round(y0 + (y1 - y0) * f + (rng() - 0.5) * 8);
+      carveLeg(px, py, nx, ny, w, t, ((s + (rng() < 0.5 ? 0 : 1)) & 1) === 0);
+      if (t === G8C2_T_STREET) streetPts.push({ x: nx + 1, y: ny + 1 });
+      px = nx; py = ny;
+    }
+  };
+  const sq0 = squares[0];
+  carveWindingStreet(seaGateX, quayY - 2, sq0.cx - 1, sq0.y + sq0.h - 1, 3, G8C2_T_STREET, 3);
+  carveWindingStreet(sq0.cx - 1, sq0.y, gateX, inY0, 3, G8C2_T_STREET, 2);
+  for (let s = 1; s < squares.length; s++) {
+    carveWindingStreet(sq0.cx, sq0.cy, squares[s].cx, squares[s].cy, 3, G8C2_T_STREET, 3);
+    carveWindingStreet(squares[s].cx, squares[s].y + squares[s].h - 1, squares[s].cx + (rng() - 0.5) * 16, quayY - 2, 3, G8C2_T_STREET, 2);
+  }
+  const nCross = tierInfo.tier === "city" ? 3 : (tierInfo.tier === "town" ? 2 : 1);
+  for (let r = 0; r < nCross; r++) {
+    const ry = Math.round(inY0 + ((r + 0.7) / (nCross + 0.4)) * (intH - 6));
+    carveWindingStreet(inX0 + 2, ry, inX1 - 5, ry + Math.round((rng() - 0.5) * 6), 3, G8C2_T_STREET, 4);
+  }
+  const nRibs = tierInfo.tier === "city" ? 3 : 2;
+  for (let c = 0; c < nRibs; c++) {
+    const rx = Math.round(inX0 + ((c + 0.65) / (nRibs + 0.3)) * (intW - 8));
+    carveWindingStreet(rx, inY0 + 1, rx + Math.round((rng() - 0.5) * 10), quayY - 2, 3, G8C2_T_STREET, 3);
+  }
+  fillInterior(inX0, inY0, inX1 - inX0, 2, G8C2_T_ALLEY, false);
+
+  // 4) Winding narrow alleys (width 2) + blind dead-end nooks
+  const nAlleys = tierInfo.tier === "city" ? 16 : (tierInfo.tier === "town" ? 11 : 7);
+  for (let a = 0; a < nAlleys; a++) {
+    let ax = inX0 + 3 + Math.floor(rng() * Math.max(4, intW - 8));
+    let ay = inY0 + 3 + Math.floor(rng() * Math.max(4, intH - 8));
+    let dir = Math.floor(rng() * 4);
+    const legs = 3 + Math.floor(rng() * 4);
+    for (let l = 0; l < legs; l++) {
+      const len = 5 + Math.floor(rng() * 9);
+      const dx = dir === 0 ? 1 : (dir === 2 ? -1 : 0);
+      const dy = dir === 1 ? 1 : (dir === 3 ? -1 : 0);
+      const nx = Math.max(inX0 + 1, Math.min(inX1 - 3, ax + dx * len));
+      const ny = Math.max(inY0 + 1, Math.min(inY1 - 3, ay + dy * len));
+      fillInterior(Math.min(ax, nx), Math.min(ay, ny), Math.abs(nx - ax) + 2, Math.abs(ny - ay) + 2, G8C2_T_ALLEY, false);
+      ax = nx; ay = ny;
+      dir = (dir + (rng() < 0.5 ? 1 : 3)) & 3;
+    }
+  }
+  const nDead = tierInfo.tier === "city" ? 8 : (tierInfo.tier === "town" ? 5 : 3);
+  for (let d = 0; d < nDead; d++) {
+    const sx = inX0 + 4 + Math.floor(rng() * Math.max(4, intW - 10));
+    const sy = inY0 + 4 + Math.floor(rng() * Math.max(4, intH - 10));
+    if (grid[sy * tw + sx] >= G8C2_T_HOUSE) continue;
+    const dir = Math.floor(rng() * 4);
+    const len = 4 + Math.floor(rng() * 5);
+    const dx = dir === 0 ? len : (dir === 2 ? -len : 0);
+    const dy = dir === 1 ? len : (dir === 3 ? -len : 0);
+    fillInterior(Math.min(sx, sx + dx), Math.min(sy, sy + dy), Math.abs(dx) + 2, Math.abs(dy) + 2, G8C2_T_ALLEY, false);
+  }
+  // Ensure wells stay solid and squares keep their paved tiles
+  for (let s = 0; s < squares.length; s++) {
+    const sq = squares[s];
+    fillTiles(sq.cx - 1, sq.cy - 1, 2, 2, G8C2_T_WELL);
+  }
+
+  const spawnX = Math.max(wallW + 2, seaGateX - (rng() < 0.5 ? 8 : -9));
+  const spawnY = beachY + 1.8;
   return {
-    portId, culture, tierInfo, tw, th, grid, rng,
-    wallN, wallW, wallE, quayY, beachY, seaY, gateX,
-    inX0, inX1, inY0, inY1, mainCols, mainRows, alleyCols, alleyRows, squares
+    portId, attempt, culture, tierInfo, tw, th, grid, rng,
+    wallN, wallW, wallE, seaWallY, quayY, beachY, seaY, gateX, seaGateX, seaGate,
+    inX0, inX1, inY0, inY1, squares, streetPts,
+    spawnX, spawnY
   };
 }
 
-function populateG8c2TownFeatures(lay) {
-  const { tw, th, grid, rng, culture, tierInfo, squares, inX0, inX1, inY0, inY1, quayY, beachY, gateX, wallN, wallW, wallE } = lay;
+function populateG8c2TownFeatures(lay, portObj) {
+  const { tw, th, grid, rng, culture, tierInfo, squares, inX0, inX1, inY0, inY1, quayY, seaWallY, beachY, gateX, seaGateX, wallN, wallW, wallE } = lay;
+  // Carve 4-8 recessed 1x1 dark doorways into house edges along streets/alleys
+  const doorways = [];
+  const hidingSpots = [];
+  const wantDoorways = tierInfo.tier === "city" ? 8 : (tierInfo.tier === "town" ? 6 : 4);
+  const dwCands = [];
+  for (let y = inY0 + 3; y < inY1 - 3; y++) {
+    for (let x = inX0 + 3; x < inX1 - 3; x++) {
+      if (grid[y * tw + x] !== G8C2_T_HOUSE) continue;
+      const sTile = grid[(y + 1) * tw + x];
+      if (sTile !== G8C2_T_STREET && sTile !== G8C2_T_ALLEY) continue;
+      if (grid[y * tw + x - 1] !== G8C2_T_HOUSE || grid[y * tw + x + 1] !== G8C2_T_HOUSE) continue;
+      if (grid[(y - 1) * tw + x] !== G8C2_T_HOUSE || grid[(y - 2) * tw + x] !== G8C2_T_HOUSE) continue;
+      dwCands.push({ tx: x, ty: y });
+    }
+  }
+  for (let i = dwCands.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = dwCands[i]; dwCands[i] = dwCands[j]; dwCands[j] = tmp;
+  }
+  for (let i = 0; i < dwCands.length && doorways.length < wantDoorways; i++) {
+    const c = dwCands[i];
+    if (doorways.some(d => Math.hypot(d.tx - c.tx, d.ty - c.ty) < 8)) continue;
+    grid[c.ty * tw + c.tx] = G8C2_T_ALLEY;
+    doorways.push({ tx: c.tx, ty: c.ty, side: "S" });
+    hidingSpots.push({ kind: "doorway", tx: c.tx, ty: c.ty, hideX: c.tx + 0.5, hideY: c.ty + 0.5 });
+  }
+  lay.doorways = doorways;
+
   const visited = new Uint8Array(tw * th);
   const blocks = [];
-
-  // Extract maximal contiguous G8C2_T_HOUSE rectangles and subdivide into individual buildings + courtyard gardens
   for (let y = inY0; y < inY1; y++) {
     for (let x = inX0; x < inX1; x++) {
       if (grid[y * tw + x] !== G8C2_T_HOUSE || visited[y * tw + x]) continue;
@@ -61121,124 +61182,120 @@ function populateG8c2TownFeatures(lay) {
         }
         h++;
       }
-      for (let dy = 0; dy < h; dy++) {
-        for (let dx = 0; dx < w; dx++) visited[(y + dy) * tw + (x + dx)] = 1;
-      }
+      for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) visited[(y + dy) * tw + (x + dx)] = 1;
       if (w >= 3 && h >= 3) blocks.push({ x, y, w, h });
     }
   }
 
-  // Pick Governor's Mansion block (largest block adjacent to main square or northern avenue)
+  const isDoorApproach = (t) => t === G8C2_T_STREET || t === G8C2_T_ALLEY || t === G8C2_T_SQUARE || t === G8C2_T_QUAY;
+  const hasWalkableEdge = (b) => {
+    for (let dx = 0; dx < b.w; dx++) {
+      if (b.y + b.h < inY1 && isDoorApproach(grid[(b.y + b.h) * tw + b.x + dx])) return true;
+      if (b.y - 1 >= inY0 && isDoorApproach(grid[(b.y - 1) * tw + b.x + dx])) return true;
+    }
+    for (let dy = 0; dy < b.h; dy++) {
+      if (b.x + b.w < inX1 && isDoorApproach(grid[(b.y + dy) * tw + b.x + b.w])) return true;
+      if (b.x - 1 >= inX0 && isDoorApproach(grid[(b.y + dy) * tw + b.x - 1])) return true;
+    }
+    return false;
+  };
+
   const sq0 = squares[0];
   let govIdx = -1, bestGovScore = -1e9;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    if (b.w < 6 || b.h < 5) continue;
-    const distSq = Math.hypot((b.x + b.w * 0.5) - (sq0.x + sq0.w * 0.5), (b.y + b.h * 0.5) - (sq0.y + sq0.h * 0.5));
-    const score = Math.min(14, b.w) * Math.min(11, b.h) * 2.2 - distSq * 1.8 - (b.y > sq0.y + sq0.h ? 18 : 0);
+    if (b.w < 5 || b.h < 4 || !hasWalkableEdge(b)) continue;
+    const distSq = Math.hypot((b.x + b.w * 0.5) - sq0.cx, (b.y + b.h * 0.5) - sq0.cy);
+    const score = Math.min(13, b.w) * Math.min(10, b.h) * 2.0 - distSq * 1.8 - (b.y > sq0.y + sq0.h ? 16 : 0);
     if (score > bestGovScore) { bestGovScore = score; govIdx = i; }
   }
-
-  // Pick Tavern block (near harbour quay or secondary square) and Smuggler block (tucked on an alley)
   let tavIdx = -1, bestTavScore = -1e9;
   for (let i = 0; i < blocks.length; i++) {
     if (i === govIdx) continue;
     const b = blocks[i];
-    if (b.w < 5 || b.h < 4) continue;
-    const nearQuay = Math.abs((b.y + b.h) - quayY) <= 8 ? 35 : 0;
-    const score = nearQuay - Math.abs((b.x + b.w * 0.5) - tw * 0.34) + rng() * 8;
+    if (b.w < 4 || b.h < 4 || !hasWalkableEdge(b)) continue;
+    const nearQuay = Math.abs((b.y + b.h) - quayY) <= 12 ? 36 : 0;
+    const score = nearQuay - Math.abs((b.x + b.w * 0.5) - seaGateX) * 0.5 + rng() * 10;
     if (score > bestTavScore) { bestTavScore = score; tavIdx = i; }
   }
-
   let smugIdx = -1, bestSmugScore = -1e9;
   for (let i = 0; i < blocks.length; i++) {
     if (i === govIdx || i === tavIdx) continue;
     const b = blocks[i];
-    if (b.w < 4 || b.h < 4) continue;
-    // Check if an alley borders S or E or W
-    const hasAlleyS = b.y + b.h < th && grid[(b.y + b.h) * tw + (b.x + 1)] === G8C2_T_ALLEY;
-    const hasAlleyN = b.y - 1 >= 0 && grid[(b.y - 1) * tw + (b.x + 1)] === G8C2_T_ALLEY;
-    const score = (hasAlleyS ? 45 : (hasAlleyN ? 25 : 0)) + Math.abs((b.x + b.w * 0.5) - tw * 0.68) * -0.6 + rng() * 10;
+    if (b.w < 3 || b.h < 3 || !hasWalkableEdge(b)) continue;
+    const cx = b.x + Math.floor(b.w * 0.5);
+    const hasAlley = (b.y + b.h < inY1 && grid[(b.y + b.h) * tw + cx] === G8C2_T_ALLEY) ||
+      (b.y - 1 >= inY0 && grid[(b.y - 1) * tw + cx] === G8C2_T_ALLEY);
+    const score = (hasAlley ? 45 : 0) - Math.abs((b.x + b.w * 0.5) - tw * 0.65) * 0.4 + rng() * 12;
     if (score > bestSmugScore) { bestSmugScore = score; smugIdx = i; }
   }
 
-  const houses = [];
-  const trees = [];
-  const doors = [];
-  const lanterns = [];
-
-  // Helper to place a marked door on a walkable edge of a building
+  const houses = [], trees = [], doors = [], lanterns = [];
   const makeDoorFor = (b, role) => {
-    // Prefer south edge (front facade), else east/west/north walkable tile
-    const cx = b.x + Math.floor(b.w * 0.5);
-    const cy = b.y + Math.floor(b.h * 0.5);
-    if (b.y + b.h < th && grid[(b.y + b.h) * tw + cx] < G8C2_T_HOUSE) {
-      return { role, tx: cx, ty: b.y + b.h - 1, outX: cx, outY: b.y + b.h, side: "S", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+    const candidates = [];
+    for (let dx = 0; dx < b.w; dx++) {
+      const tx = b.x + dx;
+      if (b.y + b.h < inY1 && isDoorApproach(grid[(b.y + b.h) * tw + tx])) candidates.push({ role, tx, ty: b.y + b.h - 1, outX: tx, outY: b.y + b.h, side: "S", bx: b.x, by: b.y, bw: b.w, bh: b.h, pref: Math.abs(dx - b.w * 0.5) });
+      if (b.y - 1 >= inY0 && isDoorApproach(grid[(b.y - 1) * tw + tx])) candidates.push({ role, tx, ty: b.y, outX: tx, outY: b.y - 1, side: "N", bx: b.x, by: b.y, bw: b.w, bh: b.h, pref: 3 + Math.abs(dx - b.w * 0.5) });
     }
-    if (b.x + b.w < tw && grid[cy * tw + (b.x + b.w)] < G8C2_T_HOUSE) {
-      return { role, tx: b.x + b.w - 1, ty: cy, outX: b.x + b.w, outY: cy, side: "E", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+    for (let dy = 0; dy < b.h; dy++) {
+      const ty = b.y + dy;
+      if (b.x + b.w < inX1 && isDoorApproach(grid[ty * tw + (b.x + b.w)])) candidates.push({ role, tx: b.x + b.w - 1, ty, outX: b.x + b.w, outY: ty, side: "E", bx: b.x, by: b.y, bw: b.w, bh: b.h, pref: 2 + Math.abs(dy - b.h * 0.5) });
+      if (b.x - 1 >= inX0 && isDoorApproach(grid[ty * tw + (b.x - 1)])) candidates.push({ role, tx: b.x, ty, outX: b.x - 1, outY: ty, side: "W", bx: b.x, by: b.y, bw: b.w, bh: b.h, pref: 2 + Math.abs(dy - b.h * 0.5) });
     }
-    if (b.x - 1 >= 0 && grid[cy * tw + (b.x - 1)] < G8C2_T_HOUSE) {
-      return { role, tx: b.x, ty: cy, outX: b.x - 1, outY: cy, side: "W", bx: b.x, by: b.y, bw: b.w, bh: b.h };
-    }
-    return { role, tx: cx, ty: b.y, outX: cx, outY: Math.max(0, b.y - 1), side: "N", bx: b.x, by: b.y, bw: b.w, bh: b.h };
+    candidates.sort((a, c) => a.pref - c.pref);
+    return candidates[0] || null;
   };
 
   let mosquePlaced = false;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     if (i === govIdx) {
-      const gw = Math.min(14, b.w), gh = Math.min(10, b.h);
-      const gx = b.x + Math.floor((b.w - gw) * 0.5);
-      const gy = b.y + (b.h - gh);
-      // Turn any leftover strip behind Governor palace into walled palace garden with trees
-      for (let yy = b.y; yy < b.y + b.h; yy++) {
-        for (let xx = b.x; xx < b.x + b.w; xx++) {
-          if (xx < gx || xx >= gx + gw || yy < gy || yy >= gy + gh) {
-            grid[yy * tw + xx] = G8C2_T_GARDEN;
-            if (((xx + yy) % 3 === 0) && rng() < 0.45) trees.push({ tx: xx + 0.5, ty: yy + 0.5, r: 1.05 });
-          }
+      const gw = Math.min(13, b.w), gh = Math.min(9, b.h);
+      const gx = b.x + Math.floor((b.w - gw) * 0.5), gy = b.y + (b.h - gh);
+      for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) {
+        if (xx < gx || xx >= gx + gw || yy < gy || yy >= gy + gh) {
+          grid[yy * tw + xx] = G8C2_T_GARDEN;
+          if (((xx + yy) % 3 === 0) && rng() < 0.45) trees.push({ tx: xx + 0.5, ty: yy + 0.5, r: 1.0 });
         }
       }
       const gHouse = { x: gx, y: gy, w: gw, h: gh, kind: "governor", seed: i * 17 + 3 };
       houses.push(gHouse);
-      const d = makeDoorFor(gHouse, "governor");
+      let d = makeDoorFor(gHouse, "governor");
+      if (!d) {
+        // Carve 1-tile street step south of governor palace if surrounded by garden
+        const sy = Math.min(inY1 - 1, gy + gh), sx = gx + Math.floor(gw * 0.5);
+        grid[sy * tw + sx] = G8C2_T_STREET;
+        d = { role: "governor", tx: sx, ty: gy + gh - 1, outX: sx, outY: sy, side: "S", bx: gx, by: gy, bw: gw, bh: gh };
+      }
       doors.push(d);
-      lanterns.push({ tx: d.outX - 0.8, ty: d.outY + 0.3, rTiles: 4.8, kind: "door" });
-      lanterns.push({ tx: d.outX + 1.8, ty: d.outY + 0.3, rTiles: 4.8, kind: "door" });
+      lanterns.push({ tx: d.outX - 0.6, ty: d.outY + 0.4, rTiles: 4.6, kind: "door" });
+      lanterns.push({ tx: d.outX + 1.4, ty: d.outY + 0.4, rTiles: 4.6, kind: "door" });
       continue;
     }
     if (i === tavIdx || i === smugIdx) {
       const role = i === tavIdx ? "tavern" : "smuggler";
-      const hw = Math.min(role === "tavern" ? 9 : 7, b.w);
-      const hh = Math.min(role === "tavern" ? 7 : 6, b.h);
+      const hw = Math.min(role === "tavern" ? 8 : 6, b.w), hh = Math.min(role === "tavern" ? 6 : 5, b.h);
       const hx = b.x, hy = b.y + (b.h - hh);
-      // Subdivide remainder of block into ordinary houses
       if (b.w - hw >= 4) houses.push({ x: hx + hw, y: b.y, w: b.w - hw, h: b.h, kind: "house", seed: i * 31 + 9 });
-      else if (b.w > hw) {
-        for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = hx + hw; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
-      }
+      else if (b.w > hw) for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = hx + hw; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
       if (b.h - hh >= 4) houses.push({ x: hx, y: b.y, w: hw, h: b.h - hh, kind: "house", seed: i * 31 + 5 });
-      else if (b.h > hh) {
-        for (let yy = b.y; yy < hy; yy++) for (let xx = hx; xx < hx + hw; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
-      }
+      else if (b.h > hh) for (let yy = b.y; yy < hy; yy++) for (let xx = hx; xx < hx + hw; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
       const spHouse = { x: hx, y: hy, w: hw, h: hh, kind: role, seed: i * 19 + 7 };
       houses.push(spHouse);
-      const d = makeDoorFor(spHouse, role);
+      let d = makeDoorFor(spHouse, role);
+      if (!d) {
+        const sy = Math.min(inY1 - 1, hy + hh), sx = hx + Math.floor(hw * 0.5);
+        grid[sy * tw + sx] = G8C2_T_ALLEY;
+        d = { role, tx: sx, ty: hy + hh - 1, outX: sx, outY: sy, side: "S", bx: hx, by: hy, bw: hw, bh: hh };
+      }
       doors.push(d);
-      lanterns.push({
-        tx: d.outX + (d.side === "E" ? 0.4 : (d.side === "W" ? -0.4 : 0.5)),
-        ty: d.outY + (d.side === "S" ? 0.35 : 0.5),
-        rTiles: role === "tavern" ? 4.5 : 3.2,
-        kind: "door"
-      });
+      lanterns.push({ tx: d.outX + 0.5, ty: d.outY + 0.4, rTiles: role === "tavern" ? 4.4 : 2.9, kind: "door" });
       continue;
     }
-
-    // Ottoman lead-domed mosque + minaret on a prominent block near the main square
-    if (culture === "ottoman" && !mosquePlaced && b.w >= 7 && b.h >= 6 && Math.hypot((b.x + b.w * 0.5) - (sq0.x + sq0.w * 0.5), (b.y + b.h * 0.5) - (sq0.y + sq0.h * 0.5)) <= 28) {
+    if (culture === "ottoman" && !mosquePlaced && b.w >= 7 && b.h >= 6 && Math.hypot((b.x + b.w * 0.5) - sq0.cx, (b.y + b.h * 0.5) - sq0.cy) <= 30) {
       mosquePlaced = true;
-      const mw = Math.min(11, b.w), mh = Math.min(9, b.h);
+      const mw = Math.min(10, b.w), mh = Math.min(8, b.h);
       houses.push({ x: b.x, y: b.y, w: mw, h: mh, kind: "mosque", seed: i * 13 + 1 });
       if (b.w - mw >= 3) houses.push({ x: b.x + mw, y: b.y, w: b.w - mw, h: b.h, kind: "house", seed: i * 13 + 2 });
       else for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x + mw; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
@@ -61246,33 +61303,20 @@ function populateG8c2TownFeatures(lay) {
       else for (let yy = b.y + mh; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + mw; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
       continue;
     }
-
-    // Occasional walled garden plot (12% of smaller inner blocks)
-    if (b.w <= 8 && b.h <= 7 && rng() < 0.14) {
-      for (let yy = b.y; yy < b.y + b.h; yy++) {
-        for (let xx = b.x; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
-      }
+    if (b.w <= 7 && b.h <= 6 && rng() < 0.16) {
+      for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
       const nTr = 1 + Math.floor(rng() * 3);
-      for (let t = 0; t < nTr; t++) {
-        trees.push({
-          tx: b.x + 1.2 + rng() * Math.max(1, b.w - 2.4),
-          ty: b.y + 1.2 + rng() * Math.max(1, b.h - 2.4),
-          r: 0.95 + rng() * 0.45
-        });
-      }
+      for (let t = 0; t < nTr; t++) trees.push({ tx: b.x + 1.1 + rng() * Math.max(0.8, b.w - 2.2), ty: b.y + 1.1 + rng() * Math.max(0.8, b.h - 2.2), r: 0.9 + rng() * 0.45 });
       continue;
     }
-
-    // Subdivide block into realistic 4..8-tile roofed town houses
-    let cy = b.y;
-    let subSeed = i * 29 + 1;
+    let cy = b.y, subSeed = i * 29 + 1;
     while (cy < b.y + b.h) {
       const remH = (b.y + b.h) - cy;
-      const rh = remH <= 7 ? remH : Math.min(remH - 3, 4 + Math.floor(rng() * 3));
+      const rh = remH <= 6 ? remH : Math.min(remH - 3, 3 + Math.floor(rng() * 4));
       let cx = b.x;
       while (cx < b.x + b.w) {
         const remW = (b.x + b.w) - cx;
-        const rw = remW <= 8 ? remW : Math.min(remW - 3, 4 + Math.floor(rng() * 4));
+        const rw = remW <= 7 ? remW : Math.min(remW - 3, 3 + Math.floor(rng() * 4));
         houses.push({ x: cx, y: cy, w: rw, h: rh, kind: "house", seed: subSeed++ });
         cx += rw;
       }
@@ -61280,90 +61324,300 @@ function populateG8c2TownFeatures(lay) {
     }
   }
 
-  // Trees outside town walls and near squares
   for (let t = 0; t < 10; t++) {
-    const ox = t < 5 ? (1.5 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
-    const oy = wallN + 2 + rng() * (quayY - wallN - 6);
-    trees.push({ tx: ox, ty: oy, r: 1.1 + rng() * 0.4 });
+    const ox = t < 5 ? (1.4 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
+    trees.push({ tx: ox, ty: wallN + 2 + rng() * (seaWallY - wallN - 5), r: 1.05 + rng() * 0.4 });
   }
   for (let s = 0; s < squares.length; s++) {
     const sq = squares[s];
-    trees.push({ tx: sq.x + 1.5, ty: sq.y + 1.5, r: 1.0 });
-    trees.push({ tx: sq.x + sq.w - 1.5, ty: sq.y + 1.5, r: 1.0 });
-    // Corner lanterns lighting the square
-    lanterns.push({ tx: sq.x + 1.2, ty: sq.y + 1.2, rTiles: 5.2, kind: "post" });
-    lanterns.push({ tx: sq.x + sq.w - 1.2, ty: sq.y + 1.2, rTiles: 5.2, kind: "post" });
-    lanterns.push({ tx: sq.x + 1.2, ty: sq.y + sq.h - 1.2, rTiles: 5.2, kind: "post" });
-    lanterns.push({ tx: sq.x + sq.w - 1.2, ty: sq.y + sq.h - 1.2, rTiles: 5.2, kind: "post" });
+    trees.push({ tx: sq.x + 1.6, ty: sq.y + 1.6, r: 0.95 });
+    trees.push({ tx: sq.x + sq.w - 1.6, ty: sq.y + 1.6, r: 0.95 });
+    lanterns.push({ tx: sq.x + 1.3, ty: sq.y + 1.3, rTiles: 5.2, kind: "post" });
+    lanterns.push({ tx: sq.x + sq.w - 1.3, ty: sq.y + 1.3, rTiles: 5.2, kind: "post" });
+    lanterns.push({ tx: sq.x + 1.3, ty: sq.y + sq.h - 1.3, rTiles: 5.2, kind: "post" });
+    lanterns.push({ tx: sq.x + sq.w - 1.3, ty: sq.y + sq.h - 1.3, rTiles: 5.2, kind: "post" });
   }
-
-  // Gate lanterns + street-corner & quay lanterns (keeping narrow alleys unlit in deep shadow!)
-  lanterns.push({ tx: gateX - 0.5, ty: wallN + 3.4, rTiles: 4.6, kind: "wall" });
-  lanterns.push({ tx: gateX + 4.5, ty: wallN + 3.4, rTiles: 4.6, kind: "wall" });
-  for (let i = 0; i < lay.mainCols.length; i++) {
-    const cx = lay.mainCols[i];
-    lanterns.push({ tx: cx + 0.5, ty: quayY + 0.8, rTiles: 4.4, kind: "post" });
-    for (let j = 0; j < lay.mainRows.length; j++) {
-      if (((i + j) & 1) === 0) {
-        lanterns.push({ tx: cx - 0.3, ty: lay.mainRows[j] - 0.3, rTiles: 4.3, kind: "corner" });
-      }
-    }
+  lanterns.push({ tx: gateX - 0.4, ty: wallN + 3.4, rTiles: 4.4, kind: "wall" });
+  lanterns.push({ tx: gateX + 4.4, ty: wallN + 3.4, rTiles: 4.4, kind: "wall" });
+  lanterns.push({ tx: seaGateX - 0.5, ty: seaWallY - 0.5, rTiles: 4.5, kind: "wall" });
+  lanterns.push({ tx: seaGateX + 3.5, ty: seaWallY - 0.5, rTiles: 4.5, kind: "wall" });
+  for (let i = 0; i < lay.streetPts.length; i++) {
+    if ((i & 1) === 0) lanterns.push({ tx: lay.streetPts[i].x, ty: lay.streetPts[i].y, rTiles: 4.2, kind: "corner" });
   }
-
-  // Build demo guard patrol loops along main streets, squares & quay
-  const patrols = buildG8c2GuardPatrols(lay);
 
   lay.houses = houses;
   lay.trees = trees;
   lay.doors = doors;
   lay.lanterns = lanterns;
-  lay.patrols = patrols;
-  lay.spawnX = gateX + 2.0;
-  lay.spawnY = beachY + 1.8; // Captain starts on the sandy landing beach on the sea side
-  return lay;
+  lay.hidingSpots = hidingSpots;
+  return finishG8c2OrganicDetailsAndBfs(lay, portObj);
+}
+
+function g8c2FindTilePath(lay, sx, sy, gx, gy, allowAlley) {
+  const { tw, th, grid, propBlock } = lay;
+  const startX = Math.max(1, Math.min(tw - 2, sx | 0));
+  const startY = Math.max(1, Math.min(th - 2, sy | 0));
+  const goalX = Math.max(1, Math.min(tw - 2, gx | 0));
+  const goalY = Math.max(1, Math.min(th - 2, gy | 0));
+  const n = tw * th;
+  const dist = new Int32Array(n).fill(1e9);
+  const prev = new Int32Array(n).fill(-1);
+  const sIdx = startY * tw + startX, gIdx = goalY * tw + goalX;
+  const okTile = (idx) => {
+    const t = grid[idx];
+    if (t > G8C2_T_QUAY) return false;
+    if (propBlock && propBlock[idx]) return false;
+    return allowAlley || t !== G8C2_T_ALLEY;
+  };
+  if (!okTile(sIdx) || !okTile(gIdx)) return null;
+  const q = [sIdx];
+  dist[sIdx] = 0;
+  let head = 0;
+  const dirs = [1, -1, tw, -tw];
+  while (head < q.length) {
+    const cur = q[head++];
+    if (cur === gIdx) break;
+    const d0 = dist[cur];
+    for (let k = 0; k < 4; k++) {
+      const nb = cur + dirs[k];
+      if (nb < 0 || nb >= n || !okTile(nb)) continue;
+      const stepCost = grid[nb] === G8C2_T_ALLEY ? 3 : 1;
+      if (d0 + stepCost < dist[nb]) {
+        dist[nb] = d0 + stepCost;
+        prev[nb] = cur;
+        q.push(nb);
+      }
+    }
+  }
+  if (dist[gIdx] >= 1e9) return null;
+  const raw = [];
+  for (let p = gIdx; p !== -1; p = prev[p]) raw.push({ x: (p % tw) + 0.5, y: ((p / tw) | 0) + 0.5 });
+  raw.reverse();
+  // Simplify collinear points
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (i === 0 || i === raw.length - 1) { out.push(raw[i]); continue; }
+    const dx1 = raw[i].x - raw[i - 1].x, dy1 = raw[i].y - raw[i - 1].y;
+    const dx2 = raw[i + 1].x - raw[i].x, dy2 = raw[i + 1].y - raw[i].y;
+    if (dx1 !== dx2 || dy1 !== dy2) out.push(raw[i]);
+  }
+  return out;
 }
 
 function buildG8c2GuardPatrols(lay) {
-  const { mainCols, mainRows, quayY, inY0, squares } = lay;
+  const { tw, th, grid, squares, doors, seaGateX, quayY, inX0, inX1, inY0, inY1, rng } = lay;
+  const findWalk = (tx, ty) => {
+    const x0 = Math.max(inX0, Math.min(inX1 - 1, tx | 0)), y0 = Math.max(inY0, Math.min(lay.seaWallY - 1, ty | 0));
+    for (let r = 0; r <= 10; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const x = x0 + dx, y = y0 + dy;
+        if (x < inX0 || x >= inX1 || y < inY0 || y >= lay.seaWallY) continue;
+        const t = grid[y * tw + x];
+        if (t <= G8C2_T_QUAY && !(lay.propBlock && lay.propBlock[y * tw + x])) {
+          return { x, y };
+        }
+      }
+    }
+    return { x: seaGateX + 1, y: quayY + 1 };
+  };
+  const makeLoop = (anchors) => {
+    const pts = anchors.map((a) => findWalk(a.x, a.y));
+    const loop = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      let seg = g8c2FindTilePath(lay, a.x, a.y, b.x, b.y, true);
+      if (!seg || seg.length === 0) seg = [{ x: a.x + 0.5, y: a.y + 0.5 }];
+      for (let j = 0; j < seg.length - 1; j++) loop.push(seg[j]);
+    }
+    return loop.length >= 2 ? loop : [{ x: seaGateX + 1.5, y: quayY + 1.5 }, { x: seaGateX + 5.5, y: quayY + 1.5 }];
+  };
+
+  const dGov = doors.find((d) => d.role === "governor") || doors[0];
+  const dTav = doors.find((d) => d.role === "tavern") || doors[0];
+  const dSmg = doors.find((d) => d.role === "smuggler") || doors[0];
+  const sq0 = squares[0];
+  const sq1 = squares[1] || sq0;
+  const sq2 = squares[2] || sq0;
+
   const loops = [];
-  const yTop = (mainRows[0] || (inY0 + 6)) + 2.0;
-  const yBot = (mainRows[mainRows.length - 1] || (quayY - 6)) + 2.0;
-  const yQuay = quayY + 1.8;
-  // Loop 0: Main square perimeter
-  if (squares.length > 0) {
-    const sq = squares[0];
-    loops.push([
-      { x: sq.x + 2.0, y: sq.y + 2.0 },
-      { x: sq.x + sq.w - 2.0, y: sq.y + 2.0 },
-      { x: sq.x + sq.w - 2.0, y: sq.y + sq.h - 2.0 },
-      { x: sq.x + 2.0, y: sq.y + sq.h - 2.0 }
-    ]);
+  // Route 0: Main square & Governor door approach
+  loops.push(makeLoop([
+    { x: sq0.x + 2, y: sq0.y + 2 },
+    { x: sq0.x + sq0.w - 3, y: sq0.y + 2 },
+    dGov ? { x: dGov.outX, y: dGov.outY } : { x: sq0.x + sq0.w - 3, y: sq0.y + sq0.h - 3 },
+    { x: sq0.x + 2, y: sq0.y + sq0.h - 3 }
+  ]));
+  // Route 1: Quay, Sea Gate & Tavern approach
+  loops.push(makeLoop([
+    { x: seaGateX + 1, y: quayY + 1 },
+    dTav ? { x: dTav.outX, y: dTav.outY } : { x: inX0 + 6, y: quayY + 1 },
+    { x: Math.min(inX1 - 4, seaGateX + 14), y: quayY + 1 }
+  ]));
+  // Route 2: Smuggler alley / backstreet approach
+  loops.push(makeLoop([
+    dSmg ? { x: dSmg.outX, y: dSmg.outY } : { x: sq1.cx, y: sq1.y + 2 },
+    { x: sq1.x + 2, y: sq1.y + 2 },
+    { x: sq1.x + sq1.w - 3, y: sq1.y + sq1.h - 3 }
+  ]));
+  // Route 3..5: Additional organic street patrols across quarters
+  loops.push(makeLoop([
+    { x: inX0 + 4, y: inY0 + 3 },
+    { x: lay.gateX + 1, y: inY0 + 3 },
+    { x: sq0.x + 2, y: sq0.y + 2 },
+    { x: inX0 + 4, y: quayY + 1 }
+  ]));
+  loops.push(makeLoop([
+    { x: inX1 - 5, y: inY0 + 3 },
+    { x: sq2.cx + 2, y: sq2.y + 2 },
+    { x: inX1 - 5, y: quayY + 1 },
+    { x: seaGateX + 1, y: quayY + 1 }
+  ]));
+  loops.push(makeLoop([
+    { x: Math.round((inX0 + inX1) * 0.35), y: Math.round((inY0 + inY1) * 0.5) },
+    { x: Math.round((inX0 + inX1) * 0.65), y: Math.round((inY0 + inY1) * 0.5) },
+    { x: Math.round((inX0 + inX1) * 0.5), y: quayY + 1 }
+  ]));
+  return loops.slice(0, lay.tierInfo.guardCount || 6);
+}
+
+function finishG8c2OrganicDetailsAndBfs(lay, portObj) {
+  const { tw, th, grid, rng, tierInfo, doors, houses, inX0, inX1, inY0, inY1, seaGateX, quayY } = lay;
+  // Guarantee all 3 required doors exist on valid house edges
+  for (const role of ["governor", "tavern", "smuggler"]) {
+    if (doors.some((d) => d.role === role)) continue;
+    const h = houses.find((hh) => hh.kind === "house" && hh.x >= inX0 && hh.y >= inY0 &&
+      hh.y + hh.h < inY1 && grid[(hh.y + hh.h) * tw + hh.x] < G8C2_T_HOUSE);
+    if (h) {
+      h.kind = role;
+      doors.push({ role, tx: h.x + Math.floor(h.w * 0.5), ty: h.y + h.h - 1, outX: h.x + Math.floor(h.w * 0.5), outY: h.y + h.h, side: "S", bx: h.x, by: h.y, bw: h.w, bh: h.h });
+    }
   }
-  // Loops 1..3: Street rectangles connecting main avenues & E-W streets
-  for (let i = 0; i < mainCols.length - 1 && loops.length < 5; i++) {
-    const xA = mainCols[i] + 2.0;
-    const xB = mainCols[i + 1] + 2.0;
-    const yR = (i & 1) ? yBot : yQuay;
-    loops.push([
-      { x: xA, y: yTop },
-      { x: xB, y: yTop },
-      { x: xB, y: yR },
-      { x: xA, y: yR }
-    ]);
+
+  // Detect dark arches / covered passages over 2-tile narrow alleys
+  const arches = [];
+  const archMask = new Uint8Array(tw * th);
+  const wantArches = tierInfo.tier === "city" ? 5 : (tierInfo.tier === "town" ? 3 : 2);
+  const archCands = [];
+  for (let y = inY0 + 2; y < inY1 - 3; y++) {
+    for (let x = inX0 + 2; x < inX1 - 3; x++) {
+      if (grid[y * tw + x] !== G8C2_T_ALLEY) continue;
+      if (grid[y * tw + x + 1] === G8C2_T_ALLEY && grid[y * tw + x - 1] === G8C2_T_HOUSE && grid[y * tw + x + 2] === G8C2_T_HOUSE &&
+          grid[(y + 1) * tw + x - 1] === G8C2_T_HOUSE && grid[(y + 1) * tw + x + 2] === G8C2_T_HOUSE &&
+          grid[(y + 1) * tw + x] === G8C2_T_ALLEY && grid[(y + 1) * tw + x + 1] === G8C2_T_ALLEY) {
+        archCands.push({ tx: x, ty: y, w: 2, h: 2, horiz: true });
+      } else if (grid[(y + 1) * tw + x] === G8C2_T_ALLEY && grid[(y - 1) * tw + x] === G8C2_T_HOUSE && grid[(y + 2) * tw + x] === G8C2_T_HOUSE &&
+          grid[(y - 1) * tw + x + 1] === G8C2_T_HOUSE && grid[(y + 2) * tw + x + 1] === G8C2_T_HOUSE &&
+          grid[y * tw + x + 1] === G8C2_T_ALLEY && grid[(y + 1) * tw + x + 1] === G8C2_T_ALLEY) {
+        archCands.push({ tx: x, ty: y, w: 2, h: 2, horiz: false });
+      }
+    }
   }
-  // Quay waterfront patrol
-  const qx0 = (mainCols[0] || 12) + 1.5;
-  const qx1 = (mainCols[mainCols.length - 1] || (lay.tw - 16)) + 2.5;
-  loops.push([
-    { x: qx0, y: yQuay },
-    { x: qx1, y: yQuay }
-  ]);
-  // Ensure 6 patrol routes for the 6 guards
-  while (loops.length < 6) {
-    const src = loops[loops.length % Math.max(1, loops.length)];
-    loops.push(src.slice().reverse());
+  for (let i = archCands.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = archCands[i]; archCands[i] = archCands[j]; archCands[j] = tmp;
   }
-  return loops.slice(0, 6);
+  for (let i = 0; i < archCands.length && arches.length < wantArches; i++) {
+    const a = archCands[i];
+    if (arches.some((o) => Math.hypot(o.tx - a.tx, o.ty - a.ty) < 9)) continue;
+    arches.push(a);
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) archMask[(a.ty + dy) * tw + (a.tx + dx)] = 1;
+  }
+  lay.arches = arches;
+  lay.archMask = archMask;
+
+  // Stone steps on alley/quarter transitions
+  const steps = [];
+  const wantSteps = tierInfo.tier === "city" ? 5 : (tierInfo.tier === "town" ? 3 : 2);
+  for (let tries = 0; tries < 120 && steps.length < wantSteps; tries++) {
+    const x = inX0 + 2 + Math.floor(rng() * Math.max(4, inX1 - inX0 - 6));
+    const y = inY0 + 2 + Math.floor(rng() * Math.max(4, inY1 - inY0 - 6));
+    if (grid[y * tw + x] === G8C2_T_ALLEY && grid[y * tw + x + 1] === G8C2_T_ALLEY &&
+        !archMask[y * tw + x] && !steps.some((s) => Math.hypot(s.tx - x, s.ty - y) < 9)) {
+      steps.push({ tx: x, ty: y, w: 2, h: 1, dir: "N" });
+    }
+  }
+  lay.steps = steps;
+
+  // BFS reachability check from beach spawn to every marked door (before patrol & prop placement)
+  const checkBfs = (pb) => {
+    const vis = new Uint8Array(tw * th);
+    const sx = Math.max(1, Math.min(tw - 2, Math.floor(lay.spawnX)));
+    const sy = Math.max(1, Math.min(th - 2, Math.floor(lay.spawnY)));
+    const q = [sy * tw + sx];
+    vis[sy * tw + sx] = 1;
+    let h = 0;
+    const dirs = [1, -1, tw, -tw];
+    while (h < q.length) {
+      const c = q[h++];
+      for (let k = 0; k < 4; k++) {
+        const nb = c + dirs[k];
+        if (nb < 0 || nb >= tw * th || vis[nb]) continue;
+        const t = grid[nb];
+        if (t > G8C2_T_BEACH || (pb && pb[nb])) continue;
+        vis[nb] = 1;
+        q.push(nb);
+      }
+    }
+    return doors.length >= 3 && doors.every((d) => vis[d.outY * tw + d.outX]);
+  };
+
+  if (!checkBfs(null)) {
+    if (lay.attempt < 5 && portObj) {
+      return populateG8c2TownFeatures(buildG8c2TownLayout(portObj, lay.attempt + 1), portObj);
+    }
+    for (let i = 0; i < doors.length; i++) {
+      const d = doors[i];
+      let x = d.outX, y = d.outY;
+      while (x !== seaGateX + 1) {
+        if (grid[y * tw + x] >= G8C2_T_HOUSE) grid[y * tw + x] = G8C2_T_ALLEY;
+        x += x < seaGateX + 1 ? 1 : -1;
+      }
+      while (y !== quayY + 1) {
+        if (grid[y * tw + x] >= G8C2_T_HOUSE) grid[y * tw + x] = G8C2_T_ALLEY;
+        y += y < quayY + 1 ? 1 : -1;
+      }
+    }
+  }
+
+  // Patrols along connected streets/alleys, then place carts/barrels/crates safely
+  const propBlock = new Uint8Array(tw * th);
+  const sightPropBlock = new Uint8Array(tw * th);
+  lay.propBlock = propBlock;
+  lay.sightPropBlock = sightPropBlock;
+  lay.patrols = buildG8c2GuardPatrols(lay);
+
+  const props = [];
+  const nearDoor = (tx, ty) => doors.some((d) => Math.hypot(d.outX - tx, d.outY - ty) < 2.6);
+  const nearGate = (tx, ty) => Math.abs(tx - (seaGateX + 1)) < 3.5 && Math.abs(ty - lay.seaWallY) < 4;
+  const canPlaceProp = (tx, ty) => {
+    if (tx <= inX0 + 1 || tx >= inX1 - 2 || ty <= inY0 + 1 || ty >= lay.seaWallY - 1) return false;
+    const t = grid[ty * tw + tx];
+    if (t !== G8C2_T_STREET && t !== G8C2_T_SQUARE && t !== G8C2_T_QUAY) return false;
+    if (propBlock[ty * tw + tx] || nearDoor(tx, ty) || nearGate(tx, ty)) return false;
+    const adjWall = grid[ty * tw + tx - 1] >= G8C2_T_HOUSE || grid[ty * tw + tx + 1] >= G8C2_T_HOUSE ||
+      grid[(ty - 1) * tw + tx] >= G8C2_T_HOUSE || grid[(ty + 1) * tw + tx] >= G8C2_T_HOUSE;
+    return adjWall;
+  };
+  const patrolPts = lay.patrols.flat();
+  const wantProps = tierInfo.tier === "city" ? 14 : (tierInfo.tier === "town" ? 10 : 7);
+  for (let i = 0; i < patrolPts.length && props.length < wantProps; i += 2) {
+    const pt = patrolPts[i];
+    const ox = Math.floor(pt.x + (rng() - 0.5) * 4), oy = Math.floor(pt.y + (rng() - 0.5) * 4);
+    if (!canPlaceProp(ox, oy)) continue;
+    if (props.some((p) => Math.hypot(p.tx - ox, p.ty - oy) < 6)) continue;
+    const kind = props.length % 3 === 0 ? "cart" : (props.length % 3 === 1 ? "crates" : "barrels");
+    props.push({ kind, tx: ox, ty: oy });
+    propBlock[oy * tw + ox] = 1;
+    if (kind === "crates" || kind === "cart") sightPropBlock[oy * tw + ox] = 1;
+    lay.hidingSpots.push({ kind, tx: ox, ty: oy, hideX: ox + 0.5, hideY: oy + 0.5 });
+  }
+  if (!checkBfs(propBlock)) {
+    propBlock.fill(0); sightPropBlock.fill(0); props.length = 0;
+  } else {
+    lay.patrols = buildG8c2GuardPatrols(lay);
+  }
+  lay.props = props;
+  return lay;
 }
 
 // Bake static day pixel art -> exact night palette remap -> moonlight NW roof edges, deep alley shadow bands,
@@ -61374,7 +61628,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
   const portObj = port || PORTS[0] || { id: "venezia", size: 3 };
   const portId = portObj.id || "venezia";
   const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
-  const cacheKey = "v2|" + portId + "|" + mode;
+  const cacheKey = G8C2_TOWN_CACHE_VER + "|" + portId + "|" + mode;
   const hit = lruGet(G8C2_TOWN_CACHE, cacheKey);
   if (hit && hit.can && hit.can.width > 0) {
     if (g8c2BakeTask && g8c2BakeTask.cacheKey === cacheKey) g8c2BakeTask = null;
@@ -61383,7 +61637,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
   const fine = mode !== "retro";
   const ts = fine ? 16 : 8;
   if (!g8c2BakeTask || g8c2BakeTask.cacheKey !== cacheKey) {
-    const lay = populateG8c2TownFeatures(buildG8c2TownLayout(portObj));
+    const lay = populateG8c2TownFeatures(buildG8c2TownLayout(portObj, 0), portObj);
     const st = G8C2_TOWN_STYLE[lay.culture] || G8C2_TOWN_STYLE.venetian;
     const pw = lay.tw * ts, ph = lay.th * ts;
     const u32 = new Uint32Array(pw * ph);
@@ -61493,6 +61747,18 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
           ops.fillRectPx(cx - ts * 0.65, cy - (fine ? 2 : 1), ts * 1.3, fine ? 3 : 2, 118);
         }
       }
+      for (let i = 0; i < (lay.steps ? lay.steps.length : 0); i++) {
+        const sp = lay.steps[i];
+        const sx0 = sp.tx * ts, sy0 = sp.ty * ts, sw = sp.w * ts, sh = sp.h * ts;
+        const nSt = fine ? 4 : 3;
+        const stepH = Math.max(1, Math.floor(sh / nSt));
+        for (let k = 0; k < nSt; k++) {
+          const yy = sy0 + k * stepH;
+          ops.fillRectPx(sx0, yy, sw, stepH, k & 1 ? st.cobbleLit : st.cobbleMid);
+          ops.fillRectPx(sx0, yy + stepH - 1, sw, 1, st.cobbleShd);
+        }
+        ops.strokeRect1Px(sx0, sy0, sw, sh, st.wallOut);
+      }
       drawG8c2WallsAndTrees(ops, lay, st, ts, fine);
       lay.nightWins = [];
       lay.moonEdges = [];
@@ -61504,6 +61770,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       tk.houseCursor = hEnd;
       if (tk.houseCursor >= lay.houses.length) {
         for (let i = 0; i < doors.length; i++) drawG8c2DoorAndSign(ops, doors[i], ts, fine);
+        drawG8c2PropsAndArches(ops, lay, st, ts, fine);
         tk.step = 12;
       }
     } else if (tk.step === 12) {
@@ -61564,6 +61831,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       for (let ty = tk.rowCursor; ty < tyEnd; ty++) {
         for (let tx = 0; tx < tw; tx++) {
           if (grid[ty * tw + tx] !== G8C2_T_ALLEY) continue;
+          if (lay.archMask && lay.archMask[ty * tw + tx]) continue;
           const stW = tx > 0 && (grid[ty * tw + tx - 1] === G8C2_T_STREET || grid[ty * tw + tx - 1] === G8C2_T_SQUARE);
           const stE = tx + 1 < tw && (grid[ty * tw + tx + 1] === G8C2_T_STREET || grid[ty * tw + tx + 1] === G8C2_T_SQUARE);
           const stN = ty > 0 && (grid[(ty - 1) * tw + tx] === G8C2_T_STREET || grid[(ty - 1) * tw + tx] === G8C2_T_SQUARE);
@@ -61643,6 +61911,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
             }
             const u = Math.hypot(px - cx, py - cy) / rPx;
             if (u >= 1.0) continue;
+            if (lay.archMask && lay.archMask[gRow + tx]) continue;
             const val = Math.min(255, Math.round((1 - u) * (1 - u * 0.62) * atten * 255));
             const p = pRow + px;
             if (val > lightMap[p]) lightMap[p] = val;
@@ -61722,7 +61991,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
         if (g8c2BakeTask && g8c2BakeTask.cacheKey === k) return false;
         if (G8C2_VIEWER_STATE.open && G8C2_VIEWER_STATE.portId) {
           const mode = gfxScale() >= 1 ? "fine" : "retro";
-          if (k === "v2|" + G8C2_VIEWER_STATE.portId + "|" + mode) return false;
+          if (k === G8C2_TOWN_CACHE_VER + "|" + G8C2_VIEWER_STATE.portId + "|" + mode) return false;
         }
         return true;
       });
@@ -61738,7 +62007,7 @@ function getG8c2BakedTown(port, modeName) {
   const portObj = port || PORTS[0] || { id: "venezia", size: 3 };
   const portId = portObj.id || "venezia";
   const mode = modeName || (gfxScale() >= 1 ? "fine" : "retro");
-  const cacheKey = "v2|" + portId + "|" + mode;
+  const cacheKey = G8C2_TOWN_CACHE_VER + "|" + portId + "|" + mode;
   const hit = lruGet(G8C2_TOWN_CACHE, cacheKey);
   if (hit && hit.can && hit.can.width > 0) return hit;
   while (!stepG8c2TownBake(portObj, mode, 1e9)) { /* finish synchronously */ }
@@ -61749,8 +62018,11 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
   const { trees, wallN, wallW, wallE, quayY, gateX } = lay;
   const shOff = fine ? 4 : 2;
 
-  // Town wall ramparts (N, W, E) + merlons + corner round/bastion towers + barred land gate
+  // Town wall ramparts (N, W, E, and south sea wall with open sea gate) + merlons + bastion towers
+  const seaWallY = lay.seaWallY || quayY;
+  const seaGate = lay.seaGate || { x: Math.floor(tw * 0.5), y: seaWallY, w: 3, h: 2 };
   const drawWallRect = (tx, ty, twL, thL) => {
+    if (twL <= 0 || thL <= 0) return;
     const x0 = tx * ts, y0 = ty * ts, w = twL * ts, h = thL * ts;
     ops.fillRectPx(x0 + shOff, y0 + shOff, w, h, 217);
     ops.fillRectPx(x0, y0, w, h, st.wallMid);
@@ -61772,15 +62044,24 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
   };
   drawWallRect(wallW, wallN, gateX - wallW, 3);
   drawWallRect(gateX + 4, wallN, (wallE + 1) - (gateX + 4), 3);
-  drawWallRect(wallW, wallN, 3, quayY - wallN);
-  drawWallRect(wallE - 2, wallN, 3, quayY - wallN);
+  drawWallRect(wallW, wallN, 3, seaWallY + 2 - wallN);
+  drawWallRect(wallE - 2, wallN, 3, seaWallY + 2 - wallN);
+  // South sea wall with open sea gate
+  drawWallRect(wallW, seaWallY, seaGate.x - wallW, 2);
+  drawWallRect(seaGate.x + seaGate.w, seaWallY, (wallE + 1) - (seaGate.x + seaGate.w), 2);
+  // Sea gate arch header & flanking bastion towers
+  const sgX0 = seaGate.x * ts, sgY0 = seaGate.y * ts, sgW = seaGate.w * ts;
+  ops.fillRectPx(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallLit);
+  ops.strokeRect1Px(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallOut);
+  ops.drawDiscPx((seaGate.x - 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.35, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((seaGate.x + seaGate.w + 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.35, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
 
   // Corner & gatehouse towers
   const towR = ts * 1.85;
   ops.drawDiscPx((wallW + 1.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
   ops.drawDiscPx((wallE - 0.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((wallW + 1.5) * ts, (quayY - 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((wallE - 0.5) * ts, (quayY - 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((wallW + 1.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  ops.drawDiscPx((wallE - 0.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
   // Gatehouse twin flanking towers + iron-barred oak gate
   ops.drawDiscPx((gateX - 0.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
   ops.drawDiscPx((gateX + 4.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
@@ -61904,6 +62185,44 @@ function drawG8c2HousesRange(ops, lay, st, ts, fine, iStart, iEnd) {
   }
 }
 
+function drawG8c2PropsAndArches(ops, lay, st, ts, fine) {
+  const props = lay.props || [];
+  for (let i = 0; i < props.length; i++) {
+    const pr = props[i];
+    const x0 = pr.tx * ts, y0 = pr.ty * ts;
+    if (pr.kind === "cart") {
+      ops.fillRectPx(x0 + 2, y0 + 3, ts - 2, ts - 4, 217);
+      ops.fillRectPx(x0 + 1, y0 + 2, ts - 3, ts - 5, 118);
+      ops.strokeRect1Px(x0 + 1, y0 + 2, ts - 3, ts - 5, 216);
+      ops.fillRectPx(x0 + 2, y0 + ts - 4, 3, 3, 113);
+      ops.fillRectPx(x0 + ts - 6, y0 + ts - 4, 3, 3, 113);
+    } else if (pr.kind === "crates") {
+      ops.fillRectPx(x0 + 2, y0 + 3, ts - 3, ts - 4, 217);
+      ops.fillRectPx(x0 + 2, y0 + 3, Math.round(ts * 0.55), Math.round(ts * 0.55), 119);
+      ops.strokeRect1Px(x0 + 2, y0 + 3, Math.round(ts * 0.55), Math.round(ts * 0.55), 216);
+      ops.fillRectPx(x0 + Math.round(ts * 0.35), y0 + Math.round(ts * 0.35), Math.round(ts * 0.52), Math.round(ts * 0.52), 116);
+      ops.strokeRect1Px(x0 + Math.round(ts * 0.35), y0 + Math.round(ts * 0.35), Math.round(ts * 0.52), Math.round(ts * 0.52), 216);
+    } else {
+      ops.drawDiscPx(x0 + ts * 0.36, y0 + ts * 0.42, ts * 0.24, 120, 117, 113, 216, false);
+      ops.drawDiscPx(x0 + ts * 0.68, y0 + ts * 0.60, ts * 0.24, 120, 117, 113, 216, false);
+    }
+  }
+  const doorways = lay.doorways || [];
+  for (let i = 0; i < doorways.length; i++) {
+    const dw = doorways[i];
+    ops.fillRectPx(dw.tx * ts + 2, dw.ty * ts, ts - 4, fine ? 4 : 2, 113);
+    ops.strokeRect1Px(dw.tx * ts + 2, dw.ty * ts, ts - 4, fine ? 4 : 2, 216);
+  }
+  const arches = lay.arches || [];
+  for (let i = 0; i < arches.length; i++) {
+    const ar = arches[i];
+    const ax = ar.tx * ts, ay = ar.ty * ts, aw = ar.w * ts, ah = ar.h * ts;
+    ops.fillRectPx(ax + 1, ay + 1, aw - 2, ah - 2, st.roofShd);
+    ops.strokeRect1Px(ax, ay, aw, ah, st.wallOut);
+    if (fine) ops.fillRectPx(ax + 2, ay + 2, aw - 4, 2, st.wallMid);
+  }
+}
+
 function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
   lay.nightWins = [];
   lay.moonEdges = [];
@@ -61912,6 +62231,7 @@ function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
   for (let i = 0; i < lay.doors.length; i++) {
     drawG8c2DoorAndSign(ops, lay.doors[i], ts, fine);
   }
+  drawG8c2PropsAndArches(ops, lay, st, ts, fine);
 }
 
 function drawG8c2DoorAndSign(ops, d, ts, fine) {
@@ -63291,9 +63611,9 @@ function openG8c2SneakViewer(portOverride) {
   const port = portOverride || findNearestPortForG8c2();
   if (!port) return;
   const mode = gfxScale() >= 1 ? "fine" : "retro";
-  const cacheKey = "v2|" + (port.id || "venezia") + "|" + mode;
+  const cacheKey = G8C2_TOWN_CACHE_VER + "|" + (port.id || "venezia") + "|" + mode;
   const hit = lruGet(G8C2_TOWN_CACHE, cacheKey);
-  const lay = (hit && hit.lay) ? hit.lay : populateG8c2TownFeatures(buildG8c2TownLayout(port));
+  const lay = (hit && hit.lay) ? hit.lay : populateG8c2TownFeatures(buildG8c2TownLayout(port, 0), port);
   const culture = (hit && hit.culture) ? hit.culture : lay.culture;
   G8C2_VIEWER_STATE.open = true;
   G8C2_VIEWER_STATE.port = port;
@@ -63383,20 +63703,25 @@ function handleG8c2ViewerKey(code, shiftKey) {
 function isG8c2TileWalkable(lay, tx, ty) {
   const ix = Math.floor(tx), iy = Math.floor(ty);
   if (ix < 1 || ix >= lay.tw - 1 || iy < 1 || iy >= lay.th - 1) return false;
-  const t = lay.grid[iy * lay.tw + ix];
-  return t !== G8C2_T_SEA && t < G8C2_T_HOUSE;
+  const idx = iy * lay.tw + ix;
+  if (lay.propBlock && lay.propBlock[idx]) return false;
+  const t = lay.grid[idx];
+  return t !== G8C2_T_SEA && t !== G8C2_T_GARDEN && t < G8C2_T_HOUSE;
 }
 
-// Sight blocking tiles for cones: solid structures, tree/hedge gardens and deep water
+// Sight blocking tiles for cones: solid structures, tree/hedge gardens, stacked crates/carts, and deep water
 function g8c2ConeBlocksSight(lay, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= lay.tw || ty >= lay.th) return true;
-  const t = lay.grid[ty * lay.tw + tx];
+  const idx = ty * lay.tw + tx;
+  if (lay.sightPropBlock && lay.sightPropBlock[idx]) return true;
+  const t = lay.grid[idx];
   return t >= G8C2_T_HOUSE || t === G8C2_T_GARDEN || t === G8C2_T_SEA;
 }
 
 // Per-guard tile line-of-sight mask, cached by guard tile + dir + visibility level
 function getG8c2ConeVisMask(lay, gtx, gty, dir, visName) {
-  const key = "g8c2mask|" + G8C2_VIEWER_STATE.portId + "|" + gtx + "," + gty + "|" + dir + "|" + visName;
+  const pid = (lay && lay.portId) || G8C2_VIEWER_STATE.portId || "venezia";
+  const key = G8C2_TOWN_CACHE_VER + "|" + pid + "|" + gtx + "," + gty + "|" + dir + "|" + visName;
   const hit = G8C2_CONE_CLIP_CACHE.get(key);
   if (hit) return hit;
   if (G8C2_CONE_CLIP_CACHE.size > 600) G8C2_CONE_CLIP_CACHE.clear();

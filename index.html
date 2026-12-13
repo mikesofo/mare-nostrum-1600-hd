@@ -1686,6 +1686,13 @@ const STRINGS = {
     LOG_TAB_NEWS: "ΝΕΑ",
     NEWS_TITLE: "ΝΕΑ ΑΠΟ ΤΗ ΘΑΛΑΣΣΑ",
     NEWS_CONTINUE: "ENTER: ΣΥΝΕΧΕΙΑ",
+    CHOOSE_BATTLE_SHIP_TITLE: "ΕΠΙΛΟΓΗ ΠΛΟΙΟΥ ΜΑΧΗΣ",
+    CHOOSE_BATTLE_SHIP_SUB: "Διάλεξε ποιο πλοίο θα πολεμήσει μόνο του:",
+    CHOOSE_BATTLE_SHIP_HINT: "W/S: ΕΠΙΛΟΓΗ  ·  ENTER: ΜΑΧΗ  ·  ESC: ΝΑΥΑΡΧΙΔΑ",
+    BTN_FIGHT_SHIP: "ΜΑΧΗ",
+    FLAGSHIP_TAG: "ΝΑΥΑΡΧΙΔΑ",
+    GUNS_SHORT: "ΠΥΡ",
+    SPD_SHORT: "ΤΑΧ",
     LOG_AT_WAR_WITH: "Σε πόλεμο με:",
     LOG_AT_WAR_NONE: "Κανέναν",
     LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
@@ -2464,6 +2471,13 @@ const STRINGS = {
     LOG_TAB_NEWS: "NEWS",
     NEWS_TITLE: "NEWS FROM THE SEA",
     NEWS_CONTINUE: "ENTER: CONTINUE",
+    CHOOSE_BATTLE_SHIP_TITLE: "CHOOSE BATTLE SHIP",
+    CHOOSE_BATTLE_SHIP_SUB: "Pick which ship will fight alone:",
+    CHOOSE_BATTLE_SHIP_HINT: "W/S: SELECT  •  ENTER: FIGHT  •  ESC: FLAGSHIP",
+    BTN_FIGHT_SHIP: "FIGHT",
+    FLAGSHIP_TAG: "FLAGSHIP",
+    GUNS_SHORT: "GUNS",
+    SPD_SHORT: "SPD",
     LOG_AT_WAR_WITH: "At war with:",
     LOG_AT_WAR_NONE: "None",
     LOG_NO_NEWS: "No political news has reached the seas yet.",
@@ -7349,6 +7363,9 @@ function loadGame() {
     state.flagshipUid = match ? match.uid : (state.fleet.find((s) => !s.laidUpPortId) || state.fleet[0]).uid;
   }
   syncFlagshipToShip();
+  state.pendingBattleChoice = null;
+  state.battleShipUid = null;
+  state.battleShipCtx = null;
   const monthDays = Math.max(1, Number(CONFIG.DAYS_PER_MONTH) || 30);
   state.monthWagesPaid = Math.max(0, Math.round(Number(data.monthWagesPaid) || 0));
   state.nextFleetUpkeepDay = Number.isFinite(Number(data.nextFleetUpkeepDay)) && Number(data.nextFleetUpkeepDay) >= 1
@@ -8242,6 +8259,117 @@ function addDebugRandomFleetShip() {
   return ship;
 }
 
+function getBattlePlayerMaxCrew() {
+  if (state && state.battle && state.battleShipCtx) {
+    return Math.max(1, Number(state.battleShipCtx.shipMaxCrew) || getPlayerMaxCrew());
+  }
+  return getPlayerMaxCrew();
+}
+
+function openBattleShipSelectModal(mode, payload) {
+  const active = getActiveFleet();
+  const fs = getFlagship();
+  let defIdx = 0;
+  if (fs) {
+    const fi = active.findIndex((s) => s && s.uid === fs.uid);
+    if (fi >= 0) defIdx = fi;
+  }
+  const captureBg = state.screen === "MAP";
+  state.pendingBattleChoice = {
+    mode,
+    aiShip: payload && payload.aiShip ? payload.aiShip : null,
+    portId: payload && payload.portId ? payload.portId : null,
+    selectedIndex: defIdx
+  };
+  state.screen = "BATTLE_SHIP_SELECT";
+  if (captureBg && typeof captureModalBackgroundFromScreen === "function") {
+    captureModalBackgroundFromScreen();
+  }
+  clearHeldKeys();
+  playBeep(523, 0.06, 659);
+  return true;
+}
+
+function confirmBattleShipChoice(useFlagship = false) {
+  const pending = state.pendingBattleChoice;
+  if (!pending) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return false;
+  }
+  const active = getActiveFleet();
+  const fs = getFlagship();
+  const chosen = useFlagship
+    ? (fs || active[0])
+    : (active[Math.max(0, Math.min(active.length - 1, pending.selectedIndex || 0))] || fs || active[0]);
+  const uid = chosen ? chosen.uid : null;
+  state.pendingBattleChoice = null;
+  if (pending.mode === "ASSAULT") {
+    const port = resolvePortById(pending.portId);
+    if (!port) {
+      state.screen = "MAP";
+      clearHeldKeys();
+      return false;
+    }
+    return startAssaultBombardment(port, uid);
+  }
+  return startSeaBattle(pending.aiShip, uid);
+}
+
+function prepareBattleShipForCombat(chosenShipUid) {
+  const active = getActiveFleet();
+  const fs = getFlagship();
+  const chosen = (chosenShipUid && active.find((s) => s && s.uid === chosenShipUid)) || fs || active[0] || null;
+  const shipType = (chosen && chosen.type) || state.ship.type;
+  const spec = SHIP_TYPES[shipType] || SHIP_TYPES.brigantine;
+  const maxHull = chosen ? chosen.maxHull : getPlayerShipMaxHull(spec);
+  const hull = chosen ? Math.max(1, Math.min(maxHull, Math.round(Number(chosen.hull) || maxHull))) : state.ship.hull;
+  const shipMaxCrew = Math.max(1, Number(spec.maxCrew) || 30);
+  const totalCrewBefore = Math.max(0, Math.round(Number(state.crew) || 0));
+  const battleCrew = Math.min(totalCrewBefore, shipMaxCrew);
+  const otherCrew = Math.max(0, totalCrewBefore - battleCrew);
+  state.battleShipUid = chosen ? chosen.uid : null;
+  state.battleShipCtx = {
+    shipUid: chosen ? chosen.uid : null,
+    shipType,
+    shipName: chosen ? chosen.name : getShipTypeName(shipType),
+    battleCrewStart: battleCrew,
+    otherCrew,
+    shipMaxCrew,
+    totalCrewBefore
+  };
+  state.ship.type = shipType;
+  state.ship.maxHull = maxHull;
+  state.ship.hull = hull;
+  state.crew = battleCrew;
+  return chosen;
+}
+
+function syncBattleShipToFleet() {
+  if (!state || !state.ship) return;
+  const uid = state.battleShipUid || (state.battleShipCtx && state.battleShipCtx.shipUid);
+  if (uid && Array.isArray(state.fleet)) {
+    const entry = state.fleet.find((s) => s && s.uid === uid);
+    if (entry) {
+      entry.hull = Math.max(0, Math.min(entry.maxHull, Math.round(Number(state.ship.hull) || 0)));
+      return;
+    }
+  }
+  syncShipToFlagship();
+}
+
+function finalizeBattleShipReturn() {
+  syncBattleShipToFleet();
+  const ctx = state.battleShipCtx;
+  if (ctx) {
+    const battleCrewNow = Math.max(0, Math.round(Number(state.crew) || 0));
+    state.crew = Math.min(getPlayerMaxCrew(), (ctx.otherCrew || 0) + battleCrewNow);
+  }
+  state.battleShipUid = null;
+  state.battleShipCtx = null;
+  syncFlagshipToShip();
+}
+
 // Called whenever a game day passes: birthdays and old-age decline.
 function updateCaptainDaily() {
   const captain = state.captain;
@@ -8744,6 +8872,9 @@ const state = {
   encounterShip: null,
   encounterBtnIndex: 0,
   encounterNoticeKey: "",
+  pendingBattleChoice: null,
+  battleShipUid: null,
+  battleShipCtx: null,
   tollRefusals: Object.create(null), // saved: factionId -> array of refusal days within 1 year
   lastTollLog: null,                 // saved: { kind, placeEl, placeEn, owner, gold, paid, day }
   soundHuntUntilDay: 0,              // saved: day until Sound Toll hunters pursue player
@@ -14725,13 +14856,18 @@ function fireFortBombardmentVolley(b) {
   return true;
 }
 
-function startAssaultBombardment(port) {
+function startAssaultBombardment(port, chosenShipUid = null) {
   const p = resolvePortById(port);
   if (!p) return false;
   if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
     surrenderAtSea();
     return false;
   }
+  const active = getActiveFleet();
+  if (!chosenShipUid && active.length >= 2) {
+    return openBattleShipSelectModal("ASSAULT", { portId: p.id });
+  }
+  prepareBattleShipForCombat(chosenShipUid);
   const portFac = getPortFaction(p);
   const def = getPortDefenceInfo(p);
   const fortCulture = getFortCultureForPort(p, portFac);
@@ -14816,7 +14952,7 @@ function startAssaultBombardment(port) {
   return true;
 }
 
-function startSeaBattle(aiShip) {
+function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
   if (getRiverAt(state.ship.x, state.ship.y)) {
     state.hudNoticeText = t("RIVER_NO_BATTLE");
     state.hudNoticeUntil = performance.now() + 3000;
@@ -14828,6 +14964,12 @@ function startSeaBattle(aiShip) {
     surrenderAtSea();
     return;
   }
+  const active = getActiveFleet();
+  if (!chosenShipUid && !(opts && opts.skipShipSelect) && active.length >= 2) {
+    openBattleShipSelectModal("SEA", { aiShip: target });
+    return;
+  }
+  prepareBattleShipForCombat(chosenShipUid);
   const eSpec = SHIPS[target.type] || SHIPS.nave;
 
   const ownDelta = applyAttackRelations(target);
@@ -14915,6 +15057,9 @@ function cycleDebugTestBattle() {
   const pSpec = SHIPS[pair.pType] || SHIPS.galley;
   const eSpec = SHIPS[pair.eType] || SHIPS.galleon_small;
   state.nation = pair.pNation;
+  state.battleShipUid = null;
+  state.battleShipCtx = null;
+  state.pendingBattleChoice = null;
   state.ship.type = pair.pType;
   state.ship.maxHull = getPlayerShipMaxHull(pSpec);
   state.ship.hull = state.ship.maxHull;
@@ -15136,6 +15281,7 @@ function surrenderAtSea() {
     const rIdx = state.aiShips.indexOf(ref);
     if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
   }
+  if (state.battleShipCtx) finalizeBattleShipReturn();
   loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
   state.battle = null;
   state.encounterShip = null;
@@ -15168,11 +15314,14 @@ function resolveSeaBattle(outcome) {
       cargoGood: "wine",
       cargoDelta: 0,
       crewDelta: 0,
+      fightingHull: Math.max(0, Math.round(state.ship.hull)),
+      fightingMaxHull: Math.max(1, Math.round(state.ship.maxHull)),
       garrisonLeft: f.garrison,
       garrisonLost: f.garrisonLost || 0,
       fortSilenced: outcome === "WIN"
     };
     if (outcome === "WIN") {
+      finalizeBattleShipReturn();
       if (state.assault) {
         state.assault.phase = "LANDING";
         state.assault.fortHull = 0;
@@ -15182,16 +15331,18 @@ function resolveSeaBattle(outcome) {
       playArcadeSound("portArrive");
     } else if (outcome === "LOSE") {
       const lost = loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
-      const oldCrew = state.crew;
-      state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
+      const oldBattleCrew = state.crew;
+      state.crew = Math.min(oldBattleCrew, Math.max(1, Math.round(oldBattleCrew * 0.7)));
       state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
-      syncShipToFlagship();
+      summary.fightingHull = Math.max(0, Math.round(state.ship.hull));
+      summary.crewDelta = state.crew - oldBattleCrew;
+      finalizeBattleShipReturn();
       summary.goldDelta = -lost.lostGold;
       summary.cargoDelta = -lost.totalLostCargo;
-      summary.crewDelta = state.crew - oldCrew;
       state.assault = null;
       playArcadeSound("warning");
     } else {
+      finalizeBattleShipReturn();
       state.assault = null;
       playBeep(440, 0.06, 330);
     }
@@ -15212,10 +15363,13 @@ function resolveSeaBattle(outcome) {
     goldDelta: 0,
     cargoGood: (ref && ref.cargoGood) || "wine",
     cargoDelta: 0,
-    crewDelta: 0
+    crewDelta: 0,
+    fightingHull: Math.max(0, Math.round(state.ship.hull)),
+    fightingMaxHull: Math.max(1, Math.round(state.ship.maxHull))
   };
 
   if (outcome === "WIN") {
+    finalizeBattleShipReturn();
     const lootGold = Math.max(18, Math.round(((ref && ref.gold) || 60) * CONFIG.BATTLE_LOOT_GOLD * getRansomLootMultiplier()));
     const freeSpace = getFreeCargoSpace();
     const rawCargo = Math.max(2, Math.round(((ref && ref.cargoQty) || 10) * CONFIG.BATTLE_LOOT_CARGO));
@@ -15330,11 +15484,12 @@ function resolveSeaBattle(outcome) {
     const oldCrew = state.crew;
     state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
     state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
-    syncShipToFlagship();
+    summary.fightingHull = Math.max(0, Math.round(state.ship.hull));
+    summary.crewDelta = state.crew - oldCrew;
+    finalizeBattleShipReturn();
 
     summary.goldDelta = -lost.lostGold;
     summary.cargoDelta = -lost.totalLostCargo;
-    summary.crewDelta = state.crew - oldCrew;
 
     if (ref && ref.escortAmbush) {
       const rIdx = state.aiShips.indexOf(ref);
@@ -15348,6 +15503,7 @@ function resolveSeaBattle(outcome) {
     playArcadeSound("warning");
   } else {
     // ESCAPE: nothing gained or lost
+    finalizeBattleShipReturn();
     if (ref && ref.escortAmbush) {
       const rIdx = state.aiShips.indexOf(ref);
       if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
@@ -19936,6 +20092,9 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.monthWagesPaid = 0;
   state.nextFleetUpkeepDay = 1 + (Number(CONFIG.DAYS_PER_MONTH) || 30);
   state.lastUpkeepLog = null;
+  state.pendingBattleChoice = null;
+  state.battleShipUid = null;
+  state.battleShipCtx = null;
   if (typeof resetEscortTrail === "function") resetEscortTrail();
   state.ship.x = startX;
   state.ship.y = startY;
@@ -21839,6 +21998,10 @@ window.addEventListener("keydown", (e) => {
       activateEncounterButton(1); // Sail away
       return;
     }
+    if (state.screen === "BATTLE_SHIP_SELECT") {
+      confirmBattleShipChoice(true); // ESC = flagship
+      return;
+    }
     if (state.screen === "TAVERN") {
       state.screen = "PORT";
       state.tavernMsgKey = "";
@@ -22118,9 +22281,27 @@ window.addEventListener("keydown", (e) => {
       playBeep(480, 0.04);
     } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
       state.encounterBtnIndex = (state.encounterBtnIndex + 1) % count;
-      playBeep(480, 0.04);
+      playBeep(380, 0.04);
     } else if (isEnter || code === "Space") {
       activateEncounterButton(state.encounterBtnIndex);
+    }
+    return;
+  }
+
+  if (state.screen === "BATTLE_SHIP_SELECT") {
+    const active = getActiveFleet();
+    const count = Math.max(1, active.length);
+    const pending = state.pendingBattleChoice;
+    if (pending) {
+      if (code === "ArrowUp" || code === "KeyW") {
+        pending.selectedIndex = ((pending.selectedIndex || 0) + count - 1) % count;
+        playBeep(480, 0.04);
+      } else if (code === "ArrowDown" || code === "KeyS") {
+        pending.selectedIndex = ((pending.selectedIndex || 0) + 1) % count;
+        playBeep(380, 0.04);
+      } else if (isEnter || code === "Space") {
+        confirmBattleShipChoice(false);
+      }
     }
     return;
   }
@@ -22952,7 +23133,7 @@ function updateBattleSimulation(dt) {
             }
           } else if (!cb.fromPlayer) {
             state.ship.hull = Math.max(0, state.ship.hull - cb.hullDmg);
-            syncShipToFlagship();
+            syncBattleShipToFleet();
             if (state.crew > 5 && Math.random() < CONFIG.BATTLE_CREW_HIT_PLAYER) {
               state.crew = Math.max(5, state.crew - cb.crewDmg);
             }
@@ -40462,6 +40643,18 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "BATTLE_SHIP_SELECT" && state.pendingBattleChoice) {
+    const lay = getBattleShipSelectLayout();
+    for (let i = 0; i < lay.active.length; i++) {
+      const ry = lay.listY + i * lay.rowH;
+      if (vx >= lay.listX && vx <= lay.listX + lay.listW && vy >= ry && vy <= ry + lay.rowH - 1) {
+        state.pendingBattleChoice.selectedIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "TOLL") {
     const rects = getTollBtnRects(state.tollModal);
     for (let i = 0; i < rects.length; i++) {
@@ -40680,6 +40873,23 @@ canvas.addEventListener("click", (e) => {
         activateEncounterButton(i);
         return;
       }
+    }
+    return;
+  }
+
+  if (state.screen === "BATTLE_SHIP_SELECT" && state.pendingBattleChoice) {
+    const lay = getBattleShipSelectLayout();
+    for (let i = 0; i < lay.active.length; i++) {
+      const ry = lay.listY + i * lay.rowH;
+      if (vx >= lay.listX && vx <= lay.listX + lay.listW && vy >= ry && vy <= ry + lay.rowH - 1) {
+        state.pendingBattleChoice.selectedIndex = i;
+        playBeep(480, 0.04);
+        return;
+      }
+    }
+    const b = BATTLE_SHIP_SELECT_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      confirmBattleShipChoice(false);
     }
     return;
   }
@@ -46893,6 +47103,75 @@ function drawEncounterModal() {
   }
 }
 
+const BATTLE_SHIP_SELECT_BTN_RECT = { x: 112, y: 151, w: 96, h: 16 };
+function getBattleShipSelectLayout() {
+  const active = getActiveFleet();
+  const count = active.length;
+  const rowH = count <= 4 ? 14.5 : (count <= 6 ? 12.2 : 10.6);
+  const px = 34, py = 20, pw = 252, ph = 154;
+  const listY = py + 31;
+  return { px, py, pw, ph, listX: px + 10, listY, listW: pw - 20, rowH, active };
+}
+
+function drawBattleShipSelectModal() {
+  const pending = state.pendingBattleChoice;
+  if (!pending) return;
+  const lay = getBattleShipSelectLayout();
+  const active = lay.active;
+  const fs = getFlagship();
+  const sel = Math.max(0, Math.min(active.length - 1, pending.selectedIndex || 0));
+
+  drawRoundedPanel(lay.px, lay.py, lay.pw, lay.ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  drawUiIcon("cannon", lay.px + 11, lay.py + 11.2, 0.9);
+  const titleStr = t("CHOOSE_BATTLE_SHIP_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 7.4, true);
+  drawText(ctx, titleStr, lay.px + (lay.pw - titleW) * 0.5, lay.py + 6.8, CPC.FADED_RED, null, 7.4, true);
+  drawHeadingRule(lay.px + 9, lay.py + 17.5, lay.pw - 18, CPC.SEPIA);
+
+  drawText(ctx, t("CHOOSE_BATTLE_SHIP_SUB"), lay.listX, lay.py + 21.0, CPC.INK_BROWN, null, 5.4);
+
+  for (let i = 0; i < active.length; i++) {
+    const sh = active[i];
+    const spec = SHIP_TYPES[sh.type] || SHIP_TYPES.brigantine;
+    const isSel = i === sel;
+    const isFlag = fs && sh.uid === fs.uid;
+    const ry = lay.listY + i * lay.rowH;
+    const rH = lay.rowH - 1.4;
+    if (isSel) {
+      drawRoundedPanel(lay.listX, ry, lay.listW, rH, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.9, true);
+    } else {
+      drawRoundedPanel(lay.listX, ry, lay.listW, rH, 2.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.5, false);
+    }
+    const fRow = lay.rowH >= 13 ? 5.1 : 4.5;
+    const ty = ry + (rH - fRow) * 0.5 - 0.3;
+    const namePrefix = isFlag ? "★ " : "";
+    const leftText = `${namePrefix}${sh.name} (${getShipTypeName(sh.type)})`;
+    const statsText = `${t("HULL")}:${sh.hull}/${sh.maxHull}  ${t("GUNS_SHORT")}:${sh.guns}  ${t("SPD_SHORT")}:${Math.round(spec.maxSpeed)}`;
+    const statsW = measureTextWidth(ctx, statsText, fRow);
+    const maxLeftW = Math.max(40, lay.listW - statsW - 12);
+    drawText(
+      ctx,
+      fitTextEllipsis(ctx, leftText, maxLeftW, fRow, isFlag),
+      lay.listX + 4, ty,
+      isSel ? CPC.FADED_RED : CPC.INK_BROWN,
+      null, fRow, isFlag
+    );
+    drawText(
+      ctx,
+      statsText,
+      lay.listX + lay.listW - statsW - 4, ty,
+      isSel ? CPC.INK_BROWN : CPC.SEPIA,
+      null, fRow
+    );
+  }
+
+  const hintStr = t("CHOOSE_BATTLE_SHIP_HINT");
+  const hintW = measureTextWidth(ctx, hintStr, 4.4);
+  drawText(ctx, hintStr, lay.px + (lay.pw - hintW) * 0.5, lay.py + lay.ph - 31, CPC.SEPIA, null, 4.4);
+  const b = BATTLE_SHIP_SELECT_BTN_RECT;
+  drawUiButton(b.x, b.y, b.w, b.h, t("BTN_FIGHT_SHIP"), true, 5.8);
+}
+
 const G5_BATTLE_SEA_CACHE = new Map();
 const G8C1_FORT_CACHE_VER = 9;
 
@@ -49794,13 +50073,13 @@ function getBattleHudStateKey(b) {
     const f = b.fort;
     return [
       "ASSAULT", s, hs, state.lang, state.nation, state.ship.type, state.ship.hull, state.ship.maxHull,
-      state.crew, getPlayerMaxCrew(), b.player.sailLevel, relQuant, sideWarn,
+      state.crew, getBattlePlayerMaxCrew(), b.player.sailLevel, relQuant, sideWarn,
       f.owner || "", f.portId || "", f.hull, f.maxHull, f.guns, f.maxGuns, f.garrison, f.damage || 0
     ].join("|");
   }
   return [
     s, hs, state.lang, state.nation, state.ship.type, state.ship.hull, state.ship.maxHull,
-    state.crew, getPlayerMaxCrew(), b.player.sailLevel, relQuant, sideWarn,
+    state.crew, getBattlePlayerMaxCrew(), b.player.sailLevel, relQuant, sideWarn,
     b.enemy.faction, b.enemy.type, b.enemy.famousId || "", b.enemy.hull, b.enemy.maxHull,
     b.enemy.crew, b.enemy.maxCrew || 0, b.enemy.sailLevel
   ].join("|");
@@ -49902,7 +50181,7 @@ function drawBattleHudUncached(b) {
   const bFlagH = 8 / VIEW_SCALE;
   const pShipStr = getShipTypeName(state.ship.type);
   const pHullStr = `${t("HULL")}:${state.ship.hull}/${state.ship.maxHull}`;
-  const pCrewStr = `${t("CREW")}:${state.crew}/${getPlayerMaxCrew()}`;
+  const pCrewStr = `${t("CREW")}:${state.crew}/${getBattlePlayerMaxCrew()}`;
 
   const isAssaultFort = !b.enemy && !!b.fort;
   const fortObj = b.fort;
@@ -49989,7 +50268,7 @@ function drawBattleHudUncached(b) {
   // 4b. Second top band: Ship Status Bars with mid grey-blue linen sails ink & numeric/percent value right of each bar
   const sailFracs = [0, 0.35, 0.70, 1.0];
   const pHullFrac = state.ship.maxHull > 0 ? state.ship.hull / state.ship.maxHull : 0;
-  const pCrewFrac = getPlayerMaxCrew() > 0 ? state.crew / getPlayerMaxCrew() : 0;
+  const pCrewFrac = getBattlePlayerMaxCrew() > 0 ? state.crew / getBattlePlayerMaxCrew() : 0;
   const pSailFrac = sailFracs[b.player.sailLevel] || 0;
   const reloadFrac = 1 - Math.min(1, b.player.reloadTimer / b.player.reloadDuration);
 
@@ -55813,7 +56092,7 @@ function drawBattleResultModal() {
     cx2 += measureTextWidth(ctx, crPart, fs) + 3.2;
     drawUiIcon("hull", cx2 + icW * 0.5, cy2, icMult);
     cx2 += icW + 1.0;
-    drawText(ctx, `${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`, cx2, 84.4, CPC.INK_BROWN, null, fs);
+    drawText(ctx, `${t("HULL")}: ${res.fightingHull != null ? res.fightingHull : state.ship.hull}/${res.fightingMaxHull != null ? res.fightingMaxHull : state.ship.maxHull}`, cx2, 84.4, CPC.INK_BROWN, null, fs);
   } else if (res.outcome === "WIN") {
       titleKey = "FORT_SILENCED_TITLE";
       titleCol = CPC.SEPIA;
@@ -55877,7 +56156,7 @@ function drawBattleResultModal() {
     cx2 += measureTextWidth(ctx, crPart, fs) + 3.2;
     drawUiIcon("hull", cx2 + icW * 0.5, cy2, icMult);
     cx2 += icW + 1.0;
-    const hlPart = `${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
+    const hlPart = `${t("HULL")}: ${res.fightingHull != null ? res.fightingHull : state.ship.hull}/${res.fightingMaxHull != null ? res.fightingMaxHull : state.ship.maxHull}`;
     drawText(ctx, hlPart, cx2, 84.4, CPC.INK_BROWN, null, fs);
     cx2 += measureTextWidth(ctx, hlPart, fs) + 3.2;
     drawUiIcon(todIcon, cx2 + icW * 0.5, cy2, icMult);
@@ -55904,7 +56183,7 @@ function drawBattleResultModal() {
     cx2 += measureTextWidth(ctx, crPart, fs) + 3.2;
     drawUiIcon("hull", cx2 + icW * 0.5, cy2, icMult);
     cx2 += icW + 1.0;
-    const hlPart = `${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}`;
+    const hlPart = `${t("HULL")}: ${res.fightingHull != null ? res.fightingHull : state.ship.hull}/${res.fightingMaxHull != null ? res.fightingMaxHull : state.ship.maxHull}`;
     drawText(ctx, hlPart, cx2, 84.4, CPC.FADED_RED, null, fs);
     cx2 += measureTextWidth(ctx, hlPart, fs) + 3.2;
     drawUiIcon(todIcon, cx2 + icW * 0.5, cy2, icMult);
@@ -61838,7 +62117,8 @@ function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "GOVERNOR" ||
     state.screen === "MENU" ||
-    state.screen === "ENCOUNTER" || state.screen === "BATTLE_RESULT" ||
+    state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
+    state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
     state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING" ||
@@ -62481,6 +62761,8 @@ function drawModalContent() {
     drawGovernorScreen();
   } else if (state.screen === "ENCOUNTER") {
     drawEncounterModal();
+  } else if (state.screen === "BATTLE_SHIP_SELECT") {
+    drawBattleShipSelectModal();
   } else if (state.screen === "BATTLE_RESULT") {
     drawBattleResultModal();
   } else if (state.screen === "LOG") {

@@ -66672,10 +66672,7 @@ function openSneakDoorModal(sc, port, role) {
       if (handled) {
         const ok = state.hudNoticeKey === "MISSION_COMPLETE_NOTICE";
         missionRes = { ok, title: mTitle, msg: state.hudNoticeText || "" };
-        if (ok && mGold > 0) {
-          addGoldFloat(mGold, 120, 48);
-          if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
-        }
+        if (ok && mGold > 0 && typeof hudCacheKey !== "undefined") hudCacheKey = "";
       } else {
         missionRes = { ok: false, title: mTitle, msg: t("MISSION_ESCORT_WAIT") };
       }
@@ -67262,7 +67259,9 @@ function drawSneakGovernorModal(sc, modal) {
 
   drawUiIcon("coin", colX + 3, py + 26.5, 0.78);
   const relStr = (rel > 0 ? "+" : "") + String(rel);
-  const statStr = `${t("GOLD")} ${state.gold}   ${t("GOV_STANDING").replace("{rel}", relStr).replace("{tier}", "")}`;
+  const tierKey = rel >= 20 ? "GOV_TIER_FRIENDLY"
+    : (rel >= -5 ? "GOV_TIER_NEUTRAL" : (rel > -20 ? "GOV_TIER_COLD" : "GOV_TIER_HOSTILE"));
+  const statStr = `${t("GOLD")} ${state.gold}   ${t("GOV_STANDING").replace("{rel}", relStr).replace("{tier}", t(tierKey))}`;
   drawText(ctx, fitTextEllipsis(ctx, statStr, colW - 8, fSmall), colX + 7.2, py + 23.8, rel < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fSmall);
   drawHeadingRule(colX + 2, py + 32.5, colW - 4, CPC.SEPIA);
 

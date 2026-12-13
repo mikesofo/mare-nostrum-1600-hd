@@ -1046,7 +1046,14 @@ const CONFIG = {
   ASSAULT_MIN_GUNS: 6,
   FORT_RELOAD: 3.0,
   FORT_RANGE: 155,
-  FORT_GARRISON_LOSS_PER_HIT: 1
+  FORT_GARRISON_LOSS_PER_HIT: 1,
+  ASSAULT_CREW_POWER: 1.0,
+  ASSAULT_WIN_LOSS_MIN: 0.05,
+  ASSAULT_WIN_LOSS_MAX: 0.12,
+  ASSAULT_DUEL_WIN_LOSS_MIN: 0.10,
+  ASSAULT_DUEL_WIN_LOSS_MAX: 0.18,
+  ASSAULT_LOSE_LOSS_MIN: 0.25,
+  ASSAULT_LOSE_LOSS_MAX: 0.40
 };
 
 // === SECTION: STRINGS ===
@@ -1653,6 +1660,18 @@ const STRINGS = {
     ASSAULT_ERR_GUNS: "Χρειάζεσαι τουλάχιστον {guns} κανόνια ενάντια σε φρούριο!",
     ASSAULT_ERR_LANDING_CREW: "Χρειάζεσαι τουλάχιστον {guns} κανόνια (ή πλήρωμα ≥ μισή φρουρά).",
     ASSAULT_LANDING_TITLE: "ΑΠΟΒΑΣΗ ΣΤΗΝ ΑΚΤΗ",
+    ASSAULT_LANDING_GARRISON: "Απομένουσα φρουρά: {left} άνδρες",
+    ASSAULT_LANDING_CREW: "Το πλήρωμά σου: {crew} άνδρες",
+    ASSAULT_ODDS_LABEL: "Εκτίμηση: {odds}",
+    ASSAULT_ODDS_FAV: "ΕΥΝΟΪΚΕΣ",
+    ASSAULT_ODDS_EVEN: "ΙΣΕΣ",
+    ASSAULT_ODDS_UNFAV: "ΔΥΣΜΕΝΕΙΣ",
+    ASSAULT_BTN_LAND: "ΑΠΟΒΑΣΗ",
+    ASSAULT_BTN_RETREAT: "ΥΠΟΧΩΡΗΣΗ",
+    ASSAULT_LOST_NOTICE: "Αποτυχία απόβασης ({port}): -{loss} πλήρωμα, υποχώρηση στο πλοίο.",
+    ASSAULT_DUEL_LOST_NOTICE: "Ήττα στη μονομαχία ({port}): -{loss} πλήρωμα, υποχώρηση στο πλοίο.",
+    DUEL_COMMANDER_TITLE: "ΜΟΝΟΜΑΧΙΑ ΣΤΟ ΤΕΙΧΟΣ",
+    DUEL_COMMANDER: "ΔΙΟΙΚΗΤΗΣ ΤΗΣ ΠΟΛΗΣ",
     ASSAULT_LANDING_7F2: "Η απόβαση έρχεται στο 7F-2.",
     ASSAULT_LANDING_CLOSE: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
     FORTRESS_HUD: "ΦΡΟΥΡΙΟ",
@@ -2390,6 +2409,18 @@ const STRINGS = {
     ASSAULT_ERR_GUNS: "Need at least {guns} cannons to assault a fortress!",
     ASSAULT_ERR_LANDING_CREW: "Need at least {guns} cannons (or crew >= half the garrison).",
     ASSAULT_LANDING_TITLE: "SHORE LANDING",
+    ASSAULT_LANDING_GARRISON: "Remaining garrison: {left} men",
+    ASSAULT_LANDING_CREW: "Your crew: {crew} men",
+    ASSAULT_ODDS_LABEL: "Odds: {odds}",
+    ASSAULT_ODDS_FAV: "FAVOURABLE",
+    ASSAULT_ODDS_EVEN: "EVEN",
+    ASSAULT_ODDS_UNFAV: "UNFAVOURABLE",
+    ASSAULT_BTN_LAND: "LAND",
+    ASSAULT_BTN_RETREAT: "RETREAT",
+    ASSAULT_LOST_NOTICE: "Landing repulsed ({port}): -{loss} crew, fell back to ship.",
+    ASSAULT_DUEL_LOST_NOTICE: "Defeated in duel ({port}): -{loss} crew, fell back to ship.",
+    DUEL_COMMANDER_TITLE: "RAMPART DUEL",
+    DUEL_COMMANDER: "TOWN COMMANDER",
     ASSAULT_LANDING_7F2: "Landing comes in 7F-2.",
     ASSAULT_LANDING_CLOSE: "ENTER / SPACE: CONTINUE",
     FORTRESS_HUD: "FORTRESS",
@@ -12774,26 +12805,180 @@ function cancelTownAssault() {
   playBeep(440, 0.05);
 }
 
-function openAssaultLandingStub(port, titleOverride) {
-  const p = resolvePortById(port);
+function getAssaultOddsInfo(crew, garrisonLeft) {
+  const c = Math.max(0, Number(crew) || 0);
+  const g = Math.max(1, Number(garrisonLeft) || 1);
+  const power = Number(CONFIG.ASSAULT_CREW_POWER) || 1.0;
+  const ratio = (c * power) / g;
+  if (ratio >= 1.25) return { key: "ASSAULT_ODDS_FAV", ratio, tier: "FAV" };
+  if (ratio <= 0.8) return { key: "ASSAULT_ODDS_UNFAV", ratio, tier: "UNFAV" };
+  return { key: "ASSAULT_ODDS_EVEN", ratio, tier: "EVEN" };
+}
+
+function openAssaultLandingModal(port) {
+  const p = resolvePortById(port || (state.assault && state.assault.portId));
   if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {
     captureModalBackgroundFromScreen();
+  } else if (typeof modalBgKey !== "undefined") {
+    modalBgKey = "";
   }
-  state.assaultLandingStub = {
-    portId: p ? p.id : (state.assault ? state.assault.portId : ""),
-    title: titleOverride || t("ASSAULT_LANDING_TITLE")
-  };
-  state.assault = null;
+  if (!state.assault && p) {
+    const def = getPortDefenceInfo(p);
+    const portFac = getPortFaction(p);
+    state.assault = {
+      portId: p.id,
+      garrison: def.garrison,
+      initialGarrison: def.garrison,
+      fortHull: 0,
+      maxFortHull: 0,
+      fortGuns: 0,
+      hasFortress: def.hasFortress,
+      isVillage: def.isVillage,
+      ownerFaction: portFac,
+      piracy: false,
+      phase: "LANDING",
+      startDay: Math.max(1, Math.floor(Number(state.day) || 1))
+    };
+  } else if (state.assault) {
+    state.assault.phase = "LANDING";
+  }
+  state.assaultLandingStub = null;
+  state.assaultBtnIndex = 0;
   state.screen = "ASSAULT_LANDING";
   clearHeldKeys();
 }
 
-function closeAssaultLandingStub() {
+function retreatFromAssaultLanding() {
   state.assaultLandingStub = null;
   state.assault = null;
   state.screen = "MAP";
   clearHeldKeys();
-  playBeep(523, 0.05, 659);
+  playBeep(440, 0.05);
+}
+
+function finishAssaultLandingWin(crewLoss, duelWon) {
+  const a = state.assault;
+  if (!a) {
+    state.screen = "MAP";
+    return;
+  }
+  a.phase = "RESULT";
+  a.crewLost = Math.max(0, Math.round(Number(crewLoss) || 0));
+  a.duelWon = Boolean(duelWon);
+  if (typeof openAssaultResultModal === "function") {
+    openAssaultResultModal();
+  } else {
+    state.assault = null;
+    state.screen = "MAP";
+    clearHeldKeys();
+  }
+}
+
+function finishAssaultLandingLoss(crewLoss, noticeKey) {
+  const a = state.assault;
+  const portName = a ? getPortDisplayNameById(a.portId, false) : "";
+  state.assault = null;
+  state.assaultLandingStub = null;
+  state.screen = "MAP";
+  state.hudNoticeKey = "";
+  state.hudNoticeText = t(noticeKey || "ASSAULT_LOST_NOTICE")
+    .replace("{port}", portName)
+    .replace("{loss}", String(Math.max(0, Math.round(Number(crewLoss) || 0))));
+  state.hudNoticeUntil = performance.now() + 4200;
+  clearHeldKeys();
+  playArcadeSound("warning");
+}
+
+function resolveCommanderDuel(won) {
+  const a = state.assault;
+  if (!a) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return;
+  }
+  const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
+  const garrisonLeft = Math.max(1, Math.floor(Number(a.garrison) || 1));
+  if (won) {
+    const minL = Number(CONFIG.ASSAULT_DUEL_WIN_LOSS_MIN) || 0.10;
+    const maxL = Number(CONFIG.ASSAULT_DUEL_WIN_LOSS_MAX) || 0.18;
+    const frac = minL + Math.random() * Math.max(0, maxL - minL);
+    const crewLoss = Math.min(Math.max(0, crew - 1), Math.max(1, Math.round(crew * frac)));
+    state.crew = Math.max(1, crew - crewLoss);
+    recordPortGarrisonLoss(a.portId, garrisonLeft);
+    playArcadeSound("portArrive");
+    finishAssaultLandingWin(crewLoss, true);
+  } else {
+    const minL = Number(CONFIG.ASSAULT_LOSE_LOSS_MIN) || 0.25;
+    const maxL = Number(CONFIG.ASSAULT_LOSE_LOSS_MAX) || 0.40;
+    const frac = minL + Math.random() * Math.max(0, maxL - minL);
+    const crewLoss = Math.min(Math.max(0, crew - 1), Math.max(1, Math.round(crew * frac)));
+    state.crew = Math.max(1, crew - crewLoss);
+    const garLoss = Math.max(1, Math.round(garrisonLeft * (0.25 + Math.random() * 0.15)));
+    recordPortGarrisonLoss(a.portId, garLoss);
+    finishAssaultLandingLoss(crewLoss, "ASSAULT_DUEL_LOST_NOTICE");
+  }
+}
+
+function launchAssaultLanding() {
+  const a = state.assault;
+  if (!a) {
+    retreatFromAssaultLanding();
+    return false;
+  }
+  const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
+  const garrisonLeft = Math.max(1, Math.floor(Number(a.garrison) || 1));
+  const power = Number(CONFIG.ASSAULT_CREW_POWER) || 1.0;
+  const randFactor = Number.isFinite(Number(a._forceRand))
+    ? Number(a._forceRand)
+    : (0.85 + Math.random() * 0.30);
+  const r = ((crew * power) / garrisonLeft) * randFactor;
+
+  if (r >= 1.25) {
+    const minL = Number(CONFIG.ASSAULT_WIN_LOSS_MIN) || 0.05;
+    const maxL = Number(CONFIG.ASSAULT_WIN_LOSS_MAX) || 0.12;
+    const frac = minL + Math.random() * Math.max(0, maxL - minL);
+    const crewLoss = Math.min(Math.max(0, crew - 1), Math.max(1, Math.round(crew * frac)));
+    state.crew = Math.max(1, crew - crewLoss);
+    recordPortGarrisonLoss(a.portId, garrisonLeft);
+    playArcadeSound("portArrive");
+    finishAssaultLandingWin(crewLoss, false);
+    return true;
+  }
+
+  if (r <= 0.8) {
+    const minL = Number(CONFIG.ASSAULT_LOSE_LOSS_MIN) || 0.25;
+    const maxL = Number(CONFIG.ASSAULT_LOSE_LOSS_MAX) || 0.40;
+    const frac = minL + Math.random() * Math.max(0, maxL - minL);
+    const crewLoss = Math.min(Math.max(0, crew - 1), Math.max(1, Math.round(crew * frac)));
+    state.crew = Math.max(1, crew - crewLoss);
+    const garLoss = Math.max(1, Math.round(garrisonLeft * (0.25 + Math.random() * 0.20)));
+    recordPortGarrisonLoss(a.portId, garLoss);
+    finishAssaultLandingLoss(crewLoss, "ASSAULT_LOST_NOTICE");
+    return false;
+  }
+
+  // Close odds (0.8 < r < 1.25): commander duel
+  a.phase = "DUEL";
+  const p = resolvePortById(a.portId);
+  const ownerFac = a.ownerFaction || (p ? getPortFaction(p) : "ottoman");
+  const cmdName = typeof getGovernorTitleText === "function" ? getGovernorTitleText(ownerFac, 0) : "";
+  startDuel({
+    isCommander: true,
+    portId: a.portId,
+    faction: ownerFac,
+    crew: garrisonLeft,
+    name: cmdName,
+    portraitRole: "governor"
+  });
+  return true;
+}
+
+function openAssaultLandingStub(port) {
+  return openAssaultLandingModal(port);
+}
+
+function closeAssaultLandingStub() {
+  return retreatFromAssaultLanding();
 }
 
 function confirmTownAssault() {
@@ -12824,13 +13009,13 @@ function confirmTownAssault() {
     startDay: Math.max(1, Math.floor(Number(state.day) || 1))
   };
   if (skipBombard) {
-    openAssaultLandingStub(p);
+    openAssaultLandingModal(p);
     return true;
   }
   if (typeof startAssaultBombardment === "function") {
     return startAssaultBombardment(p);
   }
-  openAssaultLandingStub(p);
+  openAssaultLandingModal(p);
   return true;
 }
 
@@ -13630,7 +13815,7 @@ function closeBattleResultModal() {
   const res = state.battleResult;
   state.battleResult = null;
   if (res && res.fortSilenced) {
-    openAssaultLandingStub(res.portId);
+    openAssaultLandingModal(res.portId);
     playBeep(523, 0.05, 659);
     return;
   }
@@ -13749,16 +13934,22 @@ function startDuel(enemyRef) {
   }
 
   const enemySpeed = CONFIG.DUEL_FENCE_SPEED_BASE + CONFIG.DUEL_ENEMY_SKILL * CONFIG.DUEL_FENCE_SPEED_PER_POINT;
+  const isCommander = Boolean(!practice && enemyRef && enemyRef.isCommander);
+  const cmdPort = isCommander && enemyRef.portId ? resolvePortById(enemyRef.portId) : null;
 
   state.duel = {
     practice,
+    isCommander,
+    assaultPortId: isCommander ? enemyRef.portId : null,
+    enemyLabel: isCommander && enemyRef.name ? enemyRef.name : null,
     enemyRef: enemyRef || null,
     enemyFaction,
     enemyFamousId,
     enemyShipType,
     enemyShipId: enemyRef && enemyRef.id ? enemyRef.id : 1,
     enemyIsMerchant: !!(enemyRef && enemyRef.isMerchant),
-    stage: "deck",
+    stage: isCommander ? "wall" : "deck",
+    stagePort: cmdPort || null,
     stageCulture: null,
     debugLabel: "",
     phase: "FIGHT",
@@ -13792,6 +13983,11 @@ function startDuel(enemyRef) {
   state.duel.enemy.shipId = state.duel.enemyShipId;
   state.duel.enemy.shipType = enemyShipType;
   state.duel.enemy.isMerchant = state.duel.enemyIsMerchant;
+  state.duel.enemy.isCommander = isCommander;
+  state.duel.enemy.portId = isCommander ? enemyRef.portId : null;
+  if (isCommander) {
+    state.duel.enemy.portraitSeed = enemyRef.portId ? ("gov|" + enemyRef.portId) : ("gov|" + enemyFaction);
+  }
   state.duel.rng = makeDuelRng((Math.random() * 0xffffffff) >>> 0);
   const skillCfg = CONFIG.DUEL_AI_SKILL || { merchant: 0.7, normal: 1.0, famous: 1.25 };
   state.duel.enemy.aiSkill = state.duel.enemyIsMerchant
@@ -14238,7 +14434,12 @@ function finishDuel(winner, reason) {
   // A real boarding duel hands the outcome to the existing battle resolution:
   // loot, loss shares, deeds, enemy respawn and the hull cap all stay in one place.
   const won = winner === "PLAYER";
+  const wasCommander = Boolean(duel.isCommander);
   state.duel = null;
+  if (wasCommander) {
+    resolveCommanderDuel(won);
+    return;
+  }
   if (!state.battle) {
     state.screen = "MAP";
     clearHeldKeys();
@@ -14815,6 +15016,13 @@ function resolveDuelPortraitRecipe(fencer, isPlayer, baseCostume) {
       role: "player", gender, culture: cult, subNation: natId, specId, ageYears: ageY, seed, expr: 0
     });
   }
+  if (!isPlayer && fencer && fencer.isCommander) {
+    const cmdPort = fencer.portId ? resolvePortById(fencer.portId) : null;
+    const cmdFac = (fencer && fencer.faction) || "ottoman";
+    const cmdCult = resolveG7Culture(cmdFac, cmdPort);
+    const cmdSeed = cmdPort ? ("gov|" + cmdPort.id) : ("gov|" + cmdFac);
+    return buildG7PortraitRecipe({ role: "governor", culture: cmdCult, subNation: cmdFac, seed: cmdSeed, expr: 0 });
+  }
   const fac = (fencer && fencer.faction) || "corsairs";
   const cult = (baseCostume && baseCostume.culture) || resolveG7Culture(fac, null);
   const role = (fencer && fencer.isMerchant) ? "merchant" : (fac === "corsairs" ? "pirate_chief" : "captain");
@@ -14834,7 +15042,9 @@ function getDuelFencerCostume(fencer, isPlayer) {
   const specKey = isPlayer ? ((state.captain && state.captain.specialty) || "navigator") : "";
   const ageKey = isPlayer ? Math.floor(((state.captain && state.captain.age) || 25) / 14) : 0;
   const gKey = (fencer && fencer.gender) || "m";
-  const seedKey = (fencer && fencer.portraitSeed !== undefined) ? fencer.portraitSeed : (fencer && fencer.shipId ? `${fencer.shipId}:${fencer.shipType || ""}` : "");
+  const seedKey = (fencer && fencer.portraitSeed !== undefined)
+    ? fencer.portraitSeed
+    : (fencer && fencer.isCommander ? `cmd|${fencer.portId || ""}` : (fencer && fencer.shipId ? `${fencer.shipId}:${fencer.shipType || ""}` : ""));
   const key = `${fencer && fencer.faction ? fencer.faction : ""}|${isPlayer ? "P" : "E"}|${fencer && fencer.famousId ? fencer.famousId : ""}|${natKey}|${specKey}|${ageKey}|${gKey}|${seedKey}`;
   if (fencer && fencer.costumeCache && fencer.costumeCache.key === key) {
     return fencer.costumeCache.costume;
@@ -20146,7 +20356,14 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "ASSAULT_LANDING") {
-    if (isEnter || code === "Space") closeAssaultLandingStub();
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW" ||
+        code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.assaultBtnIndex = ((state.assaultBtnIndex || 0) + 1) % 2;
+      playBeep(520, 0.04);
+    } else if (isEnter || code === "Space") {
+      if ((state.assaultBtnIndex || 0) === 0) launchAssaultLanding();
+      else retreatFromAssaultLanding();
+    }
     return;
   }
 
@@ -38256,6 +38473,10 @@ const ASSAULT_CONFIRM_BTN_RECTS = [
   { x: 74,  y: 138, w: 78, h: 16 },
   { x: 168, y: 138, w: 78, h: 16 }
 ];
+const ASSAULT_LANDING_BTN_RECTS = [
+  { x: 74,  y: 122, w: 78, h: 16 },
+  { x: 168, y: 122, w: 78, h: 16 }
+];
 const ASSAULT_STUB_BTN_RECT = { x: 120, y: 114, w: 80, h: 14 };
 const TOLL_BTN_RECTS_3 = [
   { x: 49,  y: 115, w: 70, h: 16 },
@@ -38512,6 +38733,17 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "ASSAULT_LANDING") {
+    for (let i = 0; i < ASSAULT_LANDING_BTN_RECTS.length; i++) {
+      const b = ASSAULT_LANDING_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.assaultBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "MARKET") {
     const goodList = Object.keys(GOODS);
     const startY = 46;
@@ -38642,9 +38874,13 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "ASSAULT_LANDING") {
-    const b = ASSAULT_STUB_BTN_RECT;
-    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-      closeAssaultLandingStub();
+    for (let i = 0; i < ASSAULT_LANDING_BTN_RECTS.length; i++) {
+      const b = ASSAULT_LANDING_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        if (i === 0) launchAssaultLanding();
+        else retreatFromAssaultLanding();
+        return;
+      }
     }
     return;
   }
@@ -44568,27 +44804,53 @@ function drawAssaultConfirmModal() {
   }
 }
 
-function drawAssaultLandingStubModal() {
-  const st = state.assaultLandingStub;
-  if (!st) return;
-  const px = 56, py = 54, pw = 208, ph = 84;
+function drawAssaultLandingModal() {
+  const a = state.assault;
+  if (!a) return;
+  const p = resolvePortById(a.portId);
+  const ownerFac = a.ownerFaction || (p ? getPortFaction(p) : "ottoman");
+  const px = 44, py = 38, pw = 232, ph = 110;
   drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
-  const titleStr = st.title || t("ASSAULT_LANDING_TITLE");
+
+  const titleStr = t("ASSAULT_LANDING_TITLE");
+  drawUiIcon("crew", px + 11, py + 11.2, 0.9);
   const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
-  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 8.0, CPC.FADED_RED, null, 7.6, true);
-  drawHeadingRule(px + 10, py + 19.0, pw - 20, CPC.SEPIA);
-  const portName = getPortDisplayNameById(st.portId, false);
-  if (portName) {
-    const pw2 = measureTextWidth(ctx, portName, 6.0, true);
-    drawText(ctx, portName, px + (pw - pw2) * 0.5, py + 23.5, CPC.INK_BROWN, null, 6.0, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.6, true);
+  drawPeriodFlag(px + pw - 22, py + 6.5, { factionId: ownerFac, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 9, py + 18.2, pw - 18, CPC.SEPIA);
+
+  const portName = p ? getPortDisplayName(p, true) : getPortDisplayNameById(a.portId, true);
+  drawText(ctx, fitTextEllipsis(ctx, portName, pw - 24, 6.8, true), px + 12, py + 22.0, CPC.INK_BROWN, null, 6.8, true);
+
+  const ownerStr = state.lang === "el"
+    ? getFactionNomEl(ownerFac).nom
+    : getFactionNameEn(ownerFac, false);
+  const ownerLine = t("ASSAULT_OWNER_LINE").replace("{owner}", ownerStr);
+  drawText(ctx, fitTextEllipsis(ctx, ownerLine, pw - 24, 5.2), px + 12, py + 32.0, CPC.SEPIA, null, 5.2);
+
+  const garLeft = Math.max(1, Math.floor(Number(a.garrison) || 1));
+  const crew = Math.max(0, Math.floor(Number(state.crew) || 0));
+  const garLine = t("ASSAULT_LANDING_GARRISON").replace("{left}", String(garLeft));
+  drawText(ctx, fitTextEllipsis(ctx, garLine, pw - 24, 5.5), px + 12, py + 43.0, CPC.INK_BROWN, null, 5.5);
+
+  const crewLine = t("ASSAULT_LANDING_CREW").replace("{crew}", String(crew));
+  drawText(ctx, fitTextEllipsis(ctx, crewLine, pw - 24, 5.5), px + 12, py + 53.0, CPC.INK_BROWN, null, 5.5);
+
+  drawHeadingRule(px + 12, py + 64.0, pw - 24, CPC.SEPIA);
+  const odds = getAssaultOddsInfo(crew, garLeft);
+  const oddsColor = odds.tier === "FAV" ? PALETTE[84] : (odds.tier === "UNFAV" ? CPC.FADED_RED : CPC.SEPIA);
+  const oddsLine = t("ASSAULT_ODDS_LABEL").replace("{odds}", t(odds.key));
+  drawText(ctx, fitTextEllipsis(ctx, oddsLine, pw - 24, 5.9, true), px + 12, py + 69.0, oddsColor, null, 5.9, true);
+
+  const labels = [t("ASSAULT_BTN_LAND"), t("ASSAULT_BTN_RETREAT")];
+  for (let i = 0; i < ASSAULT_LANDING_BTN_RECTS.length; i++) {
+    const b = ASSAULT_LANDING_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.assaultBtnIndex === i, 5.4, 3.8);
   }
-  const msg = t("ASSAULT_LANDING_7F2");
-  const mw = measureTextWidth(ctx, msg, 5.8);
-  drawText(ctx, msg, px + (pw - mw) * 0.5, py + 36.5, CPC.INK_BROWN, null, 5.8);
-  drawUiButton(ASSAULT_STUB_BTN_RECT.x, ASSAULT_STUB_BTN_RECT.y, ASSAULT_STUB_BTN_RECT.w, ASSAULT_STUB_BTN_RECT.h, t("LOG_CLOSE"), true, 5.4);
-  const hint = t("ASSAULT_LANDING_CLOSE");
-  const hw = measureTextWidth(ctx, hint, 4.4);
-  drawText(ctx, hint, px + (pw - hw) * 0.5, py + ph - 9.2, CPC.SEPIA, null, 4.4);
+}
+
+function drawAssaultLandingStubModal() {
+  return drawAssaultLandingModal();
 }
 
 function drawEncounterModal() {
@@ -47196,11 +47458,10 @@ function drawDuelStaminaBar(rect, label, factionId, stamina, maxStamina) {
     outline: true
   });
 
-  drawText(ctx, label, rect.x + 9.5, rect.y + 1.8, isPlayerDuelSide ? CPC.INK_BROWN : CPC.FADED_RED, null, 5.1, true);
-
   const pct = `${Math.round(frac * 100)}%`;
   const rightStr = `${t("DUEL_STAMINA")} ${pct}`;
   const rightW = measureTextWidth(ctx, rightStr, 4.7);
+  drawText(ctx, fitTextEllipsis(ctx, label, Math.max(24, rect.w - 15 - rightW), 5.1, true), rect.x + 9.5, rect.y + 1.8, isPlayerDuelSide ? CPC.INK_BROWN : CPC.FADED_RED, null, 5.1, true);
   drawText(ctx, rightStr, rect.x + rect.w - 4 - rightW, rect.y + 2, CPC.SEPIA, null, 4.7);
 
   const tx = snap(rect.x + 4);
@@ -52519,10 +52780,10 @@ function drawDuelScreen() {
   ctx.restore();
 
   // Title and practice/stage label on a soft parchment ribbon
-  const title = t("DUEL_TITLE");
+  const title = duel.isCommander ? t("DUEL_COMMANDER_TITLE") : t("DUEL_TITLE");
   const titleSize = 8.2;
   const titleW = measureTextWidth(ctx, title, titleSize, true);
-  const subtitle = t(duel.practice ? "DUEL_PRACTICE" : "DUEL_BOARD");
+  const subtitle = t(duel.practice ? "DUEL_PRACTICE" : (duel.isCommander ? "DUEL_COMMANDER" : "DUEL_BOARD"));
   const subtitleSize = 5.2;
   const subtitleW = measureTextWidth(ctx, subtitle, subtitleSize, true);
   const ribbonW = Math.max(titleW, subtitleW) + 14;
@@ -52533,7 +52794,7 @@ function drawDuelScreen() {
 
   // Stamina panels
   drawDuelStaminaBar(CONFIG.DUEL_BAR_PLAYER, t("DUEL_PLAYER"), duel.player.faction, duel.player.stamina, duel.player.maxStamina);
-  drawDuelStaminaBar(CONFIG.DUEL_BAR_ENEMY, t("DUEL_ENEMY"), duel.enemy.faction, duel.enemy.stamina, duel.enemy.maxStamina);
+  drawDuelStaminaBar(CONFIG.DUEL_BAR_ENEMY, duel.enemyLabel || t("DUEL_ENEMY"), duel.enemy.faction, duel.enemy.stamina, duel.enemy.maxStamina);
 
   // #debug info pill
   if (window.location.hash === "#debug") {

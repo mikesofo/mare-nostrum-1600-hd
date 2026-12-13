@@ -1307,7 +1307,12 @@ const CONFIG = {
   SNEAK_BLOCK_DAYS: 30,
   SNEAK_TAVERN_POOL_FRAC: 0.50,
   SNEAK_TAVERN_LEADER_BONUS: 0.25,
-  SNEAK_TAVERN_COST_MULT: 1.5
+  SNEAK_TAVERN_COST_MULT: 1.5,
+  SNEAK_MARKET_MAX: 20,
+  SNEAK_SMUGGLER_BUY_MOD: 1.3,
+  SNEAK_SMUGGLER_SELL_MOD: 0.7,
+  SNEAK_SMUGGLER_MERCH_BUY_MOD: 1.15,
+  SNEAK_SMUGGLER_MERCH_SELL_MOD: 0.8
 };
 
 // === SECTION: STRINGS ===
@@ -2053,6 +2058,12 @@ const STRINGS = {
     SNEAK_TAVERN_LEADER_TAG: " (Ηγέτης: +25%)",
     SNEAK_TAVERN_NO_ROGUES: "Δεν έμειναν άλλοι αλήτες απόψε.",
     SNEAK_TAVERN_HINT: "ΑΡ./ΔΕΞ.: ΕΠΙΛΟΓΗ   ENTER: ΕΝΕΡΓΕΙΑ   ESC: ΕΞΟΔΟΣ",
+    SNEAK_SMUGGLER_TITLE: "ΛΑΘΡΕΜΠΟΡΟΣ",
+    SNEAK_SMUGGLER_LIMIT: "Όριο: {used}/{max}",
+    SNEAK_SMUGGLER_BOAT: "Βάρκα προς τον στόλο",
+    SNEAK_SMUGGLER_RATES: "Αγορά ×1.3 · Πώληση ×0.7",
+    SNEAK_SMUGGLER_MERCHANT_RATES: "Έμπορος: ×1.15 / ×0.8",
+    SNEAK_SMUGGLER_CAP_ERR: "Όριο επίσκεψης ({max} μον.) συμπληρώθηκε.",
     DIFF_TITLE: "ΕΠΙΛΟΓΗ ΔΥΣΚΟΛΙΑΣ",
     DIFF_PORT_TITLE: "ΑΛΛΑΓΗ ΔΥΣΚΟΛΙΑΣ",
     DIFF_BTN: "ΔΥΣΚΟΛΙΑ",
@@ -2945,6 +2956,12 @@ const STRINGS = {
     SNEAK_TAVERN_LEADER_TAG: " (Leader: +25%)",
     SNEAK_TAVERN_NO_ROGUES: "No dockside rogues left tonight.",
     SNEAK_TAVERN_HINT: "LEFT/RIGHT: SELECT   ENTER: ACTIVATE   ESC: LEAVE",
+    SNEAK_SMUGGLER_TITLE: "SMUGGLER",
+    SNEAK_SMUGGLER_LIMIT: "Limit: {used}/{max}",
+    SNEAK_SMUGGLER_BOAT: "Boat to fleet cargo",
+    SNEAK_SMUGGLER_RATES: "Buy ×1.3 · Sell ×0.7",
+    SNEAK_SMUGGLER_MERCHANT_RATES: "Merchant: ×1.15 / ×0.8",
+    SNEAK_SMUGGLER_CAP_ERR: "Visit limit ({max} units) reached.",
     DIFF_TITLE: "CHOOSE DIFFICULTY",
     DIFF_PORT_TITLE: "CHANGE DIFFICULTY",
     DIFF_BTN: "DIFFICULTY",
@@ -66395,6 +66412,21 @@ function openSneakDoorModal(sc, port, role) {
     };
     return;
   }
+  if (role === "smuggler") {
+    const isMerchant = Boolean(state.captain && state.captain.specialty === "merchant");
+    const maxUnits = Math.max(1, Math.floor(Number(CONFIG.SNEAK_MARKET_MAX) || 20));
+    sc.modal = {
+      kind: "door",
+      role: "smuggler",
+      row: 0,
+      action: "BUY",
+      usedUnits: 0,
+      maxUnits,
+      isMerchant,
+      msgKey: ""
+    };
+    return;
+  }
   sc.modal = { kind: "door", role };
 }
 
@@ -66446,6 +66478,123 @@ function hireSneakRogues() {
   return true;
 }
 
+const SNEAK_SMUGGLER_BACK_RECT = { x: 215, y: 164, w: 87, h: 15 };
+
+function getSneakSmugglerBuyPrice(port, goodId) {
+  const isMerch = Boolean(state.captain && state.captain.specialty === "merchant");
+  const mod = isMerch ? (Number(CONFIG.SNEAK_SMUGGLER_MERCH_BUY_MOD) || 1.15) : (Number(CONFIG.SNEAK_SMUGGLER_BUY_MOD) || 1.3);
+  return Math.max(1, Math.round(getPrice(port, goodId) * mod));
+}
+
+function getSneakSmugglerSellPrice(port, goodId) {
+  const isMerch = Boolean(state.captain && state.captain.specialty === "merchant");
+  const mod = isMerch ? (Number(CONFIG.SNEAK_SMUGGLER_MERCH_SELL_MOD) || 0.8) : (Number(CONFIG.SNEAK_SMUGGLER_SELL_MOD) || 0.7);
+  const buy = getSneakSmugglerBuyPrice(port, goodId);
+  return Math.max(1, Math.min(buy - 1, Math.floor(getPrice(port, goodId) * mod)));
+}
+
+function getSneakSmugglerRowH() {
+  return Math.min(9.8, (161 - 42) / Object.keys(GOODS).length);
+}
+
+function tradeSneakSmugglerGood(goodId, action, requestedQty = 1) {
+  const sc = state.sneak;
+  const modal = sc && sc.modal;
+  const port = sc ? resolvePortById(sc.portId) : null;
+  if (!modal || modal.role !== "smuggler" || !port || !GOODS[goodId]) return false;
+  const maxU = Math.max(1, Number(modal.maxUnits) || (Number(CONFIG.SNEAK_MARKET_MAX) || 20));
+  const rem = Math.max(0, maxU - (Number(modal.usedUnits) || 0));
+  if (rem <= 0) {
+    modal.msgKey = "SNEAK_SMUGGLER_CAP_ERR";
+    playArcadeSound("warning");
+    return false;
+  }
+  const qty = Math.min(Math.max(1, requestedQty), rem);
+  const depth = getPortMarketDepth(port);
+  const entry = getPortMarketEntry(port, goodId);
+  const rowIdx = Math.max(0, Object.keys(GOODS).indexOf(goodId));
+  const rH = getSneakSmugglerRowH();
+  const ry = 42 + rowIdx * rH;
+
+  if (action === "BUY") {
+    if (entry && entry.stock <= 0) {
+      modal.msgKey = "ERR_NO_STOCK";
+      playArcadeSound("warning");
+      return false;
+    }
+    if (getFreeCargoSpace() <= 0) {
+      modal.msgKey = "ERR_NO_SPACE";
+      playArcadeSound("warning");
+      return false;
+    }
+    const firstPrice = getSneakSmugglerBuyPrice(port, goodId);
+    if (state.gold < firstPrice) {
+      modal.msgKey = "ERR_NO_GOLD";
+      playArcadeSound("warning");
+      return false;
+    }
+    let bought = 0;
+    let totalSpent = 0;
+    for (let u = 0; u < qty; u++) {
+      if (getFreeCargoSpace() <= 0) break;
+      if (entry && entry.stock <= 0) break;
+      const price = getSneakSmugglerBuyPrice(port, goodId);
+      if (state.gold < price) break;
+      state.gold -= price;
+      totalSpent += price;
+      state.cargo[goodId] = (state.cargo[goodId] || 0) + 1;
+      if (entry) {
+        entry.stock = Math.max(0, entry.stock - 1);
+        entry.priceDelta = Math.min(0.85, entry.priceDelta + CONFIG.PRICE_STEP / depth);
+        invalidatePortGoodPrice(port.id, goodId);
+      }
+      bought++;
+    }
+    if (bought > 0) {
+      modal.usedUnits = (modal.usedUnits || 0) + bought;
+      modal.msgKey = "";
+      addGoldFloat(-totalSpent, 182, ry - 1);
+      addUiFlash(162, ry - 0.3, 46, rH - 1.1, CPC.FADED_RED, 340);
+      if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+      playArcadeSound("buy");
+      return true;
+    }
+    return false;
+  }
+
+  const held = state.cargo[goodId] || 0;
+  if (held <= 0) {
+    modal.msgKey = "ERR_NO_CARGO";
+    playArcadeSound("warning");
+    return false;
+  }
+  let sold = 0;
+  let totalEarned = 0;
+  for (let u = 0; u < qty; u++) {
+    if ((state.cargo[goodId] || 0) <= 0) break;
+    const price = getSneakSmugglerSellPrice(port, goodId);
+    state.cargo[goodId]--;
+    state.gold += price;
+    totalEarned += price;
+    if (entry) {
+      entry.stock++;
+      entry.priceDelta = Math.max(-0.45, entry.priceDelta - CONFIG.PRICE_STEP / depth);
+      invalidatePortGoodPrice(port.id, goodId);
+    }
+    sold++;
+  }
+  if (sold > 0) {
+    modal.usedUnits = (modal.usedUnits || 0) + sold;
+    modal.msgKey = "";
+    addGoldFloat(totalEarned, 234, ry - 1);
+    addUiFlash(214, ry - 0.3, 46, rH - 1.1, CPC.MUTED_GOLD, 340);
+    if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+    playArcadeSound("sell");
+    return true;
+  }
+  return false;
+}
+
 function handleSneakModalKey(e, code, isEnter) {
   const sc = state.sneak;
   if (!sc || !sc.modal) return;
@@ -66460,6 +66609,29 @@ function handleSneakModalKey(e, code, isEnter) {
     } else if (isEnter || code === "Space") {
       if ((m.btnIdx || 0) === 0) hireSneakRogues();
       else closeSneakModal();
+    }
+    return;
+  }
+  if (m.kind === "door" && m.role === "smuggler") {
+    const goodList = Object.keys(GOODS);
+    const backRow = goodList.length;
+    const totalRows = goodList.length + 1;
+    if (code === "ArrowUp" || code === "KeyW") {
+      m.row = (m.row + totalRows - 1) % totalRows;
+      m.msgKey = "";
+      playBeep(480, 0.03);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      m.row = (m.row + 1) % totalRows;
+      m.msgKey = "";
+      playBeep(420, 0.03);
+    } else if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowRight" || code === "KeyD") {
+      m.action = m.action === "BUY" ? "SELL" : "BUY";
+      playBeep(520, 0.03);
+    } else if (code === "Escape") {
+      closeSneakModal();
+    } else if (isEnter || code === "Space") {
+      if (m.row === backRow) closeSneakModal();
+      else tradeSneakSmugglerGood(goodList[m.row], m.action || "BUY", e && e.shiftKey ? 10 : 1);
     }
     return;
   }
@@ -66481,6 +66653,33 @@ function handleSneakModalClick(vx, vy, e) {
         else closeSneakModal();
         return;
       }
+    }
+    return;
+  }
+  if (m.kind === "door" && m.role === "smuggler") {
+    const goodList = Object.keys(GOODS);
+    const startY = 42;
+    const rowH = getSneakSmugglerRowH();
+    const qty = e && e.shiftKey ? 10 : 1;
+    for (let i = 0; i < goodList.length; i++) {
+      const ry = startY + i * rowH;
+      if (vy >= ry && vy <= ry + rowH - 0.3 && vx >= 66 && vx <= 302) {
+        m.row = i;
+        if (vx >= 160 && vx <= 210) {
+          m.action = "BUY";
+          tradeSneakSmugglerGood(goodList[i], "BUY", qty);
+          return;
+        }
+        if (vx >= 212 && vx <= 262) {
+          m.action = "SELL";
+          tradeSneakSmugglerGood(goodList[i], "SELL", qty);
+          return;
+        }
+      }
+    }
+    const bb = SNEAK_SMUGGLER_BACK_RECT;
+    if (vx >= bb.x && vx <= bb.x + bb.w && vy >= bb.y && vy <= bb.y + bb.h) {
+      closeSneakModal();
     }
     return;
   }
@@ -66562,11 +66761,143 @@ function drawSneakTavernModal(sc, modal) {
   }
 }
 
+function drawSneakSmugglerModal(sc, modal) {
+  const p = resolvePortById(sc.portId) || getPlayerHomePort();
+  const goodList = Object.keys(GOODS);
+  const s = gfxScale();
+  const fine = s >= 1;
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+
+  drawRoundedPanel(12, 10, 296, 172, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const mFlagW = 44 / VIEW_SCALE;
+  const mFlagH = 30 / VIEW_SCALE;
+  const mFlagX = 300 - mFlagW;
+  const mFlagY = 13.5;
+  drawGoldFlagFrame(mFlagX, mFlagY, mFlagW, mFlagH);
+  drawPeriodFlag(mFlagX, mFlagY, { port: p, w: 44, h: 30, border: false, outline: false });
+
+  const titleRaw = `${t("SNEAK_SMUGGLER_TITLE")} — ${getPortDisplayName(p, false)}`;
+  drawText(ctx, fitTextEllipsis(ctx, titleRaw, mFlagX - 24, 7.6, true), 20, 14.0, CPC.FADED_RED, null, 7.6, true);
+  drawHeadingRule(20, 23.6, 280, CPC.SEPIA);
+
+  const used = getCargoUsed();
+  const cap = getCargoCapacity();
+  const free = getFreeCargoSpace();
+  drawUiIcon("coin", 23.0, 28.6, 0.82);
+  const limStr = t("SNEAK_SMUGGLER_LIMIT")
+    .replace("{used}", String(modal.usedUnits || 0))
+    .replace("{max}", String(modal.maxUnits || CONFIG.SNEAK_MARKET_MAX || 20));
+  const statusStr = `${t("GOLD")} ${state.gold}   ${t("CARGO_HELD")}: ${used}/${cap} (${free})   ${limStr}`;
+  drawText(ctx, fitTextEllipsis(ctx, statusStr, 274, 5.4, true), 27.2, 25.8, CPC.INK_BROWN, null, 5.4, true);
+
+  drawRoundedPanel(15, 34, 48, 127, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+  drawScreenPortrait("fence", p, 16.8, 36.2, `SNEAK_SMG|${p.id}|${modal.usedUnits || 0}|${modal.msgKey || ""}`);
+  drawHeadingRule(18, 94.0, 42, CPC.SEPIA);
+  const prodList = (p.produces || []).map((g) => getGoodName(g)).join(", ");
+  const wantList = (p.wants || []).map((g) => getGoodName(g)).join(", ");
+  drawText(ctx, fitTextEllipsis(ctx, t("PRODUCES"), 42, 4.1, true), 18, 96.6, CPC.SEPIA, null, 4.1, true);
+  drawWrappedText(ctx, prodList || "—", 18, 102.0, 42, 4.6, CPC.INK_BROWN, null, 3.9);
+  drawText(ctx, fitTextEllipsis(ctx, t("WANTS"), 42, 4.1, true), 18, 118.5, CPC.FADED_RED, null, 4.1, true);
+  drawWrappedText(ctx, wantList || "—", 18, 123.8, 42, 4.6, CPC.INK_BROWN, null, 3.9);
+  drawWrappedText(ctx, t("SNEAK_SMUGGLER_BOAT"), 18, 139.0, 42, 4.5, CPC.SEPIA, null, 3.8);
+  const rateStr = t(modal.isMerchant ? "SNEAK_SMUGGLER_MERCHANT_RATES" : "SNEAK_SMUGGLER_RATES");
+  drawWrappedText(ctx, rateStr, 18, 149.2, 42, 4.4, modal.isMerchant ? PALETTE[84] : CPC.FADED_RED, null, 3.7, true);
+
+  drawRoundedPanel(65, 33.5, 238, 127.5, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.8, false);
+  drawText(ctx, t("COL_GOOD"), 68, 35.0, CPC.FADED_RED, null, 5.1, true);
+  drawText(ctx, t("COL_STOCK"), 158 - measureTextWidth(ctx, t("COL_STOCK"), 5.1, true), 35.0, CPC.FADED_RED, null, 5.1, true);
+  drawText(ctx, t("COL_BUY"), 205 - measureTextWidth(ctx, t("COL_BUY"), 5.1, true), 35.0, CPC.FADED_RED, null, 5.1, true);
+  drawText(ctx, t("COL_SELL"), 257 - measureTextWidth(ctx, t("COL_SELL"), 5.1, true), 35.0, CPC.FADED_RED, null, 5.1, true);
+  drawText(ctx, t("COL_HELD"), 299 - measureTextWidth(ctx, t("COL_HELD"), 5.1, true), 35.0, CPC.FADED_RED, null, 5.1, true);
+
+  const mktRx0 = Math.round(67 * vs) / vs;
+  const mktRw0 = Math.round(234 * vs) * pxV;
+  ctx.fillStyle = CPC.SEPIA;
+  ctx.fillRect(mktRx0, Math.round(41.0 * vs) / vs, mktRw0, pxV);
+
+  const startY = 42;
+  const rowH = getSneakSmugglerRowH();
+  const rowFont = Math.min(5.2, rowH * (fine ? 0.78 : 0.76));
+  const rawIconW = fine ? (16 / VIEW_SCALE) : (10 / (VIEW_SCALE * 0.5));
+  const iconMult = Math.min(fine ? 0.96 : 0.76, (rowH - 1.1) / rawIconW);
+  const iconLogicalW = rawIconW * iconMult;
+  const coinScale = fine ? 0.62 : 0.54;
+  const coinSprW = (g10aGetIconSprite("coin", fine).width / vs) * coinScale;
+
+  const drawCell = (colRight, ry, priceVal, active) => {
+    const pStr = String(priceVal);
+    const pW = measureTextWidth(ctx, pStr, rowFont, active);
+    const ty = ry + (rowH - rowFont) * 0.45 - 0.15;
+    const cy = ry + rowH * 0.46;
+    const tx = colRight - pW;
+    const coinCx = tx - 1.1 - coinSprW * 0.5;
+    drawUiIcon("coin", coinCx, cy, coinScale);
+    drawText(ctx, pStr, tx, ty, active ? CPC.FADED_RED : CPC.INK_BROWN, null, rowFont, active);
+    if (active) {
+      const ux0 = Math.round((coinCx - coinSprW * 0.5) * vs) / vs;
+      const uw0 = Math.max(pxV * 2, Math.round(colRight * vs) / vs - ux0);
+      ctx.fillStyle = CPC.FADED_RED;
+      ctx.fillRect(ux0, Math.round((ry + rowH - 1.3) * vs) / vs, uw0, pxV);
+    }
+  };
+
+  for (let i = 0; i < goodList.length; i++) {
+    const gId = goodList[i];
+    const ry = startY + i * rowH;
+    const textY = ry + (rowH - rowFont) * 0.45 - 0.15;
+    const rowCy = ry + rowH * 0.46;
+    const sel = modal.row === i;
+    const entry = getPortMarketEntry(p, gId);
+    const stock = entry ? entry.stock : 0;
+
+    if (sel) {
+      drawRoundedPanel(66.5, ry - 0.4, 235, rowH - 0.3, 2.0, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, true);
+    } else if (i % 2 === 1) {
+      ctx.fillStyle = PALETTE[73];
+      ctx.fillRect(mktRx0, Math.round((ry - 0.4) * vs) / vs, mktRw0, Math.round((rowH - 0.6) * vs) * pxV);
+    }
+    ctx.fillStyle = PALETTE[71];
+    ctx.fillRect(mktRx0, Math.round((ry + rowH - 0.55) * vs) / vs, mktRw0, pxV);
+
+    drawGoodIcon(gId, 68.2 + iconLogicalW * 0.5, rowCy, iconMult);
+    const nameX = 68.2 + iconLogicalW + 1.6;
+    const isProd = p.produces && p.produces.includes(gId);
+    const isWant = p.wants && p.wants.includes(gId);
+    const nameCol = sel ? CPC.FADED_RED : (isProd ? CPC.SEPIA : (isWant ? CPC.FADED_RED : CPC.INK_BROWN));
+    drawText(ctx, fitTextEllipsis(ctx, getGoodName(gId), 140 - nameX, rowFont, sel), nameX, textY, nameCol, null, rowFont, sel);
+
+    const stockStr = String(stock);
+    drawText(ctx, stockStr, 158 - measureTextWidth(ctx, stockStr, rowFont), textY, stock > 0 ? CPC.INK_BROWN : CPC.FADED_RED, null, rowFont);
+    drawCell(205, ry, getSneakSmugglerBuyPrice(p, gId), sel && (modal.action || "BUY") === "BUY");
+    drawCell(257, ry, getSneakSmugglerSellPrice(p, gId), sel && modal.action === "SELL");
+
+    const held = state.cargo[gId] || 0;
+    const heldStr = String(held);
+    drawText(ctx, heldStr, 299 - measureTextWidth(ctx, heldStr, rowFont, held > 0 && sel), textY, held > 0 ? (sel ? CPC.FADED_RED : CPC.INK_BROWN) : CPC.SEPIA, null, rowFont, held > 0 && sel);
+  }
+
+  const footerMaxW = 192;
+  if (modal.msgKey) {
+    const rawMsg = t(modal.msgKey).replace("{max}", String(modal.maxUnits || CONFIG.SNEAK_MARKET_MAX || 20));
+    drawText(ctx, fitTextEllipsis(ctx, rawMsg, footerMaxW, 5.2, true), 18, 168.0, CPC.FADED_RED, null, 5.2, true);
+  } else {
+    drawText(ctx, fitTextEllipsis(ctx, t("MARKET_HINT"), footerMaxW, 4.8), 18, 168.2, CPC.INK_BROWN, null, 4.8);
+  }
+  const bb = SNEAK_SMUGGLER_BACK_RECT;
+  drawUiButton(bb.x, bb.y, bb.w, bb.h, t("SNEAK_BTN_OK"), modal.row === goodList.length, 5.4, 3.8);
+}
+
 function drawSneakModal() {
   const sc = state.sneak;
   if (!sc || !sc.modal) return;
   if (sc.modal.kind === "door" && sc.modal.role === "tavern") {
     drawSneakTavernModal(sc, sc.modal);
+    return;
+  }
+  if (sc.modal.kind === "door" && sc.modal.role === "smuggler") {
+    drawSneakSmugglerModal(sc, sc.modal);
     return;
   }
   const px = 54, py = 54, pw = 212, ph = 88;

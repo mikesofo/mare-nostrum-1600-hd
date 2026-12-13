@@ -1248,6 +1248,7 @@ const CONFIG = {
     livorno: "GRID",
     gothenburg: "GRID",
     kristianstad: "GRID",
+    kristiansand: "GRID",
     // RING: Cycladic kastro villages, hill towns, and Amsterdam canal rings
     amsterdam: "RING",
     sifanto: "RING",
@@ -60888,7 +60889,7 @@ function drawG7PortraitGallery() {
 }
 
 // === G8c2: SNEAK-IN NIGHT TOWN ART & DEBUG VIEWER (Step 7H graphics) ===
-const G8C2_TOWN_CACHE_VER = "v4";
+const G8C2_TOWN_CACHE_VER = "v5";
 const G8C2_TOWN_CACHE = new Map();
 const G8C2_SPRITE_CACHE = new Map();
 const G8C2_CONE_CLIP_CACHE = new Map();
@@ -61042,7 +61043,8 @@ function resolveG8c2LayoutType(port) {
 function portHasG8c2Canals(portId) {
   const id = (portId || "").toLowerCase();
   return id === "amsterdam" || id === "rotterdam" || id === "dordrecht" ||
-    id === "enkhuizen" || id === "middelburg" || id === "venezia" || id === "gothenburg";
+    id === "enkhuizen" || id === "middelburg" || id === "venezia" ||
+    id === "chioggia" || id === "gothenburg";
 }
 
 function buildG8c2TownLayout(port, attemptIdx) {
@@ -61172,6 +61174,8 @@ function buildG8c2TownLayout(port, attemptIdx) {
 
   const bastions = [];
   let ringCenter = null;
+  let isKastro = false;
+  let ringSpec = null;
   if (layoutType === "GRID") {
     const midX = seaGateX + 1;
     const sqW = tierInfo.tier === "village" ? 10 : 12, sqH = tierInfo.tier === "village" ? 8 : 10;
@@ -61202,65 +61206,121 @@ function buildG8c2TownLayout(port, attemptIdx) {
     }
   } else if (layoutType === "RING") {
     const isAmst = portId === "amsterdam";
-    const rcx = isAmst ? (seaGateX + 1) : Math.round(inX0 + intW * 0.5);
-    const rcy = isAmst ? (quayY + 1) : Math.round(inY0 + intH * 0.46);
-    ringCenter = { x: rcx, y: rcy, isAmst };
-    carveSquare(rcx, isAmst ? Math.max(inY0 + 7, quayY - 8) : rcy, tierInfo.tier === "village" ? 9 : 11, tierInfo.tier === "village" ? 7 : 9, isAmst ? "fountain" : "well", false);
-    if (tierInfo.squares >= 2) carveSquare(inX0 + intW * 0.24, inY0 + intH * 0.52, 8, 7, "well", false);
-    const maxRx = Math.min(rcx - inX0 - 4, inX1 - rcx - 4);
-    const maxRy = isAmst ? (quayY - inY0 - 4) : Math.min(rcy - inY0 - 3, inY1 - rcy - 3);
-    const nRings = tierInfo.tier === "village" ? 2 : 3;
-    const rads = [];
-    for (let r = 1; r <= nRings; r++) {
-      const f = r / (nRings + 0.15);
-      rads.push({ rx: Math.max(8, Math.round(maxRx * f)), ry: Math.max(6, Math.round(maxRy * f)) });
-    }
-    const stampCircleBand = (rx, ry, thick, t, ow) => {
-      const a0 = isAmst ? Math.PI : 0, a1 = Math.PI * 2;
-      const steps = Math.max(48, Math.round((rx + ry) * 3.5));
+    isKastro = !isAmst;
+    const stampCircleBand = (cx, cy, rx, ry, thick, t, ow, a0, a1, maxY) => {
+      const steps = Math.max(64, Math.round((rx + ry) * 4.5));
       for (let s = 0; s <= steps; s++) {
         const a = a0 + (a1 - a0) * (s / steps);
-        const px = rcx + Math.cos(a) * rx, py = rcy + Math.sin(a) * ry;
+        const px = cx + Math.cos(a) * rx, py = cy + Math.sin(a) * ry;
+        if (maxY !== undefined && py > maxY) continue;
         carveBrushSeg(px, py, px, py, thick, t, ow);
       }
     };
     if (isAmst) {
+      const rcx = seaGateX + 1;
+      const rcy = quayY;
+      ringCenter = { x: rcx, y: rcy, isAmst: true };
+      const ry = Math.min(quayY - inY0 - 4, Math.round(intW * 0.44));
+      const rx = Math.min(Math.floor(intW * 0.45), Math.round(ry * 1.15));
+      const ringFracs = [0.40, 0.66, 0.90];
+      const rads = ringFracs.map((f) => ({ rx: Math.max(9, Math.round(rx * f)), ry: Math.max(8, Math.round(ry * f)) }));
+      ringSpec = { rcx, rcy, rx, ry, rads, isAmst: true };
+      // 3 concentric semi-circular canals (open side south toward the IJ / quayY)
       for (let r = 0; r < rads.length; r++) {
-        stampCircleBand(rads[r].rx, rads[r].ry, 2.3, G8C2_T_QUAY, true);
+        stampCircleBand(rcx, rcy, rads[r].rx, rads[r].ry, 2.55, G8C2_T_QUAY, true, Math.PI, Math.PI * 2, quayY - 1);
       }
       for (let r = 0; r < rads.length; r++) {
-        stampCircleBand(rads[r].rx, rads[r].ry, 0.95, G8C2_T_CANAL, true);
+        stampCircleBand(rcx, rcy, rads[r].rx, rads[r].ry, 1.15, G8C2_T_CANAL, true, Math.PI, Math.PI * 2, quayY - 1);
       }
+      // Dam square inside the innermost canal ring, near the centre
+      const damY = Math.max(inY0 + 6, rcy - Math.max(6, Math.round(ry * 0.21)));
+      carveSquare(rcx, damY, 9, 7, "fountain", true);
+      carveBrushSeg(seaGateX + 1, quayY - 1, squares[0].cx, squares[0].cy, 1.25, G8C2_T_STREET, true);
+      // 6 radial streets crossing the 3 canals on crisp walkable bridges
       const nSpokes = 6;
       for (let sp = 0; sp < nSpokes; sp++) {
         const a = Math.PI + (sp + 0.5) * (Math.PI / nSpokes);
-        const ex = rcx + Math.cos(a) * (maxRx + 4), ey = rcy + Math.sin(a) * (maxRy + 3);
-        carveBrushSeg(rcx, rcy - 2, ex, ey, 1.25, G8C2_T_STREET, true);
-        streetPts.push({ x: Math.round(rcx + Math.cos(a) * maxRx * 0.5), y: Math.round(rcy + Math.sin(a) * maxRy * 0.5) });
+        const ex = rcx + Math.cos(a) * (rx + 5), ey = rcy + Math.sin(a) * (ry + 4);
+        const dist = Math.hypot(ex - rcx, ey - (rcy - 2));
+        const steps = Math.max(12, Math.ceil(dist * 3));
+        const rad = 0.95;
+        for (let i = 0; i <= steps; i++) {
+          const f = i / steps;
+          const cx = rcx + (ex - rcx) * f, cy = (rcy - 2) + (ey - (rcy - 2)) * f;
+          if (cy >= quayY) continue;
+          for (let yy = Math.max(inY0, Math.floor(cy - rad)); yy <= Math.min(inY1 - 1, Math.ceil(cy + rad)); yy++) {
+            for (let xx = Math.max(inX0, Math.floor(cx - rad)); xx <= Math.min(inX1 - 1, Math.ceil(cx + rad)); xx++) {
+              if ((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) <= rad * rad + 0.15) {
+                const idx = yy * tw + xx;
+                if (grid[idx] === G8C2_T_CANAL || grid[idx] === G8C2_T_BRIDGE) grid[idx] = G8C2_T_BRIDGE;
+                else if (grid[idx] === G8C2_T_HOUSE) grid[idx] = G8C2_T_STREET;
+              }
+            }
+          }
+        }
+        streetPts.push({ x: Math.round(rcx + Math.cos(a) * rx * 0.52), y: Math.round(rcy + Math.sin(a) * ry * 0.52) });
       }
-      // Convert any canal tile hit by radial spokes into stone/wood bridges (plus connect quay banks)
-      for (let y = inY0; y < inY1; y++) {
-        for (let x = inX0; x < inX1; x++) {
-          if (grid[y * tw + x] !== G8C2_T_STREET) continue;
-          const adjC = (grid[y * tw + x - 1] === G8C2_T_CANAL ? 1 : 0) + (grid[y * tw + x + 1] === G8C2_T_CANAL ? 1 : 0) +
-            (grid[(y - 1) * tw + x] === G8C2_T_CANAL ? 1 : 0) + (grid[(y + 1) * tw + x] === G8C2_T_CANAL ? 1 : 0);
-          if (adjC >= 1) grid[y * tw + x] = G8C2_T_BRIDGE;
+      // Ensure every bridge tile is 4-connected across canals (no diagonal-only bridge pinch)
+      for (let y = inY0 + 1; y < quayY - 1; y++) {
+        for (let x = inX0 + 1; x < inX1 - 1; x++) {
+          if (grid[y * tw + x] !== G8C2_T_BRIDGE) continue;
+          for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+            if (grid[(y + dy) * tw + (x + dx)] === G8C2_T_BRIDGE &&
+                grid[y * tw + (x + dx)] === G8C2_T_CANAL && grid[(y + dy) * tw + x] === G8C2_T_CANAL) {
+              grid[y * tw + (x + dx)] = G8C2_T_BRIDGE;
+            }
+          }
         }
       }
-      carveMeander(seaGateX + 1, quayY - 1, squares[0].cx, squares[0].cy, 1.4, G8C2_T_STREET, true, true);
     } else {
+      // Cycladic kastro / round hill village: compact circle, outer ring of houses as wall, church square in centre
+      const ry = Math.min(Math.floor(intH * 0.45), tierInfo.tier === "village" ? 16 : (tierInfo.tier === "town" ? 23 : 29));
+      const rx = Math.min(Math.floor(intW * 0.40), Math.round(ry * 1.10));
+      const rcx = Math.round(inX0 + intW * 0.5);
+      const rcy = Math.max(inY0 + ry + 1, quayY - ry - 2);
+      ringCenter = { x: rcx, y: rcy, isAmst: false };
+      // Outside the compact round kastro is countryside (OUT), with only a small harbour quay below
+      fillTiles(wallW, wallN, wallE - wallW + 1, seaWallY - wallN, G8C2_T_OUT);
+      fillTiles(Math.max(inX0, seaGateX - 10), quayY, 23, seaWallY - quayY, G8C2_T_QUAY);
+      fillTiles(Math.max(inX0, seaGateX - 10), seaWallY, 10, 2, G8C2_T_WALL);
+      fillTiles(seaGateX + 3, seaWallY, 10, 2, G8C2_T_WALL);
+      fillTiles(seaGateX, seaWallY, 3, 2, G8C2_T_QUAY);
+      fillTiles(seaGateX, seaWallY + 2, 3, beachY - (seaWallY + 2), G8C2_T_BEACH);
+      // Fill the round village disc with solid houses (outer ring forms the kastro wall)
+      for (let y = inY0; y < quayY; y++) {
+        for (let x = inX0; x < inX1; x++) {
+          const dx = (x + 0.5 - rcx) / rx, dy = (y + 0.5 - rcy) / ry;
+          if (dx * dx + dy * dy <= 1.0) grid[y * tw + x] = G8C2_T_HOUSE;
+        }
+      }
+      const nRings = tierInfo.tier === "village" ? 2 : 3;
+      const ringFracs = nRings === 2 ? [0.48, 0.76] : [0.45, 0.65, 0.82];
+      const rads = ringFracs.map((f) => ({ rx: Math.max(6, Math.round(rx * f)), ry: Math.max(5, Math.round(ry * f)) }));
+      ringSpec = { rcx, rcy, rx, ry, rads, isAmst: false };
       for (let r = 0; r < rads.length; r++) {
-        stampCircleBand(rads[r].rx, rads[r].ry, 1.35, G8C2_T_STREET, true);
+        stampCircleBand(rcx, rcy, rads[r].rx, rads[r].ry, 0.80, G8C2_T_STREET, true, 0, Math.PI * 2);
         streetPts.push({ x: Math.round(rcx + rads[r].rx * 0.7), y: Math.round(rcy) });
       }
+      // Clear central kastro square (church + well)
+      carveSquare(rcx, rcy, 6, 5, "well", true);
+      // Radial lanes inside the kastro (up to outermost ring street, keeping outer house ring intact)
       const nSpokes = tierInfo.tier === "village" ? 6 : 8;
+      const outerF = ringFracs[ringFracs.length - 1];
       for (let sp = 0; sp < nSpokes; sp++) {
-        const a = (sp / nSpokes) * Math.PI * 2 + 0.25;
-        const ex = rcx + Math.cos(a) * (maxRx + 6), ey = rcy + Math.sin(a) * (maxRy + 5);
-        carveMeander(rcx, rcy, ex, ey, sp < 4 ? 1.2 : 0.85, sp < 4 ? G8C2_T_STREET : G8C2_T_ALLEY, sp < 3, false);
+        const a = (sp / nSpokes) * Math.PI * 2 + 0.2;
+        const ex = rcx + Math.cos(a) * rx * outerF, ey = rcy + Math.sin(a) * ry * outerF;
+        carveBrushSeg(rcx, rcy, ex, ey, sp < 4 ? 0.82 : 0.68, sp < 4 ? G8C2_T_STREET : G8C2_T_ALLEY, true);
       }
-      carveMeander(seaGateX + 1, quayY - 1, rcx, rcy, 1.3, G8C2_T_STREET, true, true);
-      carveMeander(rcx, rcy, gateX + 1, inY0 + 1, 1.1, G8C2_T_STREET, true, false);
+      // Few small gates piercing the outer house wall: south main gate to harbour quay + 2 narrow side/north gates
+      carveBrushSeg(rcx, rcy + ry * outerF - 1, seaGateX + 1, quayY, 0.95, G8C2_T_STREET, true);
+      for (const ga of [-Math.PI * 0.5, 0, Math.PI]) {
+        const gx1 = rcx + Math.cos(ga) * (rx * outerF - 1), gy1 = rcy + Math.sin(ga) * (ry * outerF - 1);
+        const gx2 = rcx + Math.cos(ga) * (rx + 0.5), gy2 = rcy + Math.sin(ga) * (ry + 0.5);
+        carveBrushSeg(gx1, gy1, gx2, gy2, 0.65, G8C2_T_ALLEY, true);
+        const gtx = Math.round(rcx + Math.cos(ga) * (rx - 0.5));
+        const gty = Math.round(rcy + Math.sin(ga) * (ry - 0.5));
+        if (gtx >= inX0 && gtx < inX1 && gty >= inY0 && gty < quayY) grid[gty * tw + gtx] = G8C2_T_GATE;
+      }
     }
   } else {
     // ORGANIC: irregular squares, curved/meandering streets (max straight <= CONFIG.SNEAK_MAX_STRAIGHT except sea gate road), crooked alleys & cul-de-sacs
@@ -61322,7 +61382,7 @@ function buildG8c2TownLayout(port, attemptIdx) {
   const spawnX = spawnTileX + 0.5;
   const spawnY = spawnTileY + 0.5;
   return {
-    portId, attempt, culture, layoutType, hasCanals, bastions, ringCenter,
+    portId, attempt, culture, layoutType, hasCanals, bastions, ringCenter, isKastro, ringSpec,
     tierInfo, tw, th, grid, rng,
     wallN, wallW, wallE, seaWallY, quayY, beachY, seaY, gateX, seaGateX, seaGate,
     inX0, inX1, inY0, inY1, squares, streetPts,
@@ -61441,8 +61501,22 @@ function populateG8c2TownFeatures(lay, portObj) {
   const sq0 = squares[0];
   let seedCtr = 10;
 
-  // 2) Place clearly-shaped public landmarks first (allowed larger than SNEAK_MAX_HOUSE)
-  const govBox = findBestSpot([[9, 7], [8, 6], [7, 5], [6, 5], [5, 4]], (b) => {
+  const sacredKind = (culture === "ottoman" || culture === "barbary") ? "mosque" : "church";
+  const sacredSizes = lay.isKastro ? [[4, 4], [4, 3], [5, 4]] : [[9, 7], [8, 6], [7, 5], [6, 5], [5, 4]];
+  const placeSacred = () => {
+    const sacredBox = findBestSpot(sacredSizes, (b) => {
+      const dSq = Math.hypot((b.x + b.w * 0.5) - sq0.cx, (b.y + b.h * 0.5) - sq0.cy);
+      if (lay.isKastro) return 220 - dSq * 14;
+      return -dSq * 1.4 + (b.y < quayY - 8 ? 10 : 0);
+    }, null);
+    if (sacredBox) {
+      claimRect(sacredBox.x, sacredBox.y, sacredBox.w, sacredBox.h);
+      houses.push({ x: sacredBox.x, y: sacredBox.y, w: sacredBox.w, h: sacredBox.h, kind: sacredKind, seed: seedCtr++ });
+    }
+  };
+  if (lay.isKastro) placeSacred();
+  const govSizes = lay.isKastro ? [[6, 5], [5, 4], [4, 4]] : [[9, 7], [8, 6], [7, 5], [6, 5], [5, 4]];
+  const govBox = findBestSpot(govSizes, (b) => {
     const dSq = Math.hypot((b.x + b.w * 0.5) - sq0.cx, (b.y + b.h * 0.5) - sq0.cy);
     return -dSq * 2.0 - (b.y > sq0.y + sq0.h ? 12 : 0);
   }, "governor");
@@ -61457,16 +61531,7 @@ function populateG8c2TownFeatures(lay, portObj) {
       lanterns.push({ tx: d.outX + 1.4, ty: d.outY + 0.4, rTiles: 4.6, kind: "door" });
     }
   }
-
-  const sacredKind = (culture === "ottoman" || culture === "barbary") ? "mosque" : "church";
-  const sacredBox = findBestSpot([[9, 7], [8, 6], [7, 5], [6, 5], [5, 4]], (b) => {
-    const dSq = Math.hypot((b.x + b.w * 0.5) - sq0.cx, (b.y + b.h * 0.5) - sq0.cy);
-    return -dSq * 1.4 + (b.y < quayY - 8 ? 10 : 0);
-  }, null);
-  if (sacredBox) {
-    claimRect(sacredBox.x, sacredBox.y, sacredBox.w, sacredBox.h);
-    houses.push({ x: sacredBox.x, y: sacredBox.y, w: sacredBox.w, h: sacredBox.h, kind: sacredKind, seed: seedCtr++ });
-  }
+  if (!lay.isKastro) placeSacred();
 
   if (culture === "ottoman") {
     const hamamBox = findBestSpot([[7, 5], [6, 5], [5, 4]], (b) => {
@@ -61531,54 +61596,89 @@ function populateG8c2TownFeatures(lay, portObj) {
 
   // 3) Pack all remaining interior HOUSE tiles into varied small houses (area <= CONFIG.SNEAK_MAX_HOUSE)
   const maxHouseArea = Math.max(9, Number(CONFIG.SNEAK_MAX_HOUSE) || 20);
-  const templates = [
-    [4, 4], [5, 4], [4, 5], [5, 3], [3, 5], [4, 3], [3, 4], [3, 3], [3, 2], [2, 3], [2, 2]
-  ].filter(([w, h]) => w * h <= maxHouseArea);
+  const templates = (layoutType === "RING"
+    ? [[3, 3], [3, 2], [2, 3], [2, 2], [2, 1], [1, 2]]
+    : [[4, 4], [5, 4], [4, 5], [5, 3], [3, 5], [4, 3], [3, 4], [3, 3], [3, 2], [2, 3], [2, 2]]
+  ).filter(([w, h]) => w * h <= maxHouseArea);
+  const isOuterRingTile = (tx, ty) => {
+    if (!lay.isKastro) return false;
+    return (tx > 0 && grid[ty * tw + tx - 1] === G8C2_T_OUT) ||
+      (tx + 1 < tw && grid[ty * tw + tx + 1] === G8C2_T_OUT) ||
+      (ty > 0 && grid[(ty - 1) * tw + tx] === G8C2_T_OUT) ||
+      (ty + 1 < th && grid[(ty + 1) * tw + tx] === G8C2_T_OUT);
+  };
   for (let y = inY0; y < inY1; y++) {
     for (let x = inX0; x < inX1; x++) {
       if (assigned[y * tw + x]) continue;
-      if (layoutType !== "GRID" && rng() < 0.12 && canFit(x, y, 3, 3)) {
+      if (layoutType !== "GRID" && !lay.isKastro && !lay.hasCanals && rng() < 0.10 && canFit(x, y, 3, 3)) {
         claimRect(x, y, 3, 3);
         for (let yy = y; yy < y + 3; yy++) for (let xx = x; xx < x + 3; xx++) grid[yy * tw + xx] = G8C2_T_GARDEN;
         trees.push({ tx: x + 1.5, ty: y + 1.5, r: 1.0 + rng() * 0.35 });
         continue;
       }
-      const prefIdx = Math.floor(rng() * Math.min(7, templates.length));
+      const prefIdx = Math.floor(rng() * Math.min(templates.length, 4));
       let placed = false;
       for (let pass = 0; pass < templates.length; pass++) {
         const [rw, rh] = templates[(prefIdx + pass) % templates.length];
         if (canFit(x, y, rw, rh)) {
           claimRect(x, y, rw, rh);
-          houses.push({ x, y, w: rw, h: rh, kind: "house", seed: seedCtr++ });
+          let ow = false;
+          if (lay.isKastro) {
+            for (let yy = y; yy < y + rh && !ow; yy++) for (let xx = x; xx < x + rw && !ow; xx++) if (isOuterRingTile(xx, yy)) ow = true;
+          }
+          houses.push({ x, y, w: rw, h: rh, kind: "house", seed: seedCtr++, outerWall: ow });
           placed = true;
           break;
         }
       }
       if (!placed) {
         assigned[y * tw + x] = 1;
-        const adjWalk = isDoorApproach(grid[y * tw + x - 1]) || isDoorApproach(grid[y * tw + x + 1]) ||
-          isDoorApproach(grid[(y - 1) * tw + x]) || isDoorApproach(grid[(y + 1) * tw + x]);
-        grid[y * tw + x] = adjWalk ? G8C2_T_ALLEY : G8C2_T_GARDEN;
-        if (!adjWalk && rng() < 0.35) trees.push({ tx: x + 0.5, ty: y + 0.5, r: 0.85 });
+        if (lay.isKastro && isOuterRingTile(x, y)) {
+          houses.push({ x, y, w: 1, h: 1, kind: "house", seed: seedCtr++, outerWall: true });
+        } else if (lay.isKastro || (layoutType === "RING" && lay.hasCanals)) {
+          houses.push({ x, y, w: 1, h: 1, kind: "house", seed: seedCtr++ });
+        } else {
+          const adjWalk = isDoorApproach(grid[y * tw + x - 1]) || isDoorApproach(grid[y * tw + x + 1]) ||
+            isDoorApproach(grid[(y - 1) * tw + x]) || isDoorApproach(grid[(y + 1) * tw + x]);
+          grid[y * tw + x] = adjWalk ? G8C2_T_ALLEY : G8C2_T_GARDEN;
+          if (!adjWalk && !lay.hasCanals && rng() < 0.25) trees.push({ tx: x + 0.5, ty: y + 0.5, r: 0.85 });
+        }
       }
     }
   }
 
-  for (let t = 0; t < 10; t++) {
-    const ox = t < 5 ? (1.4 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
-    trees.push({ tx: ox, ty: wallN + 2 + rng() * (seaWallY - wallN - 5), r: 1.05 + rng() * 0.4 });
+  if (lay.isKastro && lay.ringSpec) {
+    const { rcx, rcy, rx, ry } = lay.ringSpec;
+    for (let t = 0; t < 36; t++) {
+      const tx = inX0 + 2 + rng() * Math.max(4, inX1 - inX0 - 4);
+      const ty = inY0 + 2 + rng() * Math.max(4, quayY - inY0 - 4);
+      if (Math.hypot((tx - rcx) / rx, (ty - rcy) / ry) < 1.12) continue;
+      const gtx = Math.floor(tx), gty = Math.floor(ty);
+      if (grid[gty * tw + gtx] === G8C2_T_OUT && !trees.some((tr) => Math.hypot(tr.tx - tx, tr.ty - ty) < 4.5)) {
+        trees.push({ tx, ty, r: 0.95 + rng() * 0.4 });
+      }
+    }
+  } else {
+    for (let t = 0; t < 10; t++) {
+      const ox = t < 5 ? (1.4 + rng() * 2.2) : (wallE + 2.2 + rng() * 2.2);
+      trees.push({ tx: ox, ty: wallN + 2 + rng() * (seaWallY - wallN - 5), r: 1.05 + rng() * 0.4 });
+    }
   }
   for (let s = 0; s < squares.length; s++) {
     const sq = squares[s];
-    trees.push({ tx: sq.x + 1.6, ty: sq.y + 1.6, r: 0.95 });
-    trees.push({ tx: sq.x + sq.w - 1.6, ty: sq.y + 1.6, r: 0.95 });
+    if (!lay.isKastro && !lay.hasCanals) {
+      trees.push({ tx: sq.x + 1.6, ty: sq.y + 1.6, r: 0.95 });
+      trees.push({ tx: sq.x + sq.w - 1.6, ty: sq.y + 1.6, r: 0.95 });
+    }
     lanterns.push({ tx: sq.x + 1.3, ty: sq.y + 1.3, rTiles: 5.2, kind: "post" });
     lanterns.push({ tx: sq.x + sq.w - 1.3, ty: sq.y + 1.3, rTiles: 5.2, kind: "post" });
     lanterns.push({ tx: sq.x + 1.3, ty: sq.y + sq.h - 1.3, rTiles: 5.2, kind: "post" });
     lanterns.push({ tx: sq.x + sq.w - 1.3, ty: sq.y + sq.h - 1.3, rTiles: 5.2, kind: "post" });
   }
-  lanterns.push({ tx: gateX - 0.4, ty: wallN + 3.4, rTiles: 4.4, kind: "wall" });
-  lanterns.push({ tx: gateX + 4.4, ty: wallN + 3.4, rTiles: 4.4, kind: "wall" });
+  if (!lay.isKastro) {
+    lanterns.push({ tx: gateX - 0.4, ty: wallN + 3.4, rTiles: 4.4, kind: "wall" });
+    lanterns.push({ tx: gateX + 4.4, ty: wallN + 3.4, rTiles: 4.4, kind: "wall" });
+  }
   lanterns.push({ tx: seaGateX - 0.5, ty: seaWallY - 0.5, rTiles: 4.5, kind: "wall" });
   lanterns.push({ tx: seaGateX + 3.5, ty: seaWallY - 0.5, rTiles: 4.5, kind: "wall" });
   for (let i = 0; i < lay.streetPts.length; i++) {
@@ -61904,11 +62004,13 @@ function finishG8c2OrganicDetailsAndBfs(lay, portObj) {
       const d = doors[i];
       let x = d.outX, y = d.outY;
       while (x !== seaGateX + 1) {
-        if (grid[y * tw + x] >= G8C2_T_HOUSE) grid[y * tw + x] = G8C2_T_ALLEY;
+        if (grid[y * tw + x] === G8C2_T_CANAL) grid[y * tw + x] = G8C2_T_BRIDGE;
+        else if (grid[y * tw + x] > G8C2_T_BEACH) grid[y * tw + x] = G8C2_T_ALLEY;
         x += x < seaGateX + 1 ? 1 : -1;
       }
       while (y !== quayY + 1) {
-        if (grid[y * tw + x] >= G8C2_T_HOUSE) grid[y * tw + x] = G8C2_T_ALLEY;
+        if (grid[y * tw + x] === G8C2_T_CANAL) grid[y * tw + x] = G8C2_T_BRIDGE;
+        else if (grid[y * tw + x] > G8C2_T_BEACH) grid[y * tw + x] = G8C2_T_ALLEY;
         y += y < quayY + 1 ? 1 : -1;
       }
     }
@@ -62013,13 +62115,15 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
             if ((thash & 7) === 0 && fine) ops.setPx(px0 + (thash & 11) + 2, py0 + ((thash >> 4) & 11) + 2, 70);
           } else if (t === G8C2_T_CANAL) {
             for (let dy = 0; dy < ts; dy++) {
-              for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, 16, 17, ((dx + dy) & 3) ? 5 : 10);
+              for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, 18, 16, ((dx + dy) & 3) ? 5 : 10);
             }
-            if (tx > 0 && grid[ty * tw + tx - 1] !== G8C2_T_CANAL) ops.fillRectPx(px0, py0, fine ? 2 : 1, ts, 70);
-            if (tx + 1 < tw && grid[ty * tw + tx + 1] !== G8C2_T_CANAL) ops.fillRectPx(px0 + ts - (fine ? 2 : 1), py0, fine ? 2 : 1, ts, 70);
-            if (ty > 0 && grid[(ty - 1) * tw + tx] !== G8C2_T_CANAL) ops.fillRectPx(px0, py0, ts, fine ? 2 : 1, 70);
-            if (ty + 1 < th && grid[(ty + 1) * tw + tx] !== G8C2_T_CANAL) ops.fillRectPx(px0, py0 + ts - (fine ? 2 : 1), ts, fine ? 2 : 1, 70);
-            if ((thash & 3) === 0) ops.fillRectPx(px0 + 2, py0 + (ts >> 1), Math.max(2, ts >> 2), 1, 22);
+            const edgeT = fine ? 2 : 1;
+            const isLand = (nb) => nb !== G8C2_T_CANAL && nb !== G8C2_T_BRIDGE;
+            if (tx > 0 && isLand(grid[ty * tw + tx - 1])) ops.fillRectPx(px0, py0, edgeT, ts, st.quayLit);
+            if (tx + 1 < tw && isLand(grid[ty * tw + tx + 1])) ops.fillRectPx(px0 + ts - edgeT, py0, edgeT, ts, st.quayLit);
+            if (ty > 0 && isLand(grid[(ty - 1) * tw + tx])) ops.fillRectPx(px0, py0, ts, edgeT, st.quayLit);
+            if (ty + 1 < th && isLand(grid[(ty + 1) * tw + tx])) ops.fillRectPx(px0, py0 + ts - edgeT, ts, edgeT, st.quayLit);
+            if ((thash & 3) === 0) ops.fillRectPx(px0 + 2, py0 + (ts >> 1), Math.max(2, ts >> 2), 1, 21);
           } else if (t === G8C2_T_BRIDGE) {
             ops.fillRectPx(px0, py0, ts, ts, 117);
             const stepP = fine ? 3 : 2;
@@ -62398,37 +62502,48 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
       }
     }
   };
-  drawWallRect(wallW, wallN, gateX - wallW, 3);
-  drawWallRect(gateX + 4, wallN, (wallE + 1) - (gateX + 4), 3);
-  drawWallRect(wallW, wallN, 3, seaWallY + 2 - wallN);
-  drawWallRect(wallE - 2, wallN, 3, seaWallY + 2 - wallN);
-  // South sea wall with open sea gate
-  drawWallRect(wallW, seaWallY, seaGate.x - wallW, 2);
-  drawWallRect(seaGate.x + seaGate.w, seaWallY, (wallE + 1) - (seaGate.x + seaGate.w), 2);
-  // Sea gate arch header & flanking bastion towers
-  const sgX0 = seaGate.x * ts, sgY0 = seaGate.y * ts, sgW = seaGate.w * ts;
-  ops.fillRectPx(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallLit);
-  ops.strokeRect1Px(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallOut);
-  ops.drawDiscPx((seaGate.x - 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.35, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((seaGate.x + seaGate.w + 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.35, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  if (lay.isKastro) {
+    // Compact round Cycladic kastro: outer ring of houses forms the wall; only small harbour mole piers at seaGate
+    drawWallRect(Math.max(lay.inX0, seaGate.x - 10), seaWallY, Math.min(10, seaGate.x - lay.inX0), 2);
+    drawWallRect(seaGate.x + seaGate.w, seaWallY, Math.min(10, lay.inX1 - (seaGate.x + seaGate.w)), 2);
+    const sgX0 = seaGate.x * ts, sgY0 = seaGate.y * ts, sgW = seaGate.w * ts;
+    ops.fillRectPx(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallLit);
+    ops.strokeRect1Px(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallOut);
+    ops.drawDiscPx((seaGate.x - 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.15, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((seaGate.x + seaGate.w + 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.15, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+  } else {
+    drawWallRect(wallW, wallN, gateX - wallW, 3);
+    drawWallRect(gateX + 4, wallN, (wallE + 1) - (gateX + 4), 3);
+    drawWallRect(wallW, wallN, 3, seaWallY + 2 - wallN);
+    drawWallRect(wallE - 2, wallN, 3, seaWallY + 2 - wallN);
+    // South sea wall with open sea gate
+    drawWallRect(wallW, seaWallY, seaGate.x - wallW, 2);
+    drawWallRect(seaGate.x + seaGate.w, seaWallY, (wallE + 1) - (seaGate.x + seaGate.w), 2);
+    // Sea gate arch header & flanking bastion towers
+    const sgX0 = seaGate.x * ts, sgY0 = seaGate.y * ts, sgW = seaGate.w * ts;
+    ops.fillRectPx(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallLit);
+    ops.strokeRect1Px(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallOut);
+    ops.drawDiscPx((seaGate.x - 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.35, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((seaGate.x + seaGate.w + 0.8) * ts, (seaWallY + 0.5) * ts, ts * 1.35, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
 
-  // Corner & gatehouse towers
-  const towR = ts * 1.85;
-  ops.drawDiscPx((wallW + 1.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((wallE - 0.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((wallW + 1.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((wallE - 0.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  // Gatehouse twin flanking towers + iron-barred oak gate
-  ops.drawDiscPx((gateX - 0.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  ops.drawDiscPx((gateX + 4.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-  const gx0 = gateX * ts, gy0 = (wallN + 0.5) * ts, gw0 = 4 * ts, gh0 = Math.round(2.5 * ts);
-  ops.fillRectPx(gx0, gy0, gw0, gh0, 115);
-  ops.strokeRect1Px(gx0, gy0, gw0, gh0, 216);
-  for (let bx = gx0 + (fine ? 4 : 2); bx < gx0 + gw0 - 2; bx += (fine ? 6 : 3)) {
-    ops.fillRectPx(bx, gy0 + 1, fine ? 2 : 1, gh0 - 2, 222);
+    // Corner & gatehouse towers
+    const towR = ts * 1.85;
+    ops.drawDiscPx((wallW + 1.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((wallE - 0.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((wallW + 1.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((wallE - 0.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    // Gatehouse twin flanking towers + iron-barred oak gate
+    ops.drawDiscPx((gateX - 0.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((gateX + 4.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    const gx0 = gateX * ts, gy0 = (wallN + 0.5) * ts, gw0 = 4 * ts, gh0 = Math.round(2.5 * ts);
+    ops.fillRectPx(gx0, gy0, gw0, gh0, 115);
+    ops.strokeRect1Px(gx0, gy0, gw0, gh0, 216);
+    for (let bx = gx0 + (fine ? 4 : 2); bx < gx0 + gw0 - 2; bx += (fine ? 6 : 3)) {
+      ops.fillRectPx(bx, gy0 + 1, fine ? 2 : 1, gh0 - 2, 222);
+    }
+    ops.fillRectPx(gx0, gy0, gw0, fine ? 5 : 3, st.wallLit);
+    ops.strokeRect1Px(gx0, gy0, gw0, fine ? 5 : 3, st.wallOut);
   }
-  ops.fillRectPx(gx0, gy0, gw0, fine ? 5 : 3, st.wallLit);
-  ops.strokeRect1Px(gx0, gy0, gw0, fine ? 5 : 3, st.wallOut);
 
   // Bastions for planned GRID fortresses (Valletta, Livorno pentagonal trace, etc.)
   const bastions = lay.bastions || [];
@@ -62633,9 +62748,10 @@ function drawG8c2HousesRange(ops, lay, st, ts, fine, iStart, iEnd) {
         // Small neighbourhood Aegean blue dome chapel
         ops.drawDiscPx(x0 + w * 0.5, y0 + hh * 0.5, Math.min(w, hh) * 0.28, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
       }
-      // Subtle south eave wall
+      // Subtle south eave wall (plus thicker fortified back wall on outer-ring kastro houses)
       const eaveH = fine ? 3 : 2;
       ops.fillRectPx(x0 + 1, y0 + hh - eaveH, w - 2, eaveH - 1, st.wallLit);
+      if (h.outerWall) ops.strokeRect1Px(x0 + 1, y0 + 1, w - 2, hh - 2, st.wallOut);
     } else {
       // 3-tone pitched / hipped / gabled roofs (Venetian, Ottoman, Iberian, Northern, French)
       const useAlt = st.altRoofLit && (h.seed % 2 === 1) && h.kind === "house";

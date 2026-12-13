@@ -1067,7 +1067,19 @@ const CONFIG = {
   CAPTURE_REP_LOSS: 35,
   CAPTURE_RANK_POINTS: 12,
   PLAYER_CAPTURE_RETAKE_YEARS: 2,
-  PLAYER_CAPTURE_SIEGE_MULT: 2
+  PLAYER_CAPTURE_SIEGE_MULT: 2,
+  RAID_GOLD_MIN: 40,
+  RAID_GOLD_MAX: 120,
+  RAID_STOCK_MIN: 0.10,
+  RAID_STOCK_MAX: 0.20,
+  RAID_CREW_LOSS_MIN: 0,
+  RAID_CREW_LOSS_MAX: 0.05,
+  RAID_POP_DROP_MIN: 0.05,
+  RAID_POP_DROP_MAX: 0.10,
+  RAID_REP_LOSS: 25,
+  RAID_ALLY_REP_LOSS: 8,
+  RAID_BAN_YEARS: 2,
+  RAID_NEWS: false
 };
 
 // === SECTION: STRINGS ===
@@ -1584,6 +1596,7 @@ const STRINGS = {
       EV_SIEGE_REWARD: "Αμοιβή πολιορκίας ({port}): +{gold} χρ.",
       EV_SACK: "Λεηλασία! {port}: ο καπετάνιος {captain} λεηλάτησε την πόλη",
       EV_PLAYER_CAPTURE: "Άλωση! {port}: ο καπετάνιος {captain} την πήρε για {faction}",
+      EV_RAID: "Επιδρομή στο χωριό {port} από τον καπετάνιο {captain}.",
       POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
       POP_VENICE_PLAGUE: "Πανούκλα στη Βενετία",
       POP_SEVILLE_PLAGUE: "Μεγάλη πανούκλα στη Σεβίλλη",
@@ -1701,6 +1714,13 @@ const STRINGS = {
     PORT_BANNED: "{port}: οι πύλες είναι κλειστές για σένα",
     ASSAULT_SACK_DONE: "{port}: λεηλασία +{gold} χρ.{goods}!",
     ASSAULT_CAPTURE_DONE: "{port}: καταλήφθηκε για {faction} (+{rep} φήμη)!",
+    ASSAULT_RAID_TITLE: "ΕΠΙΔΡΟΜΗ ΣΕ ΧΩΡΙΟ",
+    ASSAULT_RAID_LOOT: "Λάφυρα: +{gold} χρ., +{cargo} φορτίο",
+    ASSAULT_RAID_LOOT_GOLD: "Λάφυρα: +{gold} χρ.",
+    ASSAULT_RAID_CREW: "Απώλειες πληρώματος: -{loss} άνδρες",
+    ASSAULT_RAID_EFFECTS: "Φήμη: -{rep} στον κυρίαρχο, -{ally} στους συμμάχους • Απαγόρευση {years} έτη",
+    ASSAULT_RAID_POP: "Ο πληθυσμός μειώθηκε κατά {pct}%.",
+    BTN_ASSAULT_RAID_CLOSE: "ΣΥΝΕΧΕΙΑ",
     ASSAULT_LANDING_7F2: "Η απόβαση έρχεται στο 7F-2.",
     ASSAULT_LANDING_CLOSE: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
     FORTRESS_HUD: "ΦΡΟΥΡΙΟ",
@@ -2348,6 +2368,7 @@ const STRINGS = {
       EV_SIEGE_REWARD: "Siege reward ({port}): +{gold} gold.",
       EV_SACK: "{port} sacked by captain {captain}!",
       EV_PLAYER_CAPTURE: "{port} taken by captain {captain} for {factionEn}!",
+      EV_RAID: "Village of {port} raided by captain {captain}.",
       POP_VALENCIA_MORISCOS: "The Moriscos expelled from Valencia",
       POP_VENICE_PLAGUE: "Plague in Venice",
       POP_SEVILLE_PLAGUE: "Great plague in Seville",
@@ -2465,6 +2486,13 @@ const STRINGS = {
     PORT_BANNED: "{port}: the gates are closed to you",
     ASSAULT_SACK_DONE: "{port}: sacked +{gold} gold{goods}!",
     ASSAULT_CAPTURE_DONE: "{port}: captured for {faction} (+{rep} rep)!",
+    ASSAULT_RAID_TITLE: "VILLAGE RAID",
+    ASSAULT_RAID_LOOT: "Loot: +{gold} gold, +{cargo} cargo",
+    ASSAULT_RAID_LOOT_GOLD: "Loot: +{gold} gold",
+    ASSAULT_RAID_CREW: "Crew losses: -{loss} men",
+    ASSAULT_RAID_EFFECTS: "Reputation: -{rep} owner, -{ally} allies • {years}-year port ban",
+    ASSAULT_RAID_POP: "Population dropped by {pct}%.",
+    BTN_ASSAULT_RAID_CLOSE: "CONTINUE",
     ASSAULT_LANDING_7F2: "Landing comes in 7F-2.",
     ASSAULT_LANDING_CLOSE: "ENTER / SPACE: CONTINUE",
     FORTRESS_HUD: "FORTRESS",
@@ -7146,7 +7174,7 @@ function loadGame() {
     }
   }
   // Battles are not saved mid-fight; clear unfinished assault state on load
-  if (state.assault && !state.battle && state.assault.phase === "BOMBARD") {
+  if (state.assault && !state.battle && (state.assault.phase === "BOMBARD" || state.assault.phase === "RAID")) {
     state.assault = null;
   }
   state.portSackMods = Object.create(null);
@@ -8203,7 +8231,7 @@ function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
-  if (item.key === "EV_SIEGE_FALL" || item.key === "EV_SACK") return CPC.FADED_RED;
+  if (item.key === "EV_SIEGE_FALL" || item.key === "EV_SACK" || item.key === "EV_RAID") return CPC.FADED_RED;
   if (item.key === "EV_PLAYER_CAPTURE") return PALETTE[84];
   if (item.key === "EV_SIEGE_START") return CPC.INK_BROWN;
   if (item.key === "EV_SIEGE_LIFT" || item.key === "EV_SIEGE_REWARD") return PALETTE[84];
@@ -13392,6 +13420,136 @@ function leaveTownAfterAssault() {
   playBeep(440, 0.05);
 }
 
+function executeVillageRaid(port, confirmData) {
+  const p = resolvePortById(port);
+  if (!p) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return false;
+  }
+  if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {
+    captureModalBackgroundFromScreen();
+  } else if (typeof modalBgKey !== "undefined") {
+    modalBgKey = "";
+  }
+  const ownerFac = (confirmData && confirmData.portFac) || getPortFaction(p);
+  const ownFaction = getPlayerFactionId();
+
+  // 1. Gold (40-120) & market stock (10-20%)
+  const minG = Number(CONFIG.RAID_GOLD_MIN) || 40;
+  const maxG = Number(CONFIG.RAID_GOLD_MAX) || 120;
+  const gold = minG + Math.floor(Math.random() * (Math.max(0, maxG - minG) + 1));
+  state.gold = (Number(state.gold) || 0) + gold;
+  addGoldFloat(gold, 160, 80);
+
+  const sMin = Number(CONFIG.RAID_STOCK_MIN) || 0.10;
+  const sMax = Number(CONFIG.RAID_STOCK_MAX) || 0.20;
+  const share = sMin + Math.random() * Math.max(0, sMax - sMin);
+  let totalLoaded = 0;
+  const gKeys = Object.keys(GOODS);
+  for (let i = 0; i < gKeys.length; i++) {
+    const gId = gKeys[i];
+    const entry = getPortMarketEntry(p, gId);
+    const stock = Math.max(0, Math.floor(Number(entry && entry.stock) || 0));
+    const take = Math.floor(stock * share);
+    if (take > 0) {
+      entry.stock = Math.max(0, stock - take);
+      const free = getFreeCargoSpace();
+      const loaded = Math.min(free, take);
+      if (loaded > 0) {
+        state.cargo[gId] = (state.cargo[gId] || 0) + loaded;
+        totalLoaded += loaded;
+      }
+    }
+  }
+
+  // 2. Crew losses (0-5%) and small garrison skirmish loss
+  const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
+  const cMin = Number(CONFIG.RAID_CREW_LOSS_MIN) || 0;
+  const cMax = Number(CONFIG.RAID_CREW_LOSS_MAX) || 0.05;
+  const cFrac = cMin + Math.random() * Math.max(0, cMax - cMin);
+  const crewLoss = Math.min(Math.max(0, crew - 1), Math.round(crew * cFrac));
+  state.crew = Math.max(1, crew - crewLoss);
+  const gar = getPortGarrison(p);
+  if (gar > 1) recordPortGarrisonLoss(p.id, Math.max(1, Math.round(gar * 0.2)));
+
+  // 3. Population drop 5-10% via portSackMods
+  const pMin = Number(CONFIG.RAID_POP_DROP_MIN) || 0.05;
+  const pMax = Number(CONFIG.RAID_POP_DROP_MAX) || 0.10;
+  const dropFrac = pMin + Math.random() * Math.max(0, pMax - pMin);
+  const curYear = getCurrentYear();
+  let prevEff = 1;
+  if (state.portSackMods && state.portSackMods[p.id]) {
+    const m = state.portSackMods[p.id];
+    const recY = Math.max(1, Number(CONFIG.SACK_RECOVERY_YEARS) || 10);
+    const el = Math.max(0, curYear - (Number(m.startYear) || curYear));
+    if (el < recY) prevEff = (Number(m.mult) || 1) + (1 - (Number(m.mult) || 1)) * (el / recY);
+  }
+  if (!state.portSackMods) state.portSackMods = Object.create(null);
+  state.portSackMods[p.id] = {
+    mult: Math.max(0.1, Math.min(1, prevEff * (1 - dropFrac))),
+    startYear: curYear
+  };
+  updatePortPopulations();
+
+  // 4. Reputation (-25 owner, -8 allies) & piracy if no letter
+  const repLoss = Number(CONFIG.RAID_REP_LOSS) || 25;
+  const allyLoss = Number(CONFIG.RAID_ALLY_REP_LOSS) || 8;
+  adjustRelation(ownerFac, -repLoss);
+  const allies = getAllies(ownerFac);
+  for (let i = 0; i < allies.length; i++) {
+    if (allies[i] !== ownFaction && allies[i] !== ownerFac) {
+      adjustRelation(allies[i], -allyLoss);
+    }
+  }
+  if (!isPirateNation() && !getMatchingLetterIssuer(ownerFac)) {
+    addDisgrace(CONFIG.DISGRACE_NEUTRAL);
+    if (ownFaction) adjustRelation(ownFaction, -8);
+  }
+
+  // 5. 2-year port ban
+  const banYears = Number(CONFIG.RAID_BAN_YEARS) || 2;
+  if (!state.portBans) state.portBans = Object.create(null);
+  state.portBans[p.id] = Math.floor(state.day) + Math.round(banYears * CONFIG.DAYS_PER_YEAR);
+
+  // 6. Optional news line only when CONFIG.RAID_NEWS is true
+  if (CONFIG.RAID_NEWS && typeof recordWorldNews === "function") {
+    recordWorldNews(ownFaction || ownerFac, ownerFac, "war", "war", "EV_RAID", false, {
+      portId: p.id,
+      captain: (state.captain && state.captain.name) ? state.captain.name : "",
+      captainNation: state.nation
+    });
+  }
+
+  state.assault = {
+    portId: p.id,
+    ownerFaction: ownerFac,
+    isVillage: true,
+    phase: "RAID",
+    raidResult: {
+      gold,
+      totalLoaded,
+      crewLoss,
+      popDropPct: Math.round(dropFrac * 100),
+      repLoss,
+      allyLoss,
+      banYears
+    }
+  };
+  state.assaultBtnIndex = 0;
+  state.screen = "ASSAULT_RAID";
+  clearHeldKeys();
+  playArcadeSound("goldGain");
+  return true;
+}
+
+function closeAssaultRaidModal() {
+  state.assault = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
 function openAssaultLandingStub(port) {
   return openAssaultLandingModal(port);
 }
@@ -13411,8 +13569,11 @@ function confirmTownAssault() {
   }
   const def = getPortDefenceInfo(p);
   const portFac = getPortFaction(p);
+  if (def.isVillage) {
+    return executeVillageRaid(p, c);
+  }
   applyAttackRelations({ faction: portFac, isMerchant: false });
-  const skipBombard = !def.hasFortress || def.isVillage;
+  const skipBombard = !def.hasFortress;
   state.assault = {
     portId: p.id,
     garrison: def.garrison,
@@ -20639,6 +20800,10 @@ window.addEventListener("keydown", (e) => {
       leaveTownAfterAssault();
       return;
     }
+    if (state.screen === "ASSAULT_RAID") {
+      closeAssaultRaidModal();
+      return;
+    }
     if (state.screen === "BATTLE") {
       if (state.battle && state.battle.ending) resolveSeaBattle(state.battle.ending.outcome);
       else if (state.battle && state.battle.grappling) {
@@ -20827,6 +20992,11 @@ window.addEventListener("keydown", (e) => {
       else if (idx === 1) executeTownCapture();
       else leaveTownAfterAssault();
     }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_RAID") {
+    if (isEnter || code === "Space") closeAssaultRaidModal();
     return;
   }
 
@@ -38945,6 +39115,7 @@ const ASSAULT_RESULT_BTN_RECTS = [
   { x: 123, y: 138, w: 74, h: 16 },
   { x: 204, y: 138, w: 74, h: 16 }
 ];
+const ASSAULT_RAID_BTN_RECT = { x: 120, y: 126, w: 80, h: 15 };
 const ASSAULT_STUB_BTN_RECT = { x: 120, y: 114, w: 80, h: 14 };
 const TOLL_BTN_RECTS_3 = [
   { x: 49,  y: 115, w: 70, h: 16 },
@@ -39376,6 +39547,14 @@ canvas.addEventListener("click", (e) => {
         else leaveTownAfterAssault();
         return;
       }
+    }
+    return;
+  }
+
+  if (state.screen === "ASSAULT_RAID") {
+    const b = ASSAULT_RAID_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      closeAssaultRaidModal();
     }
     return;
   }
@@ -45411,6 +45590,46 @@ function drawAssaultResultModal() {
       drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.assaultBtnIndex === i, 5.1, 3.6);
     }
   }
+}
+
+function drawAssaultRaidModal() {
+  const a = state.assault;
+  if (!a || !a.raidResult) return;
+  const r = a.raidResult;
+  const p = resolvePortById(a.portId);
+  const ownerFac = a.ownerFaction || (p ? getPortFaction(p) : "ottoman");
+  const px = 44, py = 38, pw = 232, ph = 112;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const titleStr = t("ASSAULT_RAID_TITLE");
+  drawUiIcon("coin", px + 11, py + 11.2, 0.9);
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.6, true);
+  drawPeriodFlag(px + pw - 22, py + 6.5, { factionId: ownerFac, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 9, py + 18.2, pw - 18, CPC.SEPIA);
+
+  const portName = p ? getPortDisplayName(p, true) : getPortDisplayNameById(a.portId, true);
+  drawText(ctx, fitTextEllipsis(ctx, portName, pw - 24, 6.8, true), px + 12, py + 22.0, CPC.INK_BROWN, null, 6.8, true);
+
+  const lootLine = r.totalLoaded > 0
+    ? t("ASSAULT_RAID_LOOT").replace("{gold}", String(r.gold)).replace("{cargo}", String(r.totalLoaded))
+    : t("ASSAULT_RAID_LOOT_GOLD").replace("{gold}", String(r.gold));
+  drawText(ctx, fitTextEllipsis(ctx, lootLine, pw - 24, 5.5, true), px + 12, py + 34.0, PALETTE[84], null, 5.5, true);
+
+  const crewLine = t("ASSAULT_RAID_CREW").replace("{loss}", String(r.crewLoss));
+  drawText(ctx, fitTextEllipsis(ctx, crewLine, pw - 24, 5.3), px + 12, py + 44.0, CPC.INK_BROWN, null, 5.3);
+
+  const popLine = t("ASSAULT_RAID_POP").replace("{pct}", String(r.popDropPct));
+  drawText(ctx, fitTextEllipsis(ctx, popLine, pw - 24, 5.2), px + 12, py + 54.0, CPC.SEPIA, null, 5.2);
+
+  drawHeadingRule(px + 12, py + 64.5, pw - 24, CPC.SEPIA);
+  const effLine = t("ASSAULT_RAID_EFFECTS")
+    .replace("{rep}", String(r.repLoss))
+    .replace("{ally}", String(r.allyLoss))
+    .replace("{years}", String(r.banYears));
+  drawWrappedText(ctx, effLine, px + 12, py + 69.0, pw - 24, 6.2, CPC.FADED_RED, null, 4.9);
+
+  drawUiButton(ASSAULT_RAID_BTN_RECT.x, ASSAULT_RAID_BTN_RECT.y, ASSAULT_RAID_BTN_RECT.w, ASSAULT_RAID_BTN_RECT.h, t("BTN_ASSAULT_RAID_CLOSE"), true, 5.2, 3.6);
 }
 
 function drawEncounterModal() {
@@ -59703,7 +59922,7 @@ function isModalScreen() {
     state.screen === "LOG" || state.screen === "PROMOTION" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
     state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING" ||
-    state.screen === "ASSAULT_RESULT";
+    state.screen === "ASSAULT_RESULT" || state.screen === "ASSAULT_RAID";
 }
 
 // Modal background: map art at scene scale, upscaled into a 1280x720 sheet,
@@ -60357,6 +60576,8 @@ function drawModalContent() {
     drawAssaultLandingStubModal();
   } else if (state.screen === "ASSAULT_RESULT") {
     drawAssaultResultModal();
+  } else if (state.screen === "ASSAULT_RAID") {
+    drawAssaultRaidModal();
   } else if (state.screen === "MENU") {
     drawMenuModal();
   }

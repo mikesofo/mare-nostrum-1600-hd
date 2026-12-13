@@ -993,6 +993,10 @@ const CONFIG = {
   PLAGUE_PRICE_MULT: 1.3,     // food price multiplier in a plagued port
   PLAGUE_CREW_CHANCE: 0.15,   // chance a plagued port visit costs the player crew
   DISTRICT_REDRAW_PCT: 0.10,  // min relative pop change to rebake a port's map district
+  DISTRICT_CELL_FINE_PX: 4,   // Fine map district grid pitch (3x3+ house + 1 px street)
+  DISTRICT_CELL_RETRO_PX: 3,  // Retro map district grid pitch (2x2+ house + 1 px street)
+  DISTRICT_LANDMARK_POP_STEP: 18, // ~1 extra mosque/church landmark per 18k people
+  DISTRICT_LANDMARK_MAX: 7,   // max extra neighbourhood landmarks per district
   POP_EVENTS: [
     { id: "pop_amsterdam_bank", year: 1609, month: 1, portId: "amsterdam", kind: "growth", tone: "good", key: "POP_AMSTERDAM_BANK" },
     { id: "pop_valencia_moriscos", year: 1609, month: 9, portId: "valencia", kind: "drop", tone: "bad", key: "POP_VALENCIA_MORISCOS" },
@@ -17828,6 +17832,7 @@ function stepTerrainDecodeBuild(budgetMs) {
       terrainDecodeTask = null;
       TERRAIN.loading = false;
       clearLandTiles();
+      if (typeof resetPortDistrictCacheState === "function") resetPortDistrictCacheState();
       return true;
     }
   }
@@ -24334,6 +24339,7 @@ registerSprite("g4_flagpole", {
 // outlined only along the outer edge of each block (1 px darker roof shade), with 1 px stone walls + small towers for pop >= 100.
 const G4_DISTRICT_LAYOUT_CACHE = {};
 const G4_DISTRICT_DRAW_STATE = Object.create(null);
+const G4_DISTRICT_TOPO_CACHE = Object.create(null);
 const G4_DISTRICT_REBAKE_QUEUE = [];
 const G4_DISTRICT_REBAKE_SET = new Set();
 const G4_DISTRICT_BAKE_STATS = { lastMs: 0, maxMs: 0, count: 0 };
@@ -24404,6 +24410,7 @@ function resetPortDistrictCacheState() {
   G4_DISTRICT_REBAKE_QUEUE.length = 0;
   G4_DISTRICT_REBAKE_SET.clear();
   for (const k in G4_DISTRICT_LAYOUT_CACHE) delete G4_DISTRICT_LAYOUT_CACHE[k];
+  for (const k in G4_DISTRICT_TOPO_CACHE) delete G4_DISTRICT_TOPO_CACHE[k];
   if (typeof GFX_SPRITE_CACHE !== "undefined") {
     for (const k of Array.from(GFX_SPRITE_CACHE.keys())) {
       if (k.startsWith("g4_district|")) {
@@ -24508,10 +24515,26 @@ function getLocalDryLandTester(portId, tx, ty) {
     const hit = memo.get(key);
     if (hit !== undefined) return hit;
     let onLand = false;
-    for (let i = 0; i < polys.length; i++) {
-      const poly = polys[i];
-      if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
-      if (pointInPolygonPrepared(x, y, poly)) { onLand = true; break; }
+    let fastGrid = -1;
+    if (LAND_GRID && LAND_GRID.cells) {
+      const gc = Math.floor(x / LAND_GRID.CELL_SIZE);
+      const gr = Math.floor(y / LAND_GRID.CELL_SIZE);
+      if (gc >= 0 && gc < LAND_GRID.cols && gr >= 0 && gr < LAND_GRID.rows) {
+        fastGrid = LAND_GRID.cells[gr * LAND_GRID.cols + gc];
+      }
+    }
+    if (fastGrid === 0) {
+      memo.set(key, false);
+      return false;
+    }
+    if (fastGrid === 1) {
+      onLand = true;
+    } else {
+      for (let i = 0; i < polys.length; i++) {
+        const poly = polys[i];
+        if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
+        if (pointInPolygonPrepared(x, y, poly)) { onLand = true; break; }
+      }
     }
     if (!onLand) {
       memo.set(key, false);
@@ -24583,7 +24606,7 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
 
   const s = fine ? 1 : 0.5;
   const pxWorld = 1 / (z * VIEW_SCALE * s); // 1 art pixel in world units
-  const cellArt = fine ? 3 : 2;
+  const cellArt = fine ? (Number(CONFIG.DISTRICT_CELL_FINE_PX) || 4) : (Number(CONFIG.DISTRICT_CELL_RETRO_PX) || 3);
   const cellWorld = cellArt * pxWorld;
 
   const tx = port.townX !== undefined ? port.townX : port.x;
@@ -24598,368 +24621,363 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
   const isSira = port.id === "siracusa";
   const isVenice = port.id === "venezia";
 
-  // River geometry: collect nearby river segments so river cities line up along both banks within ~6 art px of the river
-  const riverSegs = [];
-  let riverOneBankOnly = false;
-  let mainRiverSeg = null;
-  let townBankSign = 1;
-  let oppositeBankX = tx;
-  let oppositeBankY = ty;
-  let riverBothBanks = false;
-  if (port.river) {
-    let bestD2 = Infinity;
-    const reach = 42;
-    for (let i = 0; i < RIVER_LINES.length; i++) {
-      const rv = RIVER_LINES[i];
-      if (rv.id !== port.river && rv.kind !== "river") continue;
-      if (tx < rv.minX - reach || tx > rv.maxX + reach || ty < rv.minY - reach || ty > rv.maxY + reach) continue;
-      const segs = rv.segments;
-      for (let j = 0; j < segs.length; j += 4) {
-        const d2 = distanceSqToSegment(port.x, port.y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
-        if (d2 < reach * reach) {
-          riverSegs.push(segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
-        }
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          mainRiverSeg = [segs[j], segs[j + 1], segs[j + 2], segs[j + 3]];
-        }
-      }
-    }
-    if (mainRiverSeg) {
-      const sx = mainRiverSeg[2] - mainRiverSeg[0];
-      const sy = mainRiverSeg[3] - mainRiverSeg[1];
-      const sl = Math.hypot(sx, sy) || 1;
-      const nx = -sy / sl;
-      const ny = sx / sl;
-      const tCross = (tx - mainRiverSeg[0]) * nx + (ty - mainRiverSeg[1]) * ny;
-      townBankSign = tCross >= 0 ? 1 : -1;
-      let hasTownBank = false;
-      let hasOppBank = false;
-      for (let d = 2.8; d <= 8.2; d += 0.8) {
-        if (isDry(port.x + nx * townBankSign * d, port.y + ny * townBankSign * d)) hasTownBank = true;
-        const ox = port.x - nx * townBankSign * d;
-        const oy = port.y - ny * townBankSign * d;
-        if (isDry(ox, oy)) {
-          if (!hasOppBank) {
-            oppositeBankX = ox;
-            oppositeBankY = oy;
-          }
-          hasOppBank = true;
-        }
-      }
-      riverBothBanks = hasTownBank && hasOppBank;
-      riverOneBankOnly = !riverBothBanks;
-    }
-  }
-
-  const distToPortRiver = (wx, wy) => {
-    let minD2 = Infinity;
-    for (let j = 0; j < riverSegs.length; j += 4) {
-      const d2 = distanceSqToSegment(wx, wy, riverSegs[j], riverSegs[j + 1], riverSegs[j + 2], riverSegs[j + 3]);
-      if (d2 < minD2) minD2 = d2;
-    }
-    return Math.sqrt(minD2);
-  };
-
-  const padW = Math.max(0.32, cellWorld * 0.46);
-  const checkLand = (wx, wy) => {
-    if (isConst) {
-      // Strictly European side (peninsula + Galata); exclude west of Theodosian Land Walls on the peninsula
-      if (wy > ty - 10.2 && wx < tx - 16.2) return false;
-      if (wy <= ty - 10.2 && wx < tx + 2.5) return false; // keep Galata strictly on the Pera shore north of Golden Horn
-      return (
-        isEuroConst(wx, wy) &&
-        isEuroConst(wx - padW, wy) &&
-        isEuroConst(wx + padW, wy) &&
-        isEuroConst(wx, wy - padW) &&
-        isEuroConst(wx, wy + padW * 0.8)
-      );
-    }
-    if (isSira) {
-      if (wx < 7745.1 || wx > 7749.2 || wy < 14183.4 || wy > 14187.2) return false;
-      return (
-        isDry(wx, wy) &&
-        isDry(wx - 0.3, wy) &&
-        isDry(wx + 0.3, wy) &&
-        isDry(wx, wy - 0.3) &&
-        isDry(wx, wy + 0.25)
-      );
-    }
-    if (riverOneBankOnly && mainRiverSeg) {
-      const sx = mainRiverSeg[2] - mainRiverSeg[0];
-      const sy = mainRiverSeg[3] - mainRiverSeg[1];
-      const sl = Math.hypot(sx, sy) || 1;
-      const nx = -sy / sl;
-      const ny = sx / sl;
-      const side = (wx - mainRiverSeg[0]) * nx + (wy - mainRiverSeg[1]) * ny;
-      if (side * townBankSign < 0.9) return false;
-    }
-    return (
-      isDry(wx, wy) &&
-      isDry(wx - padW, wy) &&
-      isDry(wx + padW, wy) &&
-      isDry(wx, wy - padW) &&
-      isDry(wx, wy + padW * 0.8)
-    );
-  };
-
-  // Deterministic PRNG seeded strictly per port id
   const baseSeed = (portHash("pop1600_" + port.id) ^ 0x9e3779b9) >>> 0;
-  let seed = baseSeed;
-  const rng = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
   const cellRand = (gx, gy, salt) => {
     let h = (baseSeed ^ Math.imul(gx + 509, 374761393) ^ Math.imul(gy + 911, 668265263) ^ Math.imul(salt + 37, 2246822519)) >>> 0;
     h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
 
-  // World extent of the town district
-  const computeRadiiForPop = (pVal) => {
-    const mR = isSira
-      ? 3.8
-      : (isConst ? 16.5 : Math.min(18.5, Math.max(4.6, (5.2 + 1.12 * Math.sqrt(Math.max(0, pVal))) * (2.4 / 3.6))));
-    const aR = port.river ? Math.min(20.0, Math.max(6.2, (4.8 + 1.22 * Math.sqrt(Math.max(0, pVal))) * 0.78)) : mR;
-    return { maxWorldR: mR, alongRiverR: aR };
-  };
-  const { maxWorldR, alongRiverR } = computeRadiiForPop(pop);
-  const maxBankWorld = Math.max(4.6, 2.75 + (fine ? 6.6 : 9.0) * pxWorld); // river ribbon half-width + ~6 px on each bank (at least 2-3 house rows deep!)
+  const topoKey = portId + "|" + zKey + "|" + (fine ? 1 : 0);
+  let topo = G4_DISTRICT_TOPO_CACHE[topoKey];
+  if (!topo) {
+    const riverSegs = [];
+    let riverOneBankOnly = false;
+    let mainRiverSeg = null;
+    let townBankSign = 1;
+    let oppositeBankX = tx;
+    let oppositeBankY = ty;
+    let riverBothBanks = false;
+    if (port.river) {
+      let bestD2 = Infinity;
+      const reach = 42;
+      for (let i = 0; i < RIVER_LINES.length; i++) {
+        const rv = RIVER_LINES[i];
+        if (rv.id !== port.river && rv.kind !== "river") continue;
+        if (tx < rv.minX - reach || tx > rv.maxX + reach || ty < rv.minY - reach || ty > rv.maxY + reach) continue;
+        const segs = rv.segments;
+        for (let j = 0; j < segs.length; j += 4) {
+          const d2 = distanceSqToSegment(port.x, port.y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
+          if (d2 < reach * reach) {
+            riverSegs.push(segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
+          }
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            mainRiverSeg = [segs[j], segs[j + 1], segs[j + 2], segs[j + 3]];
+          }
+        }
+      }
+      if (mainRiverSeg) {
+        const sx = mainRiverSeg[2] - mainRiverSeg[0];
+        const sy = mainRiverSeg[3] - mainRiverSeg[1];
+        const sl = Math.hypot(sx, sy) || 1;
+        const nx = -sy / sl;
+        const ny = sx / sl;
+        const tCross = (tx - mainRiverSeg[0]) * nx + (ty - mainRiverSeg[1]) * ny;
+        townBankSign = tCross >= 0 ? 1 : -1;
+        let hasTownBank = false;
+        let hasOppBank = false;
+        for (let d = 2.8; d <= 8.2; d += 0.8) {
+          if (isDry(port.x + nx * townBankSign * d, port.y + ny * townBankSign * d)) hasTownBank = true;
+          const ox = port.x - nx * townBankSign * d;
+          const oy = port.y - ny * townBankSign * d;
+          if (isDry(ox, oy)) {
+            if (!hasOppBank) { oppositeBankX = ox; oppositeBankY = oy; }
+            hasOppBank = true;
+          }
+        }
+        riverBothBanks = hasTownBank && hasOppBank;
+        riverOneBankOnly = !riverBothBanks;
+      }
+    }
 
-  // Grid dimensions around (tx, ty)
-  const reachX = isConst ? Math.max(maxWorldR, Math.abs((port.galataX || tx) - tx) + 8) : (port.river ? alongRiverR + 4 : maxWorldR + 3);
-  const reachY = isConst ? Math.max(maxWorldR, Math.abs((port.galataY || ty) - ty) + 9) : (port.river ? alongRiverR + 4 : maxWorldR + 3);
-  const gxMin = -Math.ceil(reachX / cellWorld) - 2;
-  const gxMax = Math.ceil(reachX / cellWorld) + 2;
-  const gyMin = -Math.ceil(reachY / cellWorld) - 2;
-  const gyMax = Math.ceil(reachY / cellWorld) + 2;
-  const gw = gxMax - gxMin + 1;
-  const gh = gyMax - gyMin + 1;
+    const distToPortRiver = (wx, wy) => {
+      let minD2 = Infinity;
+      for (let j = 0; j < riverSegs.length; j += 4) {
+        const d2 = distanceSqToSegment(wx, wy, riverSegs[j], riverSegs[j + 1], riverSegs[j + 2], riverSegs[j + 3]);
+        if (d2 < minD2) minD2 = d2;
+      }
+      return Math.sqrt(minD2);
+    };
 
-  // Block pitch in cells: 3-4 houses per block side, separated by 1 px streets on block borders
-  const pitchX = fine ? (3 + (baseSeed & 1)) : 3;
-  const pitchY = fine ? 3 : 2;
-  const phaseX = (baseSeed >>> 3) % pitchX;
-  const phaseY = (baseSeed >>> 6) % pitchY;
-  const blockIdAt = (gx, gy) => {
-    const bx = Math.floor((gx + 1024 + phaseX) / pitchX);
-    const by = Math.floor((gy + 1024 + phaseY) / pitchY);
-    return ((bx & 0xfff) << 12) | (by & 0xfff);
-  };
+    const padW = Math.max(0.32, cellWorld * 0.46);
+    const checkLand = (wx, wy) => {
+      if (isConst) {
+        if (wy > ty - 10.2 && wx < tx - 16.2) return false;
+        if (wy <= ty - 10.2 && wx < tx + 2.5) return false;
+        return (
+          isEuroConst(wx, wy) && isEuroConst(wx - padW, wy) &&
+          isEuroConst(wx + padW, wy) && isEuroConst(wx, wy - padW) && isEuroConst(wx, wy + padW * 0.8)
+        );
+      }
+      if (isSira) {
+        if (wx < 7745.1 || wx > 7749.2 || wy < 14183.4 || wy > 14187.2) return false;
+        return isDry(wx, wy) && isDry(wx - 0.3, wy) && isDry(wx + 0.3, wy) && isDry(wx, wy - 0.3) && isDry(wx, wy + 0.25);
+      }
+      if (riverOneBankOnly && mainRiverSeg) {
+        const sx = mainRiverSeg[2] - mainRiverSeg[0];
+        const sy = mainRiverSeg[3] - mainRiverSeg[1];
+        const sl = Math.hypot(sx, sy) || 1;
+        const nx = -sy / sl;
+        const ny = sx / sl;
+        const side = (wx - mainRiverSeg[0]) * nx + (wy - mainRiverSeg[1]) * ny;
+        if (side * townBankSign < 0.9) return false;
+      }
+      return (
+        isDry(wx, wy) && isDry(wx - padW, wy) &&
+        isDry(wx + padW, wy) && isDry(wx, wy - padW) && isDry(wx, wy + padW * 0.8)
+      );
+    };
 
-  // Precompute valid land cells, block IDs, shore proximity, and cell rolls so growth/shrink is strictly monotone
-  const validMask = new Uint8Array(gw * gh);
-  const blockGrid = new Int32Array(gw * gh);
-  const altGrid = new Uint8Array(gw * gh);
-  const rollGrid = new Float32Array(gw * gh);
-  const shoreFactorGrid = new Float32Array(gw * gh);
-  const riverDistGrid = new Float32Array(gw * gh);
+    const maxBankWorld = Math.max(4.6, 2.75 + (fine ? 6.6 : 9.0) * pxWorld);
+    const maxReach = isSira ? 5.2 : (isConst ? Math.max(18.5, Math.abs((port.galataX || tx) - tx) + 8) : (port.river ? 19.5 : 17.0));
+    const gxMin = -Math.ceil(maxReach / cellWorld) - 2;
+    const gxMax = -gxMin;
+    const gyMin = -Math.ceil(maxReach / cellWorld) - 2;
+    const gyMax = -gyMin;
+    const gw = gxMax - gxMin + 1;
+    const gh = gyMax - gyMin + 1;
+    const total = gw * gh;
 
-  if (isBarbary) {
-    // Fixed world-aligned casbah block tiling so blocks and winding alleys never shift when pop changes
-    const bMaxG = Math.ceil(24 / cellWorld) + 2;
-    const bSpan = bMaxG * 2 + 1;
-    const fixedBlocks = new Int32Array(bSpan * bSpan);
+    const validMask = new Uint8Array(total);
+    const blockGrid = new Int32Array(total);
+    const altGrid = new Uint8Array(total);
+    const stepCostGrid = new Float32Array(total);
+    const laneMask = new Uint8Array(total);
+
+    // Fixed world-aligned staggered street-block tiling (1x1..2x2 blocks + winding lane splits)
     let nextBid = 1;
-    let r = 0;
-    while (r < bSpan) {
-      const bandHash = (Math.imul(r + 19, 374761393) ^ baseSeed) >>> 0;
-      const bandH = Math.min(bSpan - r, (bandHash % 3 === 0) ? 1 : 2);
+    const fixedBlocks = new Int32Array(total);
+    let rB = 0;
+    while (rB < gh) {
+      const bandHash = (Math.imul(rB + 19, 374761393) ^ baseSeed) >>> 0;
+      const bandH = Math.min(gh - rB, isBarbary ? ((bandHash % 3 === 0) ? 1 : 2) : ((bandHash % 4 === 0) ? 1 : 2));
       const rowOffset = (bandHash >>> 3) & 1;
-      let c = -rowOffset;
-      while (c < bSpan) {
-        const segHash = (Math.imul((r + 7) * 131 + (c + 17), 668265263) ^ baseSeed) >>> 0;
-        const bw = 1 + (segHash % 3);
+      let cB = -rowOffset;
+      while (cB < gw) {
+        const segHash = (Math.imul((rB + 7) * 131 + (cB + 17), 668265263) ^ baseSeed) >>> 0;
+        const bw = isBarbary ? (1 + (segHash % 3)) : (1 + ((segHash % 5 === 0) ? 0 : 1));
         const splitRows = bandH === 2 && bw === 1 && ((segHash >>> 5) & 1) === 1;
         const bId1 = nextBid++;
         const bId2 = splitRows ? nextBid++ : bId1;
         for (let dr = 0; dr < bandH; dr++) {
-          const rr = r + dr;
-          if (rr < 0 || rr >= bSpan) continue;
+          const rr = rB + dr;
+          if (rr < 0 || rr >= gh) continue;
           const useBid = dr === 0 ? bId1 : bId2;
           for (let dc = 0; dc < bw; dc++) {
-            const cc = c + dc;
-            if (cc >= 0 && cc < bSpan) fixedBlocks[rr * bSpan + cc] = useBid;
+            const cc = cB + dc;
+            if (cc >= 0 && cc < gw) fixedBlocks[rr * gw + cc] = useBid;
           }
         }
-        c += bw;
+        cB += bw;
       }
-      r += bandH;
+      rB += bandH;
     }
-    for (let a = 0; a < 3; a++) {
+    const numAlleys = isBarbary ? 3 : 2;
+    for (let a = 0; a < numAlleys; a++) {
       const aHash = (Math.imul(a + 31, 2246822519) ^ baseSeed) >>> 0;
-      let ac = Math.max(1, Math.min(bSpan - 2, Math.floor(bSpan * (0.28 + 0.22 * a)) + ((aHash & 3) - 1)));
+      let ac = Math.max(1, Math.min(gw - 2, Math.floor(gw * (0.28 + 0.22 * a)) + ((aHash & 3) - 1)));
       let ar = 1;
-      for (let step = 0; step < bSpan * 2 && ar < bSpan - 1; step++) {
-        fixedBlocks[ar * bSpan + ac] = nextBid++;
+      for (let step = 0; step < gw * 2 && ar < gh - 1; step++) {
+        const li = ar * gw + ac;
+        fixedBlocks[li] = nextBid++;
+        laneMask[li] = 1;
         const turn = ((Math.imul(step * 43 + a * 97, 3266489917) ^ baseSeed) >>> 8) & 7;
         if (turn < 2 && ac > 1) ac--;
-        else if (turn < 4 && ac < bSpan - 2) ac++;
+        else if (turn < 4 && ac < gw - 2) ac++;
         else ar++;
       }
     }
-    for (let rr = 0; rr < gh; rr++) {
-      const gy = gyMin + rr;
-      const fr = Math.max(0, Math.min(bSpan - 1, gy + bMaxG));
-      for (let cc = 0; cc < gw; cc++) {
-        const gx = gxMin + cc;
-        const fc = Math.max(0, Math.min(bSpan - 1, gx + bMaxG));
-        blockGrid[rr * gw + cc] = fixedBlocks[fr * bSpan + fc];
+
+    const galDx = isConst && port.galataX !== undefined ? (port.galataX - tx) : 0;
+    const galDy = isConst && port.galataY !== undefined ? (port.galataY - ty) : 0;
+    const oppDx = riverBothBanks ? (oppositeBankX - tx) : 0;
+    const oppDy = riverBothBanks ? (oppositeBankY - ty) : 0;
+    let inDirX = tx - port.x;
+    let inDirY = ty - port.y;
+    const inDirLen = Math.hypot(inDirX, inDirY);
+    if (inDirLen > 0.25) { inDirX /= inDirLen; inDirY /= inDirLen; }
+    else { inDirX = 0; inDirY = 1; }
+    const latDirX = -inDirY;
+    const latDirY = inDirX;
+
+    const hasTerrain = typeof TERRAIN !== "undefined" && TERRAIN.cells;
+    for (let r = 0; r < gh; r++) {
+      const gy = gyMin + r;
+      const dy = gy * cellWorld;
+      const wy = ty + dy;
+      for (let c = 0; c < gw; c++) {
+        const gx = gxMin + c;
+        const dx = gx * cellWorld;
+        const wx = tx + dx;
+        const idx = r * gw + c;
+        blockGrid[idx] = fixedBlocks[idx];
+        if (!checkLand(wx, wy)) continue;
+        const dCore = Math.hypot(dx, dy);
+        if (port.river && riverSegs.length > 0) {
+          const dRiv = distToPortRiver(wx, wy);
+          if (dRiv > maxBankWorld && dCore > 4.2) continue;
+        }
+
+        // Avoid steep mountain glyphs using TERRAIN height when decoded
+        let mtnPenalty = 0;
+        if (hasTerrain) {
+          const ll = worldToLonLat(wx, wy);
+          const tb = TERRAIN.at(ll[0], ll[1]);
+          if (tb >= 0) {
+            const ht = TERRAIN.height(tb);
+            const bio = TERRAIN.biome(tb);
+            if (ht >= 11 && dCore > 2.4) continue;
+            if (ht >= 10 || (ht >= 9 && bio === 8)) mtnPenalty = 6.5;
+            else if (ht === 9) mtnPenalty = 1.8;
+          }
+        }
+
+        let coastFactor = 1.0;
+        if (port.river && riverSegs.length > 0) {
+          const dRiv = distToPortRiver(wx, wy);
+          coastFactor = 0.70 + 0.16 * Math.min(2.5, dRiv);
+        } else if (isBarbary) {
+          const sIn = dx * inDirX + dy * inDirY;
+          const sLat = Math.abs(dx * latDirX + dy * latDirY);
+          coastFactor = sIn > 0 ? (0.84 + 0.08 * (sLat / 3.0)) : 0.92;
+        } else if (!isConst) {
+          const nearW = (!isDry(wx + 2.8, wy) || !isDry(wx - 2.8, wy) || !isDry(wx, wy + 2.8) || !isDry(wx, wy - 2.8));
+          coastFactor = isVenice ? 0.85 : (nearW ? 0.68 : 1.05);
+        }
+
+        const ang = Math.atan2(dy, dx);
+        const lobe = 0.24 * Math.sin(ang * 3 + (baseSeed % 7)) + 0.14 * Math.cos(ang * 5 - (baseSeed % 11));
+        const bHash = ((Math.imul(blockGrid[idx] + 17, 2654435761) ^ baseSeed) >>> 0) / 4294967296;
+        const noiseMult = Math.max(0.45, 1.0 + lobe + (cellRand(gx, gy, 1) - 0.5) * 0.34 + (bHash - 0.5) * 0.24);
+        validMask[idx] = 1;
+        stepCostGrid[idx] = (1.0 * coastFactor * noiseMult + mtnPenalty + (laneMask[idx] ? 0.32 : 0)) * cellWorld;
+        altGrid[idx] = cellRand(gx, gy, 2) < 0.42 ? 1 : 0;
       }
     }
-  }
 
-  const galDx = isConst && port.galataX !== undefined ? (port.galataX - tx) : 0;
-  const galDy = isConst && port.galataY !== undefined ? (port.galataY - ty) : 0;
-  const oppDx = riverBothBanks ? (oppositeBankX - tx) : 0;
-  const oppDy = riverBothBanks ? (oppositeBankY - ty) : 0;
-  let inDirX = tx - port.x;
-  let inDirY = ty - port.y;
-  const inDirLen = Math.hypot(inDirX, inDirY);
-  if (inDirLen > 0.25) {
-    inDirX /= inDirLen;
-    inDirY /= inDirLen;
-  } else {
-    inDirX = 0;
-    inDirY = 1;
-  }
-  const latDirX = -inDirY;
-  const latDirY = inDirX;
-
-  for (let r = 0; r < gh; r++) {
-    const gy = gyMin + r;
-    const dy = gy * cellWorld;
-    const wy = ty + dy;
-    for (let c = 0; c < gw; c++) {
-      const gx = gxMin + c;
-      const dx = gx * cellWorld;
-      const wx = tx + dx;
-      const idx = r * gw + c;
-      if (!isBarbary) blockGrid[idx] = blockIdAt(gx, gy);
-      if (!checkLand(wx, wy)) continue;
-      if (port.river && riverSegs.length > 0) {
-        const dRiv = distToPortRiver(wx, wy);
-        const dIcon = Math.hypot(dx, dy);
-        if (dRiv > maxBankWorld && dIcon > 4.2) continue;
-        riverDistGrid[idx] = dRiv;
-      } else if (!isConst && !isBarbary) {
-        const nearWater1 = (
-          !isDry(wx + 3.4, wy) || !isDry(wx - 3.4, wy) ||
-          !isDry(wx, wy + 3.4) || !isDry(wx, wy - 3.4)
-        );
-        const nearWater2 = nearWater1 || (
-          !isDry(wx + 6.6, wy) || !isDry(wx - 6.6, wy) ||
-          !isDry(wx, wy + 6.6) || !isDry(wx, wy - 6.6)
-        );
-        shoreFactorGrid[idx] = isVenice ? 1.04 : (nearWater1 ? 1.06 : (nearWater2 ? 0.92 : 0.56));
+    // Contiguous Dijkstra outward growth from town core (plus Galata / opposite riverbank if present)
+    const dijkDist = new Float32Array(total);
+    dijkDist.fill(1e9);
+    const heapIdx = new Int32Array(total * 2);
+    const heapCost = new Float32Array(total * 2);
+    let heapLen = 0;
+    const heapPush = (nodeIdx, cost) => {
+      let i = heapLen++;
+      heapIdx[i] = nodeIdx;
+      heapCost[i] = cost;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapCost[p] <= heapCost[i]) break;
+        const ti = heapIdx[p]; heapIdx[p] = heapIdx[i]; heapIdx[i] = ti;
+        const tc = heapCost[p]; heapCost[p] = heapCost[i]; heapCost[i] = tc;
+        i = p;
       }
-      validMask[idx] = 1;
-      const bHash = ((Math.imul(blockGrid[idx] + 17, 2654435761) ^ baseSeed) >>> 0) / 4294967296;
-      rollGrid[idx] = cellRand(gx, gy, 1) * 0.62 + bHash * 0.38;
-      altGrid[idx] = cellRand(gx, gy, 2) < 0.42 ? 1 : 0;
+    };
+    const seedNearest = (targetDx, targetDy, initCost) => {
+      let best = -1, bestD2 = 1e9;
+      for (let r = 0; r < gh; r++) {
+        const dy = (gyMin + r) * cellWorld - targetDy;
+        for (let c = 0; c < gw; c++) {
+          const idx = r * gw + c;
+          if (!validMask[idx]) continue;
+          const dx = (gxMin + c) * cellWorld - targetDx;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) { bestD2 = d2; best = idx; }
+        }
+      }
+      if (best >= 0 && bestD2 <= 20 && initCost < dijkDist[best]) {
+        dijkDist[best] = initCost;
+        heapPush(best, initCost);
+      }
+    };
+    seedNearest(0, 0, 0);
+    if (isConst && port.galataX !== undefined) seedNearest(galDx, galDy, 3.0);
+    if (riverBothBanks) seedNearest(oppDx, oppDy, 1.6);
+
+    while (heapLen > 0) {
+      const u = heapIdx[0];
+      const uCost = heapCost[0];
+      heapLen--;
+      if (heapLen > 0) {
+        heapIdx[0] = heapIdx[heapLen];
+        heapCost[0] = heapCost[heapLen];
+        let i = 0;
+        while (true) {
+          const l = i * 2 + 1, r = l + 1;
+          let sI = i;
+          if (l < heapLen && heapCost[l] < heapCost[sI]) sI = l;
+          if (r < heapLen && heapCost[r] < heapCost[sI]) sI = r;
+          if (sI === i) break;
+          const ti = heapIdx[i]; heapIdx[i] = heapIdx[sI]; heapIdx[sI] = ti;
+          const tc = heapCost[i]; heapCost[i] = heapCost[sI]; heapCost[sI] = tc;
+          i = sI;
+        }
+      }
+      if (uCost > dijkDist[u]) continue;
+      const ur = Math.floor(u / gw);
+      const uc = u - ur * gw;
+      if (uc > 0) {
+        const v = u - 1;
+        if (validMask[v]) {
+          const nc = uCost + stepCostGrid[v];
+          if (nc < dijkDist[v]) { dijkDist[v] = nc; heapPush(v, nc); }
+        }
+      }
+      if (uc + 1 < gw) {
+        const v = u + 1;
+        if (validMask[v]) {
+          const nc = uCost + stepCostGrid[v];
+          if (nc < dijkDist[v]) { dijkDist[v] = nc; heapPush(v, nc); }
+        }
+      }
+      if (ur > 0) {
+        const v = u - gw;
+        if (validMask[v]) {
+          const nc = uCost + stepCostGrid[v];
+          if (nc < dijkDist[v]) { dijkDist[v] = nc; heapPush(v, nc); }
+        }
+      }
+      if (ur + 1 < gh) {
+        const v = u + gw;
+        if (validMask[v]) {
+          const nc = uCost + stepCostGrid[v];
+          if (nc < dijkDist[v]) { dijkDist[v] = nc; heapPush(v, nc); }
+        }
+      }
     }
+
+    const reached = [];
+    for (let i = 0; i < total; i++) {
+      if (validMask[i] && dijkDist[i] < 1e8) reached.push(i);
+    }
+    reached.sort((a, b) => dijkDist[a] - dijkDist[b]);
+    const growthOrder = new Int32Array(reached);
+
+    topo = {
+      gxMin, gyMin, gw, gh, cellArt, cellWorld,
+      blockGrid, altGrid, growthOrder,
+      galDx, galDy, oppDx, oppDy, riverBothBanks,
+      riverSegs, mainRiverSeg, townBankSign, distToPortRiver
+    };
+    G4_DISTRICT_TOPO_CACHE[topoKey] = topo;
   }
 
-  const fillDistrictGrid = (targetPop, outAlt) => {
+  const {
+    gxMin, gyMin, gw, gh, blockGrid, altGrid, growthOrder,
+    galDx, galDy, oppDx, oppDy, riverBothBanks,
+    riverSegs, mainRiverSeg, townBankSign, distToPortRiver
+  } = topo;
+
+  const targetAreaForPop = (pVal) => 6.0 + 6.5 * Math.sqrt(Math.max(0, pVal)) + 0.28 * Math.max(0, pVal);
+  const cellAreaWorld = cellWorld * cellWorld;
+  const fillDistrictGrid = (targetPop) => {
     const raw = new Uint8Array(gw * gh);
-    if (targetPop <= 0) return raw;
+    if (targetPop <= 0 || !growthOrder.length) return raw;
     if (targetPop < 15 && !isBarbary) {
       const fR = 6 + 1.65 * Math.sqrt(targetPop);
       const tImp = targetPop >= 100 ? 3 : (targetPop >= 30 ? 2 : 1);
       const mT = getG4TownMetrics(tImp, isInlandRiverPort(port));
       if (fR * 2 < mT.w * 1.5) return raw;
     }
-    const { maxWorldR: tMaxR, alongRiverR: tAlongR } = computeRadiiForPop(targetPop);
-    for (let r = 0; r < gh; r++) {
-      const gy = gyMin + r;
-      const dy = gy * cellWorld;
-      const wy = ty + dy;
-      for (let c = 0; c < gw; c++) {
-        const idx = r * gw + c;
-        if (!validMask[idx]) continue;
-        const gx = gxMin + c;
-        const dx = gx * cellWorld;
-        const wx = tx + dx;
-        let fillProb = 0;
-        if (port.river && riverSegs.length > 0) {
-          const dRiv = riverDistGrid[idx];
-          const dIcon = Math.hypot(dx, dy);
-          const dCore = Math.min(dIcon, Math.hypot(dx - (port.x - tx), dy - (port.y - ty)));
-          const uAlong = dCore / tAlongR;
-          if (uAlong > 1.06) continue;
-          const bankTight = dIcon <= 4.2
-            ? 1.0
-            : Math.max(0, 1 - Math.max(0, dRiv - 2.4) / Math.max(0.8, maxBankWorld - 2.4));
-          fillProb = (0.90 - 0.65 * Math.min(1, Math.pow(uAlong, 0.96))) * (0.78 + 0.22 * bankTight);
-        } else if (isConst) {
-          const inGalata = dy < -4.8 && wx >= tx + 2.5;
-          if (inGalata) {
-            const dGal = Math.hypot(dx - galDx, (dy - galDy) * 1.15);
-            const uG = dGal / 5.8;
-            if (uG > 1.05) continue;
-            fillProb = 0.86 - 0.62 * Math.min(1, uG);
-          } else {
-            const dPen = Math.hypot(dx * 0.82, dy * 1.08);
-            const uP = dPen / 15.6;
-            if (uP > 1.04) continue;
-            const nearHornOrSea = !isDry(wx, wy - 3.6) || !isDry(wx, wy + 4.2) || !isDry(wx + 4.0, wy);
-            fillProb = (0.90 - 0.66 * Math.min(1, Math.pow(uP, 0.95))) * (nearHornOrSea ? 1.05 : 0.90);
-          }
-        } else if (isBarbary) {
-          const sIn = dx * inDirX + dy * inDirY;
-          const sLat = Math.abs(dx * latDirX + dy * latDirY);
-          const climbR = tMaxR * 1.08;
-          if (sIn < -tMaxR * 0.65 || sIn > climbR) continue;
-          const upFrac = Math.max(0, sIn / climbR);
-          const halfWidth = tMaxR * (0.98 - 0.48 * upFrac);
-          const uCasbah = Math.hypot(sLat / Math.max(2.2, halfWidth), Math.max(0, sIn) / climbR);
-          const dBase = Math.hypot(dx, dy);
-          const uEff = Math.min(uCasbah, dBase / (tMaxR * 0.92));
-          if (uEff > 1.04) continue;
-          fillProb = 0.93 - 0.64 * Math.min(1, Math.pow(uEff, 1.12));
-        } else {
-          const d = Math.hypot(dx, dy * 1.08);
-          const u = d / tMaxR;
-          if (u > 1.06) continue;
-          fillProb = (0.89 - 0.67 * Math.min(1, Math.pow(u, 0.90))) * shoreFactorGrid[idx];
-        }
-        if (rollGrid[idx] < fillProb) raw[idx] = 1;
-      }
+    const targetCount = Math.max(4, Math.min(growthOrder.length, Math.round(targetAreaForPop(targetPop) / cellAreaWorld)));
+    for (let i = 0; i < targetCount; i++) {
+      raw[growthOrder[i]] = 1;
     }
-    const out = new Uint8Array(raw);
-    for (let r = 1; r < gh - 1; r++) {
-      for (let c = 1; c < gw - 1; c++) {
-        const idx = r * gw + c;
-        if (!validMask[idx]) continue;
-        const bId = blockGrid[idx];
-        let sameBlockNbrs = 0;
-        let anyNbrs = 0;
-        const nIdx = [idx - 1, idx + 1, idx - gw, idx + gw];
-        for (let k = 0; k < 4; k++) {
-          const ni = nIdx[k];
-          if (raw[ni]) {
-            anyNbrs++;
-            if (blockGrid[ni] === bId) sameBlockNbrs++;
-          }
-        }
-        if (!raw[idx] && (sameBlockNbrs >= 2 || (anyNbrs >= 3 && cellRand(gxMin + c, gyMin + r, 3) < 0.85))) {
-          out[idx] = 1;
-          if (outAlt) outAlt[idx] = cellRand(gxMin + c, gyMin + r, 4) < 0.40 ? 1 : 0;
-        } else if (raw[idx] && anyNbrs === 0) {
-          const d = Math.hypot((gxMin + c) * cellWorld, (gyMin + r) * cellWorld);
-          const keepSuburb = d > 4.2 && cellRand(gxMin + c, gyMin + r, 5) < 0.14;
-          if (!keepSuburb) out[idx] = 0;
-        } else if (!raw[idx] && anyNbrs === 1 && port.river && cellRand(gxMin + c, gyMin + r, 6) < 0.55) {
-          out[idx] = 1;
-          if (outAlt) outAlt[idx] = cellRand(gxMin + c, gyMin + r, 7) < 0.40 ? 1 : 0;
-        }
-      }
-    }
-    return out;
+    return raw;
   };
 
-  const grid = fillDistrictGrid(pop, altGrid);
+  const grid = fillDistrictGrid(pop);
   const epochsData = getPortDistrictCultureEpochs(port);
   let cellCultureGrid = null;
   if (epochsData) {
@@ -24971,17 +24989,19 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
     for (let ei = epochsData.epochs.length - 1; ei >= 0; ei--) {
       const ep = epochsData.epochs[ei];
       const eCultIdx = Math.max(0, G4_DISTRICT_CULTURE_LIST.indexOf(ep.culture));
-      const eGrid = fillDistrictGrid(ep.pop, null);
+      const eGrid = fillDistrictGrid(ep.pop);
       for (let i = 0; i < grid.length; i++) {
         if (grid[i] && eGrid[i]) cellCultureGrid[i] = eCultIdx;
       }
     }
   }
 
-  // Extra neighbourhood churches / mosques (1-3 for pop >= 100) placed deterministically per cell coord
+  // Landmarks scale with population (~1 dome+minaret or church tower every 15-20k; big cities keep existing landmarks)
   const churches = [];
-  const extraLandmarks = pop >= 500 ? 3 : (pop >= 170 ? 2 : (pop >= 100 ? 1 : 0));
-  const landmarkCountForPop = (pVal) => (pVal >= 500 ? 3 : (pVal >= 170 ? 2 : (pVal >= 100 ? 1 : 0)));
+  const popStep = Number(CONFIG.DISTRICT_LANDMARK_POP_STEP) || 18;
+  const maxLm = Number(CONFIG.DISTRICT_LANDMARK_MAX) || 7;
+  const landmarkCountForPop = (pVal) => (pVal < 15 ? 0 : Math.min(maxLm, Math.max(1, Math.floor((pVal + 2) / popStep))));
+  const extraLandmarks = landmarkCountForPop(pop);
   for (let cIdx = 0; cIdx < extraLandmarks; cIdx++) {
     const wantGalata = isConst && cIdx === extraLandmarks - 1;
     const wantOpp = riverBothBanks && cIdx === 1;
@@ -24999,10 +25019,10 @@ function getG4DistrictLayout(portId, z = 1.5, fine = true) {
         if (!wantGalata && isConst && dy < -4.8) continue;
         if (wantOpp && (dx * oppDx + dy * oppDy) <= 0) continue;
         const dCore = Math.hypot(dx, dy);
-        if (!wantGalata && !wantOpp && dCore < 3.2) continue;
+        if (!wantGalata && !wantOpp && (dCore < 2.2 || (Math.abs(dx) < 2.2 && dy > -3.8 && dy < 1.2))) continue;
         let tooClose = false;
         for (let j = 0; j < churches.length; j++) {
-          if (Math.hypot(dx - churches[j].dx, dy - churches[j].dy) < 3.4) tooClose = true;
+          if (Math.hypot(dx - churches[j].dx, dy - churches[j].dy) < 2.6) tooClose = true;
         }
         if (tooClose) continue;
         const score = cellRand(gx, gy, 50 + cIdx) - dCore * 0.015;
@@ -25263,18 +25283,18 @@ registerSprite("g4_district", {
 
     // Pass 1: Faint warm cobblestone/earth street bed between adjacent occupied blocks so 1 px streets read cleanly
     g.fillStyle = streetGroundCol;
-    for (let r = 1; r < gh - 1; r++) {
+    for (let r = 0; r < gh; r++) {
       const y0 = oySnap + (gyMin + r) * cellPx;
-      for (let c = 1; c < gw - 1; c++) {
+      for (let c = 0; c < gw; c++) {
         const idx = r * gw + c;
         if (!grid[idx]) continue;
         const bId = blockGrid[idx];
         const x0 = oxSnap + (gxMin + c) * cellPx;
-        if (grid[idx + 1] && blockGrid[idx + 1] !== bId) {
-          g.fillRect(x0 + cellPx - px, y0, px * 2, cellPx);
+        if (c + 1 < gw && grid[idx + 1] && blockGrid[idx + 1] !== bId) {
+          g.fillRect(x0 + cellPx - px, y0, px, cellPx);
         }
-        if (grid[idx + gw] && blockGrid[idx + gw] !== bId) {
-          g.fillRect(x0, y0 + cellPx - px, cellPx, px * 2);
+        if (r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] !== bId) {
+          g.fillRect(x0, y0 + cellPx - px, cellPx, px);
         }
       }
     }
@@ -25293,10 +25313,8 @@ registerSprite("g4_district", {
           const x0 = oxSnap + (gxMin + c) * cellPx;
           const sameR = c + 1 < gw && grid[idx + 1] && blockGrid[idx + 1] === bId;
           const sameB = r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] === bId;
-          const streetR = !sameR && c + 1 < gw && grid[idx + 1] && blockGrid[idx + 1] !== bId;
-          const streetB = !sameB && r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] !== bId;
-          const wDraw = cellPx - (streetR ? px : 0);
-          const hDraw = cellPx - (streetB ? px : 0);
+          const wDraw = sameR ? cellPx : (cellPx - px);
+          const hDraw = sameB ? cellPx : (cellPx - px);
           if (wDraw <= 0 || hDraw <= 0) continue;
           if (!sameR) g.fillRect(x0 + wDraw, y0 + px, px, hDraw);
           if (!sameB) g.fillRect(x0 + px, y0 + hDraw, wDraw, px);
@@ -25305,8 +25323,7 @@ registerSprite("g4_district", {
       }
     }
 
-    // Pass 2: Shared-wall house blocks on the small grid, leaving a 1 px street along right/bottom block splits
-    // and outlining ONLY the outer edge of each contiguous block in a 1 px darker roof shade.
+    // Pass 2: Contiguous house blocks (at least 3x3 px in Fine, 2x2 in Retro) with roof + wall colours & 1 px streets
     for (let r = 0; r < gh; r++) {
       const y0 = oySnap + (gyMin + r) * cellPx;
       for (let c = 0; c < gw; c++) {
@@ -25323,51 +25340,58 @@ registerSprite("g4_district", {
         const sameT = r > 0 && grid[idx - gw] && blockGrid[idx - gw] === bId;
         const sameB = r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] === bId;
 
-        // Carve 1 art px street gap when the neighbour across a block boundary is also occupied
-        const streetR = !sameR && c + 1 < gw && grid[idx + 1] && blockGrid[idx + 1] !== bId;
-        const streetB = !sameB && r + 1 < gh && grid[idx + gw] && blockGrid[idx + gw] !== bId;
-        const wDraw = cellPx - (streetR ? px : 0);
-        const hDraw = cellPx - (streetB ? px : 0);
+        // Every distinct block keeps a 1 art px street on right & bottom (min 3x3 Fine, 2x2 Retro)
+        const wDraw = sameR ? cellPx : (cellPx - px);
+        const hDraw = sameB ? cellPx : (cellPx - px);
         if (wDraw <= 0 || hDraw <= 0) continue;
 
         const isAlt = altGrid[idx] === 1;
         const rCol = isAlt ? cPal.roofAlt : cPal.roofLit;
         const wCol = isAlt && cSt.wallAltLit ? cSt.wallAltLit : cSt.wallLit;
+        const rEdgeCol = cSt.roofShd || cPal.blockEdgeCol;
 
         if (!fine) {
-          // Retro (2x2 retro px cell): roof fill + sunlit south wall strip + 1 px outer block edge only
+          // Retro (min 2x2 retro px): top roof row(s) + bottom sunlit wall row
           g.fillStyle = rCol;
           g.fillRect(x0, y0, wDraw, hDraw);
           if (!sameB && hDraw >= px * 2) {
             g.fillStyle = wCol;
             g.fillRect(x0, y0 + hDraw - px, wDraw, px);
+          } else if (sameB && hDraw >= px * 2) {
+            g.fillStyle = rEdgeCol;
+            g.fillRect(x0, y0 + hDraw - px, wDraw, px);
           }
         } else {
-          // Fine (3x3 px cell): touching roofs sharing interior walls + sunlit south wall face on south block edge
+          // Fine (min 3x3 px): shaded upper roof pitch, lit roof body, sunlit south wall face with SE corner shade
           g.fillStyle = rCol;
           g.fillRect(x0, y0, wDraw, hDraw);
-          const nbrCount = (sameL ? 1 : 0) + (sameR ? 1 : 0) + (sameT ? 1 : 0) + (sameB ? 1 : 0);
-          if (cBarbary && nbrCount >= 3 && wDraw >= 3 && hDraw >= 3 && ((c * 7 + r * 13) % 4 === 0)) {
-            // Shaded interior riad/courtyard well inside whitewashed Maghrebi flat-roof blocks
-            g.fillStyle = PALETTE[66];
-            g.fillRect(x0 + 1, y0 + 1, 1, 1);
-          } else if (!sameB && hDraw >= 2) {
+          if (!sameT) {
+            g.fillStyle = cBarbary ? cPal.blockEdgeCol : rEdgeCol;
+            g.fillRect(x0, y0, wDraw, px);
+          }
+          if (cBarbary) {
+            const nbrCount = (sameL ? 1 : 0) + (sameR ? 1 : 0) + (sameT ? 1 : 0) + (sameB ? 1 : 0);
+            if (nbrCount >= 3 && wDraw >= 3 && hDraw >= 3 && ((c * 7 + r * 13) % 4 === 0)) {
+              g.fillStyle = PALETTE[66];
+              g.fillRect(x0 + 1, y0 + 1, 1, 1);
+            }
+          }
+          if (!sameB && hDraw >= 3) {
             g.fillStyle = wCol;
-            g.fillRect(x0, y0 + hDraw - 1, wDraw, 1);
-          } else if (!cBarbary && hDraw >= 3 && ((c + r) & 1) === 0) {
-            // Subtle ridge highlight inside deep blocks so shared roofs have pitched texture without dark outlines
-            g.fillStyle = cSt.roofShd || cPal.blockEdgeCol;
-            g.fillRect(x0, y0 + hDraw - 1, wDraw, 1);
+            g.fillRect(x0, y0 + hDraw - px, wDraw, px);
+            if (!sameR && cSt.wallShd && wDraw >= 3) {
+              g.fillStyle = cSt.wallShd;
+              g.fillRect(x0 + wDraw - px, y0 + hDraw - px, px, px);
+            }
+          } else if (sameB && !cBarbary && hDraw >= 3) {
+            g.fillStyle = rEdgeCol;
+            g.fillRect(x0, y0 + hDraw - px, wDraw, px);
+          }
+          if (!sameR && wDraw >= 4) {
+            g.fillStyle = cBarbary ? PALETTE[66] : rEdgeCol;
+            g.fillRect(x0 + wDraw - px, y0, px, hDraw - (sameB ? 0 : px));
           }
         }
-
-        // 1 px darker roof shade along outer perimeter; for Barbary, lower-right edge gets a crisp dark shadow line!
-        g.fillStyle = cPal.blockEdgeCol;
-        if (!sameT) g.fillRect(x0, y0, wDraw, px);
-        if (!sameL) g.fillRect(x0, y0, px, hDraw);
-        g.fillStyle = cBarbary ? PALETTE[66] : cPal.blockEdgeCol;
-        if (!sameR) g.fillRect(x0 + wDraw - px, y0, px, hDraw);
-        if (!sameB) g.fillRect(x0, y0 + hDraw - px, wDraw, px);
       }
     }
 

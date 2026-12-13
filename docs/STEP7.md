@@ -217,6 +217,11 @@ The game starts from this situation and lets it change.
   mixed 60-75% vs normal, 40-55% vs famous, 80-90% vs merchant. 7I bounty hunters get
   their own aiSkill (about famous).
 
+- Difficulty setting (built in 7H-2): EASY / NORMAL / HARD / HARDEST, chosen at new game and
+  changeable later (in port), saved. Score multiplier 0.5 / 1.0 / 1.5 / 2.0 (time-weighted
+  average if changed; used by the end-of-career score in 9D). 7H-2 hooks the guard cone and
+  detection to it; the later difficulty step hooks the duel AI, battles, prices and storms.
+
 ## 7I. Bounty, state fleets and hunters
 Consequences for attacking a nation's ships and towns. Builds on 7A (relations), 7B (letters of
 marque), 7F (assaults), 7G (player fleet), 7H (sneaking in) and the existing escorts in battle.

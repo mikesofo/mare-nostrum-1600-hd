@@ -3253,6 +3253,7 @@ function updatePortPopulations() {
   state.portPopYear = year;
   recomputePortSizesFromPop();
   syncSailorPoolCaps();
+  if (state.markets && typeof clearPriceCache === "function") clearPriceCache();
   if (typeof syncPortDistrictStates === "function") syncPortDistrictStates();
 }
 
@@ -6773,17 +6774,7 @@ function loadGame() {
   if (typeof syncAllSiegeBlockadeShips === "function") syncAllSiegeBlockadeShips();
   if (typeof syncSoundTollWarships === "function") syncSoundTollWarships();
   state.portPop = Object.create(null);
-  if (data.portPop && typeof data.portPop === "object") {
-    for (const pid in data.portPop) {
-      const val = Number(data.portPop[pid]);
-      if (Number.isFinite(val) && val >= 0) state.portPop[pid] = val;
-    }
-  }
-  const savedPopYear = Number(data.portPopYear);
-  state.portPopYear = Number.isFinite(savedPopYear) ? savedPopYear : -1;
-  if (state.portPopYear !== getCurrentYear() || !Object.keys(state.portPop).length) {
-    updatePortPopulations();
-  }
+  updatePortPopulations();
   state.portCultureHistory = Object.create(null);
   if (data.portCultureHistory && typeof data.portCultureHistory === "object") {
     const validCults = { venetian: 1, ottoman: 1, barbary: 1, greek: 1, iberian: 1, northern: 1 };
@@ -24393,9 +24384,11 @@ function invalidatePortDistrictSpriteCache(portId) {
       GFX_SPRITE_CACHE.delete(k);
     }
   }
-  if (typeof evictG6BannerScene === "function") {
-    evictG6BannerScene(portId + "|fine");
-    evictG6BannerScene(portId + "|retro");
+  if (typeof evictG6BannerScene === "function" && typeof G6_BANNER_DAY_SCENES !== "undefined") {
+    const bPrefix = portId + "|";
+    for (const k of Array.from(G6_BANNER_DAY_SCENES.keys())) {
+      if (k.startsWith(bPrefix)) evictG6BannerScene(k);
+    }
   }
   if (typeof G6_BANNER_CACHE !== "undefined") {
     const bPrefix = portId + "|";
@@ -41121,8 +41114,9 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     G6_BANNER_DAY_SCENES.clear();
   }
 
-  const key = portId + "|" + mode + "|" + phase;
-  const sceneKey = portId + "|" + mode;
+  const popKey = Math.round(getG6HarbourPop(p));
+  const key = portId + "|" + mode + "|" + phase + "|" + popKey;
+  const sceneKey = portId + "|" + mode + "|" + popKey;
   const cached = G6_BANNER_CACHE.get(key);
   if (cached && cached.can && cached.can.width === pw && cached.can.height === ph) {
     lruGet(G6_BANNER_DAY_SCENES, sceneKey);
@@ -42036,6 +42030,7 @@ function g10bGetWaxSealSprite(fine) {
 function drawPortScreen() {
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
   const hideout = isHideoutPort(p);
+  const portPopVal = hideout ? 0 : getPortPop(p);
   const s = gfxScale();
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
@@ -42203,7 +42198,7 @@ function drawPortScreen() {
 
     // Dossier Row 3 (y ~ 144.8): Port population (rounded to thousands) + Plague warning
     const r3Y = 144.8;
-    const popVal = getPortPop(p);
+    const popVal = portPopVal;
     const plagued = isPortPlagued(p);
     if (popVal > 0) {
       const popText = t("PORT_POPULATION").replace("{pop}", formatPortPopulation(popVal));

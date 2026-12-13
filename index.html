@@ -1023,11 +1023,22 @@ const CONFIG = {
     }
   },
 
-  // Town defence & player assaults (Step 7F-1)
-  GARRISON_PER_POPK: 0.45,
-  GARRISON_PER_SIZE: 22,
-  GARRISON_MIN: 20,
-  GARRISON_MAX: 150,
+  // Town defence & player assaults (Step 7F-1 / 7F-2)
+  VILLAGE_MAX_POPK: 15,
+  HISTORIC_FORTRESS_PORTS: [
+    "livorno", "cerigo", "canea", "retimo", "sitia", "tine", "corfu", "zante",
+    "cefalonia", "modon", "coron", "navarino", "malvasia", "napoli", "negroponte",
+    "rodi", "ceuta", "orano", "melilla", "tangeri", "mers_el_kebir", "tunis",
+    "tripoli", "alessandria", "famagosta", "gibilterra", "cadice", "cartagena",
+    "messina", "siracusa", "trapani", "cagliari", "bonifacio", "calvi", "ajaccio",
+    "portoferraio", "orbetello", "ragusa", "zara", "sebenico", "spalato", "cattaro",
+    "lepanto", "patrasso", "elsinore", "bergen", "plymouth", "portsmouth", "dover",
+    "calais", "dunkerque", "brest", "la_rochelle", "tolone", "marsiglia"
+  ],
+  GARRISON_PER_POPK: 1.0,
+  GARRISON_PER_SIZE: 20,
+  GARRISON_MIN: 30,
+  GARRISON_MAX: 280,
   ASSAULT_WARTORN_GARRISON_MULT: 0.7,
   GARRISON_RECOVERY_DAYS: 180,
   FORT_MIN_GARRISON: 60,
@@ -1202,7 +1213,7 @@ const STRINGS = {
       fencing_1_morale: "Ξιφομάχος (+1), γενναίο πλήρωμα",
       adriatic_20: "Ταχύτεροι στην Αδριατική (+20%)"
     },
-    ENTER_PORT_HINT: "Enter: λιμάνι",
+    ENTER_PORT_HINT: "Enter: ΛΙΜΑΝΙ",
     PAUSED_TITLE: "ΠΑΥΣΗ ΠΛΟΥ",
     PAUSED_HINT: "ΠΑΤΗΣΤΕ P Ή ESC ΓΙΑ ΣΥΝΕΧΕΙΑ",
     PORT_SIZES: ["", "ΜΙΚΡΟ ΛΙΜΑΝΙ", "ΜΕΣΑΙΟ ΛΙΜΑΝΙ", "ΜΕΓΑΛΟ ΛΙΜΑΝΙ"],
@@ -1940,7 +1951,7 @@ const STRINGS = {
       fencing_1_morale: "Fencer (+1), brave crew",
       adriatic_20: "Faster in the Adriatic (+20%)"
     },
-    ENTER_PORT_HINT: "Enter: port",
+    ENTER_PORT_HINT: "Enter: PORT",
     PAUSED_TITLE: "VOYAGE PAUSED",
     PAUSED_HINT: "PRESS P OR ESC TO RESUME",
     PORT_SIZES: ["", "SMALL PORT", "MEDIUM PORT", "LARGE PORT"],
@@ -3421,10 +3432,10 @@ function getPortBaseGarrison(port) {
   }
   const popK = Math.max(0, Number(getPortPop(p)) || 0);
   const size = Math.max(1, Math.min(3, Number(p.size) || 1));
-  const perPop = Number(CONFIG.GARRISON_PER_POPK) || 0.45;
-  const perSize = Number(CONFIG.GARRISON_PER_SIZE) || 22;
-  const minG = Number(CONFIG.GARRISON_MIN) || 20;
-  const maxG = Number(CONFIG.GARRISON_MAX) || 150;
+  const perPop = Number(CONFIG.GARRISON_PER_POPK) || 1.0;
+  const perSize = Number(CONFIG.GARRISON_PER_SIZE) || 20;
+  const minG = Number(CONFIG.GARRISON_MIN) || 30;
+  const maxG = Number(CONFIG.GARRISON_MAX) || 280;
   return Math.max(minG, Math.min(maxG, Math.round(perPop * popK + perSize * size)));
 }
 
@@ -3474,11 +3485,22 @@ function recordPortGarrisonLoss(portOrId, lostDelta) {
   return getPortGarrison(p);
 }
 
+let HISTORIC_FORTRESS_SET = null;
+
+function isHistoricFortressPort(portOrId) {
+  if (!HISTORIC_FORTRESS_SET) {
+    HISTORIC_FORTRESS_SET = new Set(Array.isArray(CONFIG.HISTORIC_FORTRESS_PORTS) ? CONFIG.HISTORIC_FORTRESS_PORTS : []);
+  }
+  const id = typeof portOrId === "string" ? portOrId : (portOrId && portOrId.id);
+  return Boolean(id && HISTORIC_FORTRESS_SET.has(id));
+}
+
 function hasPortFortress(port) {
   const p = resolvePortById(port);
   if (!p || isHideoutPort(p)) return false;
   const key = p.mdId || p.id;
   if (CAPITAL_PORT_IDS[key] || CAPITAL_PORT_IDS[p.id]) return true;
+  if (isHistoricFortressPort(p.id) || isHistoricFortressPort(key)) return true;
   if (typeof isPortSiegeFortress === "function" && (isPortSiegeFortress(p.id) || isPortSiegeFortress(key))) return true;
   if ((Number(p.size) || 1) >= 3) return true;
   return getPortBaseGarrison(p) >= (Number(CONFIG.FORT_MIN_GARRISON) || 60);
@@ -3486,10 +3508,9 @@ function hasPortFortress(port) {
 
 function isPortVillage(port) {
   const p = resolvePortById(port);
-  if (!p || isHideoutPort(p)) return false;
-  if (hasPortFortress(p)) return false;
-  if (isPopTrackedPort(p) && getPortPop(p) < 15) return true;
-  return getPortGarrison(p) <= 30;
+  if (!p || isHideoutPort(p) || hasPortFortress(p)) return false;
+  const maxPop = Number(CONFIG.VILLAGE_MAX_POPK) || 15;
+  return isPopTrackedPort(p) && getPortPop(p) < maxPop;
 }
 
 function getPortFortGuns(port, garrisonOverride) {

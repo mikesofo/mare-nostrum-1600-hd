@@ -12685,7 +12685,7 @@ function getAssaultBlockReason(port) {
     return { key: "ERR_NEED_CREW", text: t("ERR_NEED_CREW") };
   }
   const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
-  const shipGuns = Math.max(0, Number(shipSpec.guns) || 0);
+  const shipGuns = Math.max(0, Number(shipSpec.cannons !== undefined ? shipSpec.cannons : shipSpec.guns) || 0);
   const minGuns = Math.max(1, Number(CONFIG.ASSAULT_MIN_GUNS) || 6);
   const def = getPortDefenceInfo(p);
   if (shipGuns < minGuns) {
@@ -12720,7 +12720,7 @@ function openAssaultConfirmModal(port) {
   const portFac = getPortFaction(p);
   const def = getPortDefenceInfo(p);
   const shipSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
-  const shipGuns = Math.max(0, Number(shipSpec.guns) || 0);
+  const shipGuns = Math.max(0, Number(shipSpec.cannons !== undefined ? shipSpec.cannons : shipSpec.guns) || 0);
   const letterIssuer = isPirateNation() ? null : getMatchingLetterIssuer(portFac);
   const isPiracy = !isPirateNation() && !letterIssuer;
   if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {

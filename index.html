@@ -1225,7 +1225,19 @@ const CONFIG = {
   RAID_REP_LOSS: 25,
   RAID_ALLY_REP_LOSS: 8,
   RAID_BAN_YEARS: 2,
-  RAID_NEWS: false
+  RAID_NEWS: false,
+  SNEAK_NIGHT_HOURS: 3,
+  SNEAK_HOUR_SECONDS: 90,
+  SNEAK_WALK_SPEED: 6.2,
+  SNEAK_CREEP_SPEED: 3.3,
+  SNEAK_GUARD_SPEED: 2.65,
+  SNEAK_DET_BASE: 0.58,
+  SNEAK_DET_DRAIN: 0.18,
+  SNEAK_ALERT_HALF: 0.50,
+  SNEAK_CREEP_VIS_MULT: 0.42,
+  SNEAK_STILL_VIS_MULT: 0.30,
+  SNEAK_SHADOW_LIGHT_THRESH: 44,
+  SNEAK_LANDING_MIN_MS: 1100
 };
 
 // === SECTION: STRINGS ===
@@ -1924,6 +1936,23 @@ const STRINGS = {
     FORT_RETREAT_TITLE: "ΥΠΟΧΩΡΗΣΗ ΑΠΟ ΤΟΝ ΒΟΜΒΑΡΔΙΣΜΟ",
     FORT_DEFEAT_TITLE: "ΑΠΟΤΥΧΙΑ ΒΟΜΒΑΡΔΙΣΜΟΥ",
     FORT_GARRISON_LEFT_LINE: "Εναπομείνασα φρουρά: {left} (-{lost})",
+    PORT_REFUSED_TITLE: "ΑΠΑΓΟΡΕΥΣΗ ΕΙΣΟΔΟΥ",
+    PORT_REFUSED_COSSACK: "Η οθωμανική φρουρά αρνείται την είσοδο — κουβαλάς κοζάκικη επιστολή!",
+    BTN_SNEAK_IN: "ΚΡΥΦΗ ΕΙΣΟΔΟΣ",
+    BTN_SAIL_AWAY: "ΑΠΟΠΛΟΥΣ",
+    SNEAK_BLOCKED: "{port}: οι φρουροί σε περιμένουν ακόμα.",
+    SNEAK_LANDING_TEXT: "Νύχτα. Η βάρκα σε αφήνει σε μια ήσυχη ακτή.",
+    SNEAK_LANDING_HINT: "ENTER / SPACE: ΣΥΝΕΧΕΙΑ",
+    SNEAK_NO_SAVE: "Δεν μπορείς να σώσεις τώρα",
+    SNEAK_DOOR_TAVERN: "ΤΑΒΕΡΝΑ",
+    SNEAK_DOOR_SMUGGLER: "ΛΑΘΡΕΜΠΟΡΟΣ",
+    SNEAK_DOOR_GOVERNOR: "ΚΥΒΕΡΝΗΤΗΣ",
+    SNEAK_DOOR_PLACEHOLDER: "Οι επιλογές της επίσκεψης έρχονται στο 7H-2.",
+    SNEAK_GUARD_STOP: "Ο φρουρός σε σταμάτησε! (μονομαχία στο 7H-2)",
+    SNEAK_DAWN_MSG: "Ξημερώνει! Γύρνα στην ακτή.",
+    SNEAK_DOORS_CLOSED: "Οι πόρτες έκλεισαν! Ξημερώνει — γύρνα στην ακτή.",
+    SNEAK_BTN_OK: "ΣΥΝΕΧΕΙΑ",
+    SNEAK_HINT: "ΒΕΛΗ/WASD: ΚΙΝΗΣΗ   SHIFT: ΑΘΟΡΥΒΑ   L: ΓΛΩΣΣΑ",
     PORT_FLAVOUR_DEFAULT: {
       venice: "Οχυρωμένο βενετσιάνικο λιμάνι με γαλέρες του Αγίου Μάρκου και αποθήκες εμπορίου.",
       ottoman: "Πολυσύχναστο οθωμανικό λιμάνι με τελωνείο, παζάρι και φρουρά γενιτσάρων.",
@@ -2745,6 +2774,23 @@ const STRINGS = {
     FORT_RETREAT_TITLE: "RETREATED FROM BOMBARDMENT",
     FORT_DEFEAT_TITLE: "BOMBARDMENT REPELLED",
     FORT_GARRISON_LEFT_LINE: "Remaining garrison: {left} (-{lost})",
+    PORT_REFUSED_TITLE: "ENTRY REFUSED",
+    PORT_REFUSED_COSSACK: "The Ottoman garrison refuses entry — you carry a Cossack letter!",
+    BTN_SNEAK_IN: "SNEAK IN",
+    BTN_SAIL_AWAY: "SAIL AWAY",
+    SNEAK_BLOCKED: "{port}: the guards are still watching for you.",
+    SNEAK_LANDING_TEXT: "Night. The boat leaves you on a quiet beach.",
+    SNEAK_LANDING_HINT: "ENTER / SPACE: CONTINUE",
+    SNEAK_NO_SAVE: "You cannot save now",
+    SNEAK_DOOR_TAVERN: "TAVERN",
+    SNEAK_DOOR_SMUGGLER: "SMUGGLER",
+    SNEAK_DOOR_GOVERNOR: "GOVERNOR",
+    SNEAK_DOOR_PLACEHOLDER: "Visit options are coming in 7H-2.",
+    SNEAK_GUARD_STOP: "A guard stops you! (duel in 7H-2)",
+    SNEAK_DAWN_MSG: "Dawn! Back to the beach.",
+    SNEAK_DOORS_CLOSED: "The doors are closed! Dawn is breaking — back to the beach.",
+    SNEAK_BTN_OK: "CONTINUE",
+    SNEAK_HINT: "ARROWS/WASD: MOVE   SHIFT: CREEP   L: LANG",
     PORT_FLAVOUR_DEFAULT: {
       venice: "A fortified Venetian harbour guarded by galleys of St. Mark and merchant warehouses.",
       ottoman: "A busy Ottoman port with a customs house, covered bazaar, and garrison watchtower.",
@@ -7184,6 +7230,13 @@ function isValidMinimapZoom(value) {
 
 // Serialize the whole voyage: resources, ship, cargo, markets, relations and sailor pools.
 function saveGame() {
+  if (state.screen === "SNEAK" || state.screen === "SNEAK_LANDING") {
+    state.hudNoticeKey = "SNEAK_NO_SAVE";
+    state.hudNoticeText = t("SNEAK_NO_SAVE");
+    state.hudNoticeUntil = performance.now() + 2600;
+    playArcadeSound("warning");
+    return false;
+  }
   syncShipToFlagship();
   const data = {
     version: CONFIG.SAVE_VERSION,
@@ -7269,6 +7322,7 @@ function saveGame() {
     portGarrisonLoss: state.portGarrisonLoss,
     portSackMods: state.portSackMods,
     portBans: state.portBans,
+    sneakBlock: state.sneakBlock,
     playerCaptures: state.playerCaptures,
     playerCaptureOwners: state.playerCaptureOwners,
     assault: state.assault,
@@ -7825,6 +7879,14 @@ function loadGame() {
       if (rp) state.portBans[rp.id] = until;
     }
   }
+  state.sneakBlock = Object.create(null);
+  if (data.sneakBlock && typeof data.sneakBlock === "object") {
+    for (const pId in data.sneakBlock) {
+      const until = Math.floor(Number(data.sneakBlock[pId]) || 0);
+      const rp = until > state.day ? resolvePortById(pId) : null;
+      if (rp) state.sneakBlock[rp.id] = until;
+    }
+  }
   state.playerCaptures = Object.create(null);
   if (data.playerCaptures && typeof data.playerCaptures === "object") {
     for (const pId in data.playerCaptures) {
@@ -8096,6 +8158,10 @@ function loadGame() {
   resetChartView();
   lastObservedGold = state.gold;
   state.paused = false;
+  state.portRefusal = null;
+  state.portRefusalBtnIndex = 0;
+  state.sneakLanding = null;
+  state.sneak = null;
   if (state.assault && (state.assault.phase === "LANDING" || state.assault.phase === "RESULT")) {
     state.screen = state.assault.phase === "RESULT" ? "ASSAULT_RESULT" : "ASSAULT_LANDING";
     state.assaultBtnIndex = 0;
@@ -9114,6 +9180,11 @@ const state = {
   portGarrisonLoss: Object.create(null),
   portSackMods: Object.create(null),
   portBans: Object.create(null),
+  sneakBlock: Object.create(null),
+  portRefusal: null,
+  portRefusalBtnIndex: 0,
+  sneakLanding: null,
+  sneak: null,
   playerCaptures: Object.create(null),
   playerCaptureOwners: Object.create(null),
   assault: null,
@@ -18300,6 +18371,92 @@ function getPortFlavourText(port) {
   return (defMap && (defMap[getOriginalPortFaction(port)] || defMap[port.owner])) || "";
 }
 
+function canSneakPort(port) {
+  const p = resolvePortById(port);
+  if (!p || !isPortActive(p) || isHideoutPort(p)) return false;
+  if (isInlandRiverPort(p)) return false;
+  const px = Number.isFinite(p.seaX) ? p.seaX : p.x;
+  const py = Number.isFinite(p.seaY) ? p.seaY : p.y;
+  if (typeof getRiverAt === "function" && getRiverAt(px, py)) return false;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  if (state.sneakBlock && (Number(state.sneakBlock[p.id]) || 0) > curDay) return false;
+  return true;
+}
+
+function openPortRefusalModal(port, reasonKey, reasonText) {
+  const p = resolvePortById(port);
+  if (!p) return false;
+  if (state.screen === "MAP" && typeof captureModalBackgroundFromScreen === "function") {
+    captureModalBackgroundFromScreen();
+  }
+  state.nearPort = p;
+  state.portRefusal = {
+    portId: p.id,
+    portFac: getPortFaction(p),
+    reasonKey: reasonKey || "PORT_REFUSED",
+    reasonText: reasonText || ""
+  };
+  state.portRefusalBtnIndex = 0;
+  state.screen = "PORT_REFUSAL";
+  clearHeldKeys();
+  playArcadeSound("warning");
+  // Pre-bake town layout & lighting incrementally while refusal modal is open (especially cities)
+  if (typeof stepG8c2TownBake === "function") {
+    const mode = gfxScale() >= 1 ? "fine" : "retro";
+    stepG8c2TownBake(p, mode, 5.0);
+  }
+  return true;
+}
+
+function closePortRefusalModal() {
+  state.portRefusal = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function startSneakLanding(port) {
+  const p = resolvePortById(port || (state.portRefusal && state.portRefusal.portId));
+  if (!p) {
+    closePortRefusalModal();
+    return false;
+  }
+  state.portRefusal = null;
+  const mode = gfxScale() >= 1 ? "fine" : "retro";
+  const tierInfo = typeof getG8c2PortTierInfo === "function" ? getG8c2PortTierInfo(p) : { tier: "town" };
+  state.sneakLanding = {
+    portId: p.id,
+    tier: tierInfo.tier,
+    mode,
+    startMs: performance.now(),
+    bakeDone: false,
+    sprDone: false,
+    maxFrameMs: 0,
+    readyToEnter: false
+  };
+  state.screen = "SNEAK_LANDING";
+  clearHeldKeys();
+  playBeep(520, 0.06);
+  return true;
+}
+
+function finishSneakLandingTransition() {
+  const ln = state.sneakLanding;
+  const p = ln ? resolvePortById(ln.portId) : null;
+  state.sneakLanding = null;
+  if (!p) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return;
+  }
+  if (typeof openSneakScene === "function") {
+    openSneakScene(p);
+  } else {
+    state.screen = "MAP";
+    if (typeof openG8c2SneakViewer === "function") openG8c2SneakViewer(p);
+  }
+}
+
 function openPortScreen(port) {
   if (!port || !isPortActive(port)) {
     state.hudNoticeKey = "PORT_INACTIVE";
@@ -18313,27 +18470,31 @@ function openPortScreen(port) {
   markFactionMet(getPortFaction(port));
   const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
   const banUntil = state.portBans ? (Number(state.portBans[port.id]) || 0) : 0;
-  if (!hideout && banUntil > curDay) {
-    state.nearPort = port;
-    state.hudNoticeKey = "";
-    state.hudNoticeText = t("PORT_BANNED").replace("{port}", getPortDisplayName(port, false));
-    state.hudNoticeUntil = performance.now() + 3200;
-    clearHeldKeys();
-    playArcadeSound("warning");
-    return false;
-  } else if (state.portBans && state.portBans[port.id]) {
-    delete state.portBans[port.id];
-  }
-  // Hideouts and pirate-friendly havens welcome their crews; other hostile ports bar the harbour.
   const pirateHaven = isPirateNation() && isPirateFriendlyPort(port);
   const portFac = getPortFaction(port);
   const warShift = isAtWar(getPlayerFactionId(), portFac) ? (Number(CONFIG.WORLD_WAR_REFUSE_SHIFT) || 20) : 0;
   const refuseThreshold = CONFIG.HOSTILE_REFUSE_AT + warShift;
-  if (!hideout && !pirateHaven && state.relations[portFac] <= refuseThreshold) {
+  const cossackOttomanRefusal = !hideout && portFac === "ottoman" && hasLetterOfMarque("cossacks");
+  const hostileRefusal = !hideout && !pirateHaven && state.relations[portFac] <= refuseThreshold;
+  const banRefusal = !hideout && banUntil > curDay;
+  if (!banRefusal && state.portBans && state.portBans[port.id]) {
+    delete state.portBans[port.id];
+  }
+  if (banRefusal || hostileRefusal || cossackOttomanRefusal) {
     state.nearPort = port;
-    state.hudNoticeKey = "PORT_REFUSED";
-    state.hudNoticeText = t("PORT_REFUSED");
-    state.hudNoticeUntil = performance.now() + 2800;
+    const reasonKey = cossackOttomanRefusal ? "PORT_REFUSED_COSSACK" : (banRefusal ? "" : "PORT_REFUSED");
+    const reasonText = cossackOttomanRefusal
+      ? t("PORT_REFUSED_COSSACK")
+      : (banRefusal ? t("PORT_BANNED").replace("{port}", getPortDisplayName(port, false)) : t("PORT_REFUSED"));
+    if (canSneakPort(port)) {
+      return openPortRefusalModal(port, reasonKey, reasonText);
+    }
+    const sneakBlocked = state.sneakBlock && (Number(state.sneakBlock[port.id]) || 0) > curDay;
+    state.hudNoticeKey = sneakBlocked ? "" : reasonKey;
+    state.hudNoticeText = sneakBlocked
+      ? t("SNEAK_BLOCKED").replace("{port}", getPortDisplayName(port, false))
+      : reasonText;
+    state.hudNoticeUntil = performance.now() + 3200;
     clearHeldKeys();
     playArcadeSound("warning");
     return false;
@@ -20739,6 +20900,11 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.portGarrisonLoss = Object.create(null);
   state.portSackMods = Object.create(null);
   state.portBans = Object.create(null);
+  state.sneakBlock = Object.create(null);
+  state.portRefusal = null;
+  state.portRefusalBtnIndex = 0;
+  state.sneakLanding = null;
+  state.sneak = null;
   state.playerCaptures = Object.create(null);
   state.playerCaptureOwners = Object.create(null);
   state.assault = null;
@@ -22730,6 +22896,13 @@ window.addEventListener("keydown", (e) => {
       cancelTownAssault();
       return;
     }
+    if (state.screen === "PORT_REFUSAL") {
+      closePortRefusalModal();
+      return;
+    }
+    if (state.screen === "SNEAK_LANDING") {
+      return;
+    }
     if (state.screen === "ASSAULT_LANDING") {
       closeAssaultLandingStub();
       return;
@@ -22913,6 +23086,31 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       if ((state.assaultBtnIndex || 0) === 0) confirmTownAssault();
       else cancelTownAssault();
+    }
+    return;
+  }
+
+  if (state.screen === "PORT_REFUSAL") {
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW" ||
+        code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.portRefusalBtnIndex = ((state.portRefusalBtnIndex || 0) + 1) % 2;
+      playBeep(520, 0.04);
+    } else if (isEnter || code === "Space") {
+      if ((state.portRefusalBtnIndex || 0) === 0) startSneakLanding();
+      else closePortRefusalModal();
+    }
+    return;
+  }
+
+  if (state.screen === "SNEAK_LANDING") {
+    if (code === "F5" || ((e.ctrlKey || e.metaKey) && code === "KeyS")) {
+      e.preventDefault();
+      saveGame();
+      return;
+    }
+    const ln = state.sneakLanding;
+    if ((isEnter || code === "Space") && ln && ln.bakeDone && ln.sprDone) {
+      finishSneakLandingTransition();
     }
     return;
   }
@@ -41254,6 +41452,10 @@ const ASSAULT_CONFIRM_BTN_RECTS = [
   { x: 74,  y: 138, w: 78, h: 16 },
   { x: 168, y: 138, w: 78, h: 16 }
 ];
+const PORT_REFUSAL_BTN_RECTS = [
+  { x: 64,  y: 120, w: 90, h: 16 },
+  { x: 166, y: 120, w: 90, h: 16 }
+];
 const ASSAULT_LANDING_BTN_RECTS = [
   { x: 74,  y: 122, w: 78, h: 16 },
   { x: 168, y: 122, w: 78, h: 16 }
@@ -41729,6 +41931,24 @@ canvas.addEventListener("click", (e) => {
         return;
       }
     }
+    return;
+  }
+
+  if (state.screen === "PORT_REFUSAL") {
+    for (let i = 0; i < PORT_REFUSAL_BTN_RECTS.length; i++) {
+      const b = PORT_REFUSAL_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        if (i === 0) startSneakLanding();
+        else closePortRefusalModal();
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "SNEAK_LANDING") {
+    const ln = state.sneakLanding;
+    if (ln && ln.bakeDone && ln.sprDone) finishSneakLandingTransition();
     return;
   }
 
@@ -47999,6 +48219,144 @@ function drawAssaultConfirmModal() {
   for (let i = 0; i < ASSAULT_CONFIRM_BTN_RECTS.length; i++) {
     const b = ASSAULT_CONFIRM_BTN_RECTS[i];
     drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.assaultBtnIndex === i, 5.4, 3.8);
+  }
+}
+
+function drawPortRefusalModal() {
+  const ref = state.portRefusal;
+  if (!ref) return;
+  const p = resolvePortById(ref.portId);
+  const px = 42, py = 42, pw = 236, ph = 104;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const titleStr = t("PORT_REFUSED_TITLE");
+  drawUiIcon("anchor", px + 11, py + 11.2, 0.9);
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.6, true);
+  drawPeriodFlag(px + pw - 22, py + 6.5, { factionId: ref.portFac, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 9, py + 18.2, pw - 18, CPC.SEPIA);
+
+  const portName = p ? getPortDisplayName(p, true) : getPortDisplayNameById(ref.portId, true);
+  drawText(ctx, fitTextEllipsis(ctx, portName, pw - 24, 6.8, true), px + 12, py + 22.4, CPC.INK_BROWN, null, 6.8, true);
+
+  const ownerStr = state.lang === "el"
+    ? getFactionNomEl(ref.portFac).nom
+    : getFactionNameEn(ref.portFac, false);
+  const ownerLine = t("ASSAULT_OWNER_LINE").replace("{owner}", ownerStr);
+  drawText(ctx, fitTextEllipsis(ctx, ownerLine, pw - 24, 5.3), px + 12, py + 32.8, CPC.SEPIA, null, 5.3);
+  drawHeadingRule(px + 12, py + 42.5, pw - 24, CPC.SEPIA);
+
+  const reasonStr = ref.reasonKey === "PORT_REFUSED_COSSACK"
+    ? t("PORT_REFUSED_COSSACK")
+    : (ref.reasonKey === "PORT_REFUSED"
+      ? t("PORT_REFUSED")
+      : (p ? t("PORT_BANNED").replace("{port}", getPortDisplayName(p, false)) : ref.reasonText));
+  drawWrappedText(ctx, reasonStr, px + 12, py + 48.0, pw - 24, 7.2, CPC.INK_BROWN, null, 5.6);
+
+  const labels = [t("BTN_SNEAK_IN"), t("BTN_SAIL_AWAY")];
+  for (let i = 0; i < PORT_REFUSAL_BTN_RECTS.length; i++) {
+    const b = PORT_REFUSAL_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], (state.portRefusalBtnIndex || 0) === i, 5.2, 3.8);
+  }
+}
+
+function drawSneakLandingCard() {
+  const ln = state.sneakLanding;
+  const p = ln ? resolvePortById(ln.portId) : null;
+  const px = 42, py = 26, pw = 236, ph = 148;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const portTitle = p ? getPortDisplayName(p, true) : "";
+  const tw = measureTextWidth(ctx, portTitle, 7.6, true);
+  drawText(ctx, portTitle, px + (pw - tw) * 0.5, py + 6.8, CPC.FADED_RED, null, 7.6, true);
+  drawHeadingRule(px + 10, py + 17.5, pw - 20, CPC.SEPIA);
+
+  // Night cove illustration (moon, calm sea, quiet beach, wooden boat, town silhouette)
+  const ix = px + 14, iy = py + 22, iw = pw - 28, ih = 72;
+  ctx.fillStyle = PALETTE[216];
+  ctx.fillRect(ix - 1, iy - 1, iw + 2, ih + 2);
+  ctx.fillStyle = PALETTE[17];
+  ctx.fillRect(ix, iy, iw, 40); // night sky
+  ctx.fillStyle = PALETTE[16];
+  ctx.fillRect(ix, iy + 22, iw, 18); // horizon band
+
+  // Stars
+  const stars = [[18, 9], [42, 14], [67, 7], [95, 16], [122, 8], [148, 13], [182, 10]];
+  for (let i = 0; i < stars.length; i++) {
+    ctx.fillStyle = (i & 1) ? PALETTE[62] : PALETTE[226];
+    ctx.fillRect(ix + stars[i][0], iy + stars[i][1], 1.2, 1.2);
+  }
+  // Full/crescent moon & glow
+  ctx.fillStyle = PALETTE[225];
+  ctx.beginPath(); ctx.arc(ix + 162, iy + 16, 10.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE[62];
+  ctx.beginPath(); ctx.arc(ix + 162, iy + 16, 8.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE[157];
+  ctx.beginPath(); ctx.arc(ix + 160.5, iy + 14.5, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  // Sea & moonlight reflection
+  ctx.fillStyle = PALETTE[18];
+  ctx.fillRect(ix, iy + 40, iw, 18);
+  ctx.fillStyle = PALETTE[21];
+  for (let r = 0; r < 5; r++) {
+    ctx.fillRect(ix + 152 + (r % 2) * 3, iy + 41 + r * 3, 20 - r * 3, 1.4);
+  }
+  ctx.fillStyle = PALETTE[153];
+  ctx.fillRect(ix + 158, iy + 41.5, 8, 1.2);
+
+  // Distant walled town silhouette on the right headland + warm lantern pinpricks
+  ctx.fillStyle = PALETTE[217];
+  ctx.fillRect(ix + 132, iy + 32, 76, 10);
+  ctx.fillRect(ix + 140, iy + 26, 12, 6);
+  ctx.fillRect(ix + 162, iy + 28, 16, 5);
+  ctx.fillRect(ix + 186, iy + 25, 10, 7);
+  ctx.fillStyle = PALETTE[154];
+  ctx.fillRect(ix + 145, iy + 35, 1.8, 1.8);
+  ctx.fillRect(ix + 168, iy + 36, 1.8, 1.8);
+  ctx.fillRect(ix + 190, iy + 34, 1.8, 1.8);
+
+  // Quiet sandy beach foreground
+  ctx.fillStyle = PALETTE[55];
+  ctx.fillRect(ix, iy + 57, iw, 15);
+  ctx.fillStyle = PALETTE[58];
+  ctx.fillRect(ix, iy + 61, iw, 11);
+  ctx.fillStyle = PALETTE[220];
+  ctx.fillRect(ix, iy + 56, iw, 1.5); // shoreline foam/edge
+
+  // Wooden rowboat pulled onto the sand + cloaked captain
+  ctx.fillStyle = PALETTE[114];
+  ctx.beginPath();
+  ctx.moveTo(ix + 54, iy + 57);
+  ctx.lineTo(ix + 88, iy + 57);
+  ctx.lineTo(ix + 82, iy + 63);
+  ctx.lineTo(ix + 60, iy + 63);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = PALETTE[118];
+  ctx.fillRect(ix + 60, iy + 58, 22, 3);
+  ctx.fillStyle = PALETTE[120];
+  ctx.fillRect(ix + 64, iy + 58.5, 14, 1.2);
+  // Cloaked figure walking onto beach
+  ctx.fillStyle = PALETTE[216];
+  ctx.fillRect(ix + 96, iy + 53, 5, 9);
+  ctx.fillStyle = PALETTE[223];
+  ctx.fillRect(ix + 97, iy + 54, 3, 7);
+  ctx.fillStyle = PALETTE[226];
+  ctx.fillRect(ix + 97, iy + 53, 3, 2);
+
+  // Narrative text
+  const msg = t("SNEAK_LANDING_TEXT");
+  const mw = measureTextWidth(ctx, msg, 6.2, true);
+  if (mw <= pw - 24) {
+    drawText(ctx, msg, px + (pw - mw) * 0.5, py + 104, CPC.INK_BROWN, null, 6.2, true);
+  } else {
+    drawWrappedText(ctx, msg, px + 14, py + 101, pw - 28, 7.6, CPC.INK_BROWN, null, 5.8, true);
+  }
+
+  if (ln && ln.bakeDone && ln.sprDone) {
+    const hStr = t("SNEAK_LANDING_HINT");
+    const hw = measureTextWidth(ctx, hStr, 4.6);
+    drawText(ctx, hStr, px + (pw - hw) * 0.5, py + ph - 13, CPC.SEPIA, null, 4.6);
   }
 }
 
@@ -61028,15 +61386,11 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
     const lay = populateG8c2TownFeatures(buildG8c2TownLayout(portObj));
     const st = G8C2_TOWN_STYLE[lay.culture] || G8C2_TOWN_STYLE.venetian;
     const pw = lay.tw * ts, ph = lay.th * ts;
-    const dayCan = document.createElement("canvas");
-    dayCan.width = pw; dayCan.height = ph;
-    const dc = dayCan.getContext("2d");
-    const dImg = dc.createImageData(pw, ph);
-    const u32 = new Uint32Array(dImg.data.buffer);
+    const u32 = new Uint32Array(pw * ph);
     const ops = makeG8c1FortOps(u32, pw, ph);
     g8c2BakeTask = {
-      cacheKey, portId, mode, fine, ts, lay, st, pw, ph, dayCan, dc, dImg, u32, ops,
-      step: 0, rowCursor: 0, accMs: 0,
+      cacheKey, portId, mode, fine, ts, lay, st, pw, ph, u32, ops,
+      step: 0, rowCursor: 0, houseCursor: 0, accMs: 0,
       nightCan: null, nc: null, nImg: null, nU32: null, nOps: null,
       dayIdxArr: null, nightBaseU32: null, roofBaseU32: null, lightMap: null
     };
@@ -61048,7 +61402,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
     const { lay, st, ts, fine, pw, ph, u32, ops } = tk;
     const { tw, th, grid, culture, tierInfo, doors, lanterns, squares, wallN, beachY, seaY, gateX } = lay;
     if (tk.step === 0) {
-      const tyEnd = Math.min(th, tk.rowCursor + 32);
+      const tyEnd = Math.min(th, tk.rowCursor + 8);
       for (let ty = tk.rowCursor; ty < tyEnd; ty++) {
         const py0 = ty * ts;
         for (let tx = 0; tx < tw; tx++) {
@@ -61114,8 +61468,8 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
         }
       }
       tk.rowCursor = tyEnd;
-      if (tk.rowCursor >= th) tk.step = 1;
-    } else if (tk.step === 1) {
+      if (tk.rowCursor >= th) { tk.rowCursor = 0; tk.step = 10; }
+    } else if (tk.step === 10) {
       const jetX = Math.round((lay.spawnX - 0.8) * ts);
       const jetY = Math.round((beachY + 1.2) * ts);
       const jetW = Math.round(1.8 * ts), jetH = Math.round(4.6 * ts);
@@ -61139,8 +61493,20 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
           ops.fillRectPx(cx - ts * 0.65, cy - (fine ? 2 : 1), ts * 1.3, fine ? 3 : 2, 118);
         }
       }
-      drawG8c2WallsAndHouses(ops, lay, st, ts, fine);
-      tk.dc.putImageData(tk.dImg, 0, 0);
+      drawG8c2WallsAndTrees(ops, lay, st, ts, fine);
+      lay.nightWins = [];
+      lay.moonEdges = [];
+      tk.houseCursor = 0;
+      tk.step = 11;
+    } else if (tk.step === 11) {
+      const hEnd = Math.min(lay.houses.length, tk.houseCursor + 25);
+      drawG8c2HousesRange(ops, lay, st, ts, fine, tk.houseCursor, hEnd);
+      tk.houseCursor = hEnd;
+      if (tk.houseCursor >= lay.houses.length) {
+        for (let i = 0; i < doors.length; i++) drawG8c2DoorAndSign(ops, doors[i], ts, fine);
+        tk.step = 12;
+      }
+    } else if (tk.step === 12) {
       ensureG8c2NightLuts();
       tk.nightCan = document.createElement("canvas");
       tk.nightCan.width = pw; tk.nightCan.height = ph;
@@ -61161,7 +61527,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       tk.rowCursor = 0;
       tk.step = 2;
     } else if (tk.step === 2) {
-      const pyEnd = Math.min(ph, tk.rowCursor + 128);
+      const pyEnd = Math.min(ph, tk.rowCursor + 24);
       const eaveH = fine ? 3 : 2;
       const { dayIdxArr, nU32, nightBaseU32, roofBaseU32 } = tk;
       let lastU = 0xffffffff, lastI = 216;
@@ -61188,14 +61554,14 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
         }
       }
       tk.rowCursor = pyEnd;
-      if (tk.rowCursor >= ph) tk.step = 3;
+      if (tk.rowCursor >= ph) { tk.rowCursor = 0; tk.step = 3; }
     } else if (tk.step === 3) {
       const { nU32, dayIdxArr } = tk;
       const { moonEdges, nightWins } = lay;
-      const eaveH = fine ? 3 : 2;
       const colAlleyBase = GFX_PALETTE_U32[217], colAlleyEdge = GFX_PALETTE_U32[216], colAlleyStep = GFX_PALETTE_U32[218];
       const mouthFadePx = fine ? 8 : 4;
-      for (let ty = 0; ty < th; ty++) {
+      const tyEnd = Math.min(th, tk.rowCursor + 16);
+      for (let ty = tk.rowCursor; ty < tyEnd; ty++) {
         for (let tx = 0; tx < tw; tx++) {
           if (grid[ty * tw + tx] !== G8C2_T_ALLEY) continue;
           const stW = tx > 0 && (grid[ty * tw + tx - 1] === G8C2_T_STREET || grid[ty * tw + tx - 1] === G8C2_T_SQUARE);
@@ -61226,27 +61592,30 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
           }
         }
       }
-      for (let i = 0; i < moonEdges.length; i++) {
-        const m = moonEdges[i];
-        const yTop = m.y0 + 1;
-        if (yTop >= 0 && yTop < ph) {
-          const rOff = yTop * pw;
-          for (let x = m.x0 + 1; x < m.x0 + m.w - 1; x++) if (x >= 0 && x < pw) nU32[rOff + x] = G8C2_MOON_EDGE_U32[dayIdxArr[rOff + x]];
+      tk.rowCursor = tyEnd;
+      if (tk.rowCursor >= th) {
+        for (let i = 0; i < moonEdges.length; i++) {
+          const m = moonEdges[i];
+          const yTop = m.y0 + 1;
+          if (yTop >= 0 && yTop < ph) {
+            const rOff = yTop * pw;
+            for (let x = m.x0 + 1; x < m.x0 + m.w - 1; x++) if (x >= 0 && x < pw) nU32[rOff + x] = G8C2_MOON_EDGE_U32[dayIdxArr[rOff + x]];
+          }
+          const xLeft = m.x0 + 1;
+          if (xLeft >= 0 && xLeft < pw) {
+            for (let y = m.y0 + 1; y < m.y0 + m.h - 1; y++) if (y >= 0 && y < ph) nU32[y * pw + xLeft] = G8C2_MOON_EDGE_U32[dayIdxArr[y * pw + xLeft]];
+          }
         }
-        const xLeft = m.x0 + 1;
-        if (xLeft >= 0 && xLeft < pw) {
-          for (let y = m.y0 + 1; y < m.y0 + m.h - 1; y++) if (y >= 0 && y < ph) nU32[y * pw + xLeft] = G8C2_MOON_EDGE_U32[dayIdxArr[y * pw + xLeft]];
-        }
+        tk.lightMap = new Uint8Array(pw * ph);
+        tk.lanternCursor = 0;
+        tk.rowCursor = 0;
+        tk.step = 35;
       }
-      const lightMap = new Uint8Array(pw * ph);
-      tk.lightMap = lightMap;
-      tk.lanternCursor = 0;
-      tk.step = 35;
     } else if (tk.step === 35) {
       const { lightMap } = tk;
       const eaveH = fine ? 3 : 2;
       const alleySpillPx = fine ? 9 : 5;
-      const lEnd = Math.min(lanterns.length, tk.lanternCursor + 10);
+      const lEnd = Math.min(lanterns.length, tk.lanternCursor + 2);
       for (let li = tk.lanternCursor; li < lEnd; li++) {
         const lt = lanterns[li];
         const cx = Math.round(lt.tx * ts), cy = Math.round(lt.ty * ts);
@@ -61305,7 +61674,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
         tk.step = 4;
       }
     } else if (tk.step === 4) {
-      const pyEnd = Math.min(ph, tk.rowCursor + 256);
+      const pyEnd = Math.min(ph, tk.rowCursor + 32);
       const { lightMap, nU32, dayIdxArr } = tk;
       for (let py = tk.rowCursor; py < pyEnd; py++) {
         const bRow = (py & 7) << 3, pRow = py * pw;
@@ -61342,7 +61711,8 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       }
       for (let i = 0; i < doors.length; i++) drawG8c2DoorAndSign(nOps, doors[i], ts, fine);
       nc.putImageData(nImg, 0, 0);
-      zeroCanvasBackingStore(tk.dayCan);
+      tk.u32 = null;
+      tk.dayIdxArr = null;
       tk.accMs += performance.now() - s0;
       G8C2_BAKE_STATS[tierInfo.tier] = tk.accMs;
       G8C2_BAKE_STATS.lastMs = tk.accMs;
@@ -61375,10 +61745,8 @@ function getG8c2BakedTown(port, modeName) {
   return lruGet(G8C2_TOWN_CACHE, cacheKey);
 }
 
-function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
-  const { culture, houses, trees, doors, wallN, wallW, wallE, quayY, gateX } = lay;
-  const winList = [];
-  lay.nightWins = winList;
+function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
+  const { trees, wallN, wallW, wallE, quayY, gateX } = lay;
   const shOff = fine ? 4 : 2;
 
   // Town wall ramparts (N, W, E) + merlons + corner round/bastion towers + barred land gate
@@ -61433,16 +61801,21 @@ function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
     ops.drawDiscPx(cx, cy, r, st.treeLit, st.treeMid, st.treeShd, st.treeOut, true);
     if (fine && r >= 10) ops.drawDiscPx(cx - r * 0.25, cy - r * 0.25, r * 0.42, st.treeLit, st.treeLit, st.treeMid, -1, false);
   }
+}
 
-  // Houses & landmarks by culture
-  lay.moonEdges = [];
-  for (let i = 0; i < houses.length; i++) {
+function drawG8c2HousesRange(ops, lay, st, ts, fine, iStart, iEnd) {
+  const { culture, houses } = lay;
+  const winList = lay.nightWins || (lay.nightWins = []);
+  const moonEdges = lay.moonEdges || (lay.moonEdges = []);
+  const shOff = fine ? 4 : 2;
+  const end = Math.min(houses.length, iEnd);
+  for (let i = iStart; i < end; i++) {
     const h = houses[i];
     const x0 = h.x * ts, y0 = h.y * ts, w = h.w * ts, hh = h.h * ts;
     // SE building drop shadow into street/alley
     ops.fillRectPx(x0 + shOff, y0 + shOff, w, hh, 217);
     // Record NW edges for crisp moonlight rim highlight after night remap
-    lay.moonEdges.push({ x0, y0, w, h: hh, kind: h.kind });
+    moonEdges.push({ x0, y0, w, h: hh, kind: h.kind });
 
     if (h.kind === "mosque") {
       // Ottoman courtyard + lead-domed prayer hall + slender pencil minaret with balcony
@@ -61529,10 +61902,15 @@ function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
       winList.push({ px: wx, py: wy, bright: h.kind !== "house" || (wi === 0) });
     }
   }
+}
 
-  // 4) Three marked doors + iconic hanging signs (TAVERN tankard, SMUGGLER barrel, GOVERNOR coat of arms)
-  for (let i = 0; i < doors.length; i++) {
-    drawG8c2DoorAndSign(ops, doors[i], ts, fine);
+function drawG8c2WallsAndHouses(ops, lay, st, ts, fine) {
+  lay.nightWins = [];
+  lay.moonEdges = [];
+  drawG8c2WallsAndTrees(ops, lay, st, ts, fine);
+  drawG8c2HousesRange(ops, lay, st, ts, fine, 0, lay.houses.length);
+  for (let i = 0; i < lay.doors.length; i++) {
+    drawG8c2DoorAndSign(ops, lay.doors[i], ts, fine);
   }
 }
 
@@ -63353,6 +63731,7 @@ function isModalScreen() {
     state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
+    state.screen === "PORT_REFUSAL" ||
     state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING" ||
     state.screen === "ASSAULT_RESULT" || state.screen === "ASSAULT_RAID";
 }
@@ -64007,6 +64386,8 @@ function drawModalContent() {
     drawNewsPanelModal();
   } else if (state.screen === "TOLL") {
     drawTollModal();
+  } else if (state.screen === "PORT_REFUSAL") {
+    drawPortRefusalModal();
   } else if (state.screen === "ASSAULT_CONFIRM") {
     drawAssaultConfirmModal();
   } else if (state.screen === "ASSAULT_LANDING") {
@@ -64054,12 +64435,16 @@ function renderModalLayers() {
 }
 
 function renderScene() {
-  if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION") {
+  if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "SNEAK_LANDING") {
     ctx.save();
-    ctx.fillStyle = PALETTE[18];
+    ctx.fillStyle = PALETTE[state.screen === "SNEAK_LANDING" ? 216 : 18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
     applyGfxViewTransform();
-    if (state.screen === "SPECIALTY") {
+    if (state.screen === "SNEAK_LANDING") {
+      drawSneakLandingCard();
+      drawHudNotice();
+      drawFeedbackEffects();
+    } else if (state.screen === "SPECIALTY") {
       drawSpecialtyScreen();
     } else if (state.screen === "NATION") {
       drawNationScreen();
@@ -64211,13 +64596,13 @@ function stepMapIdlePrebakes(budgetMs) {
       }
     }
   }
-  // 2) Sneak-in night town pre-bake while sailing at night near an active non-hideout port (~120 world px)
+  // 2) Sneak-in night town pre-bake while sailing at night near an active non-hideout sea port (~120 world px)
   const tod = getTimeOfDayInfo();
   if (tod && (tod.isNight || tod.phase === "dusk")) {
     const nearNightPort = findNearestPortWithinRadius(120);
-    if (nearNightPort && !isHideoutPort(nearNightPort)) {
+    if (nearNightPort && !isHideoutPort(nearNightPort) && !isInlandRiverPort(nearNightPort)) {
       const mode = gfxScale() >= 1 ? "fine" : "retro";
-      if (!stepG8c2TownBake(nearNightPort, mode, Math.min(10.0, budgetMs - (performance.now() - t0)))) return;
+      if (!stepG8c2TownBake(nearNightPort, mode, Math.min(6.0, budgetMs - (performance.now() - t0)))) return;
     }
   }
   // 3) Finish startup idle prebakes (terrain / UI kit / chart) if still pending
@@ -64304,6 +64689,39 @@ function loop(now) {
       }
       scheduleWindWaveIdleCallback();
     }
+  }
+  if (state.screen === "PORT_REFUSAL" && state.portRefusal && (performance.now() - frameStart) < 10.0) {
+    const refPort = resolvePortById(state.portRefusal.portId);
+    if (refPort) {
+      const mode = gfxScale() >= 1 ? "fine" : "retro";
+      stepG8c2TownBake(refPort, mode, Math.max(2.0, 10.0 - (performance.now() - frameStart)));
+    }
+  }
+  if (state.screen === "SNEAK_LANDING" && state.sneakLanding) {
+    const ln = state.sneakLanding;
+    const lnPort = resolvePortById(ln.portId);
+    const mode = gfxScale() >= 1 ? "fine" : "retro";
+    if (lnPort && !ln.bakeDone) {
+      const budget = Math.max(2.0, Math.min(7.0, 13.0 - (performance.now() - frameStart)));
+      ln.bakeDone = stepG8c2TownBake(lnPort, mode, budget);
+      if (ln.bakeDone) {
+        enqueueG8c2SpritePrewarm(resolveG8c2PortCulture(lnPort), mode);
+      }
+    } else if (!ln.sprDone) {
+      const budget = Math.max(1.5, Math.min(5.0, 12.0 - (performance.now() - frameStart)));
+      ln.sprDone = stepG8c2SpritePrewarm(budget);
+    }
+    const elapsed = performance.now() - ln.startMs;
+    if (ln.bakeDone && ln.sprDone && elapsed >= (Number(CONFIG.SNEAK_LANDING_MIN_MS) || 1100)) {
+      finishSneakLandingTransition();
+    }
+  }
+  if (state.screen === "SNEAK_LANDING" && state.sneakLanding) {
+    const fMs = performance.now() - frameStart;
+    if (fMs > state.sneakLanding.maxFrameMs) state.sneakLanding.maxFrameMs = fMs;
+    if (!window.__sneakBakeMaxFrame) window.__sneakBakeMaxFrame = {};
+    const tKey = state.sneakLanding.tier || "town";
+    window.__sneakBakeMaxFrame[tKey] = Math.max(window.__sneakBakeMaxFrame[tKey] || 0, fMs);
   }
   requestAnimationFrame(loop);
 }

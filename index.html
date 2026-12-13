@@ -1342,7 +1342,58 @@ const CONFIG = {
   BOUNTY_HUNTER_TAVERN_CHANCE: 0.25,
   BOUNTY_HUNTER_PURSE_FRAC: 0.10,
   BOUNTY_HUNTER_FAME: 2,
-  FAMOUS_BOUNTY: { min: 500, max: 3000 }
+  FAMOUS_BOUNTY: { min: 500, max: 3000 },
+
+  // State fleets, campaign season, last-seen & sea hunters (Step 7I-2)
+  NAVIES: {
+    venice:  { strength: 85, bases: ["venezia", "corfu", "candia"], ships: ["galley", "galley_start", "galiot"], seaType: "med" },
+    ottoman: { strength: 95, bases: ["constantinople", "gallipoli", "rodi", "alessandria"], ships: ["galley", "galiot", "fusta"], seaType: "med" },
+    spain:   { strength: 90, bases: ["cartagena", "napoli_city", "palermo", "cadice", "lisbona"], ships: ["galley", "galleon_small", "bertone"], seaType: "mixed" },
+    genoa:   { strength: 35, bases: ["genova", "bastia"], ships: ["galley", "galiot"], seaType: "med" },
+    malta:   { strength: 30, bases: ["malta"], ships: ["galley", "brigantine"], seaType: "med" },
+    tuscany: { strength: 30, bases: ["livorno", "portoferraio"], ships: ["galley", "brigantine"], seaType: "med" },
+    france:  { strength: 40, bases: ["tolone", "marsiglia", "brest", "la_rochelle"], ships: ["galley", "pinnace", "galleon_small"], seaType: "mixed" },
+    england: { strength: 60, bases: ["plymouth", "portsmouth", "dover"], ships: ["galleon_small", "pinnace", "bertone"], seaType: "sail" },
+    dutch:   { strength: 65, bases: ["amsterdam", "rotterdam", "middelburg", "flessinga"], ships: ["galleon_small", "pinnace", "bertone"], seaType: "sail" },
+    denmark: { strength: 45, bases: ["copenaghen", "elsinore", "bergen"], ships: ["galleon_small", "pinnace"], seaType: "sail" },
+    sweden:  { strength: 35, bases: ["stoccolma", "kalmar"], ships: ["galleon_small", "pinnace"], seaType: "sail" },
+    hansa:   { strength: 20, bases: ["lubecca", "amburgo"], ships: ["pinnace", "hulk"], seaType: "sail" },
+    poland:  { strength: 5,  bases: ["danzica", "riga"], ships: ["pinnace", "galleon_small"], seaType: "sail" },
+    barbary: { strength: 60, bases: ["algeri", "tunis", "tripoli"], ships: ["galiot", "fusta", "galley"], seaType: "barbary" },
+    maniots: { strength: 0,  bases: ["vitylo"], ships: ["fusta", "galliot_light"], seaType: "med" },
+    uskoks:  { strength: 0,  bases: ["segna"], ships: ["galliot_light", "fusta"], seaType: "med" }
+  },
+  NAVY_REGROW_PER_YEAR: 5,
+  NAVY_MAX_STRENGTH: 100,
+  NAVY_LOSS_PER_WARSHIP: 3,
+  PATROL_CHECK_DAYS: 2,
+  PATROL_MAX_PER_NATION: 3,
+  PATROL_MAIN_MIN_STRENGTH: 60,
+  PATROL_MAIN_MIN_BOUNTY: 5000,
+  PATROL_SEASON_START_MONTH: 4,
+  PATROL_SEASON_END_MONTH: 10,
+  PATROL_GALLEY_WINTER_FACTOR: 0.20,
+  PATROL_SAIL_WINTER_FACTOR: 0.65,
+  PATROL_BARBARY_WINTER_FACTOR: 0.55,
+  PATROL_WATER_RADIUS_KM: 420,
+  PATROL_SIGHT_RADIUS: 105,
+  PATROL_SEARCH_DAYS: 6,
+  OTTOMAN_TOUR_PORTS: ["constantinople", "gallipoli", "scio", "rodi", "malvasia", "navarino"],
+  LAST_SEEN_MIN_DELAY_DAYS: 1,
+  LAST_SEEN_MAX_DELAY_DAYS: 3,
+  LAST_SEEN_DECAY_DAYS: 10,
+  LAST_SEEN_SIGHT_RADIUS: 110,
+  HUNTER_MIN_BOUNTY: 1000,
+  HUNTER_PER_BOUNTY: 2000,
+  HUNTER_MAX_PER_NATION: 3,
+  HUNTER_MIN_SPAWN_DIST: 130,
+  PATROL_WIN_FAME: 4,
+  PATROL_WIN_BOUNTY_MULT: 1.5,
+  PATROL_RANSOM_MIN: 2000,
+  PATROL_RANSOM_MAX: 5000,
+  PATROL_AMNESTY_MIN_REL: -29,
+  BOUNTY_EXECUTION_THRESHOLD: 10000,
+  BOUNTY_EXECUTION_ENABLED: true
 };
 
 // === SECTION: STRINGS ===
@@ -7676,6 +7727,8 @@ function saveGame() {
     bountyAnnouncements: state.bountyAnnouncements,
     bountyLastDecayDay: state.bountyLastDecayDay,
     claimableBounties: state.claimableBounties,
+    navyStrength: state.navyStrength,
+    lastSeen: state.lastSeen,
     mission: (typeof serializeMissionForSave === "function") ? serializeMissionForSave() : state.mission,
     portMissionOffers: state.portMissionOffers
   };
@@ -8354,6 +8407,34 @@ function loadGame() {
         gold,
         day: Math.max(1, Math.floor(Number(cb.day) || state.day))
       });
+    }
+  }
+  initNavyStrength();
+  if (data.navyStrength && typeof data.navyStrength === "object" && !Array.isArray(data.navyStrength)) {
+    const cap = Math.max(1, Number(CONFIG.NAVY_MAX_STRENGTH) || 100);
+    for (const nk in CONFIG.NAVIES) {
+      if (Object.prototype.hasOwnProperty.call(data.navyStrength, nk)) {
+        const val = Number(data.navyStrength[nk]);
+        if (Number.isFinite(val)) {
+          state.navyStrength[nk] = Math.max(0, Math.min(cap, Math.round(val)));
+        }
+      }
+    }
+  }
+  state.lastSeen = Object.create(null);
+  if (data.lastSeen && typeof data.lastSeen === "object" && !Array.isArray(data.lastSeen)) {
+    for (const fk in data.lastSeen) {
+      const rec = data.lastSeen[fk];
+      if (!rec || typeof rec !== "object") continue;
+      const rx = Number(rec.x), ry = Number(rec.y), rd = Math.floor(Number(rec.day) || 0);
+      if (!Number.isFinite(rx) || !Number.isFinite(ry) || rd < 1) continue;
+      state.lastSeen[fk] = {
+        x: rx,
+        y: ry,
+        day: rd,
+        reportDay: Math.max(rd, Math.floor(Number(rec.reportDay) || rd)),
+        source: String(rec.source || "port")
+      };
     }
   }
   if (version >= 5 && savedHomeId) {
@@ -9240,6 +9321,267 @@ function addDebugNearestPortBounty() {
   return next;
 }
 
+// === SECTION: NAVIES (Step 7I-2) ===
+const NAVY_COMMANDER_POOLS = {
+  venice: [
+    { el: "Μάρκο Κουιρίνι", en: "Marco Quirini" },
+    { el: "Νικολό Δονά", en: "Nicolò Donà" },
+    { el: "Φραντσέσκο Μολίν", en: "Francesco Molin" },
+    { el: "Τζιοβάνι Μπεντό", en: "Giovanni Bembo" },
+    { el: "Αντόνιο Βενιέρ", en: "Antonio Venier" }
+  ],
+  ottoman: [
+    { el: "Χαλίλ Πασάς", en: "Halil Pasha" },
+    { el: "Μεχμέτ Ρέις", en: "Mehmed Reis" },
+    { el: "Μουσταφά Μπέης", en: "Mustafa Bey" },
+    { el: "Χασάν Καπουδάν", en: "Hasan Kapudan" },
+    { el: "Πιγιαλέ Ρέις", en: "Piyale Reis" }
+  ],
+  spain: [
+    { el: "Ντιέγο δε Μπροθέρο", en: "Diego de Brochero" },
+    { el: "Αλόνσο δε Μπαθάν", en: "Alonso de Bazán" },
+    { el: "Φαδρίκε δε Τολέδο", en: "Fadrique de Toledo" },
+    { el: "Αντόνιο δε Οκένδο", en: "Antonio de Oquendo" },
+    { el: "Λουίς Φαχάρδο", en: "Luis Fajardo" }
+  ],
+  malta: [
+    { el: "Φρα Μπερνάρντο Κοντέ", en: "Fra Bernardo Conte" },
+    { el: "Φρα Αλόνσο ντε Κοντρέρας", en: "Fra Alonso de Contreras" },
+    { el: "Φρα Εμανουέλε Πίντο", en: "Fra Emanuele Pinto" },
+    { el: "Φρα Λορέντσο Γκαλαράτι", en: "Fra Lorenzo Gallarati" },
+    { el: "Φρα Κάρλο Βαλντινιέρι", en: "Fra Carlo Valdina" }
+  ],
+  tuscany: [
+    { el: "Τζούλιο Μπαρμπολάνι", en: "Giulio Barbolani" },
+    { el: "Φραντσέσκο Μόντι", en: "Francesco Monti" },
+    { el: "Λορέντσο Γκουιτσιαρντίνι", en: "Lorenzo Guicciardini" }
+  ],
+  genoa: [
+    { el: "Τζιαν Αντρέα Ντόρια", en: "Gian Andrea Doria" },
+    { el: "Κάρλο Σπινόλα", en: "Carlo Spinola" },
+    { el: "Ανμπρότζιο Γκριμάλντι", en: "Ambrogio Grimaldi" }
+  ],
+  france: [
+    { el: "Φιλίπ ντε Γκοντί", en: "Philippe de Gondi" },
+    { el: "Ανρί ντε Σουρντί", en: "Henri de Sourdis" },
+    { el: "Αρμάν ντε Μαγιέ", en: "Armand de Maillé" }
+  ],
+  england: [
+    { el: "Ρόμπερτ Μάνσελ", en: "Robert Mansell" },
+    { el: "Ουίλιαμ Μόνσον", en: "William Monson" },
+    { el: "Τζον Πένινγκτον", en: "John Pennington" }
+  ],
+  dutch: [
+    { el: "Γιάκομπ φαν Χέεμσκερκ", en: "Jacob van Heemskerck" },
+    { el: "Μάαρτεν Τρομπ", en: "Maarten Tromp" },
+    { el: "Πιτ Χάιν", en: "Piet Hein" },
+    { el: "Βίτε ντε Βιτ", en: "Witte de With" },
+    { el: "Γιόος Μπάνκερτ", en: "Joos Banckert" }
+  ],
+  denmark: [
+    { el: "Μόγκενς Ούλφελντ", en: "Mogens Ulfeldt" },
+    { el: "Πέντερ Γκάλτ", en: "Peder Galt" },
+    { el: "Γιόργκεν Βιντ", en: "Jørgen Vind" }
+  ],
+  sweden: [
+    { el: "Καρλ Γκίλντενχελμ", en: "Carl Gyllenhielm" },
+    { el: "Κλας Φλέμινγκ", en: "Klas Fleming" },
+    { el: "Γιάκομπ Μπάγκε", en: "Jakob Bagge" }
+  ],
+  hansa: [
+    { el: "Χανς φον Ντάμ", en: "Hans von Damm" },
+    { el: "Γιούργκεν φον Στέν", en: "Jürgen von Steen" },
+    { el: "Κλάους Κρόγκερ", en: "Claus Kröger" }
+  ],
+  poland: [
+    { el: "Μίχαου Φέγκεν", en: "Michał Fegen" },
+    { el: "Γιάν Βέιχερ", en: "Jan Weiher" },
+    { el: "Άρεντ Ντίκμαν", en: "Arend Dickmann" }
+  ],
+  barbary: [
+    { el: "Μουράτ Ρέις", en: "Murat Reis" },
+    { el: "Μαμί Αρναούτ", en: "Mami Arnaut" },
+    { el: "Αλί Μπιτσίν", en: "Ali Bitchin" },
+    { el: "Σουλεϊμάν Ρέις", en: "Suleiman Reis" }
+  ]
+};
+
+const DUTCH_ADMIRALTIES = [
+  { el: "Ναυαρχείο του Μάας", en: "Admiralty of the Maas", bases: ["rotterdam"] },
+  { el: "Ναυαρχείο του Άμστερνταμ", en: "Admiralty of Amsterdam", bases: ["amsterdam"] },
+  { el: "Ναυαρχείο της Ζηλανδίας", en: "Admiralty of Zeeland", bases: ["middelburg", "flessinga"] },
+  { el: "Ναυαρχείο του Βόρειου Τετάρτου", en: "Admiralty of Noorderkwartier", bases: ["amsterdam"] },
+  { el: "Ναυαρχείο της Φρισίας", en: "Admiralty of Friesland", bases: ["amsterdam"] }
+];
+
+function initNavyStrength() {
+  state.navyStrength = Object.create(null);
+  const tbl = CONFIG.NAVIES || {};
+  for (const fk in tbl) {
+    state.navyStrength[fk] = Math.max(0, Math.min(Number(CONFIG.NAVY_MAX_STRENGTH) || 100, Number(tbl[fk].strength) || 0));
+  }
+}
+
+function getNavyStrength(factionId) {
+  if (!factionId) return 0;
+  if (!state.navyStrength) initNavyStrength();
+  if (Object.prototype.hasOwnProperty.call(state.navyStrength, factionId)) {
+    return Math.max(0, Math.min(Number(CONFIG.NAVY_MAX_STRENGTH) || 100, Number(state.navyStrength[factionId]) || 0));
+  }
+  const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  return spec ? (Number(spec.strength) || 0) : 0;
+}
+
+function adjustNavyStrength(factionId, delta) {
+  if (!factionId || !CONFIG.NAVIES || !CONFIG.NAVIES[factionId]) return 0;
+  if (!state.navyStrength) initNavyStrength();
+  const baseSpec = CONFIG.NAVIES[factionId];
+  if ((Number(baseSpec.strength) || 0) <= 0 && delta > 0) return 0;
+  const cap = Number(CONFIG.NAVY_MAX_STRENGTH) || 100;
+  const cur = getNavyStrength(factionId);
+  const next = Math.max(0, Math.min(cap, Math.round(cur + delta)));
+  state.navyStrength[factionId] = next;
+  return next;
+}
+
+function regrowNaviesYearly() {
+  if (!state.navyStrength) initNavyStrength();
+  const regrow = Math.max(0, Number(CONFIG.NAVY_REGROW_PER_YEAR) || 5);
+  const cap = Number(CONFIG.NAVY_MAX_STRENGTH) || 100;
+  const tbl = CONFIG.NAVIES || {};
+  for (const fk in tbl) {
+    if ((Number(tbl[fk].strength) || 0) <= 0) {
+      state.navyStrength[fk] = 0;
+      continue;
+    }
+    const cur = getNavyStrength(fk);
+    state.navyStrength[fk] = Math.min(cap, cur + regrow);
+  }
+}
+
+function pickPatrolCommander(factionId, opts = null) {
+  const year = typeof getCurrentYear === "function" ? getCurrentYear() : 1600;
+  const baseId = (opts && opts.basePortId) || "";
+  const isMain = Boolean(opts && opts.isMain);
+  const pool = NAVY_COMMANDER_POOLS[factionId] || [{ el: "Κυβερνήτης Μοίρας", en: "Squadron Captain" }];
+  const rndPick = pool[Math.floor(Math.random() * pool.length)];
+  let nameEl = rndPick.el;
+  let nameEn = rndPick.en;
+  let titleEl = "Ναύαρχος";
+  let titleEn = "Admiral";
+  let rank = isMain ? 3 : 2;
+  let huntsUskoks = false;
+
+  if (factionId === "venice") {
+    if (isMain || baseId === "candia") {
+      titleEl = "Γενικός Προβλέπτης της Θάλασσας";
+      titleEn = "Provveditore Generale da Mar";
+      rank = 3;
+    } else if (baseId === "venezia") {
+      titleEl = "Καπετάνιος κατά των Ουσκόκων";
+      titleEn = "Capitano contra Uskok";
+      huntsUskoks = true;
+      rank = 2;
+    } else {
+      titleEl = "Καπετάνιος του Κόλπου";
+      titleEn = "Capitano del Golfo";
+      rank = 2;
+    }
+  } else if (factionId === "ottoman") {
+    if (isMain) {
+      titleEl = "Καπουδάν Πασάς";
+      titleEn = "Kapudan Pasha";
+      rank = 3;
+      if (year >= 1599 && year <= 1603) {
+        nameEl = "Τσιγαλαζαντέ Γιουσούφ Σινάν Πασάς";
+        nameEn = "Cigalazade Yusuf Sinan Pasha";
+      } else if (year >= 1604 && year <= 1606) {
+        nameEl = "Ντερβίς Μεχμέτ Πασάς";
+        nameEn = "Derviş Mehmed Pasha";
+      }
+    } else {
+      titleEl = "Καπουδάν Μπέης";
+      titleEn = "Kapudan Bey";
+      rank = 2;
+    }
+  } else if (factionId === "spain") {
+    const isAtl = baseId === "cadice" || baseId === "lisbona";
+    if (isAtl) {
+      titleEl = "Αρμάδα του Ωκεανού";
+      titleEn = "Armada del Mar Océano";
+      rank = isMain ? 3 : 2;
+    } else if (baseId === "napoli_city") {
+      titleEl = "Μοίρα της Νάπολης";
+      titleEn = "Squadron of Naples";
+    } else if (baseId === "palermo") {
+      titleEl = "Μοίρα της Σικελίας";
+      titleEn = "Squadron of Sicily";
+    } else {
+      titleEl = "Μοίρα της Ισπανίας";
+      titleEn = "Squadron of Spain";
+      if (year >= 1598 && year <= 1602 && (isMain || Math.random() < 0.65)) {
+        nameEl = "Κόμης της Σάντα Γκαντέα";
+        nameEn = "Count of Santa Gadea";
+        titleEl = "Στρατηγός των Γαλερών";
+        titleEn = "Capitán General de Galeras";
+        rank = 3;
+      }
+    }
+  } else if (factionId === "malta") {
+    titleEl = "Στρατηγός των Γαλερών";
+    titleEn = "General of the Galleys";
+    const termIdx = Math.max(0, Math.floor((year - 1600) / 2)) % pool.length;
+    nameEl = pool[termIdx].el;
+    nameEn = pool[termIdx].en;
+    rank = 2;
+  } else if (factionId === "tuscany") {
+    titleEl = "Ναύαρχος του Αγίου Στεφάνου";
+    titleEn = "Admiral of St. Stephen";
+    if (year >= 1599 && year <= 1623) {
+      nameEl = "Τζάκοπο Ινγκιράμι";
+      nameEn = "Jacopo Inghirami";
+      rank = 3;
+    }
+  } else if (factionId === "england") {
+    titleEl = "Λόρδος Μέγας Ναύαρχος";
+    titleEn = "Lord High Admiral";
+    if (year >= 1585 && year <= 1619 && (isMain || Math.random() < 0.65)) {
+      nameEl = "Τσαρλς Χάουαρντ";
+      nameEn = "Charles Howard";
+      rank = 3;
+    }
+  } else if (factionId === "dutch") {
+    const matches = DUTCH_ADMIRALTIES.filter((a) => !baseId || a.bases.includes(baseId));
+    const adm = (matches.length ? matches : DUTCH_ADMIRALTIES)[Math.floor(Math.random() * (matches.length ? matches.length : DUTCH_ADMIRALTIES.length))];
+    titleEl = adm.el;
+    titleEn = adm.en;
+  } else if (factionId === "barbary") {
+    titleEl = "Καπουδάν Ρέις";
+    titleEn = "Kapudan Reis";
+  } else if (factionId === "genoa") {
+    titleEl = "Ναύαρχος της Γένοβας";
+    titleEn = "Admiral of Genoa";
+  } else if (factionId === "france") {
+    titleEl = "Αρχηγός Μοίρας";
+    titleEn = "Chef d'Escadre";
+  } else if (factionId === "denmark") {
+    titleEl = "Ναύαρχος του Στόλου";
+    titleEn = "Rigsadmiral";
+  } else if (factionId === "sweden") {
+    titleEl = "Ναύαρχος του Βασιλείου";
+    titleEn = "Riksamiral";
+  } else if (factionId === "hansa") {
+    titleEl = "Κυβερνήτης Στόλου";
+    titleEn = "Flottenhauptmann";
+    rank = 1;
+  } else if (factionId === "poland") {
+    titleEl = "Ναύαρχος";
+    titleEn = "Admirał";
+    rank = 1;
+  }
+  return { nameEl, nameEn, titleEl, titleEn, rank, huntsUskoks, isMain };
+}
+
 function getShipUpkeepCost(ship) {
   if (!ship) return 0;
   const table = CONFIG.SHIP_UPKEEP || { small: 5, medium: 12, large: 25, laidUp: 2 };
@@ -9887,6 +10229,11 @@ const state = {
   bountyAnnouncements: Object.create(null),
   bountyLastDecayDay: 1,
   claimableBounties: [],
+  navyStrength: Object.create(null),
+  lastSeen: Object.create(null),
+  capturedCommander: null,
+  condemnedModal: null,
+  debugShowPatrols: false,
   promotion: null,          // { rank, portId, reward } while the ceremony is open
   promotionBtnIndex: 0,
   governorBtnIndex: 0,
@@ -10495,6 +10842,7 @@ function updateWorldPoliticsDaily() {
   if (((state.day - 1) % CONFIG.DAYS_PER_YEAR) === 0) {
     if (typeof updatePortPopulations === "function") updatePortPopulations();
     if (typeof syncFamousCaptainsActiveYears === "function") syncFamousCaptainsActiveYears();
+    if (typeof regrowNaviesYearly === "function") regrowNaviesYearly();
   }
   if (typeof updatePopEventsDaily === "function") updatePopEventsDaily();
   checkHistoricalWorldEventsDaily();
@@ -19048,6 +19396,7 @@ function activateEncounterButton(idx) {
 initCargo();
 initMarkets();
 initRelations();
+initNavyStrength();
 initWorld();
 initSailorPools();
 initAiShips();
@@ -22266,6 +22615,10 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.bountyAnnouncements = Object.create(null);
   state.bountyLastDecayDay = 1;
   state.claimableBounties = [];
+  initNavyStrength();
+  state.lastSeen = Object.create(null);
+  state.capturedCommander = null;
+  state.condemnedModal = null;
   if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
   if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();
   if (typeof venetianGoodsCache !== "undefined") venetianGoodsCache = null;

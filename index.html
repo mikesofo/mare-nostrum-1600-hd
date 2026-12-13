@@ -1875,7 +1875,6 @@ const STRINGS = {
       EV_SACK: "Λεηλασία! {port}: ο καπετάνιος {captain} λεηλάτησε την πόλη",
       EV_PLAYER_CAPTURE: "Άλωση! {port}: ο καπετάνιος {captain} την πήρε για {faction}",
       EV_RAID: "Επιδρομή στο χωριό {port} από τον καπετάνιο {captain}.",
-      EV_SNEAK_JAIL: "Φυλακή! {port}: ο καπετάνιος {captain} συνελήφθη από τη φρουρά",
       POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
       POP_VENICE_PLAGUE: "Πανούκλα στη Βενετία",
       POP_SEVILLE_PLAGUE: "Μεγάλη πανούκλα στη Σεβίλλη",
@@ -2762,7 +2761,6 @@ const STRINGS = {
       EV_SACK: "{port} sacked by captain {captain}!",
       EV_PLAYER_CAPTURE: "{port} taken by captain {captain} for {factionEn}!",
       EV_RAID: "Village of {port} raided by captain {captain}.",
-      EV_SNEAK_JAIL: "Jail! {port}: captain {captain} was captured by the watch",
       POP_VALENCIA_MORISCOS: "The Moriscos expelled from Valencia",
       POP_VENICE_PLAGUE: "Plague in Venice",
       POP_SEVILLE_PLAGUE: "Great plague in Seville",
@@ -7862,7 +7860,7 @@ function loadGame() {
       const cap = Math.max(1, Number(CONFIG.WORLD_NEWS_MAX) || 40);
       for (let i = 0; i < data.world.news.length && state.world.news.length < cap; i++) {
         const it = data.world.news[i];
-        if (!it || !FACTIONS[it.a] || !FACTIONS[it.b]) continue;
+        if (!it || !FACTIONS[it.a] || !FACTIONS[it.b] || it.key === "EV_SNEAK_JAIL") continue;
         const rpNews = it.portId ? resolvePortById(it.portId) : null;
         state.world.news.push({
           day: Math.max(1, Math.floor(Number(it.day) || 1)),
@@ -9679,7 +9677,7 @@ function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
-  if (item.key === "EV_SIEGE_FALL" || item.key === "EV_HIDEOUT_FALL" || item.key === "EV_SACK" || item.key === "EV_RAID" || item.key === "EV_SNEAK_JAIL") return CPC.FADED_RED;
+  if (item.key === "EV_SIEGE_FALL" || item.key === "EV_HIDEOUT_FALL" || item.key === "EV_SACK" || item.key === "EV_RAID") return CPC.FADED_RED;
   if (item.key === "EV_PLAYER_CAPTURE") return PALETTE[84];
   if (item.key === "EV_SIEGE_START") return CPC.INK_BROWN;
   if (item.key === "EV_SIEGE_LIFT" || item.key === "EV_SIEGE_REWARD" || item.key === "EV_TREATY_RETURN") return PALETTE[84];
@@ -66020,15 +66018,6 @@ function openSneakJail(portId) {
   const blockUntil = state.day + blockDays;
   state.sneakBlock[p.id] = blockUntil;
 
-  if (typeof recordWorldNews === "function") {
-    const ownFac = getPlayerFactionId() || portFac;
-    recordWorldNews(ownFac, portFac, "war", "war", "EV_SNEAK_JAIL", false, {
-      portId: p.id,
-      gold: paidFine,
-      captain: typeof getPlayerCaptainName === "function" ? getPlayerCaptainName() : (state.captain && state.captain.name) || "",
-      captainNation: state.nation
-    });
-  }
   state.lastJailLog = {
     day: state.day,
     portId: p.id,

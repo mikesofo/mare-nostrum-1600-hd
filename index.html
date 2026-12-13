@@ -4233,7 +4233,7 @@ const SHIPS = {
   },
   brigantine: {
     id: "brigantine",
-    look: "galleass",
+    look: "brigantine",
     name: { el: "ΜΠΡΙΓΑΝΤΙΝΟ", en: "BRIGANTINE" },
     maxSpeed: CONFIG.SHIP_SPEED.brigantine,
     turnRate: 2.0,
@@ -4864,6 +4864,29 @@ const SAIL_SHIP_LOOKS = {
     // 1 big sweeping lateen sail on mainmast (45% from bow)
     masts: [
       { pos: "main", type: "lateen", yard: 26.8 * G2A_REF_PX, wedge: 9.2 * G2A_REF_PX }
+    ]
+  },
+  brigantine: {
+    id: "brigantine",
+    sprSize: 13,
+    wakeSize: 16,
+    hullShape: "med",
+    hullLen: 31.2 * G2A_REF_PX,   // 4.0:1 agile brigantine hull (31.2 px x 7.8 px) + beak/bowsprit
+    beakLen: 2.0 * G2A_REF_PX,
+    bowspritLen: 5.2 * G2A_REF_PX,
+    halfBeam: 3.9 * G2A_REF_PX,
+    wood: [124, 121, 118, 115],
+    outline: 112,
+    deck: 122,
+    castleCol: [125, 122, 118],
+    forecastle: { len: 4.0 * G2A_REF_PX, over: 0.80, setback: 1.0 * G2A_REF_PX, steps: 1 },
+    sterncastle: { len: 6.2 * G2A_REF_PX, over: 0.84, steps: 1 },
+    gunports: 5,
+    sternLantern: true,
+    // Classic 2-mast Mediterranean brigantine: square-rigged fore + large lateen main
+    masts: [
+      { pos: "fore", type: "square", yard: 15.2 * G2A_REF_PX, band: 4.5 * G2A_REF_PX, belly: 1.9 * G2A_REF_PX },
+      { pos: "main", type: "lateen", yard: 23.6 * G2A_REF_PX, wedge: 8.2 * G2A_REF_PX }
     ]
   }
 };
@@ -20088,6 +20111,7 @@ function addGoldFloat(delta, x = null, y = null) {
     x: fx,
     y: fy,
     hudAnchor,
+    sourceScreen: state.screen,
     born: now,
     ageMs: 0,
     duration: 1150
@@ -20097,6 +20121,7 @@ function addGoldFloat(delta, x = null, y = null) {
 function addUiFlash(x, y, w, h, color = CPC.MUTED_GOLD, duration = 360) {
   state.uiFlashes.push({
     x, y, w, h, color,
+    sourceScreen: state.screen,
     born: performance.now(),
     ageMs: 0,
     duration
@@ -31587,6 +31612,7 @@ function drawSailShipSprite(sx, sy, angle, lookId, sailStage, leeSide, penIdx, d
 // Fine pixel lengths: pinnace ~60 px, galley/fluyt ~95 px, galleon/carrack ~125 px, galleass ~130 px.
 const G5_BATTLE_ZOOM_BY_LOOK = {
   pinnace: 2.58,
+  brigantine: 3.25,
   sayka: 3.12,
   buss: 3.15,
   bracera: 3.45,
@@ -31606,6 +31632,7 @@ const G5_BATTLE_ZOOM_BY_LOOK = {
 // Battle flag ~1/10 of hull length (e.g. 12x8 on a 125 px galleon, 8x5 on a 60 px pinnace), smaller than stern castle
 const G5_BATTLE_FLAG_BY_LOOK = {
   pinnace: [8, 5],
+  brigantine: [9, 6],
   sayka: [8, 5],
   buss: [8, 5],
   bracera: [7, 5],
@@ -34604,8 +34631,10 @@ function drawPlayerShip() {
   const a = state.ship.angle;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
-  const pSpec = SHIPS[state.ship.type] || SHIPS.brigantine;
-  const lookId = getShipLook(state.ship.type, getPlayerFactionId(), null);
+  const fs = getFlagship();
+  const playerType = (fs && fs.type) || state.ship.type;
+  const pSpec = SHIPS[playerType] || SHIPS.brigantine;
+  const lookId = getShipLook(playerType, getPlayerFactionId(), null);
   const oaredDef = OARED_SHIP_LOOKS[lookId];
   const sailDef = SAIL_SHIP_LOOKS[lookId];
 
@@ -34661,7 +34690,7 @@ function drawPlayerShip() {
     drawPeriodFlag(mx, topY, {
       nationId: state.nation,
       factionId: getPlayerFactionId(),
-      shipType: state.ship.type,
+      shipType: playerType,
       w: 12,
       h: 8,
       wave: (Math.floor(now * 5.4) & 1) + 1,
@@ -34692,7 +34721,7 @@ function drawPlayerShip() {
     drawPeriodFlag(mx, topY, {
       nationId: state.nation,
       factionId: getPlayerFactionId(),
-      shipType: state.ship.type,
+      shipType: playerType,
       w: 12,
       h: 8,
       wave: (Math.floor(now * 5.4) & 1) + 1,
@@ -41725,10 +41754,10 @@ function getG6HarbourPop(port) {
 }
 
 const G6_SHIP_TYPE_TO_FAMILY = {
-  galley: "galley", galley_start: "galley", brigantine: "galley",
+  galley: "galley", galley_start: "galley",
   nave: "round", galleon_small: "round", bertone: "round", hulk: "round", pinnace: "round",
   fluyt: "fluyt",
-  polacca: "lateen", galiot: "lateen", fusta: "lateen", galliot_light: "lateen",
+  brigantine: "lateen", polacca: "lateen", galiot: "lateen", fusta: "lateen", galliot_light: "lateen",
   karamursel: "lateen", sayka: "lateen", chaika: "lateen",
   buss: "fishing"
 };
@@ -45583,8 +45612,9 @@ function drawLogScreen() {
     const goldLogW = measureTextWidth(ctx, goldLogPart, fBody);
     let logGoldDeltaW = 0;
     for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
-      if ((state.goldFloats[gi].ageMs || 0) < state.goldFloats[gi].duration) {
-        logGoldDeltaW = measureTextWidth(ctx, state.goldFloats[gi].text, Math.max(4.6, fBody - 0.4), true) + 3.2;
+      const gf = state.goldFloats[gi];
+      if ((gf.ageMs || 0) < gf.duration && !gf.hudAnchor && gf.sourceScreen !== "MAP" && gf.sourceScreen === "LOG") {
+        logGoldDeltaW = measureTextWidth(ctx, gf.text, Math.max(4.6, fBody - 0.4), true) + 3.2;
         break;
       }
     }
@@ -46061,8 +46091,9 @@ function drawTavernScreen() {
   const goldPartW = measureTextWidth(ctx, goldPart, fBody);
   let tavGoldDeltaW = 0;
   for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
-    if ((state.goldFloats[gi].ageMs || 0) < state.goldFloats[gi].duration) {
-      tavGoldDeltaW = measureTextWidth(ctx, state.goldFloats[gi].text, Math.max(4.6, fBody - 0.4), true) + 3.2;
+    const gf = state.goldFloats[gi];
+    if ((gf.ageMs || 0) < gf.duration && !gf.hudAnchor && gf.sourceScreen !== "MAP" && gf.sourceScreen === "TAVERN") {
+      tavGoldDeltaW = measureTextWidth(ctx, gf.text, Math.max(4.6, fBody - 0.4), true) + 3.2;
       break;
     }
   }
@@ -46149,8 +46180,9 @@ function drawMarketScreen() {
   const goldW = measureTextWidth(ctx, goldStr, 5.8);
   let activeGoldDeltaW = 0;
   for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
-    if ((state.goldFloats[gi].ageMs || 0) < state.goldFloats[gi].duration) {
-      activeGoldDeltaW = measureTextWidth(ctx, state.goldFloats[gi].text, 5.4, true) + 3.2;
+    const gf = state.goldFloats[gi];
+    if ((gf.ageMs || 0) < gf.duration && !gf.hudAnchor && gf.sourceScreen !== "MAP" && gf.sourceScreen === "MARKET") {
+      activeGoldDeltaW = measureTextWidth(ctx, gf.text, 5.4, true) + 3.2;
       break;
     }
   }
@@ -53904,6 +53936,7 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
   else if (look === "galley" || look === "galliot") hullH = 54; // low galley hull alongside
   else if (look === "galleass") hullH = 68;
   else if (look === "sayka" || look === "buss" || look === "pinnace") hullH = 72;
+  else if (look === "brigantine") hullH = 74;
   else if (look === "fluyt" || look === "polacca" || look === "karamursel") hullH = 82;
   const waistTop = wlU - hullH;
   const wDark = look === "hulk" || look === "chaika" || look === "fluyt";
@@ -54032,8 +54065,8 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
     if (look === "galley" || look === "galleass" || look === "galliot") {
       drawCloseMastU(412, waistTop + 2, 7.0, 22, [332, waistTop - 6, 518, 4], false);
     }
-  } else if (look === "polacca" || look === "karamursel" || look === "sayka") {
-    if (look === "polacca") drawCloseMastU(156, waistTop + 2, 9.5, 28, null);
+  } else if (look === "polacca" || look === "brigantine" || look === "karamursel" || look === "sayka") {
+    if (look === "polacca" || look === "brigantine") drawCloseMastU(156, waistTop + 2, 9.5, 28, null);
     drawCloseMastU(324, waistTop + 2, 10.5, 32, [202, waistTop - 12, 456, -14]);
   } else {
     drawCloseMastU(168, waistTop + 2, 11.5, 34, null);
@@ -55963,6 +55996,7 @@ function drawFeedbackEffects() {
       state.uiFlashes.splice(i, 1);
       continue;
     }
+    if (fl.sourceScreen && fl.sourceScreen !== state.screen) continue;
     const p = age / fl.duration;
     ctx.save();
     ctx.globalAlpha = (1 - p) * 0.7;
@@ -55974,7 +56008,7 @@ function drawFeedbackEffects() {
   }
 
   // Draw floating "+120" / "-40" gold changes in the old-book style:
-  // While a modal screen is open, draw a clean inline badge inside the modal header next to the gold value (or hide if the modal has no gold header), never floating over the panel frame or ledger rows.
+  // While a modal screen is open, never draw map popups over modals; only show in-modal gold feedback for the active modal screen.
   if (isModalScreen()) {
     let newest = null;
     for (let i = state.goldFloats.length - 1; i >= 0; i--) {
@@ -55982,7 +56016,7 @@ function drawFeedbackEffects() {
       gf.ageMs = (gf.ageMs || 0) + dtMs;
       if (gf.ageMs >= gf.duration) {
         state.goldFloats.splice(i, 1);
-      } else if (!newest) {
+      } else if (!newest && !gf.hudAnchor && gf.sourceScreen !== "MAP" && gf.sourceScreen === state.screen) {
         newest = gf;
       }
     }
@@ -56014,7 +56048,7 @@ function drawFeedbackEffects() {
         const dayPrefix = `${t("LOG_DAYS_AT_SEA")}: ${state.day}`;
         const goldPrefix = `   ${t("GOLD")}: ${state.gold}`;
         hx = 25 + measureTextWidth(ctx, dayPrefix, fB, true) + measureTextWidth(ctx, goldPrefix, fB) + 2.0;
-        hy = 47.5;
+        hy = 41.2;
         hfs = Math.max(4.6, fB - 0.4);
       }
       if (hx > 0) {

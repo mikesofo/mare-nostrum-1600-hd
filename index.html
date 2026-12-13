@@ -532,6 +532,12 @@ const CONFIG = {
   MARKET_DEPTH_MIN: 0.6,      // smallest market depth (tiny port)
   MARKET_DEPTH_MAX: 4,        // largest market depth (great city)
   MARKET_DEPTH_POP_REF: 40,   // population (thousands) where depth equals 1
+  MARKET_HUB_DEPTH: {         // minimum depth floor for major free ports / trade hubs
+    livorno: 2.5,
+    ragusa: 1.8,
+    genova: 2.0,
+    smyrna: { from: 1620, depth: 2.0 }
+  },
   SELL_SPREAD: 0.9,           // sell price is 90% of buy price
   PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
   WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
@@ -8726,12 +8732,31 @@ function initCargo() {
 
 // Market depth: big cities absorb cargo with small price moves and recover faster.
 // Population-tracked ports scale with sqrt(pop); untracked ports use depth 1.
+// Major trade hubs get a configured minimum depth floor (max(popDepth, hubDepth)).
 function getPortMarketDepth(port) {
-  if (!isPopTrackedPort(port)) return 1;
-  const pop = getPortPop(port);
-  if (!(pop > 0)) return 1;
-  const raw = Math.sqrt(pop / CONFIG.MARKET_DEPTH_POP_REF);
-  return Math.max(CONFIG.MARKET_DEPTH_MIN, Math.min(CONFIG.MARKET_DEPTH_MAX, raw));
+  let popDepth = 1;
+  if (isPopTrackedPort(port)) {
+    const pop = getPortPop(port);
+    if (pop > 0) {
+      const raw = Math.sqrt(pop / CONFIG.MARKET_DEPTH_POP_REF);
+      popDepth = Math.max(CONFIG.MARKET_DEPTH_MIN, Math.min(CONFIG.MARKET_DEPTH_MAX, raw));
+    }
+  }
+  const hubMap = CONFIG.MARKET_HUB_DEPTH;
+  const hubCfg = port && port.id && hubMap ? hubMap[port.id] : null;
+  let hubDepth = 0;
+  if (typeof hubCfg === "number") {
+    hubDepth = hubCfg;
+  } else if (hubCfg && typeof hubCfg === "object") {
+    const yr = typeof getCurrentYear === "function" ? getCurrentYear() : 1600;
+    if (!Number.isFinite(hubCfg.from) || yr >= hubCfg.from) {
+      hubDepth = Number(hubCfg.depth) || 0;
+    }
+  }
+  if (hubDepth > 0) {
+    return Math.min(CONFIG.MARKET_DEPTH_MAX, Math.max(popDepth, hubDepth));
+  }
+  return popDepth;
 }
 
 // Base stock rule (produced / wanted / default) scaled by market depth.

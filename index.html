@@ -1237,7 +1237,9 @@ const CONFIG = {
   SNEAK_CREEP_VIS_MULT: 0.42,
   SNEAK_STILL_VIS_MULT: 0.30,
   SNEAK_SHADOW_LIGHT_THRESH: 44,
-  SNEAK_LANDING_MIN_MS: 1100
+  SNEAK_LANDING_MIN_MS: 1100,
+  SNEAK_GUARD_MIN_SPACING: 10,
+  SNEAK_SAFE_START_TILES: 14
 };
 
 // === SECTION: STRINGS ===
@@ -60856,7 +60858,7 @@ function drawG7PortraitGallery() {
 }
 
 // === G8c2: SNEAK-IN NIGHT TOWN ART & DEBUG VIEWER (Step 7H graphics) ===
-const G8C2_TOWN_CACHE_VER = "v3";
+const G8C2_TOWN_CACHE_VER = "v4";
 const G8C2_TOWN_CACHE = new Map();
 const G8C2_SPRITE_CACHE = new Map();
 const G8C2_CONE_CLIP_CACHE = new Map();
@@ -61164,8 +61166,11 @@ function buildG8c2TownLayout(port, attemptIdx) {
     fillTiles(sq.cx - 1, sq.cy - 1, 2, 2, G8C2_T_WELL);
   }
 
-  const spawnX = Math.max(wallW + 2, seaGateX - (rng() < 0.5 ? 8 : -9));
-  const spawnY = beachY + 1.8;
+  const spawnTileX = Math.max(wallW + 2, Math.min(wallE - 2, seaGateX + (rng() < 0.5 ? -9 : 11)));
+  const spawnTileY = Math.max(seaWallY + 2, Math.min(seaY - 2, beachY + 1));
+  fillTiles(spawnTileX - 1, spawnTileY - 1, 3, 2, G8C2_T_BEACH);
+  const spawnX = spawnTileX + 0.5;
+  const spawnY = spawnTileY + 0.5;
   return {
     portId, attempt, culture, tierInfo, tw, th, grid, rng,
     wallN, wallW, wallE, seaWallY, quayY, beachY, seaY, gateX, seaGateX, seaGate,
@@ -61483,11 +61488,12 @@ function buildG8c2GuardPatrols(lay) {
     dGov ? { x: dGov.outX, y: dGov.outY } : { x: sq0.x + sq0.w - 3, y: sq0.y + sq0.h - 3 },
     { x: sq0.x + 2, y: sq0.y + sq0.h - 3 }
   ]));
-  // Route 1: Quay, Sea Gate & Tavern approach
+  // Route 1: Quay, Sea Gate & Tavern approach (spans wide across quay so guards stay clear of landing beach)
   loops.push(makeLoop([
+    { x: inX0 + 4, y: quayY + 1 },
     { x: seaGateX + 1, y: quayY + 1 },
-    dTav ? { x: dTav.outX, y: dTav.outY } : { x: inX0 + 6, y: quayY + 1 },
-    { x: Math.min(inX1 - 4, seaGateX + 14), y: quayY + 1 }
+    dTav ? { x: dTav.outX, y: dTav.outY } : { x: Math.round((inX0 + inX1) * 0.5), y: Math.max(inY0 + 3, quayY - 6) },
+    { x: inX1 - 5, y: quayY + 1 }
   ]));
   // Route 2: Smuggler alley / backstreet approach
   loops.push(makeLoop([
@@ -61514,6 +61520,97 @@ function buildG8c2GuardPatrols(lay) {
     { x: Math.round((inX0 + inX1) * 0.5), y: quayY + 1 }
   ]));
   return loops.slice(0, lay.tierInfo.guardCount || 6);
+}
+
+function sampleG8c2PatrolLoop(loop, frac) {
+  if (!loop || loop.length === 0) return { x: 10, y: 10, dir: 1, wpIdx: 0 };
+  if (loop.length === 1) return { x: loop[0].x, y: loop[0].y, dir: 1, wpIdx: 0 };
+  const segLens = [];
+  let total = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i], b = loop[(i + 1) % loop.length];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    segLens.push(len);
+    total += len;
+  }
+  if (total < 0.01) return { x: loop[0].x, y: loop[0].y, dir: 1, wpIdx: 1 % loop.length };
+  let target = (((frac % 1) + 1) % 1) * total;
+  for (let i = 0; i < loop.length; i++) {
+    const len = segLens[i];
+    if (target <= len || i === loop.length - 1) {
+      const a = loop[i], b = loop[(i + 1) % loop.length];
+      const u = len > 0.001 ? Math.min(1, target / len) : 0;
+      const ddx = b.x - a.x, ddy = b.y - a.y;
+      const dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx >= 0 ? 1 : 3) : (ddy >= 0 ? 2 : 0);
+      return {
+        x: a.x + ddx * u,
+        y: a.y + ddy * u,
+        dir,
+        wpIdx: (i + 1) % loop.length
+      };
+    }
+    target -= len;
+  }
+  return { x: loop[0].x, y: loop[0].y, dir: 1, wpIdx: 1 % loop.length };
+}
+
+function isPointInG8c2FirstCone(lay, gx, gy, dir, px, py) {
+  const maxTiles = computeG8c2GuardMaxTiles(lay, { x: gx, y: gy, dir });
+  const dx = px - gx, dy = py - gy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxTiles + 0.5 || dist < 0.01) return false;
+  const dirVx = dir === 1 ? 1 : (dir === 3 ? -1 : 0);
+  const dirVy = dir === 2 ? 1 : (dir === 0 ? -1 : 0);
+  const halfRad = (32 * Math.PI) / 180;
+  if (((dx * dirVx + dy * dirVy) / dist) < Math.cos(halfRad)) return false;
+  return hasG8c2LineOfSight(lay, gx, gy, px, py);
+}
+
+function spawnG8c2GuardsFromPatrols(lay, phaseShift = 0) {
+  const patrols = lay.patrols || [];
+  const minSpacing = Math.max(4, Number(CONFIG.SNEAK_GUARD_MIN_SPACING) || 10);
+  const minStartDist = Math.max(6, Number(CONFIG.SNEAK_SAFE_START_TILES) || 14);
+  const guards = [];
+  const steps = 48;
+  for (let i = 0; i < patrols.length; i++) {
+    const loop = patrols[i];
+    if (!loop || !loop.length) continue;
+    let chosen = null;
+    let bestFallback = null;
+    let bestScore = -1e9;
+    const basePhase = (i * 0.6180339 + phaseShift) % 1;
+    for (let k = 0; k < steps; k++) {
+      const f = (basePhase + k / steps) % 1;
+      const cand = sampleG8c2PatrolLoop(loop, f);
+      if (cand.y >= lay.seaWallY - 0.4) continue;
+      const dSpawn = Math.hypot(cand.x - lay.spawnX, cand.y - lay.spawnY);
+      const seesBeach = isPointInG8c2FirstCone(lay, cand.x, cand.y, cand.dir, lay.spawnX, lay.spawnY);
+      let minGDist = Infinity;
+      for (let j = 0; j < guards.length; j++) {
+        const d = Math.hypot(cand.x - guards[j].x, cand.y - guards[j].y);
+        if (d < minGDist) minGDist = d;
+      }
+      if (dSpawn >= minStartDist && !seesBeach && minGDist >= minSpacing) {
+        chosen = cand;
+        break;
+      }
+      const score = (seesBeach ? -500 : 0) + (dSpawn < minStartDist ? (dSpawn - minStartDist) * 40 : 40) + Math.min(minSpacing, minGDist);
+      if (score > bestScore) { bestScore = score; bestFallback = cand; }
+    }
+    const picked = chosen || bestFallback || sampleG8c2PatrolLoop(loop, basePhase);
+    guards.push({
+      x: picked.x,
+      y: picked.y,
+      wpIdx: picked.wpIdx,
+      dir: picked.dir,
+      anim: i * 1.37 + phaseShift * 3.1,
+      seed: i & 3,
+      coneWidthDeg: 32,
+      det: 0,
+      loop
+    });
+  }
+  return guards;
 }
 
 function finishG8c2OrganicDetailsAndBfs(lay, portObj) {
@@ -63674,26 +63771,9 @@ function openG8c2SneakViewer(portOverride) {
   G8C2_VIEWER_STATE.capMoving = false;
   G8C2_VIEWER_STATE.capCreep = false;
   G8C2_VIEWER_STATE.camX = lay.spawnX;
-  G8C2_VIEWER_STATE.camY = Math.max(12, lay.spawnY - 6);
-  // Spawn 6 demo guards on fixed patrol loops
-  const guards = [];
-  for (let i = 0; i < lay.patrols.length; i++) {
-    const loop = lay.patrols[i];
-    const p0 = loop[0];
-    const p1 = loop[1 % loop.length];
-    const dir = Math.abs(p1.x - p0.x) >= Math.abs(p1.y - p0.y) ? (p1.x >= p0.x ? 1 : 3) : (p1.y >= p0.y ? 2 : 0);
-    guards.push({
-      x: p0.x,
-      y: p0.y,
-      dir,
-      wpIdx: 1 % loop.length,
-      loop,
-      anim: i * 0.37,
-      seed: i & 3,
-      coneWidthDeg: 32
-    });
-  }
-  G8C2_VIEWER_STATE.guards = guards;
+  G8C2_VIEWER_STATE.camY = lay.spawnY;
+  // Spawn demo guards spread along fixed patrol loops, away from beach landing
+  G8C2_VIEWER_STATE.guards = spawnG8c2GuardsFromPatrols(lay);
   enqueueG8c2SpritePrewarm(culture, mode);
   if (!G8C2_VIEWER_STATE.fadeInPending) {
     stepG8c2SpritePrewarm(6.0);
@@ -64112,21 +64192,7 @@ function openSneakScene(port) {
   const mode = gfxScale() >= 1 ? "fine" : "retro";
   const entry = getG8c2BakedTown(p, mode);
   const lay = entry.lay;
-  const patrols = lay.patrols || [];
-  const guards = [];
-  for (let i = 0; i < patrols.length; i++) {
-    const loop = patrols[i];
-    if (!loop || !loop.length) continue;
-    const startIdx = (i * 2) % loop.length;
-    const p0 = loop[startIdx];
-    const p1 = loop[(startIdx + 1) % loop.length];
-    const ddx = p1.x - p0.x, ddy = p1.y - p0.y;
-    const dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx >= 0 ? 1 : 3) : (ddy >= 0 ? 2 : 0);
-    guards.push({
-      x: p0.x, y: p0.y, wpIdx: (startIdx + 1) % loop.length,
-      dir, anim: i * 1.3, seed: i & 3, coneWidthDeg: 32, det: 0, loop
-    });
-  }
+  const guards = spawnG8c2GuardsFromPatrols(lay);
   state.sneak = {
     portId: p.id,
     portFac: getPortFaction(p),
@@ -64162,20 +64228,10 @@ function triggerSneakDawn(sc, lay) {
   if (!sc || sc.doorsClosed) return;
   sc.hoursLeft = 0;
   sc.doorsClosed = true;
-  const baseLen = sc.guards.length;
-  for (let i = 0; i < baseLen; i++) {
-    const src = sc.guards[i];
-    const loop = src.loop;
-    if (!loop || !loop.length) continue;
-    const altIdx = (src.wpIdx + Math.max(1, Math.floor(loop.length * 0.5))) % loop.length;
-    const p0 = loop[altIdx];
-    const p1 = loop[(altIdx + 1) % loop.length];
-    const ddx = p1.x - p0.x, ddy = p1.y - p0.y;
-    const dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx >= 0 ? 1 : 3) : (ddy >= 0 ? 2 : 0);
-    sc.guards.push({
-      x: p0.x, y: p0.y, wpIdx: (altIdx + 1) % loop.length,
-      dir, anim: i * 0.9 + 0.4, seed: (i + 2) & 3, coneWidthDeg: 32, det: 0, loop
-    });
+  const extra = spawnG8c2GuardsFromPatrols(lay, 0.5);
+  for (let i = 0; i < extra.length; i++) {
+    extra[i].seed = (i + 2) & 3;
+    sc.guards.push(extra[i]);
   }
   state.hudNoticeKey = "SNEAK_DAWN_MSG";
   state.hudNoticeText = t("SNEAK_DAWN_MSG");
@@ -64212,12 +64268,14 @@ function closeSneakModal() {
   if (kind === "caught") {
     sc.capX = lay.spawnX;
     sc.capY = lay.spawnY;
+    sc.camX = lay.spawnX;
+    sc.camY = lay.spawnY;
     sc.capDir = 0;
     sc.capMoving = false;
     sc.leftBeach = false;
     sc.spawnAge = 0;
     sc.meter = 0;
-    for (let i = 0; i < sc.guards.length; i++) sc.guards[i].det = 0;
+    sc.guards = spawnG8c2GuardsFromPatrols(lay);
   } else if (kind === "door") {
     if (sc.hoursLeft <= 0 && !sc.doorsClosed) triggerSneakDawn(sc, lay);
   }

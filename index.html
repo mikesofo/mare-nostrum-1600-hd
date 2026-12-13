@@ -334,9 +334,11 @@ const CONFIG = {
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
   SAVE_VERSION: 7,            // bump when the saved game format changes (older saves load with defaults)
 
-  // Fleet (Step 7G-1)
+  // Fleet (Step 7G-1 / 7G-2)
   FLEET_ABS_MAX: 8,
   FLEET_MAX_BY_RANK: [2, 3, 4, 6, 8],
+  FLEET_ESCAPE_SURVIVORS_MIN: 0.10,
+  FLEET_ESCAPE_SURVIVORS_MAX: 0.25,
   DAYS_PER_MONTH: 30,
   SHIP_UPKEEP: { small: 5, medium: 12, large: 25, laidUp: 2 },
   SHIP_SIZE_CLASS: {
@@ -1693,6 +1695,7 @@ const STRINGS = {
     FLAGSHIP_TAG: "ΝΑΥΑΡΧΙΔΑ",
     GUNS_SHORT: "ΠΥΡ",
     SPD_SHORT: "ΤΑΧ",
+    SHIP_LOST_ESCAPE: "Το {ship} χάθηκε! Ο καπετάνιος πέρασε στο {ship2}.",
     LOG_AT_WAR_WITH: "Σε πόλεμο με:",
     LOG_AT_WAR_NONE: "Κανέναν",
     LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
@@ -2478,6 +2481,7 @@ const STRINGS = {
     FLAGSHIP_TAG: "FLAGSHIP",
     GUNS_SHORT: "GUNS",
     SPD_SHORT: "SPD",
+    SHIP_LOST_ESCAPE: "{ship} is lost! The captain escapes to {ship2}.",
     LOG_AT_WAR_WITH: "At war with:",
     LOG_AT_WAR_NONE: "None",
     LOG_NO_NEWS: "No political news has reached the seas yet.",
@@ -8368,6 +8372,82 @@ function finalizeBattleShipReturn() {
   state.battleShipUid = null;
   state.battleShipCtx = null;
   syncFlagshipToShip();
+}
+
+function handleFleetShipLostOnDefeat() {
+  const activeBefore = getActiveFleet();
+  if (activeBefore.length < 2) return null;
+  const lostShip = (state.battleShipUid && activeBefore.find((s) => s && s.uid === state.battleShipUid))
+    || getFlagship();
+  if (!lostShip) return null;
+  const others = activeBefore.filter((s) => s && s.uid !== lostShip.uid);
+  if (others.length === 0) return null;
+
+  const wasFlagship = lostShip.uid === state.flagshipUid;
+  let escapeShip = !wasFlagship ? others.find((s) => s.uid === state.flagshipUid) : null;
+  if (!escapeShip) {
+    escapeShip = others.slice().sort((a, b) => {
+      const sa = SHIP_TYPES[a.type] || SHIP_TYPES.brigantine;
+      const sb = SHIP_TYPES[b.type] || SHIP_TYPES.brigantine;
+      return (sb.maxHull - sa.maxHull) || (sb.cargo - sa.cargo) || (b.guns - a.guns);
+    })[0];
+  }
+  state.flagshipUid = escapeShip.uid;
+
+  const fleetCap = getCargoCapacity();
+  const lostSpec = SHIP_TYPES[lostShip.type] || SHIP_TYPES.brigantine;
+  const lostCap = Math.max(0, Number(lostSpec.cargo) || 60);
+  const share = fleetCap > 0 ? Math.min(1, lostCap / fleetCap) : 1;
+  let totalLostCargo = 0;
+  const gKeys = Object.keys(GOODS);
+  for (let i = 0; i < gKeys.length; i++) {
+    const k = gKeys[i];
+    const cur = Math.max(0, Math.floor(Number(state.cargo[k]) || 0));
+    const drop = Math.min(cur, Math.round(cur * share));
+    if (drop > 0) {
+      state.cargo[k] = cur - drop;
+      totalLostCargo += drop;
+    }
+  }
+  if (state.mission && state.mission.status === "ACTIVE" && state.mission.cargo && state.mission.cargo.units > 0) {
+    const mc = Math.max(0, Math.floor(Number(state.mission.cargo.units) || 0));
+    const dropM = Math.min(mc, Math.round(mc * share));
+    state.mission.cargo.units = mc - dropM;
+    totalLostCargo += dropM;
+  }
+
+  const ctx = state.battleShipCtx;
+  const battleCrewNow = Math.max(0, Math.round(Number(state.crew) || 0));
+  const survMin = Number(CONFIG.FLEET_ESCAPE_SURVIVORS_MIN) || 0.10;
+  const survMax = Number(CONFIG.FLEET_ESCAPE_SURVIVORS_MAX) || 0.25;
+  const survFrac = survMin + Math.random() * Math.max(0, survMax - survMin);
+  const survivors = Math.round(battleCrewNow * survFrac);
+  const otherCrew = ctx ? (ctx.otherCrew || 0) : 0;
+  const totalCrewBefore = ctx ? (ctx.totalCrewBefore || battleCrewNow) : battleCrewNow;
+
+  const rmIdx = state.fleet.findIndex((s) => s && s.uid === lostShip.uid);
+  if (rmIdx >= 0) state.fleet.splice(rmIdx, 1);
+
+  const maxCrewAfter = getPlayerMaxCrew();
+  state.crew = Math.max(1, Math.min(maxCrewAfter, otherCrew + survivors));
+  state.battleShipUid = null;
+  state.battleShipCtx = null;
+  syncFlagshipToShip();
+  if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+    seedEscortTrailFromShip();
+  } else if (typeof resetEscortTrail === "function") {
+    resetEscortTrail();
+  }
+
+  return {
+    lostName: lostShip.name,
+    escapeName: escapeShip.name,
+    lostType: lostShip.type,
+    escapeType: escapeShip.type,
+    wasFlagship,
+    lostCargo: totalLostCargo,
+    crewDelta: state.crew - totalCrewBefore
+  };
 }
 
 // Called whenever a game day passes: birthdays and old-age decline.
@@ -15330,15 +15410,24 @@ function resolveSeaBattle(outcome) {
       }
       playArcadeSound("portArrive");
     } else if (outcome === "LOSE") {
-      const lost = loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
-      const oldBattleCrew = state.crew;
-      state.crew = Math.min(oldBattleCrew, Math.max(1, Math.round(oldBattleCrew * 0.7)));
-      state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
-      summary.fightingHull = Math.max(0, Math.round(state.ship.hull));
-      summary.crewDelta = state.crew - oldBattleCrew;
-      finalizeBattleShipReturn();
-      summary.goldDelta = -lost.lostGold;
-      summary.cargoDelta = -lost.totalLostCargo;
+      const shipLost = handleFleetShipLostOnDefeat();
+      if (shipLost) {
+        summary.fightingHull = 0;
+        summary.goldDelta = 0;
+        summary.cargoDelta = -shipLost.lostCargo;
+        summary.crewDelta = shipLost.crewDelta;
+        summary.shipLost = shipLost;
+      } else {
+        const lost = loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
+        const oldBattleCrew = state.crew;
+        state.crew = Math.min(oldBattleCrew, Math.max(1, Math.round(oldBattleCrew * 0.7)));
+        state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
+        summary.fightingHull = Math.max(0, Math.round(state.ship.hull));
+        summary.crewDelta = state.crew - oldBattleCrew;
+        finalizeBattleShipReturn();
+        summary.goldDelta = -lost.lostGold;
+        summary.cargoDelta = -lost.totalLostCargo;
+      }
       state.assault = null;
       playArcadeSound("warning");
     } else {
@@ -15480,16 +15569,25 @@ function resolveSeaBattle(outcome) {
     }
     playArcadeSound("portArrive");
   } else if (outcome === "LOSE") {
-    const lost = loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
-    const oldCrew = state.crew;
-    state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
-    state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
-    summary.fightingHull = Math.max(0, Math.round(state.ship.hull));
-    summary.crewDelta = state.crew - oldCrew;
-    finalizeBattleShipReturn();
+    const shipLost = handleFleetShipLostOnDefeat();
+    if (shipLost) {
+      summary.fightingHull = 0;
+      summary.goldDelta = 0;
+      summary.cargoDelta = -shipLost.lostCargo;
+      summary.crewDelta = shipLost.crewDelta;
+      summary.shipLost = shipLost;
+    } else {
+      const lost = loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
+      const oldCrew = state.crew;
+      state.crew = Math.min(oldCrew, Math.max(1, Math.round(oldCrew * 0.7)));
+      state.ship.hull = Math.min(state.ship.hull, Math.max(1, Math.round(state.ship.maxHull * 0.22)));
+      summary.fightingHull = Math.max(0, Math.round(state.ship.hull));
+      summary.crewDelta = state.crew - oldCrew;
+      finalizeBattleShipReturn();
 
-    summary.goldDelta = -lost.lostGold;
-    summary.cargoDelta = -lost.totalLostCargo;
+      summary.goldDelta = -lost.lostGold;
+      summary.cargoDelta = -lost.totalLostCargo;
+    }
 
     if (ref && ref.escortAmbush) {
       const rIdx = state.aiShips.indexOf(ref);
@@ -56218,6 +56316,13 @@ function drawBattleResultModal() {
   if (res.duel) {
     const duelWon = res.duel === "WON";
     drawText(ctx, t(duelWon ? "DUEL_WON" : "DUEL_LOST"), 58, 112.5, duelWon ? CPC.SEPIA : CPC.FADED_RED, null, 5.9);
+  }
+
+  if (res.shipLost) {
+    const slMsg = t("SHIP_LOST_ESCAPE")
+      .replace("{ship}", res.shipLost.lostName)
+      .replace("{ship2}", res.shipLost.escapeName);
+    drawWrappedText(ctx, slMsg, 58, res.duel ? 120.5 : 112.5, 204, 6.2, CPC.FADED_RED, null, 5.1, true);
   }
 
   if (res.mapFound) {

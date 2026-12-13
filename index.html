@@ -1457,6 +1457,8 @@ const STRINGS = {
     SOUND_TOLL_SHOT_HUD: "Κανονιά από το Κρόνμποργκ! Σκάφος -{hull}. Δανικά πολεμικά σε καταδιώκουν!",
     SOUND_TOLL_WAR_HUD: "Πόλεμος με Δανία-Νορβηγία! Δανικά πολεμικά περιπολούν τον Πορθμό.",
     SOUND_WAR_ATTACK_HUD: "Δανικό πολεμικό επιτίθεται!",
+    PATROL_ATTACK_HUD: "Περιπολία {faction} σε αναχαιτίζει!",
+    HUNTER_ATTACK_HUD: "Κυνηγός επικηρυγμένων σε εντόπισε!",
     BTN_PAY: "ΠΛΗΡΩΣΕ",
     BTN_REFUSE: "ΑΡΝΗΣΟΥ",
     BTN_ALWAYS_PAY: "ΠΛΗΡΩΝΕ ΠΑΝΤΑ",
@@ -2392,6 +2394,8 @@ const STRINGS = {
     SOUND_TOLL_SHOT_HUD: "Shot from Kronborg! Hull -{hull}. Danish warships are hunting you!",
     SOUND_TOLL_WAR_HUD: "At war with Denmark-Norway! Danish warships patrol the Sound.",
     SOUND_WAR_ATTACK_HUD: "Danish warship attacks on sight!",
+    PATROL_ATTACK_HUD: "{faction} patrol intercepts you!",
+    HUNTER_ATTACK_HUD: "Bounty hunter intercepts you!",
     BTN_PAY: "PAY",
     BTN_REFUSE: "REFUSE",
     BTN_ALWAYS_PAY: "ALWAYS PAY",
@@ -9029,6 +9033,9 @@ function setBounty(factionId, amount, opts = {}) {
     state.bounty[fac] = next;
     if (!opts.skipAnnounce) syncBountyAnnouncement(fac, wasActive);
   }
+  if (!opts.skipSyncHunters && typeof syncSeaHunters === "function" && typeof landCollisionReady !== "undefined" && landCollisionReady) {
+    syncSeaHunters(false);
+  }
   return next;
 }
 
@@ -9933,6 +9940,206 @@ function syncNavyPatrols(forceInit = false) {
         }
       } else {
         mainFleet.winterRecall = false;
+      }
+    }
+  }
+  syncSeaHunters(forceInit);
+}
+
+function recordLastSeen(factionId, x, y, source = "port", opts = null) {
+  if (!factionId || !FACTIONS[factionId] || factionId === "corsairs") return null;
+  if (!(opts && opts.force) && !(typeof isBountyActive === "function" && isBountyActive(factionId))) return null;
+  if (!state.lastSeen) state.lastSeen = Object.create(null);
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const minD = Math.max(1, Math.floor(Number(CONFIG.LAST_SEEN_MIN_DELAY_DAYS) || 1));
+  const maxD = Math.max(minD, Math.floor(Number(CONFIG.LAST_SEEN_MAX_DELAY_DAYS) || 3));
+  const delay = (opts && Number.isFinite(Number(opts.delay)))
+    ? Math.max(0, Math.floor(Number(opts.delay)))
+    : (minD + Math.floor(Math.random() * (maxD - minD + 1)));
+  const rec = {
+    x: Number(x) || state.ship.x,
+    y: Number(y) || state.ship.y,
+    day: curDay,
+    reportDay: curDay + delay,
+    source: String(source || "port")
+  };
+  state.lastSeen[factionId] = rec;
+  return rec;
+}
+
+function reportSightingToFactionAndAllies(portOrFactionId, x, y, source = "port", opts = null) {
+  let fac = null;
+  if (typeof portOrFactionId === "string") {
+    fac = FACTIONS[portOrFactionId] ? portOrFactionId : null;
+  } else if (portOrFactionId && typeof portOrFactionId === "object") {
+    fac = getPortFaction(portOrFactionId);
+  }
+  if (!fac || fac === "corsairs") return 0;
+  let count = 0;
+  for (const fk in FACTIONS) {
+    if (fk === "corsairs") continue;
+    if (fk === fac || (typeof getWorldStatus === "function" && getWorldStatus(fac, fk) === "alliance")) {
+      if (recordLastSeen(fk, x, y, source, opts)) count++;
+    }
+  }
+  return count;
+}
+
+function getReportedLastSeen(factionId) {
+  if (!factionId || !state.lastSeen) return null;
+  const rec = state.lastSeen[factionId];
+  if (!rec) return null;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const decay = Math.max(1, Math.floor(Number(CONFIG.LAST_SEEN_DECAY_DAYS) || 10));
+  if (curDay - rec.day > decay) return null;
+  if (curDay < rec.reportDay) return null;
+  return rec;
+}
+
+function pruneLastSeenDaily() {
+  if (!state.lastSeen) return;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const decay = Math.max(1, Math.floor(Number(CONFIG.LAST_SEEN_DECAY_DAYS) || 10));
+  for (const fk in state.lastSeen) {
+    const rec = state.lastSeen[fk];
+    if (!rec || (curDay - rec.day) > decay || !(typeof isBountyActive === "function" && isBountyActive(fk))) {
+      delete state.lastSeen[fk];
+    }
+  }
+}
+
+function getDesiredSeaHunterCount(factionId) {
+  if (!factionId || factionId === "corsairs") return 0;
+  const b = typeof getBounty === "function" ? getBounty(factionId) : 0;
+  const minB = Number(CONFIG.HUNTER_MIN_BOUNTY) || 1000;
+  if (b < minB) return 0;
+  const per = Math.max(1, Number(CONFIG.HUNTER_PER_BOUNTY) || 2000);
+  const cap = Math.max(1, Number(CONFIG.HUNTER_MAX_PER_NATION) || 3);
+  return Math.min(cap, Math.max(1, Math.floor(b / per)));
+}
+
+function pickSeaHunterName(factionId) {
+  const fnPool = ["Μάρκος", "Ανδρέας", "Νικολός", "Κάρλο", "Ντιέγο", "Μουράτ", "Χασάν", "Γουλιέλμος", "Ρομπέρ", "Χέντρικ"];
+  const fnEnPool = ["Markos", "Andreas", "Nikolos", "Carlo", "Diego", "Murat", "Hasan", "William", "Robert", "Hendrik"];
+  const lnPool = ["Κορσάρος", "Βένετος", "Φάλκο", "Καλντερόν", "Ρέις", "Μαύρος", "Σιδέρης", "Δράκος", "Μπαρμπάρο", "Φαν ντερ Ζέε"];
+  const lnEnPool = ["Korsaros", "Veneto", "Falco", "Calderón", "Reis", "Mavros", "Sideris", "Drakos", "Barbaro", "van der Zee"];
+  const idxA = Math.floor(Math.random() * fnPool.length);
+  const idxB = Math.floor(Math.random() * lnPool.length);
+  return {
+    el: `${fnPool[idxA]} ${lnPool[idxB]}`,
+    en: `${fnEnPool[idxA]} ${lnEnPool[idxB]}`
+  };
+}
+
+function findSeaHunterSpawn(factionId) {
+  const minPlayer = Number(CONFIG.HUNTER_MIN_SPAWN_DIST) || 130;
+  const navSpec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
+  const bases = (navSpec && Array.isArray(navSpec.bases)) ? navSpec.bases : [];
+  const candidatePorts = [];
+  for (let i = 0; i < bases.length; i++) {
+    const bp = resolvePortById(bases[i]);
+    if (bp && isPortActive(bp)) candidatePorts.push(bp);
+  }
+  const nearPorts = PORTS.filter((p) => isPortActive(p) && !isInlandRiverPort(p) &&
+    Math.hypot(p.seaX - state.ship.x, p.seaY - state.ship.y) >= minPlayer + 25 &&
+    Math.hypot(p.seaX - state.ship.x, p.seaY - state.ship.y) <= 420);
+  const pool = nearPorts.length ? nearPorts : candidatePorts;
+  for (let t = 0; t < Math.min(8, pool.length); t++) {
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    const sp = findOpenSeaSpawnNearPort(p, 22, 20, 44, minPlayer);
+    if (sp) return sp;
+  }
+  for (let attempt = 0; attempt < 36; attempt++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = minPlayer + 20 + Math.random() * 140;
+    const nx = state.ship.x + Math.cos(ang) * rad;
+    const ny = state.ship.y + Math.sin(ang) * rad;
+    if (nx < 16 || nx > WORLD.WIDTH - 16 || ny < 16 || ny > WORLD.HEIGHT - 16) continue;
+    if (isHullOnLand(nx, ny, ang) || isPointOnLand(nx, ny)) continue;
+    if (typeof getRiverAt === "function" && getRiverAt(nx, ny)) continue;
+    if (isNearAnyPort(nx, ny, 22)) continue;
+    return { x: nx, y: ny, angle: ang + Math.PI };
+  }
+  return null;
+}
+
+function createSeaHunter(factionId) {
+  if (!landCollisionReady) return null;
+  const sp = findSeaHunterSpawn(factionId);
+  if (!sp) return null;
+  const bounty = typeof getBounty === "function" ? getBounty(factionId) : 1000;
+  const rank = Math.max(0, Number(state.rank) || 0);
+  let shipType = "brigantine";
+  if (bounty >= 6000 || rank >= 4) shipType = Math.random() < 0.55 ? "galleon_small" : "bertone";
+  else if (bounty >= 3000 || rank >= 2) shipType = Math.random() < 0.55 ? "pinnace" : "bertone";
+  else shipType = Math.random() < 0.5 ? "galiot" : "brigantine";
+
+  const spec = SHIPS[shipType] || SHIPS.brigantine;
+  const scale = 1.12 + Math.min(0.28, bounty / 25000 + rank * 0.03);
+  const id = nextAiShipId++;
+  const nm = pickSeaHunterName(factionId);
+  const ai = {
+    id,
+    faction: factionId,
+    type: shipType,
+    isMerchant: false,
+    isPatrol: false,
+    isSeaHunter: true,
+    isWarship: true,
+    warshipCount: 1,
+    canEnterAnyWaters: true,
+    attackOnSight: true,
+    duelAiSkill: (CONFIG.DUEL_AI_SKILL && CONFIG.DUEL_AI_SKILL.famous) || 1.25,
+    captainName: nm,
+    portraitSeed: `sh|${factionId}|${nm.en}|${id}`,
+    x: sp.x,
+    y: sp.y,
+    angle: sp.angle,
+    speed: spec.maxSpeed * 0.65,
+    hull: Math.round(spec.maxHull * scale),
+    maxHull: Math.round(spec.maxHull * scale),
+    crew: Math.round(spec.maxCrew * scale),
+    gold: Math.round(120 + Math.min(400, bounty * 0.06)),
+    cargoGood: "weapons",
+    cargoQty: 5 + Math.floor(Math.random() * 8),
+    targetPortId: null,
+    targetX: state.ship.x,
+    targetY: state.ship.y,
+    sailLevel: 3,
+    cooldown: 2.0
+  };
+  const rep = getReportedLastSeen(factionId);
+  if (rep) {
+    ai.targetX = rep.x;
+    ai.targetY = rep.y;
+  }
+  return ai;
+}
+
+function syncSeaHunters(forceInit = false) {
+  if (!landCollisionReady || !Array.isArray(state.aiShips)) return;
+  for (const fk in FACTIONS) {
+    if (fk === "corsairs") continue;
+    const desired = getDesiredSeaHunterCount(fk);
+    const existing = [];
+    for (let i = 0; i < state.aiShips.length; i++) {
+      const ai = state.aiShips[i];
+      if (ai && ai.isSeaHunter && ai.faction === fk) existing.push(ai);
+    }
+    if (existing.length > desired) {
+      let removeCount = existing.length - desired;
+      for (let i = state.aiShips.length - 1; i >= 0 && removeCount > 0; i--) {
+        if (state.aiShips[i] && state.aiShips[i].isSeaHunter && state.aiShips[i].faction === fk) {
+          state.aiShips.splice(i, 1);
+          removeCount--;
+        }
+      }
+    } else if (existing.length < desired) {
+      const addCount = desired - existing.length;
+      const capAdd = forceInit ? addCount : Math.min(addCount, 3);
+      for (let k = 0; k < capAdd; k++) {
+        const h = createSeaHunter(fk);
+        if (h) state.aiShips.push(h);
       }
     }
   }
@@ -16875,6 +17082,9 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
     } else {
       addBounty(target.faction, (Number(CONFIG.BOUNTY_ATTACK_SHIP) || 100) * getShipSizeTier(target.type));
     }
+    if (typeof reportSightingToFactionAndAllies === "function") {
+      reportSightingToFactionAndAllies(target.faction, state.ship.x, state.ship.y, "battle");
+    }
   }
 
   state.battle = {
@@ -17713,7 +17923,9 @@ function startDuel(enemyRef) {
     assaultPortId: isCommander ? enemyRef.portId : null,
     enemyLabel: isGuard
       ? t(isSergeant ? "DUEL_SERGEANT_NAME" : "DUEL_GUARD_NAME")
-      : (((isCommander || isBountyHunter) && enemyRef.name) ? enemyRef.name : null),
+      : (((isCommander || isBountyHunter) && enemyRef.name)
+        ? enemyRef.name
+        : ((enemyRef && enemyRef.captainName) ? (enemyRef.captainName[state.lang] || enemyRef.captainName.en) : null)),
     enemyRef: enemyRef || null,
     enemyFaction,
     enemyFamousId,
@@ -17764,15 +17976,15 @@ function startDuel(enemyRef) {
     state.duel.enemy.portraitSeed = enemyRef.portId ? ("gov|" + enemyRef.portId) : ("gov|" + enemyFaction);
   } else if (isGuard) {
     state.duel.enemy.portraitSeed = `grd|${enemyRef.portId || enemyFaction}|${isSergeant ? "sgt" : "w"}|${enemyRef.guardIdx || 0}`;
-  } else if (isBountyHunter && enemyRef.portraitSeed) {
+  } else if (enemyRef && enemyRef.portraitSeed) {
     state.duel.enemy.portraitSeed = enemyRef.portraitSeed;
   }
   state.duel.rng = makeDuelRng((Math.random() * 0xffffffff) >>> 0);
   const skillCfg = CONFIG.DUEL_AI_SKILL || { merchant: 0.7, normal: 1.0, famous: 1.25 };
   state.duel.enemy.aiSkill = isGuard
     ? skillCfg.normal * guardMod
-    : (isBountyHunter
-      ? (skillCfg.famous || skillCfg.normal)
+    : ((isBountyHunter || (enemyRef && enemyRef.isSeaHunter))
+      ? (Number(enemyRef && enemyRef.duelAiSkill) || skillCfg.famous || skillCfg.normal)
       : (state.duel.enemyIsMerchant
         ? skillCfg.merchant
         : (enemyFamousId ? skillCfg.famous : skillCfg.normal)));
@@ -20220,6 +20432,9 @@ function openPortScreen(port) {
   const banUntil = state.portBans ? (Number(state.portBans[port.id]) || 0) : 0;
   const pirateHaven = isPirateNation() && isPirateFriendlyPort(port);
   const portFac = getPortFaction(port);
+  if (!hideout && typeof reportSightingToFactionAndAllies === "function") {
+    reportSightingToFactionAndAllies(portFac, Number.isFinite(port.seaX) ? port.seaX : port.x, Number.isFinite(port.seaY) ? port.seaY : port.y, "port");
+  }
   const warShift = isAtWar(getPlayerFactionId(), portFac) ? (Number(CONFIG.WORLD_WAR_REFUSE_SHIFT) || 20) : 0;
   const refuseThreshold = CONFIG.HOSTILE_REFUSE_AT + warShift;
   const cossackOttomanRefusal = !hideout && portFac === "ottoman" && hasLetterOfMarque("cossacks");
@@ -21524,6 +21739,9 @@ function openTavernScreen() {
   state.tavernBtnIndex = 0;
   state.tavernMsgKey = "";
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
+  if (p && !isHideoutPort(p) && Math.random() < 0.45 && typeof reportSightingToFactionAndAllies === "function") {
+    reportSightingToFactionAndAllies(p, Number.isFinite(p.seaX) ? p.seaX : p.x, Number.isFinite(p.seaY) ? p.seaY : p.y, "tavern");
+  }
   state.tavernRumours = generateTavernRumours(p);
   rollTavernMapEvent(p);
   state.tavernBountyHunter = maybeTriggerTavernBountyHunter(p);
@@ -21808,27 +22026,7 @@ function removeMissionAiShips(missionId) {
     if (ai.escortMissionId === missionId) {
       state.aiShips.splice(i, 1);
     } else if (ai.huntMissionId === missionId) {
-    if (ai.isPatrol) {
-      const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
-      const windA = state.wind ? state.wind.angle : 0;
-      const dxW = Math.cos(windA);
-      const dyW = Math.sin(windA);
-      const px0 = Math.round((s.x - Math.cos(ai.angle) * 2.2 * z) * vs) / vs;
-      const py0 = Math.round((s.y - Math.sin(ai.angle) * 2.2 * z - 4.2 * z) * vs) / vs;
-      const len = (ai.isMainFleet ? 5.6 : 4.2) * Math.max(0.8, z * 0.75);
-      ctx.fillStyle = PALETTE[216];
-      ctx.fillRect(px0, py0 - pxV, pxV, pxV * 4);
-      ctx.fillStyle = ai.isMainFleet ? CPC.MUTED_GOLD : (faction.color || CPC.FADED_RED);
-      ctx.beginPath();
-      ctx.moveTo(px0, py0);
-      ctx.lineTo(px0 + dxW * len, py0 + dyW * len - 1.1);
-      ctx.lineTo(px0 + dxW * len * 0.72, py0 + dyW * len * 0.72 + 0.4);
-      ctx.lineTo(px0 + dxW * len, py0 + dyW * len + 1.4);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    if (ai.famousId) {
+      if (ai.famousId) {
         delete ai.huntMissionId;
         delete ai.huntRoamPortId;
       } else {
@@ -25861,6 +26059,51 @@ function updateAiShips(dt) {
       if (distToTarget < 10 || worldKmBetween(ai.x, ai.y, bPort.seaX, bPort.seaY) > maxKm) {
         pickBlockadePatrolTarget(ai, bPort);
       }
+    } else if (ai.isSeaHunter) {
+      const minB = Number(CONFIG.HUNTER_MIN_BOUNTY) || 1000;
+      if (!(typeof isBountyActive === "function" && isBountyActive(ai.faction)) || getBounty(ai.faction) < minB) {
+        state.aiShips.splice(i, 1);
+        i--;
+        continue;
+      }
+      const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
+      const sightR = (Number(CONFIG.PATROL_SIGHT_RADIUS) || 105) + 15;
+      if (distPlayer < sightR && !getRiverAt(state.ship.x, state.ship.y)) {
+        ai.targetX = state.ship.x;
+        ai.targetY = state.ship.y;
+      } else {
+        const rep = typeof getReportedLastSeen === "function" ? getReportedLastSeen(ai.faction) : null;
+        if (rep) {
+          if (distToTarget < 16 || Math.hypot(ai.targetX - rep.x, ai.targetY - rep.y) > 55) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 12 + Math.random() * 34;
+            const sx = rep.x + Math.cos(ang) * rad;
+            const sy = rep.y + Math.sin(ang) * rad;
+            if (!isHullOnLand(sx, sy, 0) && !isPointOnLand(sx, sy)) {
+              ai.targetX = sx;
+              ai.targetY = sy;
+            } else {
+              ai.targetX = rep.x;
+              ai.targetY = rep.y;
+            }
+          }
+        } else if (distToTarget < 16) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 45 + Math.random() * 110;
+          const sx = state.ship.x + Math.cos(ang) * rad;
+          const sy = state.ship.y + Math.sin(ang) * rad;
+          if (sx > 18 && sx < WORLD.WIDTH - 18 && sy > 18 && sy < WORLD.HEIGHT - 18 &&
+              !isHullOnLand(sx, sy, 0) && !isPointOnLand(sx, sy) && !getRiverAt(sx, sy)) {
+            ai.targetX = sx;
+            ai.targetY = sy;
+          } else {
+            const nextPort = pickRandomDestPort(ai.targetPortId);
+            ai.targetPortId = nextPort.id;
+            ai.targetX = nextPort.seaX;
+            ai.targetY = nextPort.seaY;
+          }
+        }
+      }
     } else if (ai.isPatrol) {
       if (ai.winterRecall) {
         const bp = resolvePortById(ai.basePortId);
@@ -25878,14 +26121,43 @@ function updateAiShips(dt) {
         const hasBounty = typeof isBountyActive === "function" && isBountyActive(ai.faction);
         const sightR = Number(CONFIG.PATROL_SIGHT_RADIUS) || 105;
         const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
+        const rep = hasBounty && typeof getReportedLastSeen === "function" ? getReportedLastSeen(ai.faction) : null;
         if (hasBounty && distPlayer < sightR && !getRiverAt(state.ship.x, state.ship.y)) {
           ai.patrolState = "CHASE";
           ai.targetX = state.ship.x;
           ai.targetY = state.ship.y;
           ai.attackOnSight = true;
+        } else if (rep && ai.searchedReportDay !== rep.day && (!ai.isOttomanTour || getBounty("ottoman") >= (Number(CONFIG.PATROL_MAIN_MIN_BOUNTY) || 5000))) {
+          ai.attackOnSight = false;
+          if (ai.patrolState !== "SEARCH" || ai.searchOriginDay !== rep.day) {
+            ai.patrolState = "SEARCH";
+            ai.searchOriginDay = rep.day;
+            ai.searchUntilDay = state.day + (Number(CONFIG.PATROL_SEARCH_DAYS) || 6);
+            ai.targetPortId = null;
+            ai.targetX = rep.x;
+            ai.targetY = rep.y;
+          } else if (distToTarget < 16) {
+            if (state.day <= (ai.searchUntilDay || state.day)) {
+              const ang = Math.random() * Math.PI * 2;
+              const rad = 18 + Math.random() * 34;
+              const sx = rep.x + Math.cos(ang) * rad;
+              const sy = rep.y + Math.sin(ang) * rad;
+              if (!isHullOnLand(sx, sy, 0) && !isPointOnLand(sx, sy)) {
+                ai.targetX = sx;
+                ai.targetY = sy;
+              } else {
+                ai.targetX = rep.x;
+                ai.targetY = rep.y;
+              }
+            } else {
+              ai.searchedReportDay = rep.day;
+              ai.patrolState = "PATROL";
+              pickPatrolHomeWaterTarget(ai);
+            }
+          }
         } else {
           ai.attackOnSight = false;
-          if (ai.patrolState === "CHASE") {
+          if (ai.patrolState === "CHASE" || ai.patrolState === "SEARCH") {
             ai.patrolState = "PATROL";
             pickPatrolHomeWaterTarget(ai);
           } else if (distToTarget < 12) {
@@ -25997,6 +26269,15 @@ function updateAiShips(dt) {
           ai.targetY = rPort.seaY;
         }
       }
+    } else if (ai.isSeaHunter) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 40 + Math.random() * 80;
+      const sx = ai.x + Math.cos(ang) * rad;
+      const sy = ai.y + Math.sin(ang) * rad;
+      if (sx > 18 && sx < WORLD.WIDTH - 18 && sy > 18 && sy < WORLD.HEIGHT - 18 && !isHullOnLand(sx, sy, 0)) {
+        ai.targetX = sx;
+        ai.targetY = sy;
+      }
     } else if (ai.isPatrol) {
       if (!ai.winterRecall) pickPatrolHomeWaterTarget(ai);
     } else if (famousDef) {
@@ -26009,13 +26290,31 @@ function updateAiShips(dt) {
       }
     }
 
+    // Merchant sighting: report player to faction and allies if spotted within sight radius
+    if (ai.isMerchant && ai.lastReportDay !== state.day && !getRiverAt(state.ship.x, state.ship.y)) {
+      const mSight = Number(CONFIG.LAST_SEEN_SIGHT_RADIUS) || 110;
+      if (Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y) <= mSight) {
+        ai.lastReportDay = state.day;
+        if (typeof reportSightingToFactionAndAllies === "function") {
+          reportSightingToFactionAndAllies(ai.faction, state.ship.x, state.ship.y, "merchant");
+        }
+      }
+    }
+
     // Trigger encounter panel (or immediate battle if attackOnSight) when player gets close
     if (!(ai.escortMissionId && !ai.escortAmbush) && state.screen === "MAP" && ai.cooldown <= 0 && !getRiverAt(state.ship.x, state.ship.y) &&
         (state.ship.sailLevel > 0 || ai.attackOnSight)) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
       if (distToPlayer < CONFIG.ENCOUNTER_RADIUS) {
         if (ai.attackOnSight) {
-          state.hudNoticeText = t("SOUND_WAR_ATTACK_HUD");
+          if (ai.isSeaHunter) {
+            state.hudNoticeText = t("HUNTER_ATTACK_HUD");
+          } else if (ai.isPatrol) {
+            const fn = (t("FACTIONS") && t("FACTIONS")[ai.faction]) || ai.faction;
+            state.hudNoticeText = t("PATROL_ATTACK_HUD").replace("{faction}", fn);
+          } else {
+            state.hudNoticeText = t("SOUND_WAR_ATTACK_HUD");
+          }
           state.hudNoticeUntil = performance.now() + 3000;
           startSeaBattle(ai);
           return;
@@ -26541,6 +26840,7 @@ function settleDailyUpkeep() {
   payLandIncomeIfDue();
   updateWorldPoliticsDaily();
   if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
+  if (typeof pruneLastSeenDaily === "function") pruneLastSeenDaily();
   if (typeof syncNavyPatrols === "function") syncNavyPatrols(false);
   if (typeof updateMissionsDaily === "function") updateMissionsDaily();
   checkLetterRevocations();
@@ -37781,12 +38081,38 @@ function drawAiShips() {
       ctx.restore();
     }
 
+    if (ai.isPatrol || ai.isSeaHunter) {
+      const vs = VIEW_SCALE * gfxScale(), pxV = 1 / vs;
+      const windA = state.wind ? state.wind.angle : 0;
+      const dxW = Math.cos(windA);
+      const dyW = Math.sin(windA);
+      const px0 = Math.round((s.x - Math.cos(ai.angle) * 2.2 * z) * vs) / vs;
+      const py0 = Math.round((s.y - Math.sin(ai.angle) * 2.2 * z - 4.2 * z) * vs) / vs;
+      const len = (ai.isMainFleet ? 5.6 : 4.2) * Math.max(0.8, z * 0.75);
+      ctx.fillStyle = PALETTE[216];
+      ctx.fillRect(px0, py0 - pxV, pxV, pxV * 4);
+      ctx.fillStyle = ai.isSeaHunter ? CPC.FADED_RED : (ai.isMainFleet ? CPC.MUTED_GOLD : (faction.color || CPC.FADED_RED));
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(px0 + dxW * len, py0 + dyW * len - 1.1);
+      ctx.lineTo(px0 + dxW * len * 0.72, py0 + dyW * len * 0.72 + 0.4);
+      ctx.lineTo(px0 + dxW * len, py0 + dyW * len + 1.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     if (ai.famousId) {
       const def = getFamousCaptain(ai.famousId);
       if (def) {
         const label = def.name[state.lang] || def.name.en;
         const labelW = measureTextWidth(ctx, label, CONFIG.FAMOUS_LABEL_FONT);
         drawText(ctx, label, s.x - labelW * 0.5, s.y - 14.5, CPC.WHITE, CPC.BLACK, CONFIG.FAMOUS_LABEL_FONT);
+      }
+    } else if (ai.isSeaHunter && ai.captainName) {
+      const label = ai.captainName[state.lang] || ai.captainName.en || "";
+      if (label) {
+        const labelW = measureTextWidth(ctx, label, CONFIG.FAMOUS_LABEL_FONT);
+        drawText(ctx, label, s.x - labelW * 0.5, s.y - 14.5, PALETTE[194], CPC.BLACK, CONFIG.FAMOUS_LABEL_FONT);
       }
     } else if (ai.huntMissionId && ai.captainName) {
       const label = ai.captainName[state.lang] || ai.captainName.en || "";

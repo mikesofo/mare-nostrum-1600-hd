@@ -1459,6 +1459,19 @@ const STRINGS = {
     SOUND_WAR_ATTACK_HUD: "Δανικό πολεμικό επιτίθεται!",
     PATROL_ATTACK_HUD: "Περιπολία {faction} σε αναχαιτίζει!",
     HUNTER_ATTACK_HUD: "Κυνηγός επικηρυγμένων σε εντόπισε!",
+    ENCOUNTER_PATROL_SQUAD: "Μοίρα περιπολίας: {n} πολεμικά",
+    CAPTURED_CMD_TITLE: "ΑΙΧΜΑΛΩΤΟΣ ΔΙΟΙΚΗΤΗΣ",
+    CAPTURED_CMD_SUB: "Ο {title} {name} παραδίδει το ξίφος του!",
+    CAPTURED_CMD_RANSOM_BTN: "ΛΥΤΡΑ ({gold} χρ.)",
+    CAPTURED_CMD_AMNESTY_BTN: "ΑΝΤΑΛΛΑΓΗ ΓΙΑ ΑΜΝΗΣΤΙΑ",
+    CAPTURED_CMD_RANSOM_HINT: "Εισπράττεις λύτρα {gold} χρ. και τον απελευθερώνεις.",
+    CAPTURED_CMD_AMNESTY_HINT: "Επικήρυξη {faction} στο 0, σχέσεις τουλάχιστον -29.",
+    CAPTURED_CMD_RANSOM_HUD: "Λύτρα +{gold} χρ.!",
+    CAPTURED_CMD_AMNESTY_HUD: "Ανταλλαγή αιχμαλώτου: αμνηστία από {faction}!",
+    CONDEMNED_TITLE: "ΚΑΤΑΔΙΚΑΣΤΗΚΕΣ",
+    CONDEMNED_LOG: "Καταδικάστηκες",
+    CONDEMNED_SUB: "Η επικήρυξη ({bounty} χρ.) σφράγισε την τύχη σου. Το τέλος της πορείας σου.",
+    CONDEMNED_BTN: "ΕΠΙΣΤΡΟΦΗ ΣΤΟΝ ΤΙΤΛΟ",
     BTN_PAY: "ΠΛΗΡΩΣΕ",
     BTN_REFUSE: "ΑΡΝΗΣΟΥ",
     BTN_ALWAYS_PAY: "ΠΛΗΡΩΝΕ ΠΑΝΤΑ",
@@ -1989,6 +2002,8 @@ const STRINGS = {
       EV_SACK: "Λεηλασία! {port}: ο καπετάνιος {captain} λεηλάτησε την πόλη",
       EV_PLAYER_CAPTURE: "Άλωση! {port}: ο καπετάνιος {captain} την πήρε για {faction}",
       EV_RAID: "Επιδρομή στο χωριό {port} από τον καπετάνιο {captain}.",
+      EV_CMD_CAPTURED: "Αιχμαλωσία! Ο {captain} ({a}) έπεσε στα χέρια του {b}!",
+      EV_CONDEMNED: "Καταδίκη! Ο {captain} καταδικάστηκε από την {a}.",
       POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
       POP_VENICE_PLAGUE: "Πανούκλα στη Βενετία",
       POP_SEVILLE_PLAGUE: "Μεγάλη πανούκλα στη Σεβίλλη",
@@ -2396,6 +2411,19 @@ const STRINGS = {
     SOUND_WAR_ATTACK_HUD: "Danish warship attacks on sight!",
     PATROL_ATTACK_HUD: "{faction} patrol intercepts you!",
     HUNTER_ATTACK_HUD: "Bounty hunter intercepts you!",
+    ENCOUNTER_PATROL_SQUAD: "Patrol squadron: {n} warships",
+    CAPTURED_CMD_TITLE: "CAPTURED COMMANDER",
+    CAPTURED_CMD_SUB: "{title} {name} surrenders his sword!",
+    CAPTURED_CMD_RANSOM_BTN: "RANSOM ({gold}g)",
+    CAPTURED_CMD_AMNESTY_BTN: "EXCHANGE FOR AMNESTY",
+    CAPTURED_CMD_RANSOM_HINT: "Collect {gold}g ransom and set him free.",
+    CAPTURED_CMD_AMNESTY_HINT: "{faction} bounty drops to 0, relation to at least -29.",
+    CAPTURED_CMD_RANSOM_HUD: "Ransom +{gold}g!",
+    CAPTURED_CMD_AMNESTY_HUD: "Prisoner exchanged: amnesty from {faction}!",
+    CONDEMNED_TITLE: "YOU ARE CONDEMNED",
+    CONDEMNED_LOG: "You are condemned",
+    CONDEMNED_SUB: "With a bounty of {bounty}g on your head, your career ends here.",
+    CONDEMNED_BTN: "RETURN TO TITLE",
     BTN_PAY: "PAY",
     BTN_REFUSE: "REFUSE",
     BTN_ALWAYS_PAY: "ALWAYS PAY",
@@ -2925,6 +2953,8 @@ const STRINGS = {
       EV_SACK: "{port} sacked by captain {captain}!",
       EV_PLAYER_CAPTURE: "{port} taken by captain {captain} for {factionEn}!",
       EV_RAID: "Village of {port} raided by captain {captain}.",
+      EV_CMD_CAPTURED: "Commander captured! {captain} ({a}) taken prisoner!",
+      EV_CONDEMNED: "Condemned! {captain} sentenced by {a}.",
       POP_VALENCIA_MORISCOS: "The Moriscos expelled from Valencia",
       POP_VENICE_PLAGUE: "Plague in Venice",
       POP_SEVILLE_PLAGUE: "Great plague in Seville",
@@ -11217,7 +11247,7 @@ function formatWorldNewsText(item) {
   const bStr = (state.lang === "en" && item.key === "EV_PIRACY")
     ? getFactionNameEn(item.b, true)
     : getWorldNewsFactionShort(item.b);
-  const captainStr = item.captain || getPlayerCaptainName(item.captainNation);
+  const captainStr = (state.lang === "el" ? item.captainEl : item.captainEn) || item.captain || getPlayerCaptainName(item.captainNation);
   const factionAccEl = typeof getFactionAccEl === "function" ? getFactionAccEl(item.a) : nomInfo.nom;
   const factionSeAccEl = typeof getFactionSeAccEl === "function" ? getFactionSeAccEl(item.a) : ("σε " + factionAccEl);
   const factionEnStr = getFactionNameEn(item.a, true);
@@ -11231,7 +11261,7 @@ function formatWorldNewsText(item) {
     .replace("{faction}", factionAccEl)
     .replace("{seFaction}", factionSeAccEl)
     .replace("{factionEn}", factionEnStr)
-    .replace("{gold}", String(item.gold || 0));
+    .replace("{gold}", formatNumber(item.gold || 0));
 }
 
 function recordWorldNews(a, b, fromStatus, toStatus, key, historic, extra) {
@@ -11249,6 +11279,8 @@ function recordWorldNews(a, b, fromStatus, toStatus, key, historic, extra) {
   if (extra && extra.portId) entry.portId = String(extra.portId);
   if (extra && Number.isFinite(Number(extra.gold))) entry.gold = Number(extra.gold);
   if (extra && extra.captain) entry.captain = String(extra.captain);
+  if (extra && extra.captainEl) entry.captainEl = String(extra.captainEl);
+  if (extra && extra.captainEn) entry.captainEn = String(extra.captainEn);
   if (extra && extra.captainNation) entry.captainNation = String(extra.captainNation);
   state.world.news.push(entry);
   if (state.world.news.length > cap) {
@@ -17106,6 +17138,12 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
       type: target.type,
       famousId: target.famousId || null,
       isMerchant: Boolean(target.isMerchant),
+      isPatrol: Boolean(target.isPatrol),
+      isSeaHunter: Boolean(target.isSeaHunter),
+      isWarship: Boolean(target.isWarship),
+      warshipCount: Math.max(1, Number(target.warshipCount) || 1),
+      escortTypes: Array.isArray(target.escortTypes) ? target.escortTypes.slice() : [],
+      commander: target.commander || null,
       hull: target.hull,
       maxHull: target.maxHull,
       crew: target.crew,
@@ -17530,6 +17568,18 @@ function resolveSeaBattle(outcome) {
         ? (Number(CONFIG.BOUNTY_SINK_SHIP) || 200) * eSize
         : (Number(CONFIG.BOUNTY_CAPTURE_SHIP) || 150) * eSize;
       addBounty(b.enemy.faction, bountyGain);
+      if (b.enemy.isWarship || b.enemy.isPatrol || (ref && (ref.isWarship || ref.isPatrol))) {
+        addFame(Number(CONFIG.PATROL_WIN_FAME) || 4);
+        updateVeniceRank();
+        const ws = Math.max(1, Number((b.enemy && b.enemy.warshipCount) || (ref && ref.warshipCount)) || 1);
+        if (typeof adjustNavyStrength === "function") {
+          adjustNavyStrength(b.enemy.faction, -(ws * (Number(CONFIG.NAVY_LOSS_PER_WARSHIP) || 3)));
+        }
+        const curB = getBounty(b.enemy.faction);
+        if (curB > 0) {
+          setBounty(b.enemy.faction, Math.round(curB * (Number(CONFIG.PATROL_WIN_BOUNTY_MULT) || 1.5)));
+        }
+      }
     }
 
     // Record naval loss & check siege blockade / defender ship effects (Step 7C).
@@ -17582,7 +17632,7 @@ function resolveSeaBattle(outcome) {
       }
       const famousIdx = state.aiShips.indexOf(ref);
       if (famousIdx >= 0) state.aiShips.splice(famousIdx, 1);
-    } else if (ref && (ref.blockade || ref.soundHunterUntilDay || ref.soundPatrol || ref.silverPrivateer || ref.escortAmbush || ref.huntMissionId)) {
+    } else if (ref && (ref.isPatrol || ref.isSeaHunter || ref.blockade || ref.soundHunterUntilDay || ref.soundPatrol || ref.silverPrivateer || ref.escortAmbush || ref.huntMissionId)) {
       if (ref.huntMissionId && state.mission && state.mission.status === "ACTIVE" && state.mission.type === "hunt" &&
           state.mission.id === ref.huntMissionId && !state.mission.famousId) {
         const hm = state.mission;
@@ -17663,6 +17713,26 @@ function resolveSeaBattle(outcome) {
       const keepOk = getPrizeKeepStatus(summary.prize).allowed;
       state.battleResultBtnIndex = keepOk ? 0 : (!state.towedPrize ? 1 : 2);
     }
+    if (b.wonByBoarding && !enemySunk && ref && ref.isPatrol && ref.commander) {
+      const cmd = ref.commander;
+      const rank = Math.max(1, Math.min(3, Number(cmd.rank) || 2));
+      const minR = Number(CONFIG.PATROL_RANSOM_MIN) || 2000;
+      const maxR = Number(CONFIG.PATROL_RANSOM_MAX) || 5000;
+      const ransomGold = Math.round(minR + ((rank - 1) / 2) * (maxR - minR));
+      summary.capturedCommander = {
+        faction: b.enemy.faction,
+        commander: cmd,
+        portraitSeed: ref.portraitSeed || (`pat|${b.enemy.faction}|${cmd.nameEn}`),
+        ransomGold,
+        basePortId: ref.basePortId || null
+      };
+      if (typeof recordWorldNews === "function") {
+        recordWorldNews(b.enemy.faction, getPlayerFactionId(), "war", "war", "EV_CMD_CAPTURED", false, {
+          captainEl: `${cmd.titleEl} ${cmd.nameEl}`,
+          captainEn: `${cmd.titleEn} ${cmd.nameEn}`
+        });
+      }
+    }
     playArcadeSound("portArrive");
   } else if (outcome === "LOSE") {
     const shipLost = handleFleetShipLostOnDefeat();
@@ -17683,6 +17753,30 @@ function resolveSeaBattle(outcome) {
 
       summary.goldDelta = -lost.lostGold;
       summary.cargoDelta = -lost.totalLostCargo;
+
+      if (ref && ref.isPatrol && typeof isBountyActive === "function" && isBountyActive(b.enemy.faction)) {
+        const bAmt = getBounty(b.enemy.faction);
+        const execThresh = Number(CONFIG.BOUNTY_EXECUTION_THRESHOLD) || 10000;
+        if (CONFIG.BOUNTY_EXECUTION_ENABLED && bAmt >= execThresh) {
+          summary.losePatrolOutcome = { type: "CONDEMNED", faction: b.enemy.faction, bounty: bAmt };
+          if (!Array.isArray(state.condemnedLog)) state.condemnedLog = [];
+          state.condemnedLog.push({ day: state.day, faction: b.enemy.faction, bounty: bAmt, textEl: "Καταδικάστηκες", textEn: "You are condemned" });
+          if (typeof recordWorldNews === "function") {
+            recordWorldNews(b.enemy.faction, getPlayerFactionId(), "war", "war", "EV_CONDEMNED", false, { captainNation: getPlayerFactionId() });
+          }
+        } else {
+          let jailPort = null;
+          let bestDist = Infinity;
+          for (let pi = 0; pi < PORTS.length; pi++) {
+            const pt = PORTS[pi];
+            if (!isPortActive(pt) || isInlandRiverPort(pt) || getPortFaction(pt) !== b.enemy.faction) continue;
+            const d = Math.hypot(pt.x - state.ship.x, pt.y - state.ship.y);
+            if (d < bestDist) { bestDist = d; jailPort = pt; }
+          }
+          const jailPortId = (jailPort && jailPort.id) || ref.basePortId || getPlayerHomePort().id;
+          summary.losePatrolOutcome = { type: "JAIL", faction: b.enemy.faction, portId: jailPortId };
+        }
+      }
     }
 
     if (ref && ref.escortAmbush) {
@@ -17772,6 +17866,22 @@ function closeBattleResultModal() {
   const res = state.battleResult;
   state.battleResult = null;
   state.battleResultBtnIndex = 0;
+  if (res && res.capturedCommander) {
+    openCapturedCommanderModal(res.capturedCommander);
+    playBeep(587, 0.05, 784);
+    return;
+  }
+  if (res && res.losePatrolOutcome) {
+    if (res.losePatrolOutcome.type === "CONDEMNED") {
+      openCondemnedModal(res.losePatrolOutcome);
+      playArcadeSound("warning");
+      return;
+    }
+    if (res.losePatrolOutcome.portId && typeof openSneakJail === "function") {
+      openSneakJail(res.losePatrolOutcome.portId);
+      return;
+    }
+  }
   if (res && res.fortSilenced) {
     openAssaultLandingModal(res.portId);
     playBeep(523, 0.05, 659);
@@ -17780,6 +17890,58 @@ function closeBattleResultModal() {
   state.screen = "MAP";
   clearHeldKeys();
   playBeep(523, 0.05, 659);
+}
+
+function openCapturedCommanderModal(ctxData) {
+  if (!ctxData) return false;
+  state.capturedCommander = Object.assign({ btnIndex: 0 }, ctxData);
+  state.screen = "CAPTURED_CMD";
+  clearHeldKeys();
+  return true;
+}
+
+function activateCapturedCommanderButton(idx) {
+  const cc = state.capturedCommander;
+  if (!cc) return false;
+  const i = Math.max(0, Math.min(1, Number(idx) || 0));
+  const fac = cc.faction;
+  const facName = (t("FACTIONS") && t("FACTIONS")[fac]) || fac;
+  if (i === 0) {
+    const gold = Math.max(0, Math.round(Number(cc.ransomGold) || 2000));
+    state.gold += gold;
+    addGoldFloat(gold, 118, 70);
+    state.hudNoticeText = t("CAPTURED_CMD_RANSOM_HUD").replace("{gold}", formatNumber(gold));
+    state.hudNoticeUntil = performance.now() + 3400;
+    playArcadeSound("goldGain");
+  } else {
+    if (typeof setBounty === "function") setBounty(fac, 0);
+    const curRel = getRelation(fac);
+    const minRel = Number.isFinite(Number(CONFIG.PATROL_AMNESTY_MIN_REL)) ? Number(CONFIG.PATROL_AMNESTY_MIN_REL) : -29;
+    if (curRel < minRel) adjustRelation(fac, minRel - curRel);
+    state.hudNoticeText = t("CAPTURED_CMD_AMNESTY_HUD").replace("{faction}", facName);
+    state.hudNoticeUntil = performance.now() + 3400;
+    playArcadeSound("portArrive");
+  }
+  state.capturedCommander = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  saveGame();
+  return true;
+}
+
+function openCondemnedModal(ctxData) {
+  state.condemnedModal = ctxData || { faction: "venice", bounty: 10000 };
+  state.screen = "CONDEMNED";
+  clearHeldKeys();
+  return true;
+}
+
+function closeCondemnedModal() {
+  state.condemnedModal = null;
+  resetNewGame();
+  state.screen = "TITLE";
+  clearHeldKeys();
+  playBeep(440, 0.06);
 }
 
 function escapeSeaBattle() {
@@ -18462,6 +18624,7 @@ function finishDuel(winner, reason) {
     return;
   }
   state.screen = "BATTLE";
+  state.battle.wonByBoarding = Boolean(won);
   resolveSeaBattle(won ? "WIN" : "LOSE");
   if (state.battleResult) state.battleResult.duel = won ? "WON" : "LOST";
 }
@@ -25323,6 +25486,13 @@ window.addEventListener("keydown", (e) => {
 
   // On the chart: +/- and the wheel zoom, arrows pan the view
   if (state.screen === "CHART") {
+    if (code === "Slash" && e.shiftKey && !e.repeat) {
+      state.debugShowPatrols = !state.debugShowPatrols;
+      state.hudNoticeText = `DEBUG PATROLS/HUNTERS: ${state.debugShowPatrols ? "ON" : "OFF"}`;
+      state.hudNoticeUntil = performance.now() + 2600;
+      playBeep(state.debugShowPatrols ? 760 : 480, 0.05);
+      return;
+    }
     const zoomStep = 1.25;
     if (code === "Equal" || code === "NumpadAdd") {
       zoomChartAt(zoomStep);
@@ -25589,6 +25759,32 @@ window.addEventListener("keydown", (e) => {
     }
     if (isEnter || code === "Space") {
       closeBattleResultModal();
+    }
+    return;
+  }
+
+  if (state.screen === "CAPTURED_CMD") {
+    const cc = state.capturedCommander;
+    if (!cc) return;
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      cc.btnIndex = 0;
+      playBeep(520, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      cc.btnIndex = 1;
+      playBeep(520, 0.04);
+    } else if (code === "Digit1") {
+      activateCapturedCommanderButton(0);
+    } else if (code === "Digit2") {
+      activateCapturedCommanderButton(1);
+    } else if (isEnter || code === "Space") {
+      activateCapturedCommanderButton(cc.btnIndex || 0);
+    }
+    return;
+  }
+
+  if (state.screen === "CONDEMNED") {
+    if (isEnter || code === "Space" || code === "Escape") {
+      closeCondemnedModal();
     }
     return;
   }
@@ -25960,6 +26156,11 @@ window.addEventListener("keydown", (e) => {
       }
     } else if (code === "KeyV" && e.shiftKey) {
       if (typeof debugToggleNearestSiege === "function") debugToggleNearestSiege();
+    } else if (code === "Slash" && e.shiftKey && !e.repeat && (state.screen === "MAP" || state.screen === "CHART")) {
+      state.debugShowPatrols = !state.debugShowPatrols;
+      state.hudNoticeText = `DEBUG PATROLS/HUNTERS: ${state.debugShowPatrols ? "ON" : "OFF"}`;
+      state.hudNoticeUntil = performance.now() + 2600;
+      playBeep(state.debugShowPatrols ? 760 : 480, 0.05);
     } else if (code === "KeyK" && e.shiftKey && state.screen === "MAP" && !e.repeat) {
       let best = (state.nearPort && canAssaultPort(state.nearPort)) ? state.nearPort : null;
       if (!best) {
@@ -42026,6 +42227,9 @@ function drawMinimap() {
       }
     }
   }
+  if (state.debugShowPatrols && typeof drawMinimapPatrolDebugOverlay === "function") {
+    drawMinimapPatrolDebugOverlay(mx, my, mw, mh, pxUnit);
+  }
 
   // Tiny compass rose (N with fleur-de-lis) in top-left corner + zoom tag in bottom-left
   const roseSpr = g9bGetMiniCompassSprite(s >= 1, false);
@@ -42115,6 +42319,117 @@ function resetChartView() {
   cv.dragging = false;
   cv.lastX = 0;
   cv.lastY = 0;
+}
+
+function drawMinimapPatrolDebugOverlay(mx, my, mw, mh, pxUnit) {
+  const ships = state.aiShips || [];
+  for (let i = 0; i < ships.length; i++) {
+    const ai = ships[i];
+    if (!ai || (!ai.isPatrol && !ai.isSeaHunter)) continue;
+    const p0 = minimapWorldToScreen(ai.x, ai.y, mx, my, mw, mh);
+    if (p0.x < mx || p0.x > mx + mw || p0.y < my || p0.y > my + mh) continue;
+    const fac = FACTIONS[ai.faction];
+    ctx.fillStyle = ai.isSeaHunter ? PALETTE[164] : ((fac && fac.color) || CPC.SEPIA);
+    ctx.fillRect(Math.round(p0.x / pxUnit) * pxUnit - pxUnit, Math.round(p0.y / pxUnit) * pxUnit - pxUnit, pxUnit * 2, pxUnit * 2);
+  }
+  if (state.lastSeen) {
+    for (const fk in state.lastSeen) {
+      const rec = state.lastSeen[fk];
+      if (!rec) continue;
+      const ls = minimapWorldToScreen(rec.x, rec.y, mx, my, mw, mh);
+      if (ls.x < mx || ls.x > mx + mw || ls.y < my || ls.y > my + mh) continue;
+      ctx.fillStyle = CPC.BRIGHT_YELLOW;
+      ctx.fillRect(Math.round(ls.x / pxUnit) * pxUnit - pxUnit, Math.round(ls.y / pxUnit) * pxUnit - pxUnit, pxUnit * 3, pxUnit * 3);
+    }
+  }
+}
+
+function drawChartPatrolDebugOverlay(cv, pxUnit, s) {
+  const ships = state.aiShips || [];
+  ctx.save();
+  // 1. Ottoman Aegean tour route if active
+  const ottMain = ships.find((a) => a && a.isOttomanTour);
+  if (ottMain && Array.isArray(CONFIG.OTTOMAN_TOUR_PORTS) && CONFIG.OTTOMAN_TOUR_PORTS.length > 1) {
+    ctx.strokeStyle = PALETTE[164];
+    ctx.lineWidth = s >= 1 ? 1.1 : 0.8;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    let started = false;
+    for (let k = 0; k < CONFIG.OTTOMAN_TOUR_PORTS.length; k++) {
+      const tp = resolvePortById(CONFIG.OTTOMAN_TOUR_PORTS[k]);
+      if (!tp) continue;
+      const ps = chartWorldToScreen(tp.seaX, tp.seaY);
+      if (!started) { ctx.moveTo(ps.x, ps.y); started = true; }
+      else ctx.lineTo(ps.x, ps.y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  // 2. Patrols and sea hunters with route lines to target
+  for (let i = 0; i < ships.length; i++) {
+    const ai = ships[i];
+    if (!ai || (!ai.isPatrol && !ai.isSeaHunter)) continue;
+    const p0 = chartWorldToScreen(ai.x, ai.y);
+    const p1 = chartWorldToScreen(ai.targetX, ai.targetY);
+    const fac = FACTIONS[ai.faction];
+    const col = ai.isSeaHunter ? PALETTE[164] : ((fac && fac.color) || CPC.SEPIA);
+
+    ctx.strokeStyle = col;
+    ctx.lineWidth = ai.isMainFleet ? (s >= 1 ? 1.5 : 1.0) : (s >= 1 ? 1.0 : 0.7);
+    ctx.setLineDash(ai.isSeaHunter ? [2, 2] : [4, 2]);
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+
+    if (p0.x >= 4 && p0.x <= VIEW.W - 4 && p0.y >= 12 && p0.y <= VIEW.H - 12) {
+      const r = ai.isMainFleet ? 3.0 : 2.1;
+      ctx.setLineDash([]);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = CPC.INK_BROWN;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      if (ai.isSeaHunter) {
+        ctx.moveTo(p0.x, p0.y - r * 1.3);
+        ctx.lineTo(p0.x + r * 1.2, p0.y);
+        ctx.lineTo(p0.x, p0.y + r * 1.3);
+        ctx.lineTo(p0.x - r * 1.2, p0.y);
+        ctx.closePath();
+      } else {
+        ctx.arc(p0.x, p0.y, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.stroke();
+      const tag = ai.isSeaHunter ? `H:${ai.faction}` : (ai.isMainFleet ? `MF:${ai.faction}` : `P:${ai.faction}`);
+      drawText(ctx, tag, p0.x + 3.2, p0.y - 4.2, CPC.INK_BROWN, CPC.PARCHMENT, 3.6, true);
+    }
+  }
+
+  // 3. Last-seen points
+  if (state.lastSeen) {
+    for (const fk in state.lastSeen) {
+      const rec = state.lastSeen[fk];
+      if (!rec) continue;
+      const ls = chartWorldToScreen(rec.x, rec.y);
+      if (ls.x < 4 || ls.x > VIEW.W - 4 || ls.y < 12 || ls.y > VIEW.H - 12) continue;
+      const age = Math.max(0, state.day - rec.day);
+      const pending = state.day < rec.reportDay;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = pending ? CPC.SEPIA : PALETTE[164];
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ls.x - 3.5, ls.y - 3.5); ctx.lineTo(ls.x + 3.5, ls.y + 3.5);
+      ctx.moveTo(ls.x + 3.5, ls.y - 3.5); ctx.lineTo(ls.x - 3.5, ls.y + 3.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ls.x, ls.y, 6.5, 0, Math.PI * 2);
+      ctx.stroke();
+      drawText(ctx, `LS:${fk}(${age}d${pending ? "?" : ""})`, ls.x + 7.2, ls.y - 3.5, PALETTE[164], CPC.PARCHMENT, 3.8, true);
+    }
+  }
+  ctx.restore();
+  drawText(ctx, "SHIFT+?: P=PATROL  MF=MAIN FLEET  H=HUNTER  X=LAST SEEN", 10, VIEW.H - 12.5, CPC.INK_BROWN, CPC.PARCHMENT, 3.8, true);
 }
 
 function openChartScreen() {
@@ -42355,6 +42670,9 @@ function drawChartScreen() {
         }
       }
     }
+  }
+  if (state.debugShowPatrols && typeof drawChartPatrolDebugOverlay === "function") {
+    drawChartPatrolDebugOverlay(cv, pxUnit, s);
   }
 
   // Aged-paper border matte so outer double rule & flourishes sit over clean margin
@@ -44577,6 +44895,25 @@ canvas.addEventListener("click", (e) => {
     const b = BATTLE_RESULT_BTN_RECT;
     if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
       closeBattleResultModal();
+    }
+    return;
+  }
+
+  if (state.screen === "CAPTURED_CMD") {
+    for (let i = 0; i < CAPTURED_CMD_BTN_RECTS.length; i++) {
+      const rb = CAPTURED_CMD_BTN_RECTS[i];
+      if (vx >= rb.x && vx <= rb.x + rb.w && vy >= rb.y && vy <= rb.y + rb.h) {
+        activateCapturedCommanderButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "CONDEMNED") {
+    const b = CONDEMNED_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      closeCondemnedModal();
     }
     return;
   }
@@ -51470,7 +51807,10 @@ function drawEncounterModal() {
   const hullLine = `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   ${t("CANNONS")}: ${spec.cannonsPerSide * 2}`;
 
   drawText(ctx, fitTextEllipsis(ctx, topLabel, colW, 7.0, true), colX, 51.5, CPC.FADED_RED, null, 7.0, true);
-  drawText(ctx, fitTextEllipsis(ctx, `${t("OWNER")}: ${factionName}`, colW, 5.8), colX, 61.2, CPC.INK_BROWN, null, 5.8);
+  const ownerSquadStr = (ai.isPatrol && (Number(ai.warshipCount) || 1) > 1)
+    ? `${t("OWNER")}: ${factionName}  (${t("ENCOUNTER_PATROL_SQUAD").replace("{n}", String(ai.warshipCount))})`
+    : `${t("OWNER")}: ${factionName}`;
+  drawText(ctx, fitTextEllipsis(ctx, ownerSquadStr, colW, 5.8), colX, 61.2, CPC.INK_BROWN, null, 5.8);
   let ruleY = 69.2;
   if (!isPirateNation()) {
     const legalIssuer = getMatchingLetterIssuer(ai.faction);
@@ -54341,6 +54681,18 @@ function drawBattleScreen() {
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
   drawBattleShip(b.player.x, b.player.y, b.player.angle, state.ship.type, getPlayerFactionId(), b.player.sailLevel, true, pFlash);
   if (b.enemy) {
+    if (Array.isArray(b.enemy.escortTypes) && b.enemy.escortTypes.length) {
+      const fwdX = Math.cos(b.enemy.angle), fwdY = Math.sin(b.enemy.angle);
+      const rgtX = -fwdY, rgtY = fwdX;
+      const escMax = Math.min(7, b.enemy.escortTypes.length);
+      for (let ei = 0; ei < escMax; ei++) {
+        const lane = Math.floor(ei / 2) + 1;
+        const side = (ei & 1) === 0 ? 1 : -1;
+        const ex = b.enemy.x - fwdX * (16 + lane * 14) + rgtX * side * (11 + lane * 7);
+        const ey = b.enemy.y - fwdY * (16 + lane * 14) + rgtY * side * (11 + lane * 7);
+        drawBattleShip(ex, ey, b.enemy.angle, b.enemy.escortTypes[ei], b.enemy.faction, b.enemy.sailLevel, false, eFlash * 0.55);
+      }
+    }
     drawBattleShip(b.enemy.x, b.enemy.y, b.enemy.angle, b.enemy.type, b.enemy.faction, b.enemy.sailLevel, false, eFlash);
     drawBattleGrapplingFx(b);
   }
@@ -60714,6 +61066,76 @@ function drawBattleResultModal() {
   // Continue button
   const b = BATTLE_RESULT_BTN_RECT;
   drawUiButton(b.x, b.y, b.w, b.h, t("BTN_CONTINUE"), true, 6.2);
+}
+
+const CAPTURED_CMD_BTN_RECTS = [
+  { x: 42, y: 136, w: 112, h: 18 },
+  { x: 166, y: 136, w: 112, h: 18 }
+];
+const CONDEMNED_BTN_RECT = { x: 86, y: 136, w: 148, h: 18 };
+
+function drawCapturedCommanderModal() {
+  const cc = state.capturedCommander;
+  if (!cc) return;
+  const cmd = cc.commander || { titleEl: "", titleEn: "", nameEl: "", nameEn: "", rank: 2 };
+  const px = 32, py = 26, pw = 256, ph = 142;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+
+  const titleStr = t("CAPTURED_CMD_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.6, true);
+  drawPeriodFlag(px + pw - 24, py + 6.8, { factionId: cc.faction, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 10, py + 18.2, pw - 20, CPC.SEPIA);
+
+  drawScreenPortrait("captain", { faction: cc.faction, portraitSeed: cc.portraitSeed }, px + 14, py + 24, `CC|${cc.portraitSeed}`);
+
+  const cmdTitle = state.lang === "el" ? (cmd.titleEl || cmd.titleEn) : (cmd.titleEn || cmd.titleEl);
+  const cmdName = state.lang === "el" ? (cmd.nameEl || cmd.nameEn) : (cmd.nameEn || cmd.nameEl);
+  const facName = (t("FACTIONS") && t("FACTIONS")[cc.faction]) || cc.faction;
+  const subText = t("CAPTURED_CMD_SUB").replace("{title}", cmdTitle).replace("{name}", cmdName);
+  drawWrappedText(ctx, subText, px + 62, py + 24.5, pw - 74, 6.6, CPC.INK_BROWN, null, 5.6, true);
+
+  const ransomStr = formatNumber(cc.ransomGold || 2000);
+  const rHint = t("CAPTURED_CMD_RANSOM_HINT").replace("{gold}", ransomStr);
+  const aHint = t("CAPTURED_CMD_AMNESTY_HINT").replace("{faction}", facName);
+  drawText(ctx, fitTextEllipsis(ctx, rHint, pw - 74, 4.9), px + 62, py + 49.0, CPC.SEPIA, null, 4.9);
+  drawText(ctx, fitTextEllipsis(ctx, aHint, pw - 74, 4.9), px + 62, py + 57.5, CPC.SEPIA, null, 4.9);
+
+  const bAmt = typeof getBounty === "function" ? getBounty(cc.faction) : 0;
+  const curRel = getRelation(cc.faction);
+  drawHeadingRule(px + 12, py + 73.5, pw - 24, CPC.SEPIA);
+  const statLine = `${facName}: ${t("BOUNTY_WORD") || (state.lang === "el" ? "Επικήρυξη" : "Bounty")} ${formatGold(bAmt)} ${t("GOLD")}  |  ${t("RELATIONS") || (state.lang === "el" ? "Σχέσεις" : "Relations")}: ${curRel}`;
+  drawText(ctx, fitTextEllipsis(ctx, statLine, pw - 24, 5.1, true), px + 14, py + 79.5, CPC.INK_BROWN, null, 5.1, true);
+
+  const labels = [
+    t("CAPTURED_CMD_RANSOM_BTN").replace("{gold}", ransomStr),
+    t("CAPTURED_CMD_AMNESTY_BTN")
+  ];
+  const sel = Number.isInteger(cc.btnIndex) ? cc.btnIndex : 0;
+  for (let i = 0; i < CAPTURED_CMD_BTN_RECTS.length; i++) {
+    const rb = CAPTURED_CMD_BTN_RECTS[i];
+    drawUiButton(rb.x, rb.y, rb.w, rb.h, labels[i], sel === i, 5.0, 3.6);
+  }
+}
+
+function drawCondemnedModal() {
+  const cm = state.condemnedModal || { faction: "venice", bounty: 10000 };
+  const px = 42, py = 36, pw = 236, ph = 128;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const titleStr = t("CONDEMNED_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 8.2, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 9.0, CPC.FADED_RED, null, 8.2, true);
+  drawPeriodFlag(px + pw - 24, py + 7.5, { factionId: cm.faction, news: true, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 12, py + 21.5, pw - 24, CPC.SEPIA);
+
+  const sub = t("CONDEMNED_SUB").replace("{bounty}", formatGold(cm.bounty || 10000));
+  drawWrappedText(ctx, sub, px + 16, py + 30.0, pw - 32, 7.2, CPC.INK_BROWN, null, 5.8, true);
+
+  const statsLine = `${t("LOG_DAYS_AT_SEA")}: ${formatNumber(state.day)}   ${t("GOLD")}: ${formatGold(state.gold)}`;
+  drawText(ctx, fitTextEllipsis(ctx, statsLine, pw - 32, 5.2), px + 16, py + 62.0, CPC.SEPIA, null, 5.2);
+
+  const b = CONDEMNED_BTN_RECT;
+  drawUiButton(b.x, b.y, b.w, b.h, t("CONDEMNED_BTN"), true, 5.6);
 }
 
 function setupMenuShakeKeyListener() {
@@ -69659,6 +70081,7 @@ function isModalScreen() {
     (state.screen === "DIFFICULTY" && state.difficultyMode === "PORT") ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
+    state.screen === "CAPTURED_CMD" || state.screen === "CONDEMNED" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
     state.screen === "PORT_REFUSAL" || state.screen === "JAIL" ||
@@ -70312,6 +70735,10 @@ function drawModalContent() {
     drawBattleShipSelectModal();
   } else if (state.screen === "BATTLE_RESULT") {
     drawBattleResultModal();
+  } else if (state.screen === "CAPTURED_CMD") {
+    drawCapturedCommanderModal();
+  } else if (state.screen === "CONDEMNED") {
+    drawCondemnedModal();
   } else if (state.screen === "LOG") {
     drawLogScreen();
   } else if (state.screen === "PROMOTION") {

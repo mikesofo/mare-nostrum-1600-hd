@@ -1284,7 +1284,15 @@ const CONFIG = {
     iberian: 0.08,
     french: 0.13,
     maltese: 0.03
-  }
+  },
+  DIFFICULTY_ORDER: ["EASY", "NORMAL", "HARD", "HARDEST"],
+  DIFFICULTY_LEVELS: {
+    EASY:    { id: "EASY",    scoreMult: 0.5, coneVis: "easy",    sneakDetMult: 0.7 },
+    NORMAL:  { id: "NORMAL",  scoreMult: 1.0, coneVis: "normal",  sneakDetMult: 1.0 },
+    HARD:    { id: "HARD",    scoreMult: 1.5, coneVis: "hard",    sneakDetMult: 1.3 },
+    HARDEST: { id: "HARDEST", scoreMult: 2.0, coneVis: "hardest", sneakDetMult: 1.6 }
+  },
+  SNEAK_DETECT_MULT: { EASY: 0.7, NORMAL: 1.0, HARD: 1.3, HARDEST: 1.6 }
 };
 
 // === SECTION: STRINGS ===
@@ -2002,6 +2010,29 @@ const STRINGS = {
     SNEAK_DOORS_CLOSED: "Οι πόρτες έκλεισαν! Ξημερώνει — γύρνα στην ακτή.",
     SNEAK_BTN_OK: "ΣΥΝΕΧΕΙΑ",
     SNEAK_HINT: "ΒΕΛΗ/WASD: ΚΙΝΗΣΗ   SHIFT: ΑΘΟΡΥΒΑ   L: ΓΛΩΣΣΑ",
+    DIFF_TITLE: "ΕΠΙΛΟΓΗ ΔΥΣΚΟΛΙΑΣ",
+    DIFF_PORT_TITLE: "ΑΛΛΑΓΗ ΔΥΣΚΟΛΙΑΣ",
+    DIFF_BTN: "ΔΥΣΚΟΛΙΑ",
+    DIFF_LEVELS: {
+      EASY: "ΕΥΚΟΛΟ",
+      NORMAL: "ΚΑΝΟΝΙΚΟ",
+      HARD: "ΔΥΣΚΟΛΟ",
+      HARDEST: "ΠΟΛΥ ΔΥΣΚΟΛΟ"
+    },
+    DIFF_DESCS: {
+      EASY: "Πλήρεις κώνοι όρασης φρουρών, πιο αργός εντοπισμός.",
+      NORMAL: "Ισορροπημένη πρόκληση· τυπικοί κώνοι και χρόνοι.",
+      HARD: "Στενοί κώνοι φρουρών, γρήγορος εντοπισμός.",
+      HARDEST: "Κρυφοί κώνοι (μόνο φανάρι), αμείλικτοι φρουροί."
+    },
+    DIFF_MULT_FMT: "Συντελεστής βαθμολογίας: ×{mult}",
+    DIFF_CONFIRM_FMT: "Νέος συντελεστής βαθμολογίας: ×{mult} (σταθμισμένος μέσος στο τέλος καριέρας)",
+    DIFF_CHANGED_NOTICE: "Η δυσκολία άλλαξε σε {name} (×{mult}).",
+    DIFF_CONTINUE: "ΣΥΝΕΧΕΙΑ",
+    DIFF_CONFIRM: "ΕΠΙΒΕΒΑΙΩΣΗ",
+    DIFF_CANCEL: "ΠΙΣΩ",
+    DIFF_HINT: "ΠΑΝΩ/ΚΑΤΩ ή 1-4: ΕΠΙΛΟΓΗ   ENTER: ΕΠΙΒΕΒΑΙΩΣΗ   ESC: ΠΙΣΩ",
+    LOG_DIFFICULTY: "Δυσκολία",
     PORT_FLAVOUR_DEFAULT: {
       venice: "Οχυρωμένο βενετσιάνικο λιμάνι με γαλέρες του Αγίου Μάρκου και αποθήκες εμπορίου.",
       ottoman: "Πολυσύχναστο οθωμανικό λιμάνι με τελωνείο, παζάρι και φρουρά γενιτσάρων.",
@@ -2843,6 +2874,29 @@ const STRINGS = {
     SNEAK_DOORS_CLOSED: "The doors are closed! Dawn is breaking — back to the beach.",
     SNEAK_BTN_OK: "CONTINUE",
     SNEAK_HINT: "ARROWS/WASD: MOVE   SHIFT: CREEP   L: LANG",
+    DIFF_TITLE: "CHOOSE DIFFICULTY",
+    DIFF_PORT_TITLE: "CHANGE DIFFICULTY",
+    DIFF_BTN: "DIFFICULTY",
+    DIFF_LEVELS: {
+      EASY: "EASY",
+      NORMAL: "NORMAL",
+      HARD: "HARD",
+      HARDEST: "HARDEST"
+    },
+    DIFF_DESCS: {
+      EASY: "Full guard sight cones, slower detection buildup.",
+      NORMAL: "Balanced challenge; standard cones and pacing.",
+      HARD: "Narrow guard sight cones, faster detection.",
+      HARDEST: "Hidden cones (lantern ring only), sharp guards."
+    },
+    DIFF_MULT_FMT: "Score multiplier: ×{mult}",
+    DIFF_CONFIRM_FMT: "New score multiplier: ×{mult} (time-weighted career average)",
+    DIFF_CHANGED_NOTICE: "Difficulty set to {name} (×{mult}).",
+    DIFF_CONTINUE: "CONTINUE",
+    DIFF_CONFIRM: "CONFIRM",
+    DIFF_CANCEL: "BACK",
+    DIFF_HINT: "UP/DOWN or 1-4: CHOOSE   ENTER: CONFIRM   ESC: BACK",
+    LOG_DIFFICULTY: "Difficulty",
     PORT_FLAVOUR_DEFAULT: {
       venice: "A fortified Venetian harbour guarded by galleys of St. Mark and merchant warehouses.",
       ottoman: "A busy Ottoman port with a customs house, covered bazaar, and garrison watchtower.",
@@ -7311,6 +7365,13 @@ function saveGame() {
     morale: state.morale,
     nation: state.nation,
     homePortId: state.homePortId,
+    difficulty: getDifficulty(),
+    difficultyDays: {
+      EASY: Math.max(0, Number(state.difficultyDays && state.difficultyDays.EASY) || 0),
+      NORMAL: Math.max(0, Number(state.difficultyDays && state.difficultyDays.NORMAL) || 0),
+      HARD: Math.max(0, Number(state.difficultyDays && state.difficultyDays.HARD) || 0),
+      HARDEST: Math.max(0, Number(state.difficultyDays && state.difficultyDays.HARDEST) || 0)
+    },
     fame: state.fame,
     minimapZoom: state.minimapZoom,
     captain: {
@@ -7614,9 +7675,28 @@ function loadGame() {
         portId: String(data.lastPrizeSaleLog.portId || ""),
         name: String(data.lastPrizeSaleLog.name || ""),
         type: String(data.lastPrizeSaleLog.type || "brigantine"),
+        culture: data.lastPrizeSaleLog.culture || null,
         gold: Math.max(0, Math.round(Number(data.lastPrizeSaleLog.gold) || 0))
       }
     : null;
+  state.difficulty = normalizeDifficulty(data.difficulty);
+  state.newGameDifficulty = state.difficulty;
+  state.difficultyIndex = Math.max(0, (CONFIG.DIFFICULTY_ORDER || []).indexOf(state.difficulty));
+  if (data.difficultyDays && typeof data.difficultyDays === "object") {
+    state.difficultyDays = {
+      EASY: Math.max(0, Number(data.difficultyDays.EASY) || 0),
+      NORMAL: Math.max(0, Number(data.difficultyDays.NORMAL) || 0),
+      HARD: Math.max(0, Number(data.difficultyDays.HARD) || 0),
+      HARDEST: Math.max(0, Number(data.difficultyDays.HARDEST) || 0)
+    };
+  } else {
+    state.difficultyDays = {
+      EASY: 0,
+      NORMAL: Math.max(0, (Number(state.day) || 1) - 1),
+      HARD: 0,
+      HARDEST: 0
+    };
+  }
   state.battleResultBtnIndex = 0;
   if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
     seedEscortTrailFromShip();
@@ -9111,6 +9191,11 @@ const state = {
   // Transient new-game choices made on the NATION screen (Step 5F 3/7).
   newGameNation: "venice",
   newGameHomeId: "candia",
+  difficulty: "NORMAL",
+  newGameDifficulty: "NORMAL",
+  difficultyIndex: 1,
+  difficultyMode: "NEW_GAME",
+  difficultyDays: { EASY: 0, NORMAL: 0, HARD: 0, HARDEST: 0 },
   fame: 0,
   minimapZoom: "local",
   paused: false,
@@ -12144,6 +12229,7 @@ function spendHalfDay() {
   while (state.dayProgress >= 1.0) {
     state.dayProgress -= 1.0;
     state.day++;
+    recordDifficultyDays(1);
     settleDailyUpkeep();
   }
 }
@@ -18325,6 +18411,52 @@ function markPortsNamedInText(text) {
   return marked;
 }
 
+function normalizeDifficulty(id) {
+  const k = String(id || "").trim().toUpperCase();
+  return (CONFIG.DIFFICULTY_LEVELS && CONFIG.DIFFICULTY_LEVELS[k]) ? k : "NORMAL";
+}
+
+function getDifficulty() {
+  return normalizeDifficulty(state && state.difficulty);
+}
+
+function getDifficultySpec(id) {
+  const k = normalizeDifficulty(id || getDifficulty());
+  return (CONFIG.DIFFICULTY_LEVELS && CONFIG.DIFFICULTY_LEVELS[k]) || { id: "NORMAL", scoreMult: 1.0, coneVis: "normal", sneakDetMult: 1.0 };
+}
+
+function getDifficultyLabel(id) {
+  const k = normalizeDifficulty(id || getDifficulty());
+  const map = t("DIFF_LEVELS");
+  return (map && map[k]) || k;
+}
+
+function recordDifficultyDays(days = 1) {
+  const n = Math.max(0, Number(days) || 0);
+  if (!n || !state) return;
+  if (!state.difficultyDays || typeof state.difficultyDays !== "object") {
+    state.difficultyDays = { EASY: 0, NORMAL: 0, HARD: 0, HARDEST: 0 };
+  }
+  const cur = getDifficulty();
+  state.difficultyDays[cur] = (Number(state.difficultyDays[cur]) || 0) + n;
+}
+
+function getDifficultyScoreMult() {
+  const daysMap = (state && state.difficultyDays) || {};
+  const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+  let totalDays = 0;
+  let weighted = 0;
+  for (let i = 0; i < order.length; i++) {
+    const k = order[i];
+    const d = Math.max(0, Number(daysMap[k]) || 0);
+    const m = (CONFIG.DIFFICULTY_LEVELS[k] && CONFIG.DIFFICULTY_LEVELS[k].scoreMult) || 1.0;
+    totalDays += d;
+    weighted += d * m;
+  }
+  if (totalDays <= 0) return getDifficultySpec().scoreMult;
+  return Math.round((weighted / totalDays) * 100) / 100;
+}
+
 function resolveShipBuilderCulture(cultureOrPort) {
   if (!cultureOrPort) return "";
   if (typeof cultureOrPort === "object") {
@@ -20971,7 +21103,7 @@ function getClearStartHeading(x, y, startAngle) {
   return startAngle;
 }
 
-function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
+function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficultyId) {
   const chosenNation = getNation(nationId) ? nationId
     : (getNation(state.nation) ? state.nation : "venice");
   const nationHomes = getNationHomePorts(chosenNation);
@@ -20989,6 +21121,10 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.homePortId = startPort.id;
   state.newGameNation = chosenNation;
   state.newGameHomeId = startPort.id;
+  state.difficulty = normalizeDifficulty(difficultyId || state.newGameDifficulty || "NORMAL");
+  state.newGameDifficulty = state.difficulty;
+  state.difficultyIndex = Math.max(0, (CONFIG.DIFFICULTY_ORDER || []).indexOf(state.difficulty));
+  state.difficultyDays = { EASY: 0, NORMAL: 0, HARD: 0, HARDEST: 0 };
   state.fame = 0;
   state.portOwners = Object.create(null);
   state.endedHideouts = Object.create(null);
@@ -22947,6 +23083,28 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  // Difficulty screen navigation (new game or in-port change)
+  if (state.screen === "DIFFICULTY") {
+    const count = (CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"]).length;
+    if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
+      state.difficultyIndex = ((state.difficultyIndex || 0) + count - 1) % count;
+      playBeep(480, 0.04);
+    } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
+      state.difficultyIndex = ((state.difficultyIndex || 0) + 1) % count;
+      playBeep(380, 0.04);
+    } else if (code === "Digit1" || code === "Digit2" || code === "Digit3" || code === "Digit4") {
+      state.difficultyIndex = Math.min(count - 1, Number(code.slice(-1)) - 1);
+      playBeep(480, 0.04);
+    } else if (isEnter || code === "Space") {
+      confirmDifficultySelection();
+    } else if (code === "Escape") {
+      state.screen = state.difficultyMode === "PORT" ? "PORT" : "NATION";
+      clearHeldKeys();
+      playBeep(440, 0.05);
+    }
+    return;
+  }
+
   // Specialty screen navigation
   if (state.screen === "SPECIALTY") {
     const count = CAPTAIN_SPECIALTY_ORDER.length;
@@ -22959,9 +23117,7 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       activateSpecialty(state.captainIndex);
     } else if (code === "Escape") {
-      state.screen = "NATION";
-      clearHeldKeys();
-      playBeep(440, 0.05);
+      openDifficultyScreen("NEW_GAME");
     }
     return;
   }
@@ -23498,6 +23654,8 @@ window.addEventListener("keydown", (e) => {
       } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
         state.portBtnIndex = (state.portBtnIndex + 1) % nBtns;
         playBeep(480, 0.04);
+      } else if (code === "KeyO") {
+        openDifficultyScreen("PORT");
       } else if (isEnter || code === "Space") {
         activatePortButton(state.portBtnIndex);
       }
@@ -24753,6 +24911,7 @@ function updateSimulation(dt) {
     if (state.dayProgress >= 1.0) {
       state.dayProgress -= 1.0;
       state.day++;
+      recordDifficultyDays(1);
       settleDailyUpkeep();
 
       // Rivers have toll posts and bandits instead of sea encounters.
@@ -40524,19 +40683,54 @@ function openNationScreen() {
   playBeep(587, 0.06, 784);
 }
 
+function openDifficultyScreen(mode = "NEW_GAME") {
+  state.difficultyMode = mode === "PORT" ? "PORT" : "NEW_GAME";
+  const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+  const cur = state.difficultyMode === "PORT"
+    ? getDifficulty()
+    : normalizeDifficulty(state.newGameDifficulty || "NORMAL");
+  state.difficultyIndex = Math.max(0, order.indexOf(cur));
+  state.screen = "DIFFICULTY";
+  state.paused = false;
+  clearHeldKeys();
+  playBeep(587, 0.06, 784);
+}
+
+function confirmDifficultySelection() {
+  const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+  const picked = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex || 1))] || "NORMAL";
+  if (state.difficultyMode === "PORT") {
+    state.difficulty = picked;
+    state.newGameDifficulty = picked;
+    const spec = getDifficultySpec(picked);
+    state.screen = "PORT";
+    setPortNotice("DIFF_CHANGED_NOTICE", t("DIFF_CHANGED_NOTICE")
+      .replace("{name}", getDifficultyLabel(picked))
+      .replace("{mult}", spec.scoreMult.toFixed(1)));
+    saveGame();
+    clearHeldKeys();
+    playBeep(660, 0.06, 880);
+    return;
+  }
+  state.newGameDifficulty = picked;
+  state.difficulty = picked;
+  openSpecialtyScreen();
+}
+
 function activateNationScreen() {
   const nationId = getNewGameNationId();
   setNewGameNation(nationId);
   const home = getNewGameHomePort();
   state.nation = nationId;
   state.homePortId = home ? home.id : "candia";
-  openSpecialtyScreen();
+  state.newGameDifficulty = state.newGameDifficulty || "NORMAL";
+  openDifficultyScreen("NEW_GAME");
 }
 
 function activateSpecialty(idx) {
   if (idx < 0 || idx >= CAPTAIN_SPECIALTY_ORDER.length) return;
   state.captainIndex = idx;
-  resetNewGame(CAPTAIN_SPECIALTY_ORDER[idx], state.newGameNation, state.newGameHomeId);
+  resetNewGame(CAPTAIN_SPECIALTY_ORDER[idx], state.newGameNation, state.newGameHomeId, state.newGameDifficulty);
   playBeep(523, 0.08, 784);
 }
 
@@ -41235,6 +41429,69 @@ function drawSpecialtyScreen() {
   drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 166.5, CPC.INK_BROWN, null, 5.1);
 }
 
+function drawDifficultyScreen() {
+  const isPort = state.difficultyMode === "PORT";
+  if (!isPort) {
+    const s = gfxScale();
+    const bgScene = g10bGetTitleScene(s >= 1);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(bgScene.frames[0], 0, 0);
+    ctx.restore();
+  }
+
+  drawRoundedPanel(18, 10, 284, 180, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const titleStr = t(isPort ? "DIFF_PORT_TITLE" : "DIFF_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 10.6, true);
+  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 17.5, CPC.FADED_RED, null, 10.6, true);
+
+  const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+  const pickedId = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex || 1))] || "NORMAL";
+  const pickedSpec = getDifficultySpec(pickedId);
+  const subKey = isPort ? "DIFF_CONFIRM_FMT" : "DIFF_MULT_FMT";
+  const subStr = fitTextEllipsis(ctx, t(subKey).replace("{mult}", pickedSpec.scoreMult.toFixed(1)), 256, 5.4, true);
+  const subW = measureTextWidth(ctx, subStr, 5.4, true);
+  drawText(ctx, subStr, (VIEW.W - subW) * 0.5, 33.5, CPC.INK_BROWN, null, 5.4, true);
+  drawHeadingRule(44, 44.5, 232, CPC.SEPIA);
+
+  const labels = t("DIFF_LEVELS") || {};
+  const descs = t("DIFF_DESCS") || {};
+  for (let i = 0; i < order.length; i++) {
+    const id = order[i];
+    const spec = getDifficultySpec(id);
+    const b = DIFFICULTY_CARD_RECTS[i];
+    const selected = state.difficultyIndex === i;
+    drawRoundedPanel(
+      b.x, b.y, b.w, b.h, 3,
+      selected ? CPC.AGED_PAPER : CPC.PARCHMENT,
+      selected ? CPC.PARCHMENT : CPC.AGED_PAPER,
+      selected ? CPC.MUTED_GOLD : CPC.SEPIA,
+      selected ? 1.0 : 0.75,
+      selected
+    );
+    const nameStr = `${i + 1}. ${labels[id] || id}`;
+    drawText(ctx, nameStr, b.x + 8, b.y + 2.6, selected ? CPC.FADED_RED : CPC.INK_BROWN, null, 6.4, selected);
+    const multStr = `×${spec.scoreMult.toFixed(1)}`;
+    const mw = measureTextWidth(ctx, multStr, 6.2, true);
+    drawText(ctx, multStr, b.x + b.w - 8 - mw, b.y + 2.8, selected ? CPC.FADED_RED : CPC.SEPIA, null, 6.2, true);
+    drawText(ctx, fitTextEllipsis(ctx, descs[id] || "", b.w - 16, 4.4), b.x + 8, b.y + 11.4, CPC.INK_BROWN, null, 4.4);
+  }
+
+  drawHeadingRule(44, 152.5, 232, CPC.SEPIA);
+  if (isPort) {
+    const bOk = DIFFICULTY_PORT_BTN_RECTS[0];
+    const bNo = DIFFICULTY_PORT_BTN_RECTS[1];
+    drawUiButton(bOk.x, bOk.y, bOk.w, bOk.h, t("DIFF_CONFIRM"), true, 5.4);
+    drawUiButton(bNo.x, bNo.y, bNo.w, bNo.h, t("DIFF_CANCEL"), false, 5.4);
+  } else {
+    drawUiButton(DIFFICULTY_OK_RECT.x, DIFFICULTY_OK_RECT.y, DIFFICULTY_OK_RECT.w, DIFFICULTY_OK_RECT.h, t("DIFF_CONTINUE"), true, 5.6);
+  }
+  const hintStr = fitTextEllipsis(ctx, t("DIFF_HINT"), 264, 4.2);
+  const hintW = measureTextWidth(ctx, hintStr, 4.2);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 180.5, CPC.SEPIA, null, 4.2);
+}
+
 function drawNationFlag(x, y, w, h, flag, nationId) {
   const pw = Math.max(12, Math.round((w || (48 / VIEW_SCALE)) * VIEW_SCALE));
   const ph = Math.max(8, Math.round((h || (32 / VIEW_SCALE)) * VIEW_SCALE));
@@ -41607,8 +41864,21 @@ function getTollBtnRects(tm) {
 
 const PROMOTION_BTN_RECT = { x: 120, y: 138, w: 80, h: 14 };
 
-// Small mouse-only Save button in the port screen header
-const PORT_SAVE_RECT = { x: 236, y: 15.5, w: 58, h: 13 };
+// Small mouse-only Save & Difficulty buttons in the port screen header
+const PORT_DIFF_RECT = { x: 178, y: 15.5, w: 62, h: 13 };
+const PORT_SAVE_RECT = { x: 244, y: 15.5, w: 50, h: 13 };
+
+const DIFFICULTY_CARD_RECTS = [
+  { x: 34, y: 54,  w: 252, h: 21 },
+  { x: 34, y: 78,  w: 252, h: 21 },
+  { x: 34, y: 102, w: 252, h: 21 },
+  { x: 34, y: 126, w: 252, h: 21 }
+];
+const DIFFICULTY_OK_RECT = { x: 100, y: 162, w: 120, h: 14 };
+const DIFFICULTY_PORT_BTN_RECTS = [
+  { x: 56,  y: 162, w: 96, h: 14 },
+  { x: 168, y: 162, w: 96, h: 14 }
+];
 
 const TITLE_BTN_RECTS = [
   { x: 186, y: 109, w: 114, h: 14 },
@@ -41759,6 +42029,17 @@ canvas.addEventListener("mousemove", (e) => {
     const hit = getNationScreenHit(vx, vy);
     if (hit && hit.kind === "nation") setNewGameNation(hit.id);
     else if (hit && hit.kind === "home") state.newGameHomeId = hit.id;
+    return;
+  }
+
+  if (state.screen === "DIFFICULTY") {
+    for (let i = 0; i < DIFFICULTY_CARD_RECTS.length; i++) {
+      const b = DIFFICULTY_CARD_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.difficultyIndex = i;
+        return;
+      }
+    }
     return;
   }
 
@@ -41980,6 +42261,38 @@ canvas.addEventListener("click", (e) => {
       playBeep(480, 0.04);
     } else if (hit && hit.kind === "sail") {
       activateNationScreen();
+    }
+    return;
+  }
+
+  if (state.screen === "DIFFICULTY") {
+    for (let i = 0; i < DIFFICULTY_CARD_RECTS.length; i++) {
+      const b = DIFFICULTY_CARD_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.difficultyIndex = i;
+        playBeep(480, 0.04);
+        return;
+      }
+    }
+    if (state.difficultyMode === "PORT") {
+      const bOk = DIFFICULTY_PORT_BTN_RECTS[0];
+      const bNo = DIFFICULTY_PORT_BTN_RECTS[1];
+      if (vx >= bOk.x && vx <= bOk.x + bOk.w && vy >= bOk.y && vy <= bOk.y + bOk.h) {
+        confirmDifficultySelection();
+        return;
+      }
+      if (vx >= bNo.x && vx <= bNo.x + bNo.w && vy >= bNo.y && vy <= bNo.y + bNo.h) {
+        state.screen = "PORT";
+        clearHeldKeys();
+        playBeep(440, 0.05);
+        return;
+      }
+    } else {
+      const bOk = DIFFICULTY_OK_RECT;
+      if (vx >= bOk.x && vx <= bOk.x + bOk.w && vy >= bOk.y && vy <= bOk.y + bOk.h) {
+        confirmDifficultySelection();
+        return;
+      }
     }
     return;
   }
@@ -42237,6 +42550,11 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "PORT") {
+    if (vx >= PORT_DIFF_RECT.x && vx <= PORT_DIFF_RECT.x + PORT_DIFF_RECT.w &&
+        vy >= PORT_DIFF_RECT.y && vy <= PORT_DIFF_RECT.y + PORT_DIFF_RECT.h) {
+      openDifficultyScreen("PORT");
+      return;
+    }
     if (vx >= PORT_SAVE_RECT.x && vx <= PORT_SAVE_RECT.x + PORT_SAVE_RECT.w &&
         vy >= PORT_SAVE_RECT.y && vy <= PORT_SAVE_RECT.y + PORT_SAVE_RECT.h) {
       saveGame();
@@ -46607,7 +46925,7 @@ function drawPortScreen() {
   if (!hideout) drawGoldFlagFrame(28, 19.5, portFlagW, portFlagH);
   drawPeriodFlag(28, 19.5, { port: p, w: 48, h: 32, border: false, outline: hideout });
   const hdrTextX = 28 + portFlagW + 3.8;
-  const portTitle = fitTextEllipsis(ctx, getPortDisplayName(p, true), PORT_SAVE_RECT.x - hdrTextX - 4, 8.6, true);
+  const portTitle = fitTextEllipsis(ctx, getPortDisplayName(p, true), PORT_DIFF_RECT.x - hdrTextX - 4, 8.6, true);
   drawText(ctx, portTitle, hdrTextX, 15.8, CPC.FADED_RED, null, 8.6, true);
 
   const sizeLabel = hideout
@@ -46616,9 +46934,10 @@ function drawPortScreen() {
   // Size label appears in the header only for hideouts; regular ports show the
   // owner here and the size label once in dossier row 2.
   const ownerText = `${t("OWNER")}: ${t("FACTIONS")[getPortFaction(p)]}`;
-  const ownerLabel = fitTextEllipsis(ctx, hideout ? `${ownerText}  |  ${sizeLabel}` : ownerText, PORT_SAVE_RECT.x - hdrTextX - 4, 5.8);
+  const ownerLabel = fitTextEllipsis(ctx, hideout ? `${ownerText}  |  ${sizeLabel}` : ownerText, PORT_DIFF_RECT.x - hdrTextX - 4, 5.8);
   drawText(ctx, ownerLabel, hdrTextX, 27.2, CPC.INK_BROWN, null, 5.8);
-  drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.2);
+  drawUiButton(PORT_DIFF_RECT.x, PORT_DIFF_RECT.y, PORT_DIFF_RECT.w, PORT_DIFF_RECT.h, t("DIFF_BTN"), false, 4.8);
+  drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.0);
   drawHeadingRule(28, 36.2, 264, CPC.SEPIA);
 
   // 2. Harbour Banner Illustration (kept intact: sky, sea, quay, town houses & fluttering faction flag)
@@ -47350,19 +47669,24 @@ function drawLogScreen() {
     const dayPrefix = `${t("LOG_DAYS_AT_SEA")}: ${state.day}`;
     const goldLogPart = `   ${t("GOLD")}: ${state.gold}`;
     const foodLogPart = `   ${t("FOOD")}: ${state.food}`;
-    drawText(ctx, dayPrefix, 25, entryYs[2], CPC.FADED_RED, null, fBody, true);
-    const dayPrefixW = measureTextWidth(ctx, dayPrefix, fBody, true);
-    drawText(ctx, goldLogPart, 25 + dayPrefixW, entryYs[2], CPC.INK_BROWN, null, fBody);
-    const goldLogW = measureTextWidth(ctx, goldLogPart, fBody);
+    const diffLogPart = `   ${t("LOG_DIFFICULTY")}: ${getDifficultyLabel()} (×${getDifficultyScoreMult().toFixed(2)})`;
+    const row2FullW = measureTextWidth(ctx, dayPrefix, fBody, true) + measureTextWidth(ctx, goldLogPart + foodLogPart + diffLogPart, fBody);
+    const fRow2 = row2FullW > 272 ? Math.max(4.1, fBody * (272 / row2FullW)) : fBody;
+    drawText(ctx, dayPrefix, 25, entryYs[2], CPC.FADED_RED, null, fRow2, true);
+    const dayPrefixW = measureTextWidth(ctx, dayPrefix, fRow2, true);
+    drawText(ctx, goldLogPart, 25 + dayPrefixW, entryYs[2], CPC.INK_BROWN, null, fRow2);
+    const goldLogW = measureTextWidth(ctx, goldLogPart, fRow2);
     let logGoldDeltaW = 0;
     for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
       const gf = state.goldFloats[gi];
       if ((gf.ageMs || 0) < gf.duration && !gf.hudAnchor && gf.sourceScreen !== "MAP" && gf.sourceScreen === "LOG") {
-        logGoldDeltaW = measureTextWidth(ctx, gf.text, Math.max(4.6, fBody - 0.4), true) + 3.2;
+        logGoldDeltaW = measureTextWidth(ctx, gf.text, Math.max(4.6, fRow2 - 0.4), true) + 3.2;
         break;
       }
     }
-    drawText(ctx, foodLogPart, 25 + dayPrefixW + goldLogW + logGoldDeltaW, entryYs[2], CPC.INK_BROWN, null, fBody);
+    drawText(ctx, foodLogPart, 25 + dayPrefixW + goldLogW + logGoldDeltaW, entryYs[2], CPC.INK_BROWN, null, fRow2);
+    const foodLogW = measureTextWidth(ctx, foodLogPart, fRow2);
+    drawText(ctx, fitTextEllipsis(ctx, diffLogPart, Math.max(40, 272 - dayPrefixW - goldLogW - logGoldDeltaW - foodLogW), fRow2), 25 + dayPrefixW + goldLogW + logGoldDeltaW + foodLogW, entryYs[2], CPC.SEPIA, null, fRow2);
 
     const logExtraFleet = Math.max(0, getActiveFleet().length - 1);
     const logFs = getFlagship();
@@ -65235,7 +65559,7 @@ function drawG8c2SceneCore(sc, entry, s, mode) {
     const gy = Math.round(g.y * ts) - camTop;
     if (gx < -140 || gx > vwPx + 140 || gy < -140 || gy > vhPx + 140) continue;
     const maxTiles = computeG8c2GuardMaxTiles(lay, g);
-    const visName = sc.coneVis || "normal";
+    const visName = sc.isReal ? getDifficultySpec().coneVis : (sc.coneVis || "normal");
     const gAlert = sc.isReal
       ? ((g.det || 0) >= 1.0 ? "!" : ((g.det || 0) >= halfAlert ? "?" : null))
       : (i === viewerAlertIdx ? viewerAlertKind : null);
@@ -65550,7 +65874,8 @@ function updateSneakScene(dt) {
         const distF = Math.max(0.25, 1.35 - (distC / Math.max(2.0, maxTiles)) * 0.95);
         const lightF = capLight >= 120 ? 1.45 : (capLight >= shadowThresh ? 1.0 : 0.42);
         const moveF = !sc.capMoving ? (Number(CONFIG.SNEAK_STILL_VIS_MULT) || 0.30) : (sc.capCreep ? (Number(CONFIG.SNEAK_CREEP_VIS_MULT) || 0.42) : 1.0);
-        g.det = Math.min(1.0, g.det + baseDet * distF * lightF * moveF * dt);
+        const diffDetMult = (CONFIG.SNEAK_DETECT_MULT && CONFIG.SNEAK_DETECT_MULT[getDifficulty()]) || 1.0;
+        g.det = Math.min(1.0, g.det + baseDet * diffDetMult * distF * lightF * moveF * dt);
       }
     }
     if (!spotted) g.det = Math.max(0, g.det - drainRate * dt);
@@ -65635,6 +65960,7 @@ function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "GOVERNOR" ||
     state.screen === "SHIPYARD" || state.screen === "MENU" ||
+    (state.screen === "DIFFICULTY" && state.difficultyMode === "PORT") ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
     state.screen === "LOG" || state.screen === "PROMOTION" ||
@@ -66308,6 +66634,8 @@ function drawModalContent() {
     drawAssaultResultModal();
   } else if (state.screen === "ASSAULT_RAID") {
     drawAssaultRaidModal();
+  } else if (state.screen === "DIFFICULTY") {
+    drawDifficultyScreen();
   } else if (state.screen === "MENU") {
     drawMenuModal();
   }
@@ -66352,7 +66680,7 @@ function renderScene() {
     return;
   }
 
-  if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "SNEAK_LANDING") {
+  if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "SNEAK_LANDING" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT")) {
     ctx.save();
     ctx.fillStyle = PALETTE[state.screen === "SNEAK_LANDING" ? 216 : 18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
@@ -66363,6 +66691,8 @@ function renderScene() {
       drawFeedbackEffects();
     } else if (state.screen === "SPECIALTY") {
       drawSpecialtyScreen();
+    } else if (state.screen === "DIFFICULTY") {
+      drawDifficultyScreen();
     } else if (state.screen === "NATION") {
       drawNationScreen();
     } else {
@@ -66575,7 +66905,7 @@ function loop(now) {
   if (!inMapTransition) {
     prewarmNearbyPortAndEncounterPortraits();
   }
-  if ((state.screen === "TITLE" || state.screen === "NATION" || state.screen === "SPECIALTY") && (performance.now() - frameStart) < 12.0) {
+  if ((state.screen === "TITLE" || state.screen === "NATION" || state.screen === "DIFFICULTY" || state.screen === "SPECIALTY") && (performance.now() - frameStart) < 12.0) {
     stepStartupIdlePrebakes(13.5 - (performance.now() - frameStart));
   } else if (onMap && !inMapTransition && (performance.now() - frameStart) < 12.0) {
     stepMapIdlePrebakes(13.0 - (performance.now() - frameStart));

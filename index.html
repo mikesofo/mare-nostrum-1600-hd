@@ -339,6 +339,17 @@ const CONFIG = {
   FLEET_MAX_BY_RANK: [2, 3, 4, 6, 8],
   FLEET_ESCAPE_SURVIVORS_MIN: 0.10,
   FLEET_ESCAPE_SURVIVORS_MAX: 0.25,
+  PRIZE_MIN_CREW_FRAC: 1 / 3,
+  PRIZE_SELL_FRAC: 0.5,
+  PRIZE_TOW_MAX: 1,
+  PRIZE_TOW_SPEED: 0.9,
+  SHIP_SELL_FRAC: 0.5,
+  SHIP_PRICES: {
+    galliot_light: 280, fusta: 320, chaika: 340, sayka: 360,
+    buss: 420, galiot: 450, pinnace: 560, polacca: 680,
+    brigantine: 720, karamursel: 760, galley_start: 780, fluyt: 820,
+    galley: 900, nave: 950, hulk: 1050, bertone: 1100, galleon_small: 1350
+  },
   DAYS_PER_MONTH: 30,
   SHIP_UPKEEP: { small: 5, medium: 12, large: 25, laidUp: 2 },
   SHIP_SIZE_CLASS: {
@@ -1696,6 +1707,17 @@ const STRINGS = {
     GUNS_SHORT: "ΠΥΡ",
     SPD_SHORT: "ΤΑΧ",
     SHIP_LOST_ESCAPE: "Το {ship} χάθηκε! Ο καπετάνιος πέρασε στο {ship2}.",
+    PRIZE_HEADER: "ΛΕΙΑ ΠΛΟΙΟΥ: {ship} (ΣΚ {hull}/{max})",
+    PRIZE_BTN_KEEP: "ΚΡΑΤΗΣΕ",
+    PRIZE_BTN_SELL: "ΠΩΛΗΣΗ",
+    PRIZE_BTN_LET_GO: "ΑΦΗΣΕ ΤΟ",
+    PRIZE_ERR_FLEET_FULL: "Στόλος πλήρης",
+    PRIZE_ERR_NO_CREW: "Λίγο πλήρωμα",
+    PRIZE_ERR_TOW_FULL: "Ήδη ρυμουλκείς λεία",
+    PRIZE_SELL_EST: "Ρυμούλκηση για πώληση: ~{gold} δουκ.",
+    PRIZE_SOLD_PORT: "Πουλήθηκε το αιχμαλωτισμένο {ship} για {gold} δουκάτα!",
+    LOG_PRIZE_SOLD: "Πώληση λείας: {ship} (+{gold}δ στο {port})",
+    LOG_TOWED_PRIZE: "Ρυμ.: {ship} (~{gold}δ)",
     LOG_AT_WAR_WITH: "Σε πόλεμο με:",
     LOG_AT_WAR_NONE: "Κανέναν",
     LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
@@ -2482,6 +2504,17 @@ const STRINGS = {
     GUNS_SHORT: "GUNS",
     SPD_SHORT: "SPD",
     SHIP_LOST_ESCAPE: "{ship} is lost! The captain escapes to {ship2}.",
+    PRIZE_HEADER: "PRIZE SHIP: {ship} (HULL {hull}/{max})",
+    PRIZE_BTN_KEEP: "KEEP",
+    PRIZE_BTN_SELL: "SELL",
+    PRIZE_BTN_LET_GO: "LET GO",
+    PRIZE_ERR_FLEET_FULL: "Fleet full",
+    PRIZE_ERR_NO_CREW: "Not enough crew",
+    PRIZE_ERR_TOW_FULL: "Already towing a prize",
+    PRIZE_SELL_EST: "Tow to sell: ~{gold} ducats",
+    PRIZE_SOLD_PORT: "Sold captured {ship} for {gold} ducats!",
+    LOG_PRIZE_SOLD: "Prize sold: {ship} (+{gold}g at {port})",
+    LOG_TOWED_PRIZE: "Tow: {ship} (~{gold}g)",
     LOG_AT_WAR_WITH: "At war with:",
     LOG_AT_WAR_NONE: "None",
     LOG_NO_NEWS: "No political news has reached the seas yet.",
@@ -7154,6 +7187,14 @@ function saveGame() {
     monthWagesPaid: state.monthWagesPaid,
     nextFleetUpkeepDay: state.nextFleetUpkeepDay,
     lastUpkeepLog: state.lastUpkeepLog,
+    towedPrize: state.towedPrize ? {
+      type: state.towedPrize.type,
+      faction: state.towedPrize.faction,
+      name: state.towedPrize.name,
+      hull: state.towedPrize.hull,
+      maxHull: state.towedPrize.maxHull
+    } : null,
+    lastPrizeSaleLog: state.lastPrizeSaleLog,
     wind: {
       angle: state.wind.angle,
       targetAngle: state.wind.targetAngle,
@@ -7383,6 +7424,30 @@ function loadGame() {
         total: Math.max(0, Math.round(Number(data.lastUpkeepLog.total) || 0))
       }
     : null;
+  if (data.towedPrize && typeof data.towedPrize === "object" && SHIP_TYPES[data.towedPrize.type]) {
+    const tpSpec = SHIP_TYPES[data.towedPrize.type];
+    const tpMax = Math.max(1, Math.round(Number(data.towedPrize.maxHull) || tpSpec.maxHull || 80));
+    const tpHull = Math.max(1, Math.min(tpMax, Math.round(Number(data.towedPrize.hull) || tpMax)));
+    state.towedPrize = {
+      type: tpSpec.id,
+      faction: String(data.towedPrize.faction || "corsairs"),
+      name: String(data.towedPrize.name || getShipTypeName(tpSpec.id)),
+      hull: tpHull,
+      maxHull: tpMax
+    };
+  } else {
+    state.towedPrize = null;
+  }
+  state.lastPrizeSaleLog = (data.lastPrizeSaleLog && typeof data.lastPrizeSaleLog === "object")
+    ? {
+        day: Math.max(1, Math.floor(Number(data.lastPrizeSaleLog.day) || state.day)),
+        portId: String(data.lastPrizeSaleLog.portId || ""),
+        name: String(data.lastPrizeSaleLog.name || ""),
+        type: String(data.lastPrizeSaleLog.type || "brigantine"),
+        gold: Math.max(0, Math.round(Number(data.lastPrizeSaleLog.gold) || 0))
+      }
+    : null;
+  state.battleResultBtnIndex = 0;
   if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
     seedEscortTrailFromShip();
   } else if (typeof resetEscortTrail === "function") {
@@ -8211,18 +8276,67 @@ function getFleetMax() {
 
 function getFleetSpeedFactor() {
   const active = getActiveFleet();
-  if (active.length <= 1) return 1;
-  const fs = getFlagship();
-  const fsSpec = SHIP_TYPES[(fs && fs.type) || state.ship.type] || SHIP_TYPES.brigantine;
-  const fsSpeed = Math.max(1, Number(fsSpec.maxSpeed) || 1);
-  let minSpeed = fsSpeed;
-  for (let i = 0; i < active.length; i++) {
-    const sp = SHIP_TYPES[active[i].type];
-    if (sp && sp.maxSpeed > 0 && sp.maxSpeed < minSpeed) {
-      minSpeed = sp.maxSpeed;
+  let factor = 1;
+  if (active.length > 1) {
+    const fs = getFlagship();
+    const fsSpec = SHIP_TYPES[(fs && fs.type) || state.ship.type] || SHIP_TYPES.brigantine;
+    const fsSpeed = Math.max(1, Number(fsSpec.maxSpeed) || 1);
+    let minSpeed = fsSpeed;
+    for (let i = 0; i < active.length; i++) {
+      const sp = SHIP_TYPES[active[i].type];
+      if (sp && sp.maxSpeed > 0 && sp.maxSpeed < minSpeed) {
+        minSpeed = sp.maxSpeed;
+      }
     }
+    factor = Math.min(1, minSpeed / fsSpeed);
   }
-  return Math.min(1, minSpeed / fsSpeed);
+  if (state && state.towedPrize) {
+    factor *= (Number(CONFIG.PRIZE_TOW_SPEED) || 0.9);
+  }
+  return factor;
+}
+
+function getShipBasePrice(typeId) {
+  const table = CONFIG.SHIP_PRICES || {};
+  return Math.max(100, Number(table[typeId]) || 700);
+}
+
+function getShipBuyPrice(typeId, port) {
+  let price = getShipBasePrice(typeId);
+  if (hasPerk("buy_10")) price *= CONFIG.PERK_BUY_MULT;
+  if (port && isHostilePort(port)) price *= CONFIG.HOSTILE_PRICE_SURCHARGE;
+  return Math.max(10, Math.round(price));
+}
+
+function getShipSellPrice(shipOrType, hullOverride, maxHullOverride) {
+  const typeId = typeof shipOrType === "string" ? shipOrType : (shipOrType && shipOrType.type);
+  const spec = SHIP_TYPES[typeId] || SHIP_TYPES.brigantine;
+  const maxH = Math.max(1, Number(maxHullOverride != null ? maxHullOverride : (shipOrType && shipOrType.maxHull) || spec.maxHull || 80));
+  const curH = Math.max(0, Math.min(maxH, Number(hullOverride != null ? hullOverride : (shipOrType && shipOrType.hull) || maxH)));
+  const frac = Number(CONFIG.SHIP_SELL_FRAC) || 0.5;
+  return Math.max(10, Math.round(getShipBasePrice(typeId) * frac * Math.max(0.1, curH / maxH)));
+}
+
+function getPrizeSellPrice(typeId, hull, maxHull) {
+  const frac = Number(CONFIG.PRIZE_SELL_FRAC) || 0.5;
+  const ratio = Math.max(0.05, Math.min(1, Number(hull || 1) / Math.max(1, Number(maxHull || 1))));
+  return Math.max(10, Math.round(getShipBasePrice(typeId) * frac * ratio));
+}
+
+function getPrizeKeepStatus(prize) {
+  if (!prize) return { allowed: false, reasonKey: "PRIZE_ERR_FLEET_FULL" };
+  if (getActiveFleet().length >= getFleetMax()) {
+    return { allowed: false, reasonKey: "PRIZE_ERR_FLEET_FULL" };
+  }
+  const spec = SHIP_TYPES[prize.type] || SHIP_TYPES.nave;
+  const minFrac = Number(CONFIG.PRIZE_MIN_CREW_FRAC) || (1 / 3);
+  const neededForPrize = Math.ceil((Number(spec.maxCrew) || 30) * minFrac);
+  const otherMinCrew = getFleetMinCrewToSail();
+  const crewLeft = Math.max(0, Math.floor(Number(state.crew) || 0)) - otherMinCrew;
+  if (crewLeft < neededForPrize) {
+    return { allowed: false, reasonKey: "PRIZE_ERR_NO_CREW", needed: neededForPrize, left: crewLeft };
+  }
+  return { allowed: true, reasonKey: "" };
 }
 
 function getShipUpkeepCost(ship) {
@@ -8867,6 +8981,9 @@ const state = {
   monthWagesPaid: 0,
   nextFleetUpkeepDay: 31,
   lastUpkeepLog: null,
+  towedPrize: null,
+  lastPrizeSaleLog: null,
+  battleResultBtnIndex: 0,
 
   // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
   wind: {
@@ -15567,6 +15684,31 @@ function resolveSeaBattle(outcome) {
         if (foundMap) summary.mapFound = true;
       }
     }
+
+    // Enemy ship taken (boarding win or struck colours, not sunk)
+    const enemySunk = !!(b.ending && b.ending.sinkingWho === "enemy");
+    if (!enemySunk && b.enemy && SHIP_TYPES[b.enemy.type]) {
+      const eSpec = SHIP_TYPES[b.enemy.type];
+      const pMaxH = getPlayerShipMaxHull(eSpec);
+      const eMaxH = Math.max(1, Math.round(Number(b.enemy.maxHull) || pMaxH));
+      const eCurH = Math.max(1, Math.min(eMaxH, Math.round(Number(b.enemy.hull) || Math.round(eMaxH * 0.4))));
+      const keptHull = Math.max(1, Math.min(pMaxH, Math.round((eCurH / eMaxH) * pMaxH)));
+      const famDef = b.enemy.famousId ? getFamousCaptain(b.enemy.famousId) : null;
+      const prizeName = (famDef && famDef.name && famDef.name[state.lang]) || pickShipName(b.enemy.faction);
+      summary.prize = {
+        type: eSpec.id,
+        faction: b.enemy.faction || "corsairs",
+        famousId: b.enemy.famousId || null,
+        name: prizeName,
+        hull: eCurH,
+        maxHull: eMaxH,
+        keptHull,
+        keptMaxHull: pMaxH,
+        guns: eSpec.cannons || ((eSpec.cannonsPerSide || 3) * 2)
+      };
+      const keepOk = getPrizeKeepStatus(summary.prize).allowed;
+      state.battleResultBtnIndex = keepOk ? 0 : (!state.towedPrize ? 1 : 2);
+    }
     playArcadeSound("portArrive");
   } else if (outcome === "LOSE") {
     const shipLost = handleFleetShipLostOnDefeat();
@@ -15621,9 +15763,59 @@ function resolveSeaBattle(outcome) {
   clearHeldKeys();
 }
 
+function activateBattleResultPrizeButton(idx) {
+  const res = state.battleResult;
+  if (!res || !res.prize) {
+    closeBattleResultModal();
+    return;
+  }
+  const prize = res.prize;
+  if (idx === 0) {
+    const ks = getPrizeKeepStatus(prize);
+    if (!ks.allowed) {
+      playArcadeSound("warning");
+      return;
+    }
+    const newShip = createFleetShip(prize.type, {
+      name: prize.name,
+      hull: prize.keptHull,
+      maxHull: prize.keptMaxHull,
+      guns: prize.guns
+    });
+    state.fleet.push(newShip);
+    if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
+      seedEscortTrailFromShip();
+    }
+    if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+    playArcadeSound("buy");
+    closeBattleResultModal();
+    return;
+  }
+  if (idx === 1) {
+    const towMax = Math.max(1, Number(CONFIG.PRIZE_TOW_MAX) || 1);
+    if (state.towedPrize && towMax <= 1) {
+      playArcadeSound("warning");
+      return;
+    }
+    state.towedPrize = {
+      type: prize.type,
+      faction: prize.faction,
+      name: prize.name,
+      hull: prize.hull,
+      maxHull: prize.maxHull
+    };
+    if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+    playArcadeSound("sell");
+    closeBattleResultModal();
+    return;
+  }
+  closeBattleResultModal();
+}
+
 function closeBattleResultModal() {
   const res = state.battleResult;
   state.battleResult = null;
+  state.battleResultBtnIndex = 0;
   if (res && res.fortSilenced) {
     openAssaultLandingModal(res.portId);
     playBeep(523, 0.05, 659);
@@ -18080,7 +18272,25 @@ function openPortScreen(port) {
   state.portArriveAnimUntil = performance.now() + 700;
   clearHeldKeys();
   recoverCaptainHealthInPort();
-  if (!hideout) {
+  if (state.towedPrize && !isHostilePort(port)) {
+    const tp = state.towedPrize;
+    const saleGold = getPrizeSellPrice(tp.type, tp.hull, tp.maxHull);
+    state.gold += saleGold;
+    state.towedPrize = null;
+    state.lastPrizeSaleLog = {
+      day: state.day,
+      portId: port.id,
+      name: tp.name,
+      type: tp.type,
+      gold: saleGold
+    };
+    const prizeLabel = `${tp.name} (${getShipTypeName(tp.type)})`;
+    setPortNotice("PRIZE_SOLD_PORT", t("PRIZE_SOLD_PORT")
+      .replace("{ship}", prizeLabel)
+      .replace("{gold}", String(saleGold)));
+    addGoldFloat(saleGold, PORT_SAVE_RECT.x - 10, 27);
+    playArcadeSound("sell");
+  } else if (!hideout) {
     const offer = getActiveShipOffer();
     if (offer) {
       setPortNotice("SHIP_OFFER_WAITING", t("SHIP_OFFER_LINE")
@@ -20190,6 +20400,9 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId) {
   state.monthWagesPaid = 0;
   state.nextFleetUpkeepDay = 1 + (Number(CONFIG.DAYS_PER_MONTH) || 30);
   state.lastUpkeepLog = null;
+  state.towedPrize = null;
+  state.lastPrizeSaleLog = null;
+  state.battleResultBtnIndex = 0;
   state.pendingBattleChoice = null;
   state.battleShipUid = null;
   state.battleShipCtx = null;
@@ -22052,7 +22265,8 @@ window.addEventListener("keydown", (e) => {
       return;
     }
     if (state.screen === "BATTLE_RESULT") {
-      closeBattleResultModal();
+      if (state.battleResult && state.battleResult.prize) activateBattleResultPrizeButton(2);
+      else closeBattleResultModal();
       return;
     }
     if (state.screen === "PROMOTION") {
@@ -22092,7 +22306,24 @@ window.addEventListener("keydown", (e) => {
       } else escapeSeaBattle();
       return;
     }
-    if (state.screen === "ENCOUNTER") {
+  if (state.screen === "BATTLE_RESULT") {
+    const res = state.battleResult;
+    if (res && res.prize) {
+      const keepOk = getPrizeKeepStatus(res.prize).allowed;
+      const sellOk = !state.towedPrize;
+      const enabled = [keepOk, sellOk, true];
+      for (let i = 0; i < BATTLE_RESULT_PRIZE_BTN_RECTS.length; i++) {
+        const pb = BATTLE_RESULT_PRIZE_BTN_RECTS[i];
+        if (enabled[i] && vx >= pb.x && vx <= pb.x + pb.w && vy >= pb.y && vy <= pb.y + pb.h) {
+          state.battleResultBtnIndex = i;
+          return;
+        }
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "ENCOUNTER") {
       activateEncounterButton(1); // Sail away
       return;
     }
@@ -22345,6 +22576,29 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "BATTLE_RESULT") {
+    const res = state.battleResult;
+    if (res && res.prize) {
+      const keepOk = getPrizeKeepStatus(res.prize).allowed;
+      const sellOk = !state.towedPrize;
+      const enabled = [keepOk, sellOk, true];
+      const step = (dir) => {
+        let idx = Number.isInteger(state.battleResultBtnIndex) ? state.battleResultBtnIndex : 0;
+        for (let k = 0; k < 3; k++) {
+          idx = (idx + dir + 3) % 3;
+          if (enabled[idx]) break;
+        }
+        state.battleResultBtnIndex = idx;
+        playBeep(520, 0.04);
+      };
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+        step(-1);
+      } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+        step(1);
+      } else if (isEnter || code === "Space") {
+        activateBattleResultPrizeButton(state.battleResultBtnIndex || 0);
+      }
+      return;
+    }
     if (isEnter || code === "Space") {
       closeBattleResultModal();
     }
@@ -40584,6 +40838,11 @@ function getNationScreenHit(vx, vy) {
 }
 
 const BATTLE_RESULT_BTN_RECT = { x: 96, y: 134, w: 128, h: 20 };
+const BATTLE_RESULT_PRIZE_BTN_RECTS = [
+  { x: 56,  y: 138, w: 64, h: 16 },
+  { x: 128, y: 138, w: 64, h: 16 },
+  { x: 200, y: 138, w: 64, h: 16 }
+];
 
 function getCanvasViewPoint(e) {
   const rect = canvas.getBoundingClientRect();
@@ -40885,6 +41144,17 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "BATTLE_RESULT") {
+    const res = state.battleResult;
+    if (res && res.prize) {
+      for (let i = 0; i < BATTLE_RESULT_PRIZE_BTN_RECTS.length; i++) {
+        const pb = BATTLE_RESULT_PRIZE_BTN_RECTS[i];
+        if (vx >= pb.x && vx <= pb.x + pb.w && vy >= pb.y && vy <= pb.y + pb.h) {
+          activateBattleResultPrizeButton(i);
+          return;
+        }
+      }
+      return;
+    }
     const b = BATTLE_RESULT_BTN_RECT;
     if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
       closeBattleResultModal();
@@ -45930,7 +46200,10 @@ function drawLogScreen() {
 
     const logExtraFleet = Math.max(0, getActiveFleet().length - 1);
     const logShipName = logExtraFleet > 0 ? `${getShipTypeName(state.ship.type)} +${logExtraFleet}` : getShipTypeName(state.ship.type);
-    drawText(ctx, fitTextEllipsis(ctx, `${t("SHIP")}: ${logShipName}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}`, 272, fBody), 25, entryYs[3], CPC.INK_BROWN, null, fBody);
+    const towSuffix = state.towedPrize
+      ? `   ${t("LOG_TOWED_PRIZE").replace("{ship}", getShipTypeName(state.towedPrize.type)).replace("{gold}", String(getPrizeSellPrice(state.towedPrize.type, state.towedPrize.hull, state.towedPrize.maxHull)))}`
+      : "";
+    drawText(ctx, fitTextEllipsis(ctx, `${t("SHIP")}: ${logShipName}   ${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}${towSuffix}`, 272, fBody), 25, entryYs[3], CPC.INK_BROWN, null, fBody);
 
     let cargoStr = `${t("CARGO_HELD")}: ${getCargoUsed()}/${getCargoCapacity()}` + (state.debt > 0 ? `   ${t("DEBT")}: ${state.debt}` : "") + `   ${t("LOG_DEEDS")}: ${getDeedPoints()}`;
     if (state.trophies.length > 0) {
@@ -45971,13 +46244,17 @@ function drawLogScreen() {
     drawText(ctx, apLabel, LOG_AUTOPAY_RECT.x + (LOG_AUTOPAY_RECT.w - apTw) * 0.5, entryYs[5] + 0.05, apOn ? CPC.FADED_RED : CPC.SEPIA, null, fAp, apOn);
 
     const ul = state.lastUpkeepLog;
-    const upkeepLine = ul
+    const pSale = state.lastPrizeSaleLog;
+    let upkeepLine = ul
       ? t("LOG_MONTHLY_UPKEEP")
           .replace("{day}", String(ul.day))
           .replace("{wages}", String(ul.wages))
           .replace("{upkeep}", String(ul.upkeep))
           .replace("{total}", String(ul.total))
       : t("LOG_MONTHLY_UPKEEP_NONE").replace("{upkeep}", String(getFleetMonthlyUpkeep()));
+    if (pSale && (!ul || pSale.day >= ul.day)) {
+      upkeepLine = `${t("LOG_PRIZE_SOLD").replace("{ship}", pSale.name || getShipTypeName(pSale.type)).replace("{gold}", String(pSale.gold)).replace("{port}", getPortDisplayNameById(pSale.portId, false))}  |  ${upkeepLine}`;
+    }
     let fUpkeep = Math.max(4.0, fBody - 0.5);
     const upkeepW = measureTextWidth(ctx, upkeepLine, fUpkeep);
     if (upkeepW > 272) fUpkeep = Math.max(3.8, fUpkeep * (272 / upkeepW));
@@ -56299,7 +56576,7 @@ function drawBattleResultModal() {
       let fTrophy = 5.9;
       const trophyW = measureTextWidth(ctx, trophyStr, fTrophy);
       if (trophyW > 204) fTrophy = Math.max(4.5, fTrophy * (204 / trophyW));
-      drawText(ctx, trophyStr, 58, 94, CPC.SEPIA, null, fTrophy, true);
+      drawText(ctx, trophyStr, 58, 93.5, CPC.SEPIA, null, fTrophy, true);
     }
   }
 
@@ -56310,8 +56587,46 @@ function drawBattleResultModal() {
   drawText(
     ctx,
     `${relLabel}: ${state.relations[ownFaction] || 0} (${relSign}${ownDelta})`,
-    58, 102.5, ownDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, null, 5.9
+    58, res.prize ? 101.0 : 102.5, ownDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, null, 5.9
   );
+
+  if (res.prize) {
+    const pr = res.prize;
+    const statusParts = [];
+    if (res.duel) statusParts.push(t(res.duel === "WON" ? "DUEL_WON" : "DUEL_LOST"));
+    if (res.mapFound) statusParts.push(t("TREASURE_MAP_FOUND"));
+    if (statusParts.length) {
+      drawText(ctx, fitTextEllipsis(ctx, statusParts.join("  ·  "), 204, 5.2, true), 58, 108.8, CPC.SEPIA, null, 5.2, true);
+    }
+    const prizeLine = t("PRIZE_HEADER")
+      .replace("{ship}", `${pr.name} (${getShipTypeName(pr.type)})`)
+      .replace("{hull}", String(pr.hull))
+      .replace("{max}", String(pr.maxHull));
+    drawText(ctx, fitTextEllipsis(ctx, prizeLine, 204, 5.3, true), 58, 116.5, CPC.INK_BROWN, null, 5.3, true);
+
+    const ks = getPrizeKeepStatus(pr);
+    const sellDisabled = !!state.towedPrize;
+    const estGold = getPrizeSellPrice(pr.type, pr.hull, pr.maxHull);
+    const notes = [];
+    if (!ks.allowed) notes.push(`${t("PRIZE_BTN_KEEP")}: ${t(ks.reasonKey)}`);
+    if (sellDisabled) notes.push(t("PRIZE_ERR_TOW_FULL"));
+    else notes.push(t("PRIZE_SELL_EST").replace("{gold}", String(estGold)));
+    drawText(ctx, fitTextEllipsis(ctx, notes.join("  |  "), 204, 4.4), 58, 123.8, (!ks.allowed || sellDisabled) ? CPC.FADED_RED : CPC.SEPIA, null, 4.4);
+
+    const labels = [t("PRIZE_BTN_KEEP"), t("PRIZE_BTN_SELL"), t("PRIZE_BTN_LET_GO")];
+    const disabledArr = [!ks.allowed, sellDisabled, false];
+    for (let i = 0; i < BATTLE_RESULT_PRIZE_BTN_RECTS.length; i++) {
+      const pb = BATTLE_RESULT_PRIZE_BTN_RECTS[i];
+      if (disabledArr[i]) {
+        drawRoundedPanel(pb.x, pb.y, pb.w, pb.h, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.55, false);
+        const lw = measureTextWidth(ctx, labels[i], 5.1);
+        drawText(ctx, labels[i], pb.x + (pb.w - lw) * 0.5, pb.y + (pb.h - 5.1) * 0.5 - 0.3, CPC.SEPIA, null, 5.1);
+      } else {
+        drawUiButton(pb.x, pb.y, pb.w, pb.h, labels[i], state.battleResultBtnIndex === i, 5.2, 3.6);
+      }
+    }
+    return;
+  }
 
   if (res.duel) {
     const duelWon = res.duel === "WON";

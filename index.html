@@ -7141,8 +7141,9 @@ function loadGame() {
   if (data.portOwners && typeof data.portOwners === "object") {
     for (const pId in data.portOwners) {
       const fac = data.portOwners[pId];
-      if (FACTIONS[fac] && PORTS.some((p) => p.id === pId)) {
-        state.portOwners[pId] = fac;
+      const rp = resolvePortById(pId);
+      if (FACTIONS[fac] && rp && !isPortSiegeLocked(rp)) {
+        state.portOwners[rp.id] = fac;
       }
     }
   }
@@ -7151,10 +7152,11 @@ function loadGame() {
     for (let i = 0; i < data.sieges.length; i++) {
       const s = data.sieges[i];
       if (!s || !s.portId || !FACTIONS[s.attacker] || !FACTIONS[s.defender]) continue;
-      if (!PORTS.some((p) => p.id === s.portId)) continue;
+      const rp = resolvePortById(s.portId);
+      if (!rp || isPortSiegeLocked(rp)) continue;
       const h = s.help || {};
       state.sieges.push({
-        portId: String(s.portId),
+        portId: rp.id,
         attacker: s.attacker,
         defender: s.defender,
         startDay: Math.max(1, Math.floor(Number(s.startDay) || 1)),
@@ -8533,11 +8535,27 @@ function worldKmBetween(ax, ay, bx, by) {
   return distPx * (111.32 * cosLat) / getLonPxPerDeg();
 }
 
-function isPortSiegeLocked(port) {
+let SIEGE_LOCKED_SET = null;
+
+function initSiegeLockedSet() {
+  const set = new Set();
+  const list = Array.isArray(CONFIG.SIEGE_LOCKED_PORTS) ? CONFIG.SIEGE_LOCKED_PORTS : [];
+  for (let i = 0; i < list.length; i++) {
+    const raw = String(list[i] || "").trim();
+    if (!raw) continue;
+    set.add(raw);
+    const rp = resolvePortById(raw);
+    if (rp && rp.id) set.add(rp.id);
+  }
+  SIEGE_LOCKED_SET = set;
+}
+
+function isPortSiegeLocked(portOrId) {
+  const port = resolvePortById(portOrId);
   if (!port || !port.id) return true;
   if (isHideoutPort(port) || !isPortActive(port)) return true;
-  const locked = CONFIG.SIEGE_LOCKED_PORTS || [];
-  return locked.includes(port.id);
+  if (!SIEGE_LOCKED_SET) initSiegeLockedSet();
+  return SIEGE_LOCKED_SET.has(port.id) || Boolean(port.mdId && SIEGE_LOCKED_SET.has(port.mdId));
 }
 
 function getActiveSiege(portId) {
@@ -8765,7 +8783,8 @@ function findNearestOwnedPort(fromPort, factionId, excludePortId) {
   return best;
 }
 
-function startSiegeOnPort(port, attacker, defender) {
+function startSiegeOnPort(portOrId, attacker, defender) {
+  const port = resolvePortById(portOrId);
   if (!port || !attacker || !defender || attacker === defender) return null;
   if (isPortSiegeLocked(port) || getActiveSiege(port.id)) return null;
   const minD = Math.max(1, Number(CONFIG.SIEGE_MIN_DAYS) || 60);
@@ -8806,34 +8825,41 @@ function getPortSiegeMonthlyChance(port) {
 }
 
 function transferPortOwner(portId, newOwner, oldOwner, cause = "siege") {
-  const port = PORTS.find((p) => p.id === portId);
-  if (!port || !newOwner) return false;
+  const port = resolvePortById(portId);
+  if (!port || !port.id || !newOwner) return false;
+  if (isPortSiegeLocked(port)) {
+    if (typeof window !== "undefined" && window.location && window.location.hash === "#debug") {
+      console.warn("[SIEGE] Refused owner change on locked port:", port.id, "->", newOwner, "(" + cause + ")");
+    }
+    return false;
+  }
+  const pid = port.id;
   const prevOwner = oldOwner || getPortFaction(port);
   if (newOwner === prevOwner) return false;
 
-  recordPortCultureCapture(portId, newOwner);
+  recordPortCultureCapture(pid, newOwner);
   if (!state.portOwners) state.portOwners = Object.create(null);
-  state.portOwners[portId] = newOwner;
+  state.portOwners[pid] = newOwner;
   if (!state.warTornPorts) state.warTornPorts = Object.create(null);
-  state.warTornPorts[portId] = (Number(state.day) || 1) + (Number(CONFIG.SIEGE_WARTORN_DAYS) || 60);
+  state.warTornPorts[pid] = (Number(state.day) || 1) + (Number(CONFIG.SIEGE_WARTORN_DAYS) || 60);
   if (prevOwner) recordPairCapture(newOwner, prevOwner);
-  const market = state.markets && state.markets[portId];
+  const market = state.markets && state.markets[pid];
   if (market) {
     for (const gId in market) {
       if (market[gId]) market[gId].stock = Math.floor((Number(market[gId].stock) || 0) * 0.5);
     }
   }
-  if (state.portBans && state.portBans[portId]) delete state.portBans[portId];
-  invalidatePortOwnerCaches(portId);
+  if (state.portBans && state.portBans[pid]) delete state.portBans[pid];
+  invalidatePortOwnerCaches(pid);
 
   if (cause === "player") {
     recordWorldNews(newOwner, prevOwner || newOwner, "war", "war", "EV_PLAYER_CAPTURE", false, {
-      portId,
+      portId: pid,
       captain: (state.captain && state.captain.name) ? state.captain.name : "",
       captainNation: state.nation
     });
   } else {
-    recordWorldNews(newOwner, prevOwner || newOwner, "war", "war", "EV_SIEGE_FALL", false, { portId });
+    recordWorldNews(newOwner, prevOwner || newOwner, "war", "war", "EV_SIEGE_FALL", false, { portId: pid });
   }
 
   // Relocate player's home/promotion port if captured from player's nation
@@ -8841,16 +8867,16 @@ function transferPortOwner(portId, newOwner, oldOwner, cause = "siege") {
     const ownFac = getPlayerFactionId();
     if (ownFac && prevOwner === ownFac) {
       const nat = getNation(state.nation);
-      const wasHome = portId === state.homePortId;
-      const wasPromo = (nat && Array.isArray(nat.homes) && nat.homes.includes(portId)) ||
-        (Array.isArray(state.extraPromoPorts) && state.extraPromoPorts.includes(portId));
+      const wasHome = pid === state.homePortId;
+      const wasPromo = (nat && Array.isArray(nat.homes) && nat.homes.includes(pid)) ||
+        (Array.isArray(state.extraPromoPorts) && state.extraPromoPorts.includes(pid));
       if (wasHome || wasPromo) {
-        const nearest = findNearestOwnedPort(port, ownFac, portId);
+        const nearest = findNearestOwnedPort(port, ownFac, pid);
         if (nearest) {
           if (wasHome) state.homePortId = nearest.id;
           if (!Array.isArray(state.extraPromoPorts)) state.extraPromoPorts = [];
           if (!state.extraPromoPorts.includes(nearest.id)) state.extraPromoPorts.push(nearest.id);
-          if (state.shipOffer && state.shipOffer.portId === portId) {
+          if (state.shipOffer && state.shipOffer.portId === pid) {
             state.shipOffer.portId = nearest.id;
           }
           state.hudNoticeKey = "";
@@ -8870,11 +8896,13 @@ function resolveSiege(siege, won, liftedByPeace) {
   if (typeof removeBlockadeShipsForSiege === "function") {
     removeBlockadeShipsForSiege(siege.portId);
   }
-  if (liftedByPeace || !won) {
+  let fell = Boolean(!liftedByPeace && won);
+  if (fell) {
+    fell = transferPortOwner(siege.portId, siege.attacker, siege.defender, "siege");
+  }
+  if (!fell) {
     clearPriceCache();
     recordWorldNews(siege.attacker, siege.defender, "hostile", "peace", "EV_SIEGE_LIFT", false, { portId: siege.portId });
-  } else {
-    transferPortOwner(siege.portId, siege.attacker, siege.defender, "siege");
   }
 
   // Player help reward (on natural siege end, not peace truce)
@@ -8883,10 +8911,10 @@ function resolveSiege(siege, won, liftedByPeace) {
     const helpDef = Number(siege.help.defender) || 0;
     if (helpAtt !== helpDef) {
       const playerSide = helpAtt > helpDef ? "attacker" : "defender";
-      const winnerSide = won ? "attacker" : "defender";
+      const winnerSide = fell ? "attacker" : "defender";
       if (playerSide === winnerSide) {
-        const winnerFac = won ? siege.attacker : siege.defender;
-        const loserFac = won ? siege.defender : siege.attacker;
+        const winnerFac = fell ? siege.attacker : siege.defender;
+        const loserFac = fell ? siege.defender : siege.attacker;
         const reward = Number(CONFIG.SIEGE_REWARD) || 800;
         state.gold = (Number(state.gold) || 0) + reward;
         adjustRelation(winnerFac, 15);
@@ -8935,7 +8963,8 @@ function updateSiegesDaily() {
   for (let i = 0; i < snapshot.length; i++) {
     const s = snapshot[i];
     if (!s) continue;
-    if (!isAtWar(s.attacker, s.defender)) {
+    const sp = resolvePortById(s.portId);
+    if (!sp || isPortSiegeLocked(sp) || !isAtWar(s.attacker, s.defender)) {
       resolveSiege(s, false, true);
       continue;
     }
@@ -16611,12 +16640,19 @@ function t(key) {
 
 const PORT_ID_ALIASES = {
   rodo: "rodi",
-  napoli_di_romania: "napoli"
+  napoli_di_romania: "napoli",
+  dubrovnik: "ragusa",
+  alger: "algeri",
+  algiers: "algeri"
 };
 
 function resolvePortById(portId) {
   if (!portId) return null;
-  if (typeof portId === "object" && portId.id) return portId;
+  if (typeof portId === "object" && portId.id) {
+    const alias = PORT_ID_ALIASES[portId.id] || PORT_ID_ALIASES[String(portId.id).toLowerCase()];
+    if (!alias) return portId;
+    return resolvePortById(alias) || portId;
+  }
   const raw = String(portId).trim();
   const norm = PORT_ID_ALIASES[raw] || raw;
   let found = PORTS.find((p) => p.id === norm || p.mdId === norm);

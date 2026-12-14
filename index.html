@@ -22102,8 +22102,9 @@ function getPortInstrumentCulture(port) {
 }
 
 function getPortInstrumentsList(port) {
-  const cult = getPortInstrumentCulture(port);
   const order = CONFIG.NAV_INSTRUMENT_ORDER || ["astrolabe", "crossstaff", "backstaff"];
+  if (state.debugAllInstruments && window.location.hash === "#debug") return order.slice();
+  const cult = getPortInstrumentCulture(port);
   const map = CONFIG.NAV_INSTRUMENTS || {};
   const list = [];
   for (let i = 0; i < order.length; i++) {
@@ -24508,6 +24509,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.estPos = { x: startX, y: startY };
   state.estErr = { x: 0, y: 0 };
   state.navInstrument = "astrolabe";
+  state.debugAllInstruments = false;
   state.lastSunSightDay = 0;
   state.lastSunSightLog = null;
   state.sunSight = null;
@@ -27319,6 +27321,21 @@ window.addEventListener("keydown", (e) => {
       state.hudNoticeText = `DEBUG DIFFICULTY: ${getDifficultyLabel(next)}`;
       state.hudNoticeUntil = performance.now() + 2400;
       playBeep(520 + ((idx + 1) % order.length) * 80, 0.05);
+    } else if (code === "Comma" && e.shiftKey && !e.repeat && (state.screen === "MAP" || state.screen === "CHART" || state.screen === "PORT" || state.screen === "INSTRUMENTS")) {
+      const order = CONFIG.NAV_INSTRUMENT_ORDER || ["astrolabe", "crossstaff", "backstaff"];
+      const idx = Math.max(0, order.indexOf(state.navInstrument || "astrolabe"));
+      const nextInst = order[(idx + 1) % order.length];
+      state.navInstrument = nextInst;
+      state.debugAllInstruments = true;
+      state.debugTimeOverride = null;
+      state.dayClock = 0.38;
+      state.lastSunSightDay = 0;
+      if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+      state.hudNoticeKey = "";
+      state.hudNoticeArgs = null;
+      state.hudNoticeText = `DEBUG NOON + INST: ${getNavInstrumentName(nextInst)} (±${getNavInstrumentSpec(nextInst).errKm} km)`;
+      state.hudNoticeUntil = performance.now() + 2800;
+      playBeep(660 + ((idx + 1) % order.length) * 80, 0.05);
     } else if (code === "KeyK" && e.shiftKey && state.screen === "MAP" && !e.repeat) {
       let best = (state.nearPort && canAssaultPort(state.nearPort)) ? state.nearPort : null;
       if (!best) {
@@ -44447,6 +44464,7 @@ function getHudStateKey() {
   const knots = Math.round(state.ship.speed * 0.25);
   const todPhase = getTimeOfDayInfo().phase;
   const navUncertain = isNavPositionUncertain() ? 1 : 0;
+  const noonSightReady = canTakeNoonSight() ? 1 : 0;
   let warnKind = 0;
   if (state.ship.moraleWarningTimer > 0) warnKind = 1;
   else if (state.ship.starveWarningTimer > 0) warnKind = 2;
@@ -44458,7 +44476,7 @@ function getHudStateKey() {
     s, hs, state.lang, state.day, todPhase, state.gold, getCargoUsed(), getCargoCapacity(),
     state.crew, getPlayerMaxCrew(), state.ship.hull, state.ship.maxHull, state.food, state.debt,
     state.ship.type, (getFlagship() && getFlagship().culture) || "", getActiveFleet().length, state.ship.sailLevel, state.ship.pointOfSailKey, knots, state.morale,
-    state.nation, state.rank, warnKind, navUncertain, state.nearPort ? state.nearPort.id : "", showHint
+    state.nation, state.rank, warnKind, navUncertain, noonSightReady, state.nearPort ? state.nearPort.id : "", showHint
   ].join("|");
 }
 
@@ -44841,6 +44859,7 @@ function drawHUDUncached() {
   }
 
   drawHudDigPrompt();
+  drawNoonSightPrompt();
 }
 
 // Thin burnished gold-leaf frame with 1-px dark ink rim around a period flag
@@ -72861,9 +72880,6 @@ function drawMapAndHud() {
   ctx.restore();
 
   drawHUD();
-  if (state.screen === "MAP" && !isModalScreen()) {
-    drawNoonSightPrompt();
-  }
 }
 
 function render() {

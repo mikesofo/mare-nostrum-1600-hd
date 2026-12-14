@@ -20998,6 +20998,11 @@ function openPortScreen(port) {
   queuePortPortraits(port);
   markPortKnown(port);
   state.screen = "PORT";
+  state.estPos = { x: state.ship.x, y: state.ship.y };
+  state.estErr = { x: 0, y: 0 };
+  state._navLostWarned = false;
+  state._navFixLogged = false;
+  state._navSightTimer = 0;
   state.portBtnIndex = 0;
   state.marketFence = false;
   setPortNotice("");
@@ -42509,7 +42514,39 @@ function updateNavDeadReckoning(dt, riverHere) {
   }
   const sight = state._navLastSight;
   if (sight) {
-    // Part 3 will shrink error to 0 and log land fixes here.
+    const ox = state.estPos.x - state.ship.x;
+    const oy = state.estPos.y - state.ship.y;
+    const hadErr = state.estErr.x > 0 || state.estErr.y > 0 || Math.hypot(ox, oy) > 0.5;
+    if (hadErr) {
+      const minLogErr = Number(CONFIG.NAV_FIX_LOG_MIN_ERR) || 12;
+      if (!state._navFixLogged && (state.estErr.x > minLogErr || Math.hypot(ox, oy) > minLogErr)) {
+        state._navFixLogged = true;
+        state._navLostWarned = false;
+        if (sight.kind === "landmark" && sight.landmark) {
+          state.lastNavLog = { day: state.day, key: "NAV_SIGHT_CAPE", landmarkId: sight.landmark.id };
+          setNavHudNotice("NAV_SIGHT_CAPE", { landmarkId: sight.landmark.id }, 3500);
+        } else if (sight.kind === "port" && sight.port) {
+          state.lastNavLog = { day: state.day, key: "NAV_SIGHT_CAPE", portId: sight.port.id };
+          setNavHudNotice("NAV_SIGHT_CAPE", { portId: sight.port.id }, 3500);
+        } else {
+          state.lastNavLog = { day: state.day, key: "NAV_SIGHT_COAST" };
+          setNavHudNotice("NAV_SIGHT_COAST", null, 3500);
+        }
+      }
+      const snapSec = Math.max(0.5, Number(CONFIG.NAV_FIX_SNAP_SEC) || 2.0);
+      const decay = Math.exp(-dt * (4.5 / snapSec));
+      state.estErr.x *= decay;
+      state.estErr.y *= decay;
+      state.estPos.x = state.ship.x + ox * decay;
+      state.estPos.y = state.ship.y + oy * decay;
+      if (state.estErr.x <= 3 && state.estErr.y <= 1.5 && Math.hypot(state.estPos.x - state.ship.x, state.estPos.y - state.ship.y) <= 3) {
+        state.estErr.x = 0;
+        state.estErr.y = 0;
+        state.estPos.x = state.ship.x;
+        state.estPos.y = state.ship.y;
+        state._navLostWarned = false;
+      }
+    }
     return;
   }
 
@@ -43585,12 +43622,19 @@ let hudCacheCtx = null;
 let hudCacheKey = "";
 let hudCachedTextCmds = [];
 
+function isNavPositionUncertain() {
+  if (getDifficulty() === "EASY" || !state.estErr) return false;
+  const thr = Number(CONFIG.NAV_HUD_ERR) || 100;
+  return Math.hypot(Number(state.estErr.x) || 0, Number(state.estErr.y) || 0) > thr;
+}
+
 function getHudStateKey() {
   const s = gfxScale();
   const hs = getHudScale();
   const showHint = (state.playTime < 60 || state.showControlsHint) ? 1 : 0;
   const knots = Math.round(state.ship.speed * 0.25);
   const todPhase = getTimeOfDayInfo().phase;
+  const navUncertain = isNavPositionUncertain() ? 1 : 0;
   let warnKind = 0;
   if (state.ship.moraleWarningTimer > 0) warnKind = 1;
   else if (state.ship.starveWarningTimer > 0) warnKind = 2;
@@ -43602,7 +43646,7 @@ function getHudStateKey() {
     s, hs, state.lang, state.day, todPhase, state.gold, getCargoUsed(), getCargoCapacity(),
     state.crew, getPlayerMaxCrew(), state.ship.hull, state.ship.maxHull, state.food, state.debt,
     state.ship.type, (getFlagship() && getFlagship().culture) || "", getActiveFleet().length, state.ship.sailLevel, state.ship.pointOfSailKey, knots, state.morale,
-    state.nation, state.rank, warnKind, state.nearPort ? state.nearPort.id : "", showHint
+    state.nation, state.rank, warnKind, navUncertain, state.nearPort ? state.nearPort.id : "", showHint
   ].join("|");
 }
 
@@ -43814,6 +43858,45 @@ function drawHUDUncached() {
   const rty = rankY + (rankH - fRank) * 0.5 - 0.35;
   drawText(ctx, rankLbl, rtx, rty, CPC.INK_BROWN, null, fRank);
   drawText(ctx, rankTitle, rtx + measureTextWidth(ctx, rankLbl, fRank), rty, CPC.FADED_RED, null, fRank, true);
+
+  // 3b. Small compass-rose navigation status badge when uncertainty exceeds CONFIG.NAV_HUD_ERR
+  if (isNavPositionUncertain()) {
+    const navStr = t("NAV_POS_UNCERTAIN");
+    const roseSprHud = g9bGetMiniCompassSprite(fine, false);
+    const roseDim = Math.max(4.5, Math.min(rankH - 2.4, 6.2 * hs + 1.2));
+    let fNav = fSub;
+    const navPadX = Math.max(2.4, 4.2 * hs);
+    const navGap = 1.6;
+    let rawNavW = navPadX * 2 + roseDim + navGap + measureTextWidth(ctx, navStr, fNav, true);
+    const sameRowX = 3 + rankW + 2.5;
+    const availSameRow = (3 + maxHudW) - sameRowX;
+    let navX = sameRowX;
+    let navY = rankY;
+    let navH = rankH;
+    if (rawNavW > availSameRow) {
+      fNav = Math.max(3.5, fNav * (Math.max(20, availSameRow - navPadX * 2 - roseDim - navGap) / Math.max(20, measureTextWidth(ctx, navStr, fNav, true))));
+      rawNavW = navPadX * 2 + roseDim + navGap + measureTextWidth(ctx, navStr, fNav, true);
+    }
+    const navW = Math.min(availSameRow >= 42 ? availSameRow : maxHudW, Math.ceil(rawNavW));
+    if (availSameRow < 42) {
+      navX = 3;
+      navY = rankY + rankH + Math.max(1.5, 2.5 * hs);
+      navH = Math.max(Math.ceil(fNav + padY * 2), Math.ceil(roseDim + 2.0));
+    }
+    drawRoundedPanel(navX, navY, navW, navH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, hs);
+    const prevSmHud = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      roseSprHud,
+      Math.round((navX + navPadX) * vs) / vs,
+      Math.round((navY + (navH - roseDim) * 0.5) * vs) / vs,
+      roseDim, roseDim
+    );
+    ctx.imageSmoothingEnabled = prevSmHud;
+    const navTextX = navX + navPadX + roseDim + navGap;
+    const navTextY = navY + (navH - fNav) * 0.5 - 0.35;
+    drawText(ctx, fitTextEllipsis(ctx, navStr, Math.max(12, navW - navPadX * 2 - roseDim - navGap), fNav, true), navTextX, navTextY, CPC.FADED_RED, null, fNav, true);
+  }
 
   // 4. Warnings (low gold morale drop, starvation, coastal shoals, or free chart mode)
   const warnY = rankY + rankH + Math.max(1.5, 2.5 * hs);

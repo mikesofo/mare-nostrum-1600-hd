@@ -1518,6 +1518,7 @@ const CONFIG = {
   MUSIC_REVERB_IR_SEC: 1.6,   // generated stereo impulse response duration (seconds)
   MUSIC_REVERB_DAMP: 0.42,    // light high-frequency damping factor over the IR tail
   MUSIC_XFADE_S: 1.5,         // cross-fade duration between tracks (seconds)
+  MUSIC_BATTLE_NEAR: 92,      // battle distance (px) below which intensity rises from 1 to 2
   MUSIC_LOOKAHEAD_S: 0.15,    // lookahead window scheduled onto Web Audio clock
   MUSIC_TICK_MS: 25,          // scheduler timer interval (ms; never in rAF)
   MUSIC_INSTRUMENTS: {
@@ -7944,9 +7945,12 @@ function parseTrackMeter(meter) {
 const musicState = {
   enabled: true,
   currentTrackId: null,
+  currentVariant: null,
   desiredTrackId: null,
+  desiredVariant: null,
   debugOverrideTrack: null,
   lastAutoScreen: null,
+  lastRegionChangeMs: 0,
   activeTracks: [],
   timerId: null,
   paused: false,
@@ -8135,11 +8139,12 @@ function getPluckedStringBuffer(ac, instId, spec, midi) {
   return entry;
 }
 
-function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel = 0.7) {
+function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel = 0.7, opts = null) {
   if (!ac || !destGain || pitch === "r" || pitch === "R" || pitch === null || pitch === undefined) return;
   const { id, spec } = resolveMusicInstrument(instId);
   const safeDur = Math.max(0.04, durSec);
   const peak = Math.max(0.0008, Math.min(0.75, spec.gain * vel));
+  const detuneCents = opts && Number.isFinite(opts.detune) ? opts.detune : 0;
 
   // 1) Plucked strings (lute, oud): cached Karplus-Strong AudioBuffer
   if (spec.type === "plucked") {
@@ -8311,6 +8316,9 @@ function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel =
   }
 
   osc1.frequency.setValueAtTime(freq, startTime);
+  if (detuneCents && osc1.detune) {
+    osc1.detune.setValueAtTime(detuneCents, startTime);
+  }
   if (spec.scoopFrom && spec.scoopSec) {
     const sSec = Math.min(safeDur * 0.4, spec.scoopSec);
     osc1.frequency.setValueAtTime(freq * spec.scoopFrom, startTime);
@@ -8371,57 +8379,179 @@ function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel =
   osc1.stop(stopAt + 0.02);
 }
 
-function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain = 0.0001) {
+function isMusicVoiceEnabled(v, layer, variant) {
+  if (v.variant && v.variant !== variant) return false;
+  if (v.excludeVariant && v.excludeVariant === variant) return false;
+  return (v.layer || 1) <= layer;
+}
+
+function getMusicTrackTempo(track, layer, variant) {
+  let tempo = Math.max(30, Number(track && track.tempo) || 90);
+  if (variant && track && track.variantTempoMult && Number.isFinite(track.variantTempoMult[variant])) {
+    tempo *= track.variantTempoMult[variant];
+  }
+  if (layer >= 3 && track && track.layer3TempoMult) {
+    tempo *= Number(track.layer3TempoMult) || 1.1;
+  }
+  return tempo;
+}
+
+function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain = 0.0001, opts = {}) {
   const meterInfo = parseTrackMeter(track.meter);
-  const loopBeats = Math.max(1, (Number(track.loopBars) || 16) * meterInfo.beatsPerBar);
+  const barBeats = meterInfo.beatsPerBar;
+  const loopBeats = Math.max(1, (Number(track.loopBars) || 16) * barBeats);
+  const initialLayer = Number.isFinite(Number(opts.layer)) ? Number(opts.layer) : (Number(track.defaultLayer) || 3);
+  const variant = opts.variant || null;
   const trackGain = ac.createGain();
   trackGain.gain.setValueAtTime(Math.max(0.0001, initialGain), startTime);
   trackGain.connect(masterGain);
-  const voices = (track.voices || []).slice(0, 4).map((v) => ({
-    instrument: v.instrument || "lute",
-    notes: Array.isArray(v.notes) ? v.notes : [],
-    loopStartBeat: 0,
-    nextBeat: 0,
-    noteIdx: 0
-  }));
+  const voices = (track.voices || []).map((v) => {
+    const gainNode = ac.createGain();
+    const active = isMusicVoiceEnabled(v, initialLayer, variant);
+    const initVGain = active ? 1.0 : 0.0001;
+    gainNode.gain.setValueAtTime(initVGain, startTime);
+    gainNode.connect(trackGain);
+    return {
+      instrument: v.instrument || "lute",
+      layer: Number.isFinite(Number(v.layer)) ? Number(v.layer) : 1,
+      variant: v.variant || null,
+      excludeVariant: v.excludeVariant || null,
+      detune: Number.isFinite(Number(v.detune)) ? Number(v.detune) : 0,
+      notes: Array.isArray(v.notes) ? v.notes : [],
+      gainNode,
+      lastGain: initVGain,
+      absBeat: 0,
+      nextBeat: 0,
+      noteIdx: 0
+    };
+  });
+  const bar0BeatDur = 60 / getMusicTrackTempo(track, initialLayer, variant);
   return {
     id: track.id,
     track,
     trackGain,
     startTime,
-    beatDur: 60 / Math.max(30, Number(track.tempo) || 90),
+    beatDur: bar0BeatDur,
+    barBeats,
     loopBeats,
+    variant,
+    activeLayer: initialLayer,
+    targetLayer: initialLayer,
+    lastLayerSwitchAt: startTime,
+    layerSwitchCount: 0,
+    bars: [{ idx: 0, startTime, beatDur: bar0BeatDur, layer: initialLayer }],
     voices,
     fadingOutUntil: 0
   };
 }
 
+function ensureMusicInstBar(ac, inst, barIdx) {
+  const bars = inst.bars;
+  while (bars[bars.length - 1].idx < barIdx) {
+    const prev = bars[bars.length - 1];
+    const nextIdx = prev.idx + 1;
+    const nextStart = prev.startTime + inst.barBeats * prev.beatDur;
+    const canSwitch = nextStart >= ac.currentTime - 0.025;
+    const nextLayer = canSwitch ? inst.targetLayer : prev.layer;
+    const nextBeatDur = 60 / getMusicTrackTempo(inst.track, nextLayer, inst.variant);
+    if (nextLayer !== prev.layer) {
+      inst.activeLayer = nextLayer;
+      inst.beatDur = nextBeatDur;
+      inst.lastLayerSwitchAt = nextStart;
+      inst.layerSwitchCount = (inst.layerSwitchCount || 0) + 1;
+      for (let vi = 0; vi < inst.voices.length; vi++) {
+        const v = inst.voices[vi];
+        const wantOn = isMusicVoiceEnabled(v, nextLayer, inst.variant);
+        const wantGain = wantOn ? 1.0 : 0.0001;
+        if (Math.abs(wantGain - v.lastGain) > 0.01) {
+          try {
+            if (wantOn) {
+              const t0 = Math.max(ac.currentTime, nextStart - 0.006);
+              v.gainNode.gain.setValueAtTime(v.lastGain, t0);
+              v.gainNode.gain.linearRampToValueAtTime(1.0, Math.max(t0 + 0.002, nextStart));
+            } else {
+              v.gainNode.gain.setValueAtTime(v.lastGain, nextStart);
+              v.gainNode.gain.linearRampToValueAtTime(0.0001, nextStart + 0.045);
+            }
+          } catch (e) {}
+          v.lastGain = wantGain;
+        }
+      }
+    }
+    bars.push({ idx: nextIdx, startTime: nextStart, beatDur: nextBeatDur, layer: nextLayer });
+  }
+  for (let i = 0; i < bars.length; i++) {
+    if (bars[i].idx === barIdx) return bars[i];
+  }
+  return bars[bars.length - 1];
+}
+
+function setMusicTrackLayer(inst, layer, immediate = false) {
+  if (!inst) return;
+  const clamped = Math.max(1, Math.min(3, Number(layer) || 1));
+  inst.targetLayer = clamped;
+  if (immediate && inst.activeLayer !== clamped) {
+    inst.activeLayer = clamped;
+    const newBeatDur = 60 / getMusicTrackTempo(inst.track, clamped, inst.variant);
+    inst.beatDur = newBeatDur;
+    const curBar = inst.bars[inst.bars.length - 1];
+    if (curBar) {
+      curBar.layer = clamped;
+      curBar.beatDur = newBeatDur;
+    }
+    const now = (audioCtx && audioCtx.currentTime) || 0;
+    for (let vi = 0; vi < inst.voices.length; vi++) {
+      const v = inst.voices[vi];
+      const wantOn = isMusicVoiceEnabled(v, clamped, inst.variant);
+      const wantGain = wantOn ? 1.0 : 0.0001;
+      try {
+        v.gainNode.gain.cancelScheduledValues(now);
+        v.gainNode.gain.setValueAtTime(v.lastGain, now);
+        v.gainNode.gain.linearRampToValueAtTime(wantGain, now + 0.025);
+      } catch (e) {}
+      v.lastGain = wantGain;
+    }
+  }
+}
+
 function scheduleTrackSlice(ac, inst, horizonTime) {
   const maxNotesPerSlice = 256;
   let scheduled = 0;
+  let minBarIdx = Infinity;
   for (let vi = 0; vi < inst.voices.length; vi++) {
     const v = inst.voices[vi];
     if (!v.notes.length) continue;
     let guard = 0;
     while (guard++ < maxNotesPerSlice) {
-      const noteTime = inst.startTime + (v.loopStartBeat + v.nextBeat) * inst.beatDur;
+      const barIdx = Math.floor((v.absBeat + 1e-6) / inst.barBeats);
+      const bar = ensureMusicInstBar(ac, inst, barIdx);
+      const beatInBar = v.absBeat - barIdx * inst.barBeats;
+      const noteTime = bar.startTime + beatInBar * bar.beatDur;
       if (noteTime > horizonTime) break;
       const item = v.notes[v.noteIdx];
       const pitch = item[0];
       const beats = Math.max(0.0625, Number(item[1]) || 1);
       const vel = item[2] !== undefined ? Number(item[2]) : 0.7;
-      const durSec = beats * inst.beatDur;
-      if (noteTime >= ac.currentTime - 0.05) {
-        scheduleMusicNote(ac, inst.trackGain, v.instrument, pitch, Math.max(ac.currentTime, noteTime), durSec, vel);
+      const durSec = beats * bar.beatDur;
+      if (noteTime >= ac.currentTime - 0.05 && isMusicVoiceEnabled(v, bar.layer, inst.variant)) {
+        const noteOpts = v.detune ? { detune: v.detune } : null;
+        scheduleMusicNote(ac, v.gainNode, v.instrument, pitch, Math.max(ac.currentTime, noteTime), durSec, vel, noteOpts);
         scheduled++;
       }
+      v.absBeat += beats;
       v.nextBeat += beats;
       v.noteIdx++;
       if (v.noteIdx >= v.notes.length || v.nextBeat >= inst.loopBeats - 1e-6) {
-        v.loopStartBeat += inst.loopBeats;
         v.nextBeat = 0;
         v.noteIdx = 0;
       }
+    }
+    const vBar = Math.floor((v.absBeat + 1e-6) / inst.barBeats);
+    if (vBar < minBarIdx) minBarIdx = vBar;
+  }
+  if (Number.isFinite(minBarIdx)) {
+    while (inst.bars.length > 4 && inst.bars[0].idx < minBarIdx - 1) {
+      inst.bars.shift();
     }
   }
   return scheduled;
@@ -8465,19 +8595,27 @@ function stopMusicScheduler() {
 }
 
 function playMusicTrack(trackId, opts = {}) {
+  const reqVariant = opts.variant || null;
+  const reqLayer = opts.layer !== undefined ? Number(opts.layer) : null;
   musicState.desiredTrackId = trackId || null;
+  musicState.desiredVariant = reqVariant;
   if (!trackId) {
     stopMusic(!!opts.immediate);
     return false;
   }
   const track = MUSIC_TRACKS[trackId];
   if (!track) return false;
-  if (musicState.currentTrackId === trackId && musicState.activeTracks.some((t) => !t.fadingOutUntil)) {
+  const existing = musicState.activeTracks.find((t) => !t.fadingOutUntil);
+  if (musicState.currentTrackId === trackId && musicState.currentVariant === reqVariant && existing) {
+    if (reqLayer !== null) {
+      setMusicTrackLayer(existing, reqLayer, !!opts.immediateLayer);
+    }
     return true;
   }
   const ac = ensureAudioCtx();
   if (!ac || ac.state !== "running" || state.muted || !musicState.enabled || state.paused || document.hidden) {
     musicState.currentTrackId = null;
+    musicState.currentVariant = null;
     return false;
   }
   const master = ensureMusicMasterGain(ac);
@@ -8499,19 +8637,24 @@ function playMusicTrack(trackId, opts = {}) {
   }
   const hasExisting = musicState.activeTracks.length > 0 && !opts.immediate;
   const startGain = hasExisting ? 0.0001 : 1.0;
-  const nextInst = createMusicTrackInstance(ac, master, track, now + 0.02, startGain);
+  const nextInst = createMusicTrackInstance(ac, master, track, now + 0.02, startGain, {
+    layer: reqLayer !== null ? reqLayer : (Number(track.defaultLayer) || 3),
+    variant: reqVariant
+  });
   if (hasExisting) {
     nextInst.trackGain.gain.setValueAtTime(0.0001, now + 0.02);
     nextInst.trackGain.gain.linearRampToValueAtTime(1.0, now + 0.02 + xfade);
   }
   musicState.activeTracks.push(nextInst);
   musicState.currentTrackId = trackId;
+  musicState.currentVariant = reqVariant;
   startMusicScheduler();
   return true;
 }
 
 function stopMusic(immediate = false) {
   musicState.currentTrackId = null;
+  musicState.currentVariant = null;
   const ac = audioCtx;
   if (!ac || immediate) {
     for (let i = 0; i < musicState.activeTracks.length; i++) {
@@ -8554,6 +8697,7 @@ function pauseMusic(fromHidden = false) {
     }
     musicState.activeTracks.length = 0;
     musicState.currentTrackId = null;
+    musicState.currentVariant = null;
   }
   musicState.paused = true;
 }
@@ -8571,7 +8715,13 @@ function resumeMusic(fromVisible = false) {
   if (musicState.paused && musicState.pausedAt > 0 && musicState.activeTracks.length > 0 && !fromVisible) {
     const delta = Math.max(0, now - musicState.pausedAt);
     for (let i = 0; i < musicState.activeTracks.length; i++) {
-      musicState.activeTracks[i].startTime += delta;
+      const inst = musicState.activeTracks[i];
+      inst.startTime += delta;
+      if (Array.isArray(inst.bars)) {
+        for (let bi = 0; bi < inst.bars.length; bi++) {
+          inst.bars[bi].startTime += delta;
+        }
+      }
     }
   }
   musicState.paused = false;
@@ -8579,7 +8729,7 @@ function resumeMusic(fromVisible = false) {
   if (musicState.activeTracks.length > 0) {
     startMusicScheduler();
   } else if (musicState.desiredTrackId && MUSIC_TRACKS[musicState.desiredTrackId]) {
-    playMusicTrack(musicState.desiredTrackId, { immediate: true });
+    playMusicTrack(musicState.desiredTrackId, { immediate: true, variant: musicState.desiredVariant });
   }
 }
 
@@ -8609,7 +8759,7 @@ function unlockAudioOnGesture() {
         } catch (e) {}
       }
       if (musicState.desiredTrackId && !musicState.currentTrackId) {
-        playMusicTrack(musicState.desiredTrackId, { immediate: true });
+        playMusicTrack(musicState.desiredTrackId, { immediate: true, variant: musicState.desiredVariant });
       }
     }
   };
@@ -8644,7 +8794,10 @@ async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 4
     master.gain.setValueAtTime(vol, 0);
     master.connect(off.destination);
   }
-  const inst = createMusicTrackInstance(off, master, track, 0.05, 1.0);
+  const inst = createMusicTrackInstance(off, master, track, 0.05, 1.0, {
+    layer: opts.layer !== undefined ? Number(opts.layer) : (Number(track.defaultLayer) || 3),
+    variant: opts.variant || null
+  });
   const endTime = Math.max(0.1, durationSec - 0.15);
   for (let t = 0.05; t < endTime; t += 0.5) {
     scheduleTrackSlice(off, inst, Math.min(endTime, t + 0.55));
@@ -8661,8 +8814,18 @@ function repeatMusicPattern(pattern, times) {
 }
 
 // Note: grounds below are historical 16th-century chord schemes (romanesca, passamezzo antico,
-// passamezzo moderno); all melodies and percussion parts are original compositions in period style.
-const MUSIC_TRACK_ORDER = ["title", "venetian", "battle"];
+// passamezzo moderno); all melodies, fanfares, mehter themes and percussion parts are original
+// compositions in period style, NOT transcriptions.
+const MUSIC_TRACK_ORDER = [
+  "title",
+  "venetian",
+  "battle_european:1",
+  "battle_european:2",
+  "battle_european:3",
+  "battle_mehter:1",
+  "battle_mehter:2",
+  "battle_mehter:3"
+];
 
 MUSIC_TRACKS.title = {
   id: "title",
@@ -8672,6 +8835,7 @@ MUSIC_TRACKS.title = {
   voices: [
     {
       instrument: "lute",
+      layer: 1,
       // Romanesca ground in G minor: III-VII-i-V-III-VII-i-V-i (Bb F Gm D Bb F Gm D Gm)
       notes: expandGround(
         [["Bb", 8], ["F", 8], ["Gm", 8], ["D", 8], ["Bb", 8], ["F", 8], ["Gm", 4], ["D", 4], ["Gm", 8]],
@@ -8681,6 +8845,7 @@ MUSIC_TRACKS.title = {
     },
     {
       instrument: "recorder",
+      layer: 1,
       notes: [
         ["D5", 1.5, 0.78], ["C5", 0.5, 0.68], ["Bb4", 1, 0.72], ["F4", 1, 0.66],
         ["G4", 1, 0.70], ["A4", 1, 0.72], ["Bb4", 2, 0.76],
@@ -8711,6 +8876,7 @@ MUSIC_TRACKS.venetian = {
   voices: [
     {
       instrument: "lute",
+      layer: 1,
       // Passamezzo antico ground in D minor: i-VII-i-V-III-VII-i-V-i (Dm C Dm A F C Dm A Dm)
       notes: expandGround(
         [["Dm", 12], ["C", 12], ["Dm", 12], ["A", 12], ["F", 12], ["C", 12], ["Dm", 6], ["A", 6], ["Dm", 12]],
@@ -8720,6 +8886,7 @@ MUSIC_TRACKS.venetian = {
     },
     {
       instrument: "recorder",
+      layer: 1,
       notes: [
         ["D5", 2, 0.80], ["E5", 1, 0.72], ["F5", 2, 0.82], ["D5", 1, 0.74],
         ["A4", 2, 0.76], ["D5", 1, 0.74], ["F5", 2, 0.80], ["E5", 1, 0.72],
@@ -8741,54 +8908,163 @@ MUSIC_TRACKS.venetian = {
     },
     {
       instrument: "tabor",
+      layer: 1,
       notes: repeatMusicPattern([["D3", 2, 0.70], ["D3", 1, 0.48], ["D3", 1.5, 0.66], ["D3", 0.5, 0.46], ["D3", 1, 0.56]], 16)
     }
   ]
 };
 
-MUSIC_TRACKS.battle = {
-  id: "battle",
+// Original European naval battle piece in period style (NOT a transcription),
+// built over the 16th-c. passamezzo moderno ground in D with natural-trumpet harmonic series.
+MUSIC_TRACKS.battle_european = {
+  id: "battle_european",
   tempo: 132,
   meter: "4/4",
   loopBars: 16,
+  defaultLayer: 2,
+  layer3TempoMult: 1.10,
   voices: [
     {
       instrument: "lute",
-      // Passamezzo moderno ground in D: I-IV-I-V-I-IV-I-V-I (D G D A D G D A D)
+      layer: 1,
+      // Passamezzo moderno ground in D: I-IV-I-V-I-IV-I-V-I (low register ostinato)
       notes: expandGround(
         [["D", 8], ["G", 8], ["D", 8], ["A", 8], ["D", 8], ["G", 8], ["D", 4], ["A", 4], ["D", 8]],
-        [[0, 0.5, 0.80], [0, 0.5, 0.62], [2, 0.5, 0.74], [3, 0.5, 0.78], [2, 0.5, 0.70], [0, 0.5, 0.66], [1, 0.5, 0.72], [2, 0.5, 0.70]],
+        [[0, 1, 0.76], [2, 0.5, 0.62], [0, 0.5, 0.66], [2, 1, 0.70], [3, 1, 0.74]],
         { octave: 3 }
       )
     },
     {
-      instrument: "shawm",
+      instrument: "kettledrums",
+      layer: 1,
+      // Tuned to tonic (D3) and fifth (A2)
+      notes: repeatMusicPattern([["D3", 1, 0.86], ["r", 0.5, 0], ["A2", 0.5, 0.72], ["D3", 1, 0.82], ["A2", 1, 0.76]], 16)
+    },
+    {
+      instrument: "trumpet",
+      layer: 2,
+      // Natural trumpet in D: harmonic series only (D4 A4 D5 F#5 A5 D6), fanfare calls
       notes: [
-        ["D5", 1, 0.82], ["F#5", 0.5, 0.76], ["G5", 0.5, 0.78], ["A5", 1, 0.84], ["F#5", 1, 0.78],
-        ["D5", 0.5, 0.76], ["E5", 0.5, 0.74], ["F#5", 1, 0.80], ["D5", 2, 0.82],
-        ["G5", 1, 0.84], ["B5", 0.5, 0.78], ["A5", 0.5, 0.76], ["G5", 1, 0.82], ["D5", 1, 0.76],
-        ["E5", 0.5, 0.74], ["F#5", 0.5, 0.76], ["G5", 1, 0.80], ["B4", 2, 0.76],
-        ["A4", 0.5, 0.74], ["D5", 0.5, 0.78], ["F#5", 1, 0.82], ["A5", 1, 0.84], ["G5", 0.5, 0.76], ["F#5", 0.5, 0.74],
-        ["E5", 1, 0.78], ["D5", 1, 0.76], ["F#5", 2, 0.82],
-        ["E5", 1, 0.80], ["A5", 0.5, 0.82], ["G5", 0.5, 0.76], ["E5", 1, 0.78], ["C#5", 1, 0.74],
-        ["A4", 1, 0.76], ["C#5", 1, 0.78], ["E5", 1.5, 0.82], ["r", 0.5, 0],
-        ["A5", 1, 0.85], ["G5", 0.5, 0.78], ["F#5", 0.5, 0.76], ["E5", 1, 0.80], ["D5", 1, 0.76],
-        ["F#5", 0.5, 0.78], ["G5", 0.5, 0.78], ["A5", 1, 0.84], ["D5", 2, 0.80],
-        ["B5", 1, 0.86], ["A5", 0.5, 0.80], ["G5", 0.5, 0.78], ["F#5", 1, 0.80], ["G5", 1, 0.82],
-        ["E5", 1, 0.78], ["D5", 1, 0.76], ["B4", 2, 0.76],
-        ["D5", 0.5, 0.78], ["E5", 0.5, 0.76], ["F#5", 0.5, 0.80], ["G5", 0.5, 0.80], ["A5", 1, 0.85], ["F#5", 1, 0.78],
-        ["G5", 0.5, 0.80], ["F#5", 0.5, 0.76], ["E5", 1, 0.80], ["C#5", 1, 0.76], ["A4", 1, 0.74],
-        ["D5", 1, 0.82], ["F#5", 1, 0.82], ["A5", 1, 0.85], ["F#5", 1, 0.80],
+        ["D5", 1, 0.84], ["A4", 0.5, 0.76], ["D5", 0.5, 0.80], ["F#5", 1, 0.84], ["A5", 1, 0.86],
+        ["D6", 1.5, 0.86], ["A5", 0.5, 0.78], ["F#5", 1, 0.80], ["r", 1, 0],
+        ["r", 4, 0],
+        ["D5", 1, 0.82], ["D5", 0.5, 0.76], ["A4", 0.5, 0.74], ["D5", 2, 0.84],
+        ["A4", 0.5, 0.78], ["D5", 0.5, 0.82], ["F#5", 1, 0.84], ["A5", 1, 0.86], ["F#5", 1, 0.80],
+        ["D5", 1.5, 0.82], ["r", 2.5, 0],
+        ["r", 4, 0],
+        ["A4", 1, 0.82], ["A5", 1, 0.86], ["A4", 1, 0.78], ["r", 1, 0],
+        ["D5", 0.5, 0.84], ["D5", 0.5, 0.78], ["A5", 1, 0.86], ["F#5", 1, 0.82], ["D5", 1, 0.80],
+        ["D6", 1, 0.88], ["A5", 1, 0.82], ["r", 2, 0],
+        ["r", 4, 0],
+        ["D5", 1, 0.82], ["A5", 0.5, 0.80], ["D6", 0.5, 0.84], ["A5", 2, 0.82],
+        ["F#5", 1, 0.84], ["A5", 1, 0.86], ["D6", 1, 0.88], ["A5", 1, 0.82],
+        ["A5", 1, 0.84], ["A4", 1, 0.78], ["r", 2, 0],
+        ["D5", 0.5, 0.84], ["F#5", 0.5, 0.84], ["A5", 1, 0.86], ["D6", 1, 0.88], ["A5", 1, 0.82],
+        ["D5", 3, 0.86], ["r", 1, 0]
+      ]
+    },
+    {
+      instrument: "shawm",
+      layer: 2,
+      // Call-and-answer partner to trumpet
+      notes: [
+        ["r", 4, 0],
+        ["r", 3, 0], ["D5", 0.5, 0.76], ["E5", 0.5, 0.78],
+        ["G5", 1, 0.82], ["B5", 0.5, 0.78], ["A5", 0.5, 0.76], ["G5", 1, 0.80], ["E5", 1, 0.76],
+        ["D5", 1, 0.78], ["r", 3, 0],
+        ["r", 4, 0],
+        ["r", 1.5, 0], ["F#5", 0.5, 0.78], ["G5", 1, 0.82], ["A5", 1, 0.84],
+        ["E5", 1, 0.80], ["A5", 0.5, 0.82], ["G5", 0.5, 0.78], ["E5", 1, 0.78], ["C#5", 1, 0.74],
+        ["r", 3, 0], ["A4", 1, 0.76],
+        ["r", 4, 0],
+        ["r", 2, 0], ["F#5", 0.5, 0.78], ["G5", 0.5, 0.80], ["A5", 1, 0.84],
+        ["B5", 1, 0.84], ["A5", 0.5, 0.80], ["G5", 0.5, 0.78], ["F#5", 1, 0.80], ["G5", 1, 0.82],
+        ["E5", 1, 0.78], ["r", 3, 0],
+        ["r", 4, 0],
+        ["r", 2, 0], ["E5", 0.5, 0.78], ["F#5", 0.5, 0.80], ["G5", 1, 0.82],
+        ["F#5", 1, 0.82], ["G5", 0.5, 0.80], ["E5", 0.5, 0.78], ["F#5", 1, 0.82], ["E5", 1, 0.78],
         ["D5", 3, 0.84], ["r", 1, 0]
       ]
     },
     {
-      instrument: "davul",
-      notes: repeatMusicPattern([["C2", 1, 0.90], ["r", 0.5, 0], ["C2", 0.5, 0.70], ["C2", 1, 0.86], ["r", 0.5, 0], ["C2", 0.5, 0.72]], 16)
+      instrument: "tabor",
+      layer: 3,
+      notes: repeatMusicPattern([
+        ["D3", 0.5, 0.82], ["D3", 0.25, 0.60], ["D3", 0.25, 0.64], ["D3", 0.5, 0.76], ["D3", 0.5, 0.62],
+        ["D3", 0.5, 0.84], ["D3", 0.25, 0.62], ["D3", 0.25, 0.66], ["D3", 0.5, 0.78], ["D3", 0.5, 0.68]
+      ], 16)
     },
     {
-      instrument: "tabor",
-      notes: repeatMusicPattern([["D3", 0.5, 0.70], ["D3", 0.5, 0.50], ["D3", 0.5, 0.80], ["D3", 0.5, 0.54], ["D3", 0.5, 0.72], ["D3", 0.5, 0.52], ["D3", 0.5, 0.82], ["D3", 0.5, 0.60]], 16)
+      instrument: "cymbal",
+      layer: 3,
+      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 8)
+    }
+  ]
+};
+
+// Original Ottoman mehter naval battle march in period style (NOT a transcription),
+// in makam Hicaz on D (D Eb F# G A Bb C D), two zurnas in unison, davul, nakkare and zil.
+const MEHTER_ZURNA_NOTES = [
+  ["D4", 1, 0.80], ["F#4", 0.5, 0.76], ["G4", 0.5, 0.78], ["A4", 1, 0.84], ["G4", 1, 0.78],
+  ["F#4", 1, 0.80], ["Eb4", 0.5, 0.74], ["F#4", 0.5, 0.76], ["D4", 2, 0.82],
+  ["D4", 0.5, 0.78], ["Eb4", 0.5, 0.74], ["F#4", 1, 0.80], ["G4", 1, 0.82], ["A4", 1, 0.84],
+  ["Bb4", 1, 0.82], ["A4", 1, 0.78], ["G4", 1, 0.76], ["r", 1, 0],
+  ["A4", 1, 0.84], ["G4", 0.5, 0.78], ["F#4", 0.5, 0.76], ["G4", 1, 0.80], ["F#4", 1, 0.78],
+  ["Eb4", 1, 0.78], ["D4", 1, 0.76], ["F#4", 1, 0.80], ["D4", 1, 0.78],
+  ["G4", 1, 0.82], ["F#4", 0.5, 0.76], ["Eb4", 0.5, 0.74], ["D4", 1, 0.78], ["Eb4", 1, 0.76],
+  ["F#4", 1, 0.80], ["Eb4", 1, 0.76], ["D4", 1.5, 0.82], ["r", 0.5, 0],
+  ["A4", 1, 0.84], ["Bb4", 0.5, 0.80], ["C5", 0.5, 0.82], ["A4", 1, 0.84], ["G4", 1, 0.78],
+  ["F#4", 1, 0.80], ["G4", 0.5, 0.78], ["A4", 0.5, 0.80], ["Bb4", 1, 0.82], ["A4", 1, 0.80],
+  ["G4", 1, 0.82], ["F#4", 1, 0.78], ["Eb4", 1, 0.76], ["F#4", 1, 0.80],
+  ["G4", 1, 0.80], ["A4", 1, 0.82], ["F#4", 1.5, 0.80], ["r", 0.5, 0],
+  ["A4", 0.5, 0.82], ["G4", 0.5, 0.78], ["F#4", 1, 0.80], ["G4", 1, 0.82], ["Eb4", 1, 0.76],
+  ["F#4", 1, 0.80], ["Eb4", 0.5, 0.74], ["D4", 0.5, 0.76], ["Eb4", 1, 0.78], ["F#4", 1, 0.80],
+  ["G4", 1, 0.82], ["F#4", 0.5, 0.78], ["Eb4", 0.5, 0.74], ["F#4", 1, 0.80], ["Eb4", 1, 0.76],
+  ["D4", 3, 0.84], ["r", 1, 0]
+];
+
+MUSIC_TRACKS.battle_mehter = {
+  id: "battle_mehter",
+  tempo: 112,
+  meter: "4/4",
+  loopBars: 16,
+  defaultLayer: 2,
+  layer3TempoMult: 1.10,
+  voices: [
+    {
+      instrument: "davul",
+      layer: 1,
+      // Heavy march usul: DUM tek DUM tek-tek
+      notes: repeatMusicPattern([["C2", 1, 0.92], ["D3", 1, 0.68], ["C2", 1, 0.88], ["D3", 0.5, 0.70], ["D3", 0.5, 0.54]], 16)
+    },
+    {
+      instrument: "nakkare",
+      layer: 1,
+      notes: repeatMusicPattern([["r", 1, 0], ["D4", 0.5, 0.74], ["A3", 0.5, 0.60], ["r", 1, 0], ["D4", 0.5, 0.76], ["A3", 0.5, 0.62]], 16)
+    },
+    {
+      instrument: "zurna",
+      layer: 1,
+      notes: MEHTER_ZURNA_NOTES
+    },
+    {
+      instrument: "zurna",
+      layer: 2,
+      detune: 7,
+      notes: MEHTER_ZURNA_NOTES
+    },
+    {
+      instrument: "nakkare",
+      layer: 3,
+      notes: repeatMusicPattern([
+        ["D4", 0.25, 0.76], ["A3", 0.25, 0.62], ["D4", 0.25, 0.78], ["A3", 0.25, 0.64], ["D4", 0.5, 0.80], ["A3", 0.5, 0.68],
+        ["D4", 0.25, 0.78], ["A3", 0.25, 0.64], ["D4", 0.25, 0.80], ["A3", 0.25, 0.66], ["D4", 0.5, 0.82], ["A3", 0.5, 0.70]
+      ], 16)
+    },
+    {
+      instrument: "zil",
+      layer: 3,
+      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 8)
     }
   ]
 };
@@ -8813,39 +9089,84 @@ function findNearestMusicPort(wx, wy) {
   return best;
 }
 
-function getDesiredMusicTrackId() {
-  if (typeof state === "undefined" || !state) return "title";
-  if (musicState.debugOverrideTrack && MUSIC_TRACKS[musicState.debugOverrideTrack]) {
-    return musicState.debugOverrideTrack;
+function parseMusicTrackSpec(spec) {
+  if (!spec) return { id: null, layer: null };
+  const parts = String(spec).split(":");
+  return {
+    id: parts[0] || null,
+    layer: parts.length > 1 ? Number(parts[1]) : null
+  };
+}
+
+function getBattleMusicTrackIdForFaction(fac) {
+  return (fac === "ottoman" || fac === "barbary" || fac === "crimea" || fac === "morocco")
+    ? "battle_mehter"
+    : "battle_european";
+}
+
+function getBattleMusicIntensity() {
+  if (typeof state === "undefined" || !state) return 2;
+  if (state.screen === "DUEL" && state.duel && !state.duel.practice) return 3;
+  const b = state.battle;
+  if (state.screen !== "BATTLE" || !b) return 2;
+  const hullFrac = (Number(state.ship && state.ship.hull) || 0) / Math.max(1, Number(state.ship && state.ship.maxHull) || 100);
+  if (b.grappling || b.boardingStarted || hullFrac < 0.35) return 3;
+  let dist = 0;
+  if (b.enemy) {
+    dist = Math.hypot(b.player.x - b.enemy.x, b.player.y - b.enemy.y);
+  } else if (b.fort && typeof getFortTargetPoint === "function") {
+    const ft = getFortTargetPoint(b.fort, b.player.x, b.player.y);
+    dist = Math.hypot(b.player.x - ft.x, b.player.y - ft.y);
+  }
+  const nearDist = Number(CONFIG.MUSIC_BATTLE_NEAR) || 92;
+  return dist > nearDist ? 1 : 2;
+}
+
+function getDesiredMusicSpec() {
+  if (typeof state === "undefined" || !state) return { id: "title", layer: null, variant: null };
+  if (musicState.debugOverrideTrack) {
+    const parsed = parseMusicTrackSpec(musicState.debugOverrideTrack);
+    if (parsed.id && MUSIC_TRACKS[parsed.id]) {
+      return { id: parsed.id, layer: parsed.layer, variant: null, debug: true };
+    }
   }
   const scr = state.screen;
   if (scr === "TITLE" || scr === "NATION" || scr === "DIFFICULTY" || scr === "SPECIALTY") {
-    return "title";
+    return { id: "title", layer: null, variant: null };
   }
-  if (scr === "BATTLE") {
-    return "battle";
+  if (scr === "BATTLE" && state.battle) {
+    const b = state.battle;
+    const fac = (b.enemy && b.enemy.faction) || (b.fort && b.fort.owner) || "spain";
+    return { id: getBattleMusicTrackIdForFaction(fac), layer: getBattleMusicIntensity(), variant: null };
+  }
+  if (scr === "DUEL" && state.duel && !state.duel.practice) {
+    return { id: getBattleMusicTrackIdForFaction(state.duel.enemyFaction || "spain"), layer: 3, variant: null };
   }
   if (scr === "PORT" || scr === "MARKET" || scr === "TAVERN" || scr === "GOVERNOR" ||
       scr === "SHIPYARD" || scr === "FENCE" || scr === "INSTRUMENTS") {
     const port = state.currentPort;
     if (port && (getPortCulture(port) === "venetian" || getPortFaction(port) === "venice")) {
-      return "venetian";
+      return { id: "venetian", layer: null, variant: null };
     }
-    return null;
+    return { id: null, layer: null, variant: null };
   }
   if (scr === "MAP" || scr === "CHART" || scr === "LOG" || scr === "ENCOUNTER" || scr === "MENU") {
     const np = state.nearPort || findNearestMusicPort(state.ship.x, state.ship.y);
     if (np && (getPortCulture(np) === "venetian" || getPortFaction(np) === "venice")) {
-      return "venetian";
+      return { id: "venetian", layer: null, variant: null };
     }
     if (typeof worldToLonLat === "function" && typeof getRegionForLonLat === "function") {
       const ll = worldToLonLat(state.ship.x, state.ship.y);
       const reg = getRegionForLonLat(ll[0], ll[1]);
-      if (reg && reg.id === "italy") return "venetian";
+      if (reg && reg.id === "italy") return { id: "venetian", layer: null, variant: null };
     }
-    return null;
+    return { id: null, layer: null, variant: null };
   }
-  return null;
+  return { id: null, layer: null, variant: null };
+}
+
+function getDesiredMusicTrackId() {
+  return getDesiredMusicSpec().id;
 }
 
 function syncMusicForState(nowMs = 0) {
@@ -8856,12 +9177,21 @@ function syncMusicForState(nowMs = 0) {
     }
     musicState.lastAutoScreen = state.screen;
   }
-  musicState.lastSyncMs = nowMs || performance.now();
-  const desired = getDesiredMusicTrackId();
-  if (desired !== musicState.desiredTrackId ||
-      (desired && musicState.currentTrackId !== desired && audioCtx && audioCtx.state === "running" &&
-       !state.muted && !state.paused && !document.hidden && musicState.enabled)) {
-    playMusicTrack(desired);
+  const tNow = nowMs || performance.now();
+  musicState.lastSyncMs = tNow;
+  const spec = getDesiredMusicSpec();
+  const desired = spec.id;
+  const variant = spec.variant || null;
+  const layer = spec.layer;
+  if (desired !== musicState.desiredTrackId || variant !== musicState.desiredVariant ||
+      (desired && (musicState.currentTrackId !== desired || musicState.currentVariant !== variant) &&
+       audioCtx && audioCtx.state === "running" && !state.muted && !state.paused && !document.hidden && musicState.enabled)) {
+    playMusicTrack(desired, { layer, variant, immediateLayer: !!spec.debug });
+  } else if (desired && layer !== null && musicState.currentTrackId === desired) {
+    const inst = musicState.activeTracks.find((t) => !t.fadingOutUntil);
+    if (inst && inst.targetLayer !== layer) {
+      setMusicTrackLayer(inst, layer, !!spec.debug);
+    }
   }
 }
 
@@ -8870,10 +9200,11 @@ function cycleDebugMusicTrack() {
   const idx = Math.max(-1, MUSIC_TRACK_ORDER.indexOf(cur));
   const next = MUSIC_TRACK_ORDER[(idx + 1) % MUSIC_TRACK_ORDER.length];
   musicState.debugOverrideTrack = next;
-  playMusicTrack(next);
+  const parsed = parseMusicTrackSpec(next);
+  playMusicTrack(parsed.id, { layer: parsed.layer, immediateLayer: true });
   state.hudNoticeKey = "";
   state.hudNoticeArgs = null;
-  state.hudNoticeText = `DEBUG MUSIC: ${next}`;
+  state.hudNoticeText = parsed.layer ? `DEBUG MUSIC: ${parsed.id} (L${parsed.layer})` : `DEBUG MUSIC: ${parsed.id}`;
   state.hudNoticeUntil = performance.now() + 2600;
   return next;
 }

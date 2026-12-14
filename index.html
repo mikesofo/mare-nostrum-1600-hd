@@ -1437,7 +1437,16 @@ const CONFIG = {
   NAV_FIX_SNAP_SEC: 2.0,
   NAV_FIX_LOG_MIN_ERR: 6,
   NAV_HUD_ERR: 32,
-  NAV_HUD_ERR_KM: 10
+  NAV_HUD_ERR_KM: 10,
+
+  // Navigation instruments (Step 10-3)
+  NAV_INSTRUMENTS: {
+    astrolabe:  { id: "astrolabe",  errKm: 40, price: 0,   needsWobble: true,  needsGlare: false, cultures: ["all"] },
+    crossstaff: { id: "crossstaff", errKm: 25, price: 150, needsWobble: true,  needsGlare: true,  cultures: ["iberian", "italian", "dutch"] },
+    backstaff:  { id: "backstaff",  errKm: 12, price: 300, needsWobble: false, needsGlare: false, cultures: ["english", "dutch"] }
+  },
+  NAV_INSTRUMENT_ORDER: ["astrolabe", "crossstaff", "backstaff"],
+  NAV_INSTRUMENT_SELL_RATIO: 0.5
 };
 
 // === SECTION: STRINGS ===
@@ -2404,6 +2413,34 @@ const STRINGS = {
     NAV_LOST_AT_SEA: "Δεν ξέρεις πού βρίσκεσαι.",
     NAV_SIGHT_CAPE: "Αναγνώρισες το ακρωτήριο {name}.",
     NAV_SIGHT_COAST: "Βλέπεις την ακτή.",
+    BTN_INSTRUMENTS: "ΟΡΓΑΝΑ",
+    INST_TITLE: "ΝΑΥΤΙΚΑ ΟΡΓΑΝΑ",
+    INST_OWNED: "ΚΑΤΟΧΗ: {name} (±{km} χλμ.)",
+    INST_ERR_FMT: "Σφάλμα πλάτους: ±{km} χλμ.",
+    INST_PRICE_FMT: "Τιμή: {gold} χρ.",
+    INST_PRICE_FREE: "Βασικό όργανο (δωρεάν)",
+    INST_TRADE_FMT: "Ανταλλαγή: {net} χρ. (πίστωση {refund})",
+    INST_BTN_BUY: "ΑΓΟΡΑ",
+    INST_BTN_OWNED: "ΣΤΗΝ ΚΑΤΟΧΗ",
+    INST_BTN_SELL: "ΠΩΛΗΣΗ (+{gold})",
+    INST_BTN_BACK: "ΠΙΣΩ",
+    INST_NO_GOLD: "Δεν φτάνει ο χρυσός σου.",
+    INST_BOUGHT: "Αγόρασες {name}.",
+    INST_SOLD: "Πούλησες το όργανο για {gold} χρ.",
+    INST_ALREADY: "Το έχεις ήδη στην κατοχή σου.",
+    INST_NONE_EXTRA: "Το λιμάνι διαθέτει μόνο τον βασικό αστρολάβο (άλλα όργανα σε ισπανικά, ιταλικά, ολλανδικά και αγγλικά λιμάνια).",
+    INST_HINT: "W/S ή Βέλη: επιλογή · ENTER: αγορά/πώληση · ESC: πίσω",
+    INST_NAMES: {
+      astrolabe: "Ναυτικός αστρολάβος",
+      crossstaff: "Βακτηρία του Ιακώβ",
+      backstaff: "Τεταρτημόριο Ντέιβις"
+    },
+    INST_DESCS: {
+      astrolabe: "Βαρύς ορειχάλκινος δακτύλιος· ταλαντεύεται στον κυματισμό (±40 χλμ.).",
+      crossstaff: "Ξύλινος κανόνας σκόπευσης· έχει αντηλιά στον χαμηλό ήλιο (±25 χλμ.).",
+      backstaff: "Αγγλικό όργανο του 1594· μετρά τη σκιά με την πλάτη στον ήλιο (±12 χλμ.)."
+    },
+    LOG_INSTRUMENT: "Όργανο: {name} (±{km} χλμ.)",
     LANDMARK_NAMES: {
       lanterna_genoa: "Φανάρι της Γένοβας",
       faro_messina: "Φάρος της Μεσσήνης",
@@ -3389,6 +3426,34 @@ const STRINGS = {
     NAV_LOST_AT_SEA: "You do not know where you are.",
     NAV_SIGHT_CAPE: "You recognise the cape {name}.",
     NAV_SIGHT_COAST: "You sight the coast.",
+    BTN_INSTRUMENTS: "INSTRUMENTS",
+    INST_TITLE: "NAVIGATION INSTRUMENTS",
+    INST_OWNED: "OWNED: {name} (±{km} km)",
+    INST_ERR_FMT: "Latitude error: ±{km} km",
+    INST_PRICE_FMT: "Price: {gold} g",
+    INST_PRICE_FREE: "Starter instrument",
+    INST_TRADE_FMT: "Trade-in: {net} g ({refund} refund)",
+    INST_BTN_BUY: "BUY",
+    INST_BTN_OWNED: "OWNED",
+    INST_BTN_SELL: "SELL BACK (+{gold})",
+    INST_BTN_BACK: "BACK",
+    INST_NO_GOLD: "Not enough gold.",
+    INST_BOUGHT: "Bought {name}.",
+    INST_SOLD: "Sold instrument for {gold} g.",
+    INST_ALREADY: "You already own this instrument.",
+    INST_NONE_EXTRA: "Only the starter astrolabe is stocked here (upgrades sold in Iberian, Italian, Dutch & English ports).",
+    INST_HINT: "W/S or Arrows: select · ENTER: buy/sell · ESC: back",
+    INST_NAMES: {
+      astrolabe: "Mariner's Astrolabe",
+      crossstaff: "Cross-staff (Jacob's Staff)",
+      backstaff: "Backstaff (Davis Quadrant)"
+    },
+    INST_DESCS: {
+      astrolabe: "Heavy brass ring; sways with the ship's roll (±40 km).",
+      crossstaff: "Sliding sight rod; suffers glare near the horizon (±25 km).",
+      backstaff: "1594 shadow quadrant; no glare, reads with back to the sun (±12 km)."
+    },
+    LOG_INSTRUMENT: "Instrument: {name} (±{km} km)",
     LANDMARK_NAMES: {
       lanterna_genoa: "Lanterna di Genova",
       faro_messina: "Faro di Messina",
@@ -7798,6 +7863,7 @@ function saveGame() {
     },
     estPos: state.estPos ? { x: state.estPos.x, y: state.estPos.y } : { x: state.ship.x, y: state.ship.y },
     estErr: state.estErr ? { x: state.estErr.x, y: state.estErr.y } : { x: 0, y: 0 },
+    navInstrument: state.navInstrument || "astrolabe",
     fleet: (state.fleet || []).slice(0, CONFIG.FLEET_ABS_MAX || 8).map((s) => ({
       uid: s.uid,
       type: s.type,
@@ -8170,6 +8236,8 @@ function loadGame() {
     state.estErr.x = 0;
     state.estErr.y = 0;
   }
+  const instMap = CONFIG.NAV_INSTRUMENTS || {};
+  state.navInstrument = (typeof data.navInstrument === "string" && instMap[data.navInstrument]) ? data.navInstrument : "astrolabe";
 
   const wd = data.wind || {};
   if (typeof wd.angle === "number") state.wind.angle = wd.angle;
@@ -11032,10 +11100,16 @@ const state = {
   },
   estPos: { x: 700, y: 520 },
   estErr: { x: 0, y: 0 },
+  navInstrument: "astrolabe",
   _navBias: null,
   _navLostWarned: false,
   _navFixLogged: false,
   _navSightTimer: 0,
+  instrumentsIndex: 0,
+  instrumentsBtnIndex: 0,
+  instrumentsMsgKey: "",
+  instrumentsMsgText: "",
+  instrumentsMsgIsErr: false,
   fleet: [],
   flagshipUid: null,
   nextShipUid: 1,
@@ -21920,6 +21994,150 @@ function activateShipyardButton(btnIdx) {
   }
 }
 
+// Navigation instruments shop helpers (Step 10-3)
+function portHasShipyard(port) {
+  const p = port || state.currentPort || state.nearPort;
+  return Boolean(p && !isHideoutPort(p));
+}
+
+function getNavInstrumentSpec(id) {
+  const map = CONFIG.NAV_INSTRUMENTS || {};
+  return map[id] || map.astrolabe || { id: "astrolabe", errKm: 40, price: 0, needsWobble: true, needsGlare: false };
+}
+
+function getNavInstrumentName(id) {
+  const names = t("INST_NAMES");
+  return (names && names[id]) || id;
+}
+
+function getNavInstrumentDesc(id) {
+  const descs = t("INST_DESCS");
+  return (descs && descs[id]) || "";
+}
+
+function getNavInstrumentSellPrice(id) {
+  const spec = getNavInstrumentSpec(id);
+  const ratio = Number(CONFIG.NAV_INSTRUMENT_SELL_RATIO);
+  const r = Number.isFinite(ratio) ? ratio : 0.5;
+  return Math.max(0, Math.round((Number(spec.price) || 0) * r));
+}
+
+function getPortInstrumentCulture(port) {
+  const p = port || state.currentPort || state.nearPort;
+  if (!p) return "other";
+  const fac = getPortFaction(p);
+  if (fac === "england") return "english";
+  if (fac === "dutch") return "dutch";
+  if (fac === "venice" || fac === "genoa" || fac === "tuscany" || fac === "papal" ||
+      fac === "italian_duchies" || fac === "ragusa" || fac === "savoy") {
+    return "italian";
+  }
+  if (fac === "spain") {
+    const cult = getCultureForFaction(p, fac, false);
+    if (cult === "venetian") return "italian";
+    if (cult === "northern") return "other";
+    return "iberian";
+  }
+  if (fac === "malta") return "iberian";
+  const baseCult = getPortCulture(p);
+  if (baseCult === "iberian") return "iberian";
+  return "other";
+}
+
+function getPortInstrumentsList(port) {
+  const cult = getPortInstrumentCulture(port);
+  const order = CONFIG.NAV_INSTRUMENT_ORDER || ["astrolabe", "crossstaff", "backstaff"];
+  const map = CONFIG.NAV_INSTRUMENTS || {};
+  const list = [];
+  for (let i = 0; i < order.length; i++) {
+    const id = order[i];
+    const spec = map[id];
+    if (!spec) continue;
+    const cults = spec.cultures || [];
+    if (cults.includes("all") || cults.includes(cult)) {
+      list.push(id);
+    }
+  }
+  return list.length ? list : ["astrolabe"];
+}
+
+function setInstrumentsMessage(key, text, isErr = false) {
+  state.instrumentsMsgKey = key || "";
+  state.instrumentsMsgText = text != null ? text : (key ? t(key) : "");
+  state.instrumentsMsgIsErr = !!isErr;
+}
+
+function openInstrumentsScreen() {
+  const port = state.currentPort || state.nearPort || getPlayerHomePort();
+  if (!portHasShipyard(port)) return false;
+  const list = getPortInstrumentsList(port);
+  state.screen = "INSTRUMENTS";
+  const curId = state.navInstrument || "astrolabe";
+  const upgIdx = list.findIndex((id) => id !== curId);
+  state.instrumentsIndex = upgIdx >= 0 ? upgIdx : 0;
+  state.instrumentsBtnIndex = list[state.instrumentsIndex] === curId ? 1 : 0;
+  setInstrumentsMessage("", "");
+  clearHeldKeys();
+  playBeep(587, 0.06, 784);
+  return true;
+}
+
+function buySelectedInstrument() {
+  const port = state.currentPort || state.nearPort || getPlayerHomePort();
+  const list = getPortInstrumentsList(port);
+  const idx = Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0));
+  const targetId = list[idx] || "astrolabe";
+  const curId = state.navInstrument || "astrolabe";
+  if (targetId === curId) {
+    setInstrumentsMessage("INST_ALREADY", t("INST_ALREADY"), false);
+    playBeep(440, 0.04);
+    return false;
+  }
+  const spec = getNavInstrumentSpec(targetId);
+  const buyPrice = Math.max(0, Math.round(Number(spec.price) || 0));
+  const refund = getNavInstrumentSellPrice(curId);
+  const netCost = buyPrice - refund;
+  if (netCost > state.gold) {
+    setInstrumentsMessage("INST_NO_GOLD", t("INST_NO_GOLD"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  state.gold -= netCost;
+  state.navInstrument = targetId;
+  if (netCost !== 0) addGoldFloat(-netCost, 250, 22);
+  setInstrumentsMessage("INST_BOUGHT", t("INST_BOUGHT").replace("{name}", getNavInstrumentName(targetId)), false);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function sellCurrentInstrument() {
+  const curId = state.navInstrument || "astrolabe";
+  if (curId === "astrolabe") return false;
+  const refund = getNavInstrumentSellPrice(curId);
+  state.gold += refund;
+  state.navInstrument = "astrolabe";
+  if (refund > 0) addGoldFloat(refund, 250, 22);
+  setInstrumentsMessage("INST_SOLD", t("INST_SOLD").replace("{gold}", String(refund)), false);
+  playArcadeSound("goldGain");
+  saveGame();
+  return true;
+}
+
+function activateInstrumentsButton(btnIdx) {
+  const curId = state.navInstrument || "astrolabe";
+  const canSell = curId !== "astrolabe";
+  if (btnIdx === 0) {
+    buySelectedInstrument();
+  } else if (btnIdx === 1 && canSell) {
+    sellCurrentInstrument();
+  } else {
+    state.screen = "PORT";
+    setInstrumentsMessage("", "");
+    playBeep(440, 0.05);
+  }
+}
+
 // Hideout fence: a market screen whose buy prices are 30% below normal.
 function openFenceScreen() {
   state.marketFence = true;
@@ -23776,6 +23994,8 @@ function activatePortButton(idx) {
       if (getActiveShipOffer()) buyOfferedShip();
       else openShipyardScreen();
     } else if (idx === 3) {
+      openInstrumentsScreen();
+    } else if (idx === 4) {
       state.screen = "MAP";
       setPortNotice("");
       clearHeldKeys();
@@ -23791,8 +24011,10 @@ function activatePortButton(idx) {
     if (getActiveShipOffer()) buyOfferedShip();
     else openShipyardScreen();
   } else if (idx === 3) {
-    openGovernorScreen();
+    openInstrumentsScreen();
   } else if (idx === 4) {
+    openGovernorScreen();
+  } else if (idx === 5) {
     state.screen = "MAP";
     setPortNotice("");
     clearHeldKeys();
@@ -23991,10 +24213,16 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.ship.riverWarningTimer = 0;
   state.estPos = { x: startX, y: startY };
   state.estErr = { x: 0, y: 0 };
+  state.navInstrument = "astrolabe";
   state._navBias = null;
   state._navLostWarned = false;
   state._navFixLogged = false;
   state._navSightTimer = 0;
+  state.instrumentsIndex = 0;
+  state.instrumentsBtnIndex = 0;
+  state.instrumentsMsgKey = "";
+  state.instrumentsMsgText = "";
+  state.instrumentsMsgIsErr = false;
   state.camera.x = startX;
   state.camera.y = startY;
   state.wind.angle = -Math.PI * 0.25;
@@ -25771,7 +25999,32 @@ window.addEventListener("keydown", (e) => {
       togglePause();
       return;
     }
-    if (state.screen === "MENU") {
+  if (state.screen === "INSTRUMENTS") {
+    const port = state.currentPort || state.nearPort || getPlayerHomePort();
+    const list = getPortInstrumentsList(port);
+    const canSell = (state.navInstrument || "astrolabe") !== "astrolabe";
+    const btnCount = canSell ? 3 : 2;
+    if (code === "ArrowUp" || code === "KeyW") {
+      state.instrumentsIndex = ((state.instrumentsIndex || 0) + list.length - 1) % list.length;
+      setInstrumentsMessage("", "");
+      playBeep(480, 0.03);
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      state.instrumentsIndex = ((state.instrumentsIndex || 0) + 1) % list.length;
+      setInstrumentsMessage("", "");
+      playBeep(420, 0.03);
+    } else if (code === "ArrowLeft" || code === "KeyA") {
+      state.instrumentsBtnIndex = ((state.instrumentsBtnIndex || 0) + btnCount - 1) % btnCount;
+      playBeep(500, 0.03);
+    } else if (code === "ArrowRight" || code === "KeyD") {
+      state.instrumentsBtnIndex = ((state.instrumentsBtnIndex || 0) + 1) % btnCount;
+      playBeep(500, 0.03);
+    } else if (isEnter || code === "Space") {
+      activateInstrumentsButton(state.instrumentsBtnIndex || 0);
+    }
+    return;
+  }
+
+  if (state.screen === "MENU") {
       state.screen = "MAP";
       clearHeldKeys();
       playBeep(587, 0.05);
@@ -25971,6 +26224,12 @@ window.addEventListener("keydown", (e) => {
         state.shipyardMsgKey = "";
         playBeep(440, 0.05);
       }
+      return;
+    }
+    if (state.screen === "INSTRUMENTS") {
+      state.screen = "PORT";
+      setInstrumentsMessage("", "");
+      playBeep(440, 0.05);
       return;
     }
     if (state.screen === "TAVERN") {
@@ -40293,6 +40552,93 @@ const G10A_ICON_SPECS = {
       ".........",
       "........."
     ]
+  },
+  astrolabe: {
+    fine: [
+      ".....oooo.....",
+      "....oGYYGo....",
+      ".....oooo.....",
+      "...ooGGGGoo...",
+      "..oGGooooGGo..",
+      ".oGYo.oo.oYGo.",
+      ".oGo.oYYo.oGo.",
+      ".oGo.oGGo.oGo.",
+      ".oGDo.oo.oDGo.",
+      "..oGooooooGo..",
+      "...ooGGGGoo...",
+      ".....oooo.....",
+      "..............",
+      ".............."
+    ],
+    retro: [
+      "...ooo...",
+      "...oYo...",
+      ".ooGGGoo.",
+      "oGo.o.oGo",
+      "oGoYYY.Go",
+      "oGo.o.oGo",
+      ".ooGGGoo.",
+      "...ooo...",
+      "........."
+    ]
+  },
+  crossstaff: {
+    fine: [
+      "..............",
+      "........oo....",
+      ".......oWWo...",
+      "......oWwwWo..",
+      ".....oWwWWwWo.",
+      "....oWwWwwWwo.",
+      "...oWwWWoWWo..",
+      "..oWwWWoWwo...",
+      ".oWwWWo.oo....",
+      "oWWwWo........",
+      ".ooo..........",
+      "..............",
+      "..............",
+      ".............."
+    ],
+    retro: [
+      "......oo.",
+      ".....oWWo",
+      "....oWwWo",
+      "...oWWwWo",
+      "..oWwooo.",
+      ".oWWo....",
+      "oWWo.....",
+      ".oo......",
+      "........."
+    ]
+  },
+  backstaff: {
+    fine: [
+      "..............",
+      "..oooooooo....",
+      ".oWWWWWWWGo...",
+      ".oWwooooWGGo..",
+      ".oWwo..oWWGGo.",
+      ".oWwo.oWWwWGo.",
+      ".oWwoooWWwwGo.",
+      ".oWWWWWWwwGGo.",
+      ".oWwoooooGGo..",
+      ".oWwo...ooo...",
+      ".ooo..........",
+      "..............",
+      "..............",
+      ".............."
+    ],
+    retro: [
+      ".ooooooo.",
+      ".oWWWWWGo",
+      ".oWoooWGo",
+      ".oW.oWWGo",
+      ".oWooWWGo",
+      ".oWWWWGGo",
+      ".oWoooo..",
+      ".oo......",
+      "........."
+    ]
   }
 };
 
@@ -45277,9 +45623,19 @@ const PORT_BTN_RECTS_5 = [
   { x: 190, y: 158, w: 52, h: 20 },
   { x: 246, y: 158, w: 52, h: 20 }
 ];
+const PORT_BTN_RECTS_6 = [
+  { x: 22,    y: 158, w: 44, h: 20 },
+  { x: 68.4,  y: 158, w: 44, h: 20 },
+  { x: 114.8, y: 158, w: 44, h: 20 },
+  { x: 161.2, y: 158, w: 44, h: 20 },
+  { x: 207.6, y: 158, w: 44, h: 20 },
+  { x: 254,   y: 158, w: 44, h: 20 }
+];
 function getPortButtonRects(hideout, port) {
   const p = port || state.currentPort || state.nearPort;
-  return (hideout || (p && p.noGovernor)) ? PORT_BTN_RECTS : PORT_BTN_RECTS_5;
+  if (hideout) return PORT_BTN_RECTS;
+  if (p && p.noGovernor) return PORT_BTN_RECTS_5;
+  return PORT_BTN_RECTS_6;
 }
 const GOV_BTN_RECTS_2 = [
   { x: 56,  y: 156, w: 108, h: 18 },
@@ -45634,6 +45990,18 @@ canvas.addEventListener("mousemove", (e) => {
       const b = btns[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.shipyardBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "INSTRUMENTS") {
+    const btns = getInstrumentsButtonRects();
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.instrumentsBtnIndex = i;
         return;
       }
     }
@@ -46201,6 +46569,32 @@ canvas.addEventListener("click", (e) => {
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.shipyardBtnIndex = i;
         activateShipyardButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "INSTRUMENTS") {
+    const port = state.currentPort || state.nearPort || getPlayerHomePort();
+    const list = getPortInstrumentsList(port);
+    const rowY0 = 60;
+    const rowH = 26;
+    for (let i = 0; i < list.length; i++) {
+      const ry = rowY0 + i * rowH;
+      if (vx >= 26 && vx <= 294 && vy >= ry && vy <= ry + rowH - 2) {
+        state.instrumentsIndex = i;
+        setInstrumentsMessage("", "");
+        playBeep(480, 0.03);
+        return;
+      }
+    }
+    const btns = getInstrumentsButtonRects();
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.instrumentsBtnIndex = i;
+        activateInstrumentsButton(i);
         return;
       }
     }
@@ -50645,7 +51039,7 @@ function drawPortScreen() {
     }
   }
 
-  // 4. Action Buttons (kit style: 4 in hideouts or ports without governor, 5 in regular ports)
+  // 4. Action Buttons (kit style: 4 in hideouts, 5 in ports without governor, 6 in regular ports)
   const btnRects = getPortButtonRects(hideout, p);
   const btnLabels = hideout
     ? [t("BTN_FENCE"), t("BTN_RECRUIT"), t("BTN_REPAIRS"), t("BTN_RUMOURS")]
@@ -50654,17 +51048,19 @@ function drawPortScreen() {
         t("BTN_MARKET"),
         t("BTN_TAVERN"),
         getActiveShipOffer() ? t("BTN_BUY_SHIP") : t("BTN_SHIPYARD"),
+        t("BTN_INSTRUMENTS"),
         t("BTN_LEAVE")
       ]
       : [
         t("BTN_MARKET"),
         t("BTN_TAVERN"),
         getActiveShipOffer() ? t("BTN_BUY_SHIP") : t("BTN_SHIPYARD"),
+        t("BTN_INSTRUMENTS"),
         t("BTN_GOVERNOR"),
         t("BTN_LEAVE")
       ]);
-  const btnFont = (hideout || noGov) ? 5.6 : 5.3;
-  const btnMinFont = (hideout || noGov) ? 3.8 : 3.5;
+  const btnFont = hideout ? 5.6 : (noGov ? 5.1 : 4.7);
+  const btnMinFont = hideout ? 3.8 : 2.9;
   for (let i = 0; i < btnRects.length; i++) {
     const b = btnRects[i];
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i, btnFont, btnMinFont);
@@ -50895,6 +51291,114 @@ function drawShipyardScreen() {
       drawUiButton(b.x, b.y, b.w, b.h, tLabels[i], i === 0, 5.0, 3.6);
     }
   }
+}
+
+const INSTRUMENTS_BTN_RECTS_2 = [
+  { x: 64,  y: 158, w: 90, h: 16 },
+  { x: 166, y: 158, w: 90, h: 16 }
+];
+const INSTRUMENTS_BTN_RECTS_3 = [
+  { x: 28,  y: 158, w: 82, h: 16 },
+  { x: 119, y: 158, w: 82, h: 16 },
+  { x: 210, y: 158, w: 82, h: 16 }
+];
+function getInstrumentsButtonRects() {
+  const canSell = (state.navInstrument || "astrolabe") !== "astrolabe";
+  return canSell ? INSTRUMENTS_BTN_RECTS_3 : INSTRUMENTS_BTN_RECTS_2;
+}
+
+function drawInstrumentsScreen() {
+  const p = state.currentPort || state.nearPort || getPlayerHomePort();
+  const list = getPortInstrumentsList(p);
+  const curId = state.navInstrument || "astrolabe";
+  const curSpec = getNavInstrumentSpec(curId);
+  const selIdx = Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0));
+  state.instrumentsIndex = selIdx;
+  const refund = getNavInstrumentSellPrice(curId);
+  const canSell = curId !== "astrolabe";
+
+  drawRoundedPanel(18, 12, 284, 174, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  drawUiIcon(curId, 27, 21.5, 0.9);
+
+  let instGoldDeltaW = 0;
+  for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
+    const gf = state.goldFloats[gi];
+    if ((gf.ageMs || 0) < gf.duration && !gf.hudAnchor && gf.sourceScreen === "INSTRUMENTS") {
+      instGoldDeltaW = measureTextWidth(ctx, gf.text, 5.0, true) + 3.0;
+      break;
+    }
+  }
+  const hdrGoldPart = `${t("GOLD")}: ${state.gold}   ESC`;
+  const goldW = measureTextWidth(ctx, hdrGoldPart, 5.2, true);
+  const titleMaxW = Math.max(60, 294 - goldW - instGoldDeltaW - 38);
+  drawText(ctx, fitTextEllipsis(ctx, `${t("INST_TITLE")} — ${getPortDisplayName(p, false)}`, titleMaxW, 7.4, true), 34, 17.4, CPC.FADED_RED, null, 7.4, true);
+  drawText(ctx, hdrGoldPart, 294 - goldW, 19.0, CPC.INK_BROWN, null, 5.2, true);
+  drawHeadingRule(24, 30.5, 272, CPC.SEPIA);
+
+  // Owned summary strip
+  drawRoundedPanel(26, 34, 268, 20, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+  drawUiIcon(curId, 35, 44, 0.95);
+  const ownedLine = t("INST_OWNED")
+    .replace("{name}", getNavInstrumentName(curId))
+    .replace("{km}", String(curSpec.errKm));
+  drawText(ctx, fitTextEllipsis(ctx, ownedLine, 240, 5.4, true), 44, 38.0, CPC.FADED_RED, null, 5.4, true);
+  drawText(ctx, fitTextEllipsis(ctx, getNavInstrumentDesc(curId), 240, 4.3), 44, 46.2, CPC.INK_BROWN, null, 4.3);
+
+  // Instrument stock list for this port's culture
+  const rowY0 = 60;
+  const rowH = 26;
+  for (let i = 0; i < list.length; i++) {
+    const id = list[i];
+    const spec = getNavInstrumentSpec(id);
+    const isSel = i === selIdx;
+    const isOwned = id === curId;
+    const ry = rowY0 + i * rowH;
+    drawRoundedPanel(
+      26, ry, 268, rowH - 2.2, 3,
+      isSel ? CPC.AGED_PAPER : CPC.PARCHMENT,
+      isSel ? CPC.PARCHMENT : CPC.AGED_PAPER,
+      isSel ? CPC.MUTED_GOLD : CPC.SEPIA,
+      isSel ? 1.0 : 0.7,
+      isSel
+    );
+    drawUiIcon(id, 35, ry + (rowH - 2.2) * 0.5, 0.95);
+    const nameStr = getNavInstrumentName(id) + (isOwned ? `  [${t("INST_BTN_OWNED")}]` : "");
+    const errStr = t("INST_ERR_FMT").replace("{km}", String(spec.errKm));
+    const priceVal = Math.max(0, Math.round(Number(spec.price) || 0));
+    let rightStr = priceVal === 0 ? t("INST_PRICE_FREE") : t("INST_PRICE_FMT").replace("{gold}", String(priceVal));
+    if (!isOwned && priceVal > 0 && refund > 0) {
+      rightStr = t("INST_TRADE_FMT").replace("{net}", String(priceVal - refund)).replace("{refund}", String(refund));
+    }
+    const rw = measureTextWidth(ctx, rightStr, 4.5, true);
+    drawText(ctx, fitTextEllipsis(ctx, nameStr, 240 - rw - 6, 5.2, isSel), 44, ry + 2.8, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 5.2, isSel);
+    drawText(ctx, rightStr, 288 - rw, ry + 3.0, priceVal === 0 ? CPC.SEPIA : CPC.INK_BROWN, null, 4.5, true);
+    drawText(ctx, fitTextEllipsis(ctx, `${errStr}  ·  ${getNavInstrumentDesc(id)}`, 242, 4.2), 44, ry + 12.2, CPC.SEPIA, null, 4.2);
+  }
+
+  if (list.length <= 1) {
+    drawWrappedText(ctx, t("INST_NONE_EXTRA"), 30, rowY0 + rowH + 6, 260, 7.0, CPC.SEPIA, null, 4.6);
+  }
+
+  // Status / error message
+  if (state.instrumentsMsgText) {
+    const mCol = state.instrumentsMsgIsErr ? CPC.FADED_RED : PALETTE[84];
+    drawText(ctx, fitTextEllipsis(ctx, state.instrumentsMsgText, 268, 4.8, true), 26, 142.5, mCol, null, 4.8, true);
+  }
+
+  // Action buttons
+  const btns = getInstrumentsButtonRects();
+  const selId = list[selIdx] || "astrolabe";
+  const buyLabel = selId === curId ? t("INST_BTN_OWNED") : t("INST_BTN_BUY");
+  const buyDisabled = selId === curId;
+  const labels = canSell
+    ? [buyLabel, t("INST_BTN_SELL").replace("{gold}", String(refund)), t("INST_BTN_BACK")]
+    : [buyLabel, t("INST_BTN_BACK")];
+  for (let i = 0; i < btns.length; i++) {
+    const b = btns[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], (state.instrumentsBtnIndex || 0) === i, 4.8, 3.3, i === 0 && buyDisabled);
+  }
+  const hintStr = fitTextEllipsis(ctx, t("INST_HINT"), 268, 4.0);
+  drawText(ctx, hintStr, (VIEW.W - measureTextWidth(ctx, hintStr, 4.0)) * 0.5, 177.2, CPC.SEPIA, null, 4.0);
 }
 
 function drawGovernorScreen() {
@@ -51256,9 +51760,9 @@ function drawLogScreen() {
   };
 
   if (logTab === "CAPTAIN") {
-    // Ruled ledger lines under the 7 captain/ship/toll/upkeep log entries
-    const entryYs = [29.4, 35.3, 41.2, 47.1, 53.0, 58.9, 64.8];
-    for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + 5.1);
+    // Ruled ledger lines under the 8 captain/ship/toll/upkeep/instrument log entries
+    const entryYs = [28.6, 33.8, 39.0, 44.2, 49.4, 54.6, 59.8, 65.0];
+    for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + 4.7);
 
     const rankName = getRankTitle(state.nation, state.rank + 1);
     const pendingStr = state.pendingRank > state.rank ? `  (${t("RANK_PENDING")})` : "";
@@ -51369,6 +51873,17 @@ function drawLogScreen() {
     const upkeepW = measureTextWidth(ctx, upkeepLine, fUpkeep);
     if (upkeepW > 272) fUpkeep = Math.max(3.8, fUpkeep * (272 / upkeepW));
     drawText(ctx, fitTextEllipsis(ctx, upkeepLine, 272, fUpkeep), 25, entryYs[6], CPC.INK_BROWN, null, fUpkeep);
+
+    const logInstId = state.navInstrument || "astrolabe";
+    const logInstSpec = getNavInstrumentSpec(logInstId);
+    const instLine = t("LOG_INSTRUMENT")
+      .replace("{name}", getNavInstrumentName(logInstId))
+      .replace("{km}", String(logInstSpec.errKm));
+    drawUiIcon(logInstId, 28.0, entryYs[7] + 2.2, 0.8);
+    let fInst = Math.max(4.0, fBody - 0.4);
+    const instMaxW = 264;
+    if (measureTextWidth(ctx, instLine, fInst) > instMaxW) fInst = Math.max(3.8, fInst * (instMaxW / measureTextWidth(ctx, instLine, fInst)));
+    drawText(ctx, fitTextEllipsis(ctx, instLine, instMaxW, fInst), 33.5, entryYs[7], CPC.INK_BROWN, null, fInst);
 
     drawHeadingRule(24, 70.6, 274, CPC.SEPIA);
     drawText(ctx, t("LOG_REPUTATION"), 25, 72.2, CPC.FADED_RED, null, getHudFontSize(11.8, hs), true);
@@ -62211,7 +62726,7 @@ function drawFeedbackEffects() {
         newest = gf;
       }
     }
-    if (newest && (state.screen === "MARKET" || state.screen === "TAVERN" || state.screen === "PORT" || state.screen === "LOG" || state.screen === "SHIPYARD" ||
+    if (newest && (state.screen === "MARKET" || state.screen === "TAVERN" || state.screen === "PORT" || state.screen === "LOG" || state.screen === "SHIPYARD" || state.screen === "INSTRUMENTS" ||
         (inSneakModal && (activeSneakRole === "tavern" || activeSneakRole === "smuggler" || activeSneakRole === "governor")))) {
       const p = newest.ageMs / newest.duration;
       const alpha = p < 0.7 ? 1 : (1 - (p - 0.7) / 0.3);
@@ -62234,6 +62749,13 @@ function drawFeedbackEffects() {
         hx = 294 - measureTextWidth(ctx, newest.text, 5.2, true);
         hy = 29.4;
         hfs = 5.2;
+      } else if (state.screen === "INSTRUMENTS") {
+        const gStr = `${t("GOLD")}: ${state.gold}   ESC`;
+        const gw = measureTextWidth(ctx, gStr, 5.2, true);
+        const dw = measureTextWidth(ctx, newest.text, 5.0, true);
+        hx = 294 - gw - dw - 2.0;
+        hy = 19.0;
+        hfs = 5.0;
       } else if (state.screen === "SHIPYARD") {
         const activeCount = getActiveFleet().length;
         const maxFleet = getFleetMax();
@@ -71116,7 +71638,7 @@ function drawSneakScreen() {
 function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "GOVERNOR" ||
-    state.screen === "SHIPYARD" || state.screen === "MENU" ||
+    state.screen === "SHIPYARD" || state.screen === "INSTRUMENTS" || state.screen === "MENU" ||
     (state.screen === "DIFFICULTY" && state.difficultyMode === "PORT") ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
@@ -71768,6 +72290,8 @@ function drawModalContent() {
     drawGovernorScreen();
   } else if (state.screen === "SHIPYARD") {
     drawShipyardScreen();
+  } else if (state.screen === "INSTRUMENTS") {
+    drawInstrumentsScreen();
   } else if (state.screen === "ENCOUNTER") {
     drawEncounterModal();
   } else if (state.screen === "BATTLE_SHIP_SELECT") {

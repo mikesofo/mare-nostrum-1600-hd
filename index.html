@@ -2083,6 +2083,8 @@ const STRINGS = {
     GENDER_TITLE: "ΚΑΠΕΤΑΝΙΟΣ Ή ΚΑΠΕΤΑΝΙΣΣΑ;",
     GENDER_MAN: "ΑΝΔΡΑΣ",
     GENDER_WOMAN: "ΓΥΝΑΙΚΑ",
+    GENDER_SAME_NOTE: "Το παιχνίδι είναι ίδιο και για τους δύο.",
+    GENDER_HISTORY_NOTE: "Γυναίκες καπετάνισσες υπήρξαν: η Γκράνια Ο'Μάλεϊ στην Ιρλανδία, η Σαγίντα αλ-Χούρα στο Τετουάν.",
     GENDER_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ ENTER:ΣΥΝΕΧΕΙΑ ESC:ΠΙΣΩ",
     CAPTAIN_TITLE: "Ο ΚΑΠΕΤΑΝΙΟΣ",
     CAPTAIN_TITLE_F: "Η ΚΑΠΕΤΑΝΙΣΣΑ",
@@ -3184,6 +3186,8 @@ const STRINGS = {
     GENDER_TITLE: "CAPTAIN: MAN OR WOMAN?",
     GENDER_MAN: "MAN",
     GENDER_WOMAN: "WOMAN",
+    GENDER_SAME_NOTE: "Gameplay is the same for both.",
+    GENDER_HISTORY_NOTE: "Women captains were real: Grace O'Malley in Ireland, Sayyida al-Hurra in Tétouan.",
     GENDER_HINT: "ARROWS:SELECT ENTER:CONTINUE ESC:BACK",
     CAPTAIN_TITLE: "YOUR CAPTAIN",
     CAPTAIN_CHOOSE: "CHOOSE A SPECIALTY",
@@ -51952,13 +51956,24 @@ function drawGenderScreen() {
 
   drawRoundedPanel(18, 10, 284, 180, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
   const titleStr = t("GENDER_TITLE");
-  const titleW = measureTextWidth(ctx, titleStr, 10.2, true);
-  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 21.5, CPC.FADED_RED, null, 10.2, true);
-  drawHeadingRule(44, 42.5, 232, CPC.SEPIA);
+  let fTitle = 9.4;
+  while (fTitle > 6.5 && measureTextWidth(ctx, titleStr, fTitle, true) > 264) fTitle -= 0.2;
+  const titleW = measureTextWidth(ctx, titleStr, fTitle, true);
+  drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 16.5, CPC.FADED_RED, null, fTitle, true);
+  drawHeadingRule(44, 31.8, 232, CPC.SEPIA);
 
+  const nationId = getNation(state.newGameNation) ? state.newGameNation : (state.nation || "venice");
+  const homeId = state.newGameHomeId || state.homePortId;
+  const homePort = resolvePortById(homeId) || (getNationHomePorts(nationId)[0] || null);
+  const specIdx = Math.max(0, Math.min(CAPTAIN_SPECIALTY_ORDER.length - 1, state.captainIndex || 0));
+  const previewSpecId = CAPTAIN_SPECIALTY_ORDER[specIdx] || "navigator";
   const labels = [t("GENDER_MAN"), t("GENDER_WOMAN")];
+  const genders = ["m", "f"];
+  const portW = 160 / VIEW_SCALE;
+
   for (let i = 0; i < GENDER_BTN_RECTS.length; i++) {
     const b = GENDER_BTN_RECTS[i];
+    const gId = genders[i];
     const selected = (state.genderIndex === i);
     drawRoundedPanel(
       b.x, b.y, b.w, b.h, 4,
@@ -51968,19 +51983,59 @@ function drawGenderScreen() {
       selected ? 1.0 : 0.75,
       selected
     );
+
+    const px = b.x + (b.w - portW) * 0.5;
+    const py = b.y + 4.0;
+    drawScreenPortrait(
+      "player",
+      { nation: nationId, specialty: previewSpecId, homePort, gender: gId },
+      px, py, 0
+    );
+
+    const maxCardW = b.w - 10;
+    const capName = getPlayerCaptainName(nationId, gId);
+    let fName = 5.4;
+    while (fName > 3.6 && measureTextWidth(ctx, capName, fName, true) > maxCardW) fName -= 0.15;
+    const fitName = fitTextEllipsis(ctx, capName, maxCardW, fName, true);
+    const nameW = measureTextWidth(ctx, fitName, fName, true);
+    drawText(ctx, fitName, b.x + (b.w - nameW) * 0.5, b.y + 59.5, selected ? CPC.FADED_RED : CPC.INK_BROWN, null, fName, true);
+
+    const natAdj = getPlayerNationAdjective(nationId, gId);
+    let fAdj = 4.6;
+    while (fAdj > 3.4 && measureTextWidth(ctx, natAdj, fAdj) > maxCardW) fAdj -= 0.15;
+    const fitAdj = fitTextEllipsis(ctx, natAdj, maxCardW, fAdj);
+    const adjW = measureTextWidth(ctx, fitAdj, fAdj);
+    drawText(ctx, fitAdj, b.x + (b.w - adjW) * 0.5, b.y + 68.2, CPC.SEPIA, null, fAdj);
+
     const lbl = labels[i];
-    const lw = measureTextWidth(ctx, lbl, 8.2, true);
-    drawText(ctx, lbl, b.x + (b.w - lw) * 0.5, b.y + 15.5, selected ? CPC.FADED_RED : CPC.INK_BROWN, null, 8.2, true);
+    const lw = measureTextWidth(ctx, lbl, 6.6, true);
+    drawText(ctx, lbl, b.x + (b.w - lw) * 0.5, b.y + 79.5, selected ? CPC.FADED_RED : CPC.INK_BROWN, null, 6.6, true);
     if (selected) {
-      drawUiIcon("fleuronL", b.x + 6.5, b.y + b.h * 0.5, 1.0);
-      drawUiIcon("fleuronR", b.x + b.w - 6.5, b.y + b.h * 0.5, 1.0);
+      drawUiIcon("fleuronL", b.x + (b.w - lw) * 0.5 - 6.5, b.y + 82.8, 0.85);
+      drawUiIcon("fleuronR", b.x + (b.w + lw) * 0.5 + 6.5, b.y + 82.8, 0.85);
     }
   }
 
-  drawHeadingRule(44, 152.5, 232, CPC.SEPIA);
-  const hintStr = fitTextEllipsis(ctx, t("GENDER_HINT"), 264, 4.2);
-  const hintW = measureTextWidth(ctx, hintStr, 4.2);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 168.5, CPC.SEPIA, null, 4.2);
+  const sameNote = t("GENDER_SAME_NOTE");
+  let fSame = 4.9;
+  while (fSame > 3.6 && measureTextWidth(ctx, sameNote, fSame) > 264) fSame -= 0.15;
+  const sameW = measureTextWidth(ctx, sameNote, fSame);
+  drawText(ctx, sameNote, (VIEW.W - sameW) * 0.5, 138.0, CPC.INK_BROWN, null, fSame);
+
+  const histNote = t("GENDER_HISTORY_NOTE");
+  let fHist = 3.9;
+  while (fHist > 3.35 && measureTextWidth(ctx, histNote, fHist, true) > 266) fHist -= 0.1;
+  const histW = measureTextWidth(ctx, histNote, fHist, true);
+  if (histW <= 266) {
+    drawText(ctx, histNote, (VIEW.W - histW) * 0.5, 147.2, CPC.SEPIA, null, fHist, true);
+  } else {
+    drawWrappedText(ctx, histNote, 28, 146.2, 264, 4.4, CPC.SEPIA, null, 3.8, true);
+  }
+
+  drawHeadingRule(44, 160.5, 232, CPC.SEPIA);
+  const hintStr = fitTextEllipsis(ctx, t("GENDER_HINT"), 264, 4.3);
+  const hintW = measureTextWidth(ctx, hintStr, 4.3);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 167.0, CPC.SEPIA, null, 4.3);
 }
 
 function drawDifficultyScreen() {
@@ -52481,8 +52536,8 @@ const PORT_DIFF_RECT = { x: 178, y: 15.5, w: 62, h: 13 };
 const PORT_SAVE_RECT = { x: 244, y: 15.5, w: 50, h: 13 };
 
 const GENDER_BTN_RECTS = [
-  { x: 34,  y: 64, w: 112, h: 46 },
-  { x: 174, y: 64, w: 112, h: 46 }
+  { x: 34,  y: 36, w: 118, h: 98 },
+  { x: 168, y: 36, w: 118, h: 98 }
 ];
 
 const DIFFICULTY_CARD_RECTS = [

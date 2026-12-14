@@ -373,6 +373,25 @@ const CONFIG = {
   },
 
   // Captain (Step 5A)
+  // Male first names per nation (Step 9A-5), combined with CAPTAIN_DEFAULT_NAMES surnames
+  CAPTAIN_MALE_FIRST_NAMES: {
+    venice: { el: "Μάρκος", en: "Marco" },
+    genoa: { el: "Τζοβάνι", en: "Giovanni" },
+    tuscany: { el: "Τζάκοπο", en: "Jacopo" },
+    spain: { el: "Αλόνσο", en: "Alonso" },
+    france: { el: "Ζαν", en: "Jean" },
+    england: { el: "Τόμας", en: "Thomas" },
+    dutch: { el: "Πιτ", en: "Piet" },
+    ottoman: { el: "Μεχμέτ", en: "Mehmed" },
+    barbary: { el: "Μουράτ", en: "Murad" },
+    malta: { el: "Τζόρτζιο", en: "Giorgio" },
+    denmark: { el: "Έρικ", en: "Erik" },
+    sweden: { el: "Κλάους", en: "Klaus" },
+    hansa: { el: "Χανς", en: "Hans" },
+    poland: { el: "Γιαν", en: "Jan" },
+    maniots: { el: "Γιάννης", en: "Giannis" },
+    uskoks: { el: "Ίβο", en: "Ivo" }
+  },
   // Suggested female captain names per nation (used when state.captain.gender === "f")
   CAPTAIN_FEMALE_NAMES: {
     venice: { el: ["Λουκρητία", "Ισαβέλλα", "Κατερίνα", "Μαριέττα"], en: ["Lucrezia", "Isabella", "Caterina", "Marietta"] },
@@ -408,8 +427,8 @@ const CONFIG = {
     sweden: { el: "Φλέμινγκ", en: "Fleming" },
     hansa: { el: "Κάρστεν", en: "Karsten" },
     poland: { el: "Ντικμαν", en: "Dickman" },
-    maniots: { el: "Μαυρομιχάλη", en: "Mavromichalis" },
-    uskoks: { el: "Σενιάνιν", en: "Senjanin" }
+    maniots: { el: "Μαυρομιχάλη", en: "Mavromichali" },
+    uskoks: { el: "Σενιάνκα", en: "Senjanka" }
   },
   CAPTAIN_START_AGE: 25,      // the voyage begins in 1600
   CAPTAIN_START_HEALTH: 100,  // health is 0..100
@@ -2604,8 +2623,8 @@ const STRINGS = {
       EV_SACK_F: "Λεηλασία! {port}: η καπετάνισσα {captain} λεηλάτησε την πόλη",
       EV_PLAYER_CAPTURE: "Άλωση! {port}: ο καπετάνιος {captain} την πήρε για {faction}",
       EV_PLAYER_CAPTURE_F: "Άλωση! {port}: η καπετάνισσα {captain} την πήρε για {faction}",
-      EV_RAID: "Επιδρομή στο χωριό {port} από τον καπετάνιο {captain}.",
-      EV_RAID_F: "Επιδρομή στο χωριό {port} από την καπετάνισσα {captain}.",
+      EV_RAID: "Επιδρομή! {port}: ο καπετάνιος {captain} λεηλάτησε το χωριό.",
+      EV_RAID_F: "Επιδρομή! {port}: η καπετάνισσα {captain} λεηλάτησε το χωριό.",
       EV_CMD_CAPTURED: "Αιχμαλωσία! Ο {captain} ({a}) έπεσε αιχμάλωτος!",
       EV_CONDEMNED: "Καταδίκη! Ο {captain} καταδικάστηκε από την {a}.",
       POP_VALENCIA_MORISCOS: "Εκδίωξη των Μορίσκων από τη Βαλένθια",
@@ -3517,7 +3536,7 @@ const STRINGS = {
       venice: ["PATRON", "SOPRACOMITO", "CAPITANA", "PROVVEDITORE", "CAPITANA GENERALE DA MAR"],
       spain: ["Alférez", "Capitana de mar", "Almirante", "Capitana General", "Grande de España"],
       france: ["Enseigne", "Capitaine", "Chef d'escadre", "Lieutenant générale", "Amirale du Levant"],
-      england: ["Mistress", "Captain", "Rear-Admiral", "Vice-Admiral", "Dame & Admiral"],
+      england: ["Master", "Captain", "Rear-Admiral", "Vice-Admiral", "Dame & Admiral"],
       dutch: ["Schipper", "Kapitein", "Schout-bij-nacht", "Vice-admiraal", "Luitenant-admiraal"],
       ottoman: ["Reis", "Kapudan", "Sancak Beyi", "Beylerbeyi", "Kapudan Pasha"],
       genoa: ["Padrona", "Capitana", "Governatrice delle galee", "Ammiraglio", "Patrizia del Libro d'Oro"],
@@ -3601,7 +3620,6 @@ const STRINGS = {
     GUNS_SHORT: "GUNS",
     SPD_SHORT: "SPD",
     SHIP_LOST_ESCAPE: "{ship} is lost! The captain escapes to {ship2}.",
-    SHIP_LOST_ESCAPE_F: "{ship} is lost! She escapes to {ship2}.",
     PRIZE_HEADER: "PRIZE SHIP: {ship} (HULL {hull}/{max})",
     PRIZE_BTN_KEEP: "KEEP",
     PRIZE_BTN_SELL: "SELL",
@@ -4205,8 +4223,8 @@ function getPlayerCaptainName(nationIdOverride) {
   const natId = nationIdOverride || (typeof state !== "undefined" && state && state.nation) || "venice";
   const isFemale = typeof state !== "undefined" && state && state.captain && state.captain.gender === "f";
   const lang = (typeof state !== "undefined" && state && state.lang === "en") ? "en" : "el";
+  const facId = getPlayerFactionId(natId);
   if (isFemale) {
-    const facId = getPlayerFactionId(natId);
     const fem = CONFIG.CAPTAIN_FEMALE_NAMES && (CONFIG.CAPTAIN_FEMALE_NAMES[natId] || CONFIG.CAPTAIN_FEMALE_NAMES[facId]);
     if (fem) {
       const surname = (CONFIG.CAPTAIN_FEMALE_SURNAMES && (CONFIG.CAPTAIN_FEMALE_SURNAMES[natId] || CONFIG.CAPTAIN_FEMALE_SURNAMES[facId]))
@@ -4214,8 +4232,14 @@ function getPlayerCaptainName(nationIdOverride) {
       return (lang === "en" ? fem.en[0] : fem.el[0]) + " " + (lang === "en" ? surname.en : surname.el);
     }
   }
-  const entry = CAPTAIN_DEFAULT_NAMES[natId] || CAPTAIN_DEFAULT_NAMES[getPlayerFactionId(natId)] || { el: "Μοροζίνι", en: "Morosini" };
-  return lang === "en" ? entry.en : entry.el;
+  const entry = CAPTAIN_DEFAULT_NAMES[natId] || CAPTAIN_DEFAULT_NAMES[facId] || { el: "Μοροζίνι", en: "Morosini" };
+  const maleFirst = CONFIG.CAPTAIN_MALE_FIRST_NAMES && (CONFIG.CAPTAIN_MALE_FIRST_NAMES[natId] || CONFIG.CAPTAIN_MALE_FIRST_NAMES[facId]);
+  const surname = lang === "en" ? entry.en : entry.el;
+  if (maleFirst) {
+    const first = lang === "en" ? maleFirst.en : maleFirst.el;
+    if (first) return first + " " + surname;
+  }
+  return surname;
 }
 
 function getFactionNomEl(id) {
@@ -13762,6 +13786,7 @@ function saveGame() {
     captain: {
       specialty: state.captain.specialty,
       gender: state.captain.gender === "f" ? "f" : "m",
+      name: state.captain.name ? String(state.captain.name) : undefined,
       age: state.captain.age,
       health: state.captain.health,
       nextAgeDay: state.captain.nextAgeDay,
@@ -13925,6 +13950,8 @@ function loadGame() {
     ? (PORTS.find((p) => p.id === legacyPortId) || candiaPort)
     : null;
   const cd = data.captain || {};
+  if (typeof cd.name === "string" && cd.name.trim()) state.captain.name = cd.name.trim();
+  else delete state.captain.name;
   state.captain.gender = cd.gender === "f" ? "f" : "m";
   state.newGameGender = state.captain.gender;
   const cSpec = CAPTAIN_SPECIALTIES[cd.specialty];

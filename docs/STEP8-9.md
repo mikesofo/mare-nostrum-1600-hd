@@ -135,6 +135,26 @@ Tiers 7-10 by nation:
 - Tiers by score thresholds CONFIG.TITLE_THRESHOLDS (10 values, tuned with a career simulator);
   tiers 9-10 also need the nation's rank ladder near the top (or fame tier for pirates).
 
+## Final polish list (collected during Steps 7-10, do after Step 9)
+Graphics:
+- Dusk lighting still looks like day (map and ports).
+- Battle forts: the lower half of the courtyard (sea side) is still an empty square; the small
+  Ottoman fort (right position) looks sparse, mosque and minaret hard to see.
+- Sneak towns: the Venice Grand Canal reads as a wide lake, not a clear S; the small canals at the
+  top break into many little blue pieces; every town has the same straight sea wall with the gate
+  in the middle (vary it: angles, bastions, a harbour mole).
+Text:
+- Sun sight: "Πάτησε SPACE όταν ο ήλιος φτάσει στο απόγειο (μεσουράνηση)!" -> "Πάτησε SPACE τη
+  στιγμή της μεσουράνησης, όταν ο ήλιος φτάσει στο ψηλότερο σημείο!" (απόγειο is wrong). Title
+  stays "ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ ΗΛΙΟΥ".
+- Instrument shop: the owned instrument is listed twice (OWNED header + [OWNED] row) and "±40 km"
+  appears twice in one line.
+- Backstaff name: the same Greek name everywhere: "Τεταρτημόριο του Ντέιβις (backstaff)".
+Data / balance (check while playing):
+- NORMAL drift is small (about 16 km after a week); raise it if the ellipse never matters.
+- Candia (58k) and Rhodes (59k) look too big for 1600 (Candia city about 15-20k); check POP1600.
+- Emden "produces" spices and books: replace with local goods (herring, cheese, wool, cloth).
+
 ## Final: full key list (after 7G, 7H, 7I and the astrolabe)
 - One complete, grouped key list (map, port, battle, duel, menus) in el + en, generated from one
   table in the code so it never goes out of date.

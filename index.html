@@ -1446,7 +1446,12 @@ const CONFIG = {
     backstaff:  { id: "backstaff",  errKm: 12, price: 300, needsWobble: false, needsGlare: false, cultures: ["english", "dutch"] }
   },
   NAV_INSTRUMENT_ORDER: ["astrolabe", "crossstaff", "backstaff"],
-  NAV_INSTRUMENT_SELL_RATIO: 0.5
+  NAV_INSTRUMENT_SELL_RATIO: 0.5,
+  NOON_CLOCK_MIN: 0.345,
+  NOON_CLOCK_MAX: 0.415,
+  SUN_SIGHT_DURATION_SEC: 6.0,
+  SUN_SIGHT_SPEED_BY_DIFF: { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 },
+  SUN_SIGHT_MIN_ERR_KM: 0.5
 };
 
 // === SECTION: STRINGS ===
@@ -2441,6 +2446,21 @@ const STRINGS = {
       backstaff: "Αγγλικό όργανο του 1594· μετρά τη σκιά με την πλάτη στον ήλιο (±12 χλμ.)."
     },
     LOG_INSTRUMENT: "Όργανο: {name} (±{km} χλμ.)",
+    NOON_HUD_HINT: "Μεσημέρι: Q για μέτρηση ηλίου",
+    SIGHT_TITLE: "ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ ΗΛΙΟΥ",
+    SIGHT_NO_WEATHER: "Αδύνατη η μέτρηση σε καταιγίδα ή ομίχλη.",
+    SIGHT_ALREADY_TODAY: "Έγινε ήδη η σημερινή μέτρηση ηλίου.",
+    SIGHT_WOBBLE_LBL: "ΤΑΛΑΝΤΩΣΗ (A/D)",
+    SIGHT_GLARE_LBL: "ΑΝΤΗΛΙΑ (W: σκίαση ×{n})",
+    SIGHT_BACKSTAFF_HINT: "Μέτρηση σκιάς με πλάτη στον ήλιο · χωρίς αντηλιά",
+    SIGHT_SPACE_HINT: "Πάτησε SPACE όταν ο ήλιος φτάσει στο απόγειο (μεσουράνηση)!",
+    SIGHT_RESULT_LINE: "Μέτρηση ηλίου: πλάτος ±{km} χλμ.",
+    SIGHT_CHART_NOTE: "Ηλιακή μέτρηση: πλάτος ±{km} χλμ.",
+    SIGHT_TRY_FMT: "Δοκιμή {n}/{max}",
+    SIGHT_BTN_RETRY: "2η ΔΟΚΙΜΗ",
+    SIGHT_BTN_ACCEPT: "ΚΑΤΑΧΩΡΗΣΗ",
+    SIGHT_BTN_CONT: "ΣΥΝΕΧΕΙΑ",
+    SIGHT_LOG_LAST: "Τελ. μέτρηση (Ημ. {day}): ±{km} χλμ.",
     LANDMARK_NAMES: {
       lanterna_genoa: "Φανάρι της Γένοβας",
       faro_messina: "Φάρος της Μεσσήνης",
@@ -3454,6 +3474,21 @@ const STRINGS = {
       backstaff: "1594 shadow quadrant; no glare, reads with back to the sun (±12 km)."
     },
     LOG_INSTRUMENT: "Instrument: {name} (±{km} km)",
+    NOON_HUD_HINT: "Noon: press Q to take a sun sight",
+    SIGHT_TITLE: "NOON SUN SIGHT",
+    SIGHT_NO_WEATHER: "Cannot take a sun sight in storm or fog.",
+    SIGHT_ALREADY_TODAY: "Already took today's sun sight.",
+    SIGHT_WOBBLE_LBL: "STEADY RING (A/D)",
+    SIGHT_GLARE_LBL: "GLARE (W: shade ×{n})",
+    SIGHT_BACKSTAFF_HINT: "Shadow sight with back to the sun · no glare",
+    SIGHT_SPACE_HINT: "Press SPACE when the sun reaches its highest point!",
+    SIGHT_RESULT_LINE: "Sun sight: latitude ±{km} km",
+    SIGHT_CHART_NOTE: "Sun sight: lat ±{km} km",
+    SIGHT_TRY_FMT: "Attempt {n}/{max}",
+    SIGHT_BTN_RETRY: "2ND TRY",
+    SIGHT_BTN_ACCEPT: "ACCEPT",
+    SIGHT_BTN_CONT: "CONTINUE",
+    SIGHT_LOG_LAST: "Last sight (Day {day}): ±{km} km",
     LANDMARK_NAMES: {
       lanterna_genoa: "Lanterna di Genova",
       faro_messina: "Faro di Messina",
@@ -7864,6 +7899,8 @@ function saveGame() {
     estPos: state.estPos ? { x: state.estPos.x, y: state.estPos.y } : { x: state.ship.x, y: state.ship.y },
     estErr: state.estErr ? { x: state.estErr.x, y: state.estErr.y } : { x: 0, y: 0 },
     navInstrument: state.navInstrument || "astrolabe",
+    lastSunSightDay: Math.max(0, Math.floor(Number(state.lastSunSightDay) || 0)),
+    lastSunSightLog: state.lastSunSightLog ? { ...state.lastSunSightLog } : null,
     fleet: (state.fleet || []).slice(0, CONFIG.FLEET_ABS_MAX || 8).map((s) => ({
       uid: s.uid,
       type: s.type,
@@ -8238,6 +8275,18 @@ function loadGame() {
   }
   const instMap = CONFIG.NAV_INSTRUMENTS || {};
   state.navInstrument = (typeof data.navInstrument === "string" && instMap[data.navInstrument]) ? data.navInstrument : "astrolabe";
+  state.lastSunSightDay = Math.max(0, Math.floor(Number(data.lastSunSightDay) || 0));
+  state.lastSunSightLog = (data.lastSunSightLog && typeof data.lastSunSightLog === "object")
+    ? {
+        day: Math.max(1, Math.floor(Number(data.lastSunSightLog.day) || state.day)),
+        errKm: Math.max(0, Number(data.lastSunSightLog.errKm) || 0),
+        afterKm: Math.max(0, Number(data.lastSunSightLog.afterKm) || 0),
+        instrument: instMap[data.lastSunSightLog.instrument] ? data.lastSunSightLog.instrument : "astrolabe",
+        declDeg: Number.isFinite(Number(data.lastSunSightLog.declDeg)) ? Number(data.lastSunSightLog.declDeg) : 0
+      }
+    : null;
+  state.sunSight = null;
+  state.chartNavNote = null;
 
   const wd = data.wind || {};
   if (typeof wd.angle === "number") state.wind.angle = wd.angle;
@@ -11101,6 +11150,10 @@ const state = {
   estPos: { x: 700, y: 520 },
   estErr: { x: 0, y: 0 },
   navInstrument: "astrolabe",
+  lastSunSightDay: 0,
+  lastSunSightLog: null,
+  sunSight: null,
+  chartNavNote: null,
   _navBias: null,
   _navLostWarned: false,
   _navFixLogged: false,
@@ -22138,6 +22191,231 @@ function activateInstrumentsButton(btnIdx) {
   }
 }
 
+// Noon sun sight minigame (Step 10-3 Part 2)
+function isNoonSightWindow() {
+  const tod = getTimeOfDayInfo();
+  if (tod.phase !== "day") return false;
+  if (state.debugTimeOverride && state.debugTimeOverride !== "day") return false;
+  const c = (((Number(state.dayClock) || 0) % 1) + 1) % 1;
+  const minC = Number(CONFIG.NOON_CLOCK_MIN) || 0.345;
+  const maxC = Number(CONFIG.NOON_CLOCK_MAX) || 0.415;
+  return c >= minC && c <= maxC;
+}
+
+function getNoonSightBlockReason() {
+  if (state.nearPort) return "PORT";
+  if (!isNoonSightWindow()) return "NOT_NOON";
+  const w = getWeatherState();
+  if (w === "storm" || w === "fog") return "WEATHER";
+  if (state.lastSunSightDay === Math.floor(state.day)) return "ALREADY_TODAY";
+  return "";
+}
+
+function canTakeNoonSight() {
+  return state.screen === "MAP" && !state.paused && getNoonSightBlockReason() === "";
+}
+
+function getSunSightSpeedMult() {
+  const diff = getDifficulty();
+  const map = CONFIG.SUN_SIGHT_SPEED_BY_DIFF || { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 };
+  return Math.max(0.5, Number(map[diff]) || 1.0);
+}
+
+function createSunSightAttempt(tryNum, prevBest) {
+  const inst = state.navInstrument || "astrolabe";
+  const baseDur = Number(CONFIG.SUN_SIGHT_DURATION_SEC) || 6.0;
+  const dur = baseDur / getSunSightSpeedMult();
+  const isNav = Boolean(state.captain && state.captain.specialty === "navigator");
+  return {
+    instrument: inst,
+    phase: "AIM",
+    progress: 0,
+    duration: dur,
+    wobble: getNavInstrumentSpec(inst).needsWobble ? (Math.random() < 0.5 ? -0.28 : 0.28) : 0,
+    wobbleVel: 0,
+    wobblePhase: Math.random() * Math.PI * 2,
+    glare: 0,
+    shadesLeft: 3,
+    shadeTimer: 0,
+    tryNum: tryNum || 1,
+    maxTries: isNav ? 2 : 1,
+    bestResult: prevBest || null,
+    lastResult: null,
+    btnIndex: 0
+  };
+}
+
+function openSunSightGame() {
+  if (state.screen !== "MAP" || state.paused) return false;
+  const reason = getNoonSightBlockReason();
+  if (reason === "WEATHER") {
+    setNavHudNotice(t("SIGHT_NO_WEATHER"), 2200);
+    playArcadeSound("warning");
+    return false;
+  }
+  if (reason === "ALREADY_TODAY") {
+    setNavHudNotice(t("SIGHT_ALREADY_TODAY"), 2200);
+    playArcadeSound("warning");
+    return false;
+  }
+  if (reason !== "") return false;
+  state.sunSight = createSunSightAttempt(1, null);
+  state.screen = "SUN_SIGHT";
+  clearHeldKeys();
+  playBeep(587, 0.06, 784);
+  return true;
+}
+
+function computeSunSightMeasurement(instId, timingErr, wobblePenalty, glarePenalty) {
+  const spec = getNavInstrumentSpec(instId);
+  let rawPenalty = 0;
+  if (instId === "backstaff") {
+    rawPenalty = Math.min(1, timingErr * 2.4);
+  } else if (instId === "crossstaff") {
+    rawPenalty = Math.min(1, timingErr * 2.0 * 0.52 + wobblePenalty * 0.25 + glarePenalty * 0.23);
+  } else {
+    rawPenalty = Math.min(1, timingErr * 2.0 * 0.65 + wobblePenalty * 0.35);
+  }
+  const timingQuality = 0.3 + 1.2 * Math.max(0, Math.min(1, rawPenalty));
+  const navSpecMult = (state.captain && state.captain.specialty === "navigator") ? (Number(CONFIG.NAV_SPECIALTY_MULT) || 0.5) : 1.0;
+  const navSkill = getCaptainSkill("navigation");
+  const skillMult = Math.max(
+    Number(CONFIG.NAV_SKILL_MIN_MULT) || 0.25,
+    1 - (Number(CONFIG.NAV_SKILL_STEP) || 0.05) * navSkill
+  );
+  const skillFactor = navSpecMult * skillMult;
+  const minErr = Number(CONFIG.SUN_SIGHT_MIN_ERR_KM) || 0.5;
+  const measuredErrKm = Math.max(minErr, spec.errKm * timingQuality * skillFactor);
+  return { measuredErrKm, timingQuality, skillFactor, timingErr, wobblePenalty, glarePenalty };
+}
+
+function takeSunSightReading() {
+  const ss = state.sunSight;
+  if (!ss || ss.phase !== "AIM") return;
+  const spec = getNavInstrumentSpec(ss.instrument);
+  const timingErr = Math.min(1, Math.abs(ss.progress - 0.5) * 2);
+  const wobblePenalty = spec.needsWobble ? Math.min(1, Math.abs(ss.wobble)) : 0;
+  const glarePenalty = spec.needsGlare ? Math.min(1, Math.max(0, ss.glare)) : 0;
+  const res = computeSunSightMeasurement(ss.instrument, timingErr, wobblePenalty, glarePenalty);
+  ss.lastResult = res;
+  if (!ss.bestResult || res.measuredErrKm < ss.bestResult.measuredErrKm) {
+    ss.bestResult = res;
+  }
+  ss.phase = "RESULT";
+  ss.btnIndex = 0;
+  playBeep(660, 0.06, 880);
+}
+
+function shadeSunSightGlare() {
+  const ss = state.sunSight;
+  if (!ss || ss.phase !== "AIM") return false;
+  const spec = getNavInstrumentSpec(ss.instrument);
+  if (!spec.needsGlare || ss.shadesLeft <= 0) return false;
+  ss.shadesLeft -= 1;
+  ss.shadeTimer = 1.15;
+  ss.glare = Math.max(0, ss.glare - 0.38);
+  playBeep(520, 0.04);
+  return true;
+}
+
+function retrySunSight() {
+  const ss = state.sunSight;
+  if (!ss || ss.phase !== "RESULT" || ss.tryNum >= ss.maxTries) return false;
+  state.sunSight = createSunSightAttempt(ss.tryNum + 1, ss.bestResult);
+  playBeep(587, 0.05, 740);
+  return true;
+}
+
+function applySunSightResult() {
+  const ss = state.sunSight;
+  if (!ss || !ss.bestResult) {
+    state.sunSight = null;
+    state.screen = "MAP";
+    return false;
+  }
+  const best = ss.bestResult;
+  const measKm = best.measuredErrKm;
+  const pxPerKm = getNavPxPerKm(state.ship.x, state.ship.y);
+  const measPx = measKm * pxPerKm;
+  if (!state.estPos) state.estPos = { x: state.ship.x, y: state.ship.y };
+  if (!state.estErr) state.estErr = { x: 0, y: 0 };
+  const curErrY = Math.max(0, Number(state.estErr.y) || 0);
+  if (getDifficulty() === "EASY" || curErrY <= 0) {
+    if (getDifficulty() === "EASY") {
+      state.estPos.y = state.ship.y;
+      state.estErr.y = 0;
+    }
+  } else {
+    const newErrY = (curErrY * measPx) / Math.hypot(curErrY, measPx);
+    const w = (curErrY * curErrY) / (curErrY * curErrY + measPx * measPx);
+    const measNoiseY = (Math.random() * 2 - 1) * 0.45 * measPx;
+    const measY = state.ship.y + measNoiseY;
+    state.estPos.y = Math.max(8, Math.min(WORLD.HEIGHT - 8, state.estPos.y * (1 - w) + measY * w));
+    state.estErr.y = Math.min(curErrY, newErrY);
+  }
+  const afterKm = state.estErr.y / pxPerKm;
+  state.lastSunSightDay = Math.floor(state.day);
+  state.lastSunSightLog = {
+    day: Math.floor(state.day),
+    errKm: Number(measKm.toFixed(1)),
+    afterKm: Number(afterKm.toFixed(1)),
+    instrument: ss.instrument,
+    declDeg: 0
+  };
+  const kmDisplay = measKm >= 10 ? String(Math.round(measKm)) : formatNumber(measKm, 1);
+  const noteStr = t("SIGHT_RESULT_LINE").replace("{km}", kmDisplay);
+  const chartStr = t("SIGHT_CHART_NOTE").replace("{km}", kmDisplay);
+  setNavHudNotice(noteStr, 3600);
+  state.chartNavNote = { text: chartStr, untilMs: performance.now() + 25000 };
+  state.sunSight = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playArcadeSound("buy");
+  return true;
+}
+
+function cancelSunSight() {
+  const ss = state.sunSight;
+  if (ss && ss.bestResult) {
+    return applySunSightResult();
+  }
+  state.sunSight = null;
+  state.screen = "MAP";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+  return true;
+}
+
+function updateSunSight(dt) {
+  const ss = state.sunSight;
+  if (!ss || ss.phase !== "AIM") return;
+  ss.progress += dt / Math.max(2, ss.duration);
+  const spec = getNavInstrumentSpec(ss.instrument);
+  if (spec.needsWobble) {
+    const seaForce = Math.sin(ss.progress * Math.PI * 5.5 + ss.wobblePhase) * 0.95 +
+      Math.cos(ss.progress * Math.PI * 2.3 + ss.wobblePhase * 0.7) * 0.45;
+    let steer = 0;
+    if (keys["KeyA"] || keys["ArrowLeft"]) steer -= 2.2;
+    if (keys["KeyD"] || keys["ArrowRight"]) steer += 2.2;
+    ss.wobbleVel = ss.wobbleVel * Math.max(0, 1 - dt * 4.0) + (seaForce + steer) * dt * 1.35;
+    ss.wobble = Math.max(-1, Math.min(1, ss.wobble + ss.wobbleVel * dt * 1.4));
+  }
+  if (spec.needsGlare) {
+    const alt = Math.sin(Math.PI * Math.max(0, Math.min(1, ss.progress)));
+    if (ss.shadeTimer > 0) {
+      ss.shadeTimer = Math.max(0, ss.shadeTimer - dt);
+      ss.glare = Math.max(0, ss.glare - dt * 0.75);
+    } else {
+      const rate = 0.44 * (1 - alt * 0.72);
+      ss.glare = Math.min(1, ss.glare + rate * dt);
+    }
+  }
+  if (ss.progress >= 1.0) {
+    ss.progress = 1.0;
+    takeSunSightReading();
+  }
+}
+
 // Hideout fence: a market screen whose buy prices are 30% below normal.
 function openFenceScreen() {
   state.marketFence = true;
@@ -24214,6 +24492,10 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.estPos = { x: startX, y: startY };
   state.estErr = { x: 0, y: 0 };
   state.navInstrument = "astrolabe";
+  state.lastSunSightDay = 0;
+  state.lastSunSightLog = null;
+  state.sunSight = null;
+  state.chartNavNote = null;
   state._navBias = null;
   state._navLostWarned = false;
   state._navFixLogged = false;
@@ -26232,6 +26514,10 @@ window.addEventListener("keydown", (e) => {
       playBeep(440, 0.05);
       return;
     }
+    if (state.screen === "SUN_SIGHT") {
+      cancelSunSight();
+      return;
+    }
     if (state.screen === "TAVERN") {
       if (state.tavernBountyHunter) return;
       state.screen = "PORT";
@@ -26270,6 +26556,38 @@ window.addEventListener("keydown", (e) => {
   // Landing party (R): dig at a mapped shore while sailing the map
   if (state.screen === "MAP" && !e.repeat && !e.shiftKey && (code === "KeyR" || k === "r" || k === "ρ")) {
     attemptShoreDig();
+    return;
+  }
+
+  // Noon sun sight (Q): take a latitude sight around noon
+  if (state.screen === "MAP" && !e.repeat && !e.shiftKey && (code === "KeyQ" || k === "q" || k === ";")) {
+    openSunSightGame();
+    return;
+  }
+
+  if (state.screen === "SUN_SIGHT") {
+    const ss = state.sunSight;
+    if (!ss) { state.screen = "MAP"; return; }
+    if (ss.phase === "AIM") {
+      if (!e.repeat && (code === "Space" || isEnter)) {
+        takeSunSightReading();
+      } else if (!e.repeat && (code === "KeyW" || code === "ArrowUp")) {
+        shadeSunSightGlare();
+      }
+      return;
+    }
+    const canRetry = ss.tryNum < ss.maxTries;
+    if (canRetry) {
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowRight" || code === "KeyD") {
+        ss.btnIndex = ((ss.btnIndex || 0) + 1) % 2;
+        playBeep(500, 0.03);
+      } else if (!e.repeat && (isEnter || code === "Space")) {
+        if ((ss.btnIndex || 0) === 0) retrySunSight();
+        else applySunSightResult();
+      }
+    } else if (!e.repeat && (isEnter || code === "Space")) {
+      applySunSightResult();
+    }
     return;
   }
 
@@ -27942,6 +28260,10 @@ function updateSimulation(dt) {
     return;
   }
   if (state.paused) return;
+  if (state.screen === "SUN_SIGHT") {
+    updateSunSight(dt);
+    return;
+  }
   if (state.screen === "DUEL") {
     updateDuelSimulation(dt);
     return;
@@ -44026,6 +44348,17 @@ function drawChartScreen() {
       }
     }
     g9bDrawHeadingPixelShip(ctx, ss.x, ss.y, state.ship.angle, pxUnit, "chart");
+    if (state.chartNavNote && performance.now() < state.chartNavNote.untilMs && state.chartNavNote.text) {
+      const noteTxt = state.chartNavNote.text;
+      const nfs = 4.1;
+      const ntw = measureTextWidth(ctx, noteTxt, nfs, true);
+      const nw = ntw + 8;
+      const nh = 9.5;
+      const nx = Math.max(10, Math.min(VIEW.W - nw - 10, ss.x + 8));
+      const ny = Math.max(22, Math.min(VIEW.H - nh - 22, ss.y - 14));
+      drawRoundedPanel(nx, ny, nw, nh, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.85, true);
+      drawText(ctx, noteTxt, nx + 4, ny + 2.2, CPC.FADED_RED, null, nfs, true);
+    }
   }
 }
 
@@ -44058,6 +44391,25 @@ function drawHudDigPrompt() {
   drawRoundedPanel(px, py, pw, ph, Math.max(1.8, 3.5 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
   const tx = px + (pw - measureTextWidth(ctx, label, pf)) * 0.5;
   drawText(ctx, label, tx, py + (ph - pf) * 0.5 - 0.3, CPC.INK_BROWN, null, pf);
+}
+
+// Small noon sun-sight prompt at bottom-left on the MAP HUD when eligible
+function drawNoonSightPrompt() {
+  if (!canTakeNoonSight()) return;
+  const hs = getHudScale();
+  const label = t("NOON_HUD_HINT");
+  let pf = Math.max(3.35, getHudFontSize(5.4, hs));
+  const icW = 7.5;
+  const tw = measureTextWidth(ctx, label, pf, true);
+  const pw = Math.min(148, Math.max(76, tw + icW + 12));
+  const maxW = pw - icW - 8;
+  if (tw > maxW) pf = Math.max(3.35, pf * (maxW / tw));
+  const ph = 13.5;
+  const px = 3;
+  const py = 175.5;
+  drawRoundedPanel(px, py, pw, ph, Math.max(1.8, 3.5 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs, true);
+  drawUiIcon("sun", px + 6.5, py + ph * 0.5, 0.72);
+  drawText(ctx, fitTextEllipsis(ctx, label, maxW, pf, true), px + 12.0, py + (ph - pf) * 0.5 - 0.3, CPC.FADED_RED, null, pf, true);
 }
 
 // Cached offscreen HUD canvas (rebuilt only when HUD values change; blits in ~0.04 ms per frame!)
@@ -46008,6 +46360,18 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "SUN_SIGHT" && state.sunSight && state.sunSight.phase === "RESULT") {
+    const btns = getSunSightButtonRects();
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.sunSight.btnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "BATTLE_RESULT") {
     const res = state.battleResult;
     if (res && res.prize) {
@@ -46595,6 +46959,20 @@ canvas.addEventListener("click", (e) => {
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.instrumentsBtnIndex = i;
         activateInstrumentsButton(i);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "SUN_SIGHT" && state.sunSight && state.sunSight.phase === "RESULT") {
+    const btns = getSunSightButtonRects();
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.sunSight.btnIndex = i;
+        if (state.sunSight.tryNum < state.sunSight.maxTries && i === 0) retrySunSight();
+        else applySunSightResult();
         return;
       }
     }
@@ -51401,6 +51779,223 @@ function drawInstrumentsScreen() {
   drawText(ctx, hintStr, (VIEW.W - measureTextWidth(ctx, hintStr, 4.0)) * 0.5, 177.2, CPC.SEPIA, null, 4.0);
 }
 
+const SUN_SIGHT_BTN_RECTS_2 = [
+  { x: 64,  y: 158, w: 90, h: 16 },
+  { x: 166, y: 158, w: 90, h: 16 }
+];
+const SUN_SIGHT_BTN_RECT_1 = [
+  { x: 112, y: 158, w: 96, h: 16 }
+];
+function getSunSightButtonRects() {
+  const ss = state.sunSight;
+  if (!ss || ss.phase !== "RESULT") return [];
+  return (ss.tryNum < ss.maxTries) ? SUN_SIGHT_BTN_RECTS_2 : SUN_SIGHT_BTN_RECT_1;
+}
+
+function drawSunSightScreen() {
+  const ss = state.sunSight;
+  if (!ss) return;
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const inst = ss.instrument || "astrolabe";
+  const spec = getNavInstrumentSpec(inst);
+
+  drawRoundedPanel(20, 12, 280, 176, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  drawUiIcon(inst, 29, 21.5, 0.9);
+  const titleStr = `${t("SIGHT_TITLE")} — ${getNavInstrumentName(inst)}`;
+  const escW = measureTextWidth(ctx, "ESC", 5.0, true);
+  drawText(ctx, fitTextEllipsis(ctx, titleStr, 252 - escW, 7.0, true), 36, 17.5, CPC.FADED_RED, null, 7.0, true);
+  drawText(ctx, "ESC", 292 - escW, 19.0, CPC.INK_BROWN, null, 5.0, true);
+  drawHeadingRule(26, 29.8, 268, CPC.SEPIA);
+
+  // Sky & horizon viewport (x: 34, y: 34, w: 252, h: 78)
+  const vx = 34, vy = 34, vw = 252, vh = 78;
+  const horY = vy + 61;
+  drawRoundedPanel(vx - 1, vy - 1, vw + 2, vh + 2, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.9, false);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(vx, vy, vw, vh);
+  ctx.clip();
+
+  // Sky bands (PALETTE only)
+  const skyH = horY - vy;
+  const skyBands = [PALETTE[206], PALETTE[208], PALETTE[209], PALETTE[210], PALETTE[211]];
+  const bandH = skyH / skyBands.length;
+  for (let b = 0; b < skyBands.length; b++) {
+    ctx.fillStyle = skyBands[b];
+    ctx.fillRect(vx, vy + b * bandH, vw, Math.ceil(bandH) + pxV);
+  }
+  // Sea strip below horizon
+  ctx.fillStyle = PALETTE[22];
+  ctx.fillRect(vx, horY, vw, vy + vh - horY);
+  ctx.fillStyle = PALETTE[16];
+  ctx.fillRect(vx, horY + 7, vw, vy + vh - (horY + 7));
+  ctx.fillStyle = PALETTE[24];
+  ctx.fillRect(vx, horY, vw, pxV * 1.5);
+
+  // Dashed sun arc + noon meridian vertical tick
+  const cx = vx + vw * 0.5;
+  const arcRx = vw * 0.41;
+  const arcRy = 46;
+  ctx.strokeStyle = PALETTE[204];
+  ctx.lineWidth = Math.max(pxV, 0.5);
+  ctx.setLineDash([2.5, 2.5]);
+  ctx.beginPath();
+  for (let i = 0; i <= 32; i++) {
+    const p = i / 32;
+    const ax = cx + (p - 0.5) * 2 * arcRx;
+    const ay = horY - 4 - Math.sin(Math.PI * p) * arcRy;
+    if (i === 0) ctx.moveTo(ax, ay);
+    else ctx.lineTo(ax, ay);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Noon meridian target line at center peak
+  ctx.strokeStyle = PALETTE[164];
+  ctx.lineWidth = Math.max(pxV, 0.6);
+  ctx.beginPath();
+  ctx.moveTo(cx, vy + 4);
+  ctx.lineTo(cx, horY - 2);
+  ctx.stroke();
+
+  // Sun disk position
+  const p = Math.max(0, Math.min(1, ss.progress));
+  const sunX = cx + (p - 0.5) * 2 * arcRx;
+  const sunY = horY - 4 - Math.sin(Math.PI * p) * arcRy;
+  const sunR = 5.2;
+  ctx.fillStyle = PALETTE[152];
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, sunR + 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE[155];
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE[194];
+  ctx.lineWidth = Math.max(pxV, 0.6);
+  ctx.stroke();
+
+  // Instrument sight graphic
+  const wobblePx = spec.needsWobble ? ss.wobble * 14 : 0;
+  if (inst === "astrolabe") {
+    const ringX = cx + wobblePx * 0.6;
+    const ringY = horY - 19;
+    ctx.strokeStyle = PALETTE[148];
+    ctx.lineWidth = Math.max(pxV * 2, 1.4);
+    ctx.beginPath();
+    ctx.arc(ringX, ringY, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    const ang = Math.atan2(sunY - ringY, sunX - ringX) + ss.wobble * 0.25;
+    ctx.strokeStyle = PALETTE[153];
+    ctx.lineWidth = Math.max(pxV * 1.5, 1.0);
+    ctx.beginPath();
+    ctx.moveTo(ringX - Math.cos(ang) * 12, ringY - Math.sin(ang) * 12);
+    ctx.lineTo(ringX + Math.cos(ang) * 12, ringY + Math.sin(ang) * 12);
+    ctx.stroke();
+  } else if (inst === "crossstaff") {
+    const eyeX = cx - 42 + wobblePx * 0.4;
+    const eyeY = horY - 10;
+    const midX = (eyeX + sunX) * 0.5;
+    const midY = (eyeY + sunY) * 0.5 + ss.wobble * 5;
+    ctx.strokeStyle = PALETTE[118];
+    ctx.lineWidth = Math.max(pxV * 2, 1.4);
+    ctx.beginPath();
+    ctx.moveTo(eyeX, eyeY);
+    ctx.lineTo(midX, midY);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[122];
+    ctx.lineWidth = Math.max(pxV * 2, 1.4);
+    ctx.beginPath();
+    ctx.moveTo(midX, midY - 12);
+    ctx.lineTo(midX, midY + 12);
+    ctx.stroke();
+  } else {
+    // Backstaff: observer faces away from the sun; shadow vane projects a crisp golden ray to the horizon vane
+    const vaneX = cx + 28;
+    const vaneY = horY - 14;
+    ctx.strokeStyle = PALETTE[118];
+    ctx.lineWidth = Math.max(pxV * 2, 1.5);
+    ctx.beginPath();
+    ctx.moveTo(vaneX - 28, horY - 2);
+    ctx.lineTo(vaneX, vaneY);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[154];
+    ctx.lineWidth = Math.max(pxV, 0.8);
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(sunX, sunY);
+    ctx.lineTo(vaneX - 28, horY - 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Glare wash on cross-staff (PALETTE only)
+  if (spec.needsGlare && ss.glare > 0.05) {
+    ctx.fillStyle = ss.shadeTimer > 0 ? PALETTE[204] : PALETTE[158];
+    ctx.globalAlpha = ss.shadeTimer > 0 ? 0.14 : Math.min(0.55, ss.glare * 0.52);
+    ctx.fillRect(vx, vy, vw, vh);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // Controls / gauges below viewport (y: 116..154)
+  if (ss.phase === "AIM") {
+    if (ss.maxTries > 1) {
+      const tryStr = t("SIGHT_TRY_FMT").replace("{n}", String(ss.tryNum)).replace("{max}", String(ss.maxTries));
+      drawText(ctx, tryStr, 250, 115.5, CPC.FADED_RED, null, 4.4, true);
+    }
+    if (spec.needsWobble) {
+      drawText(ctx, t("SIGHT_WOBBLE_LBL"), 34, 116.5, CPC.INK_BROWN, null, 4.6, true);
+      const bx = 114, by = 117.2, bw = 110, bh = 7;
+      drawRoundedPanel(bx, by, bw, bh, 1.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.8, false);
+      ctx.fillStyle = PALETTE[89];
+      ctx.fillRect(bx + bw * 0.38, by + 1, bw * 0.24, bh - 2);
+      const markerX = bx + 4 + ((ss.wobble + 1) * 0.5) * (bw - 8);
+      ctx.fillStyle = Math.abs(ss.wobble) < 0.28 ? PALETTE[84] : CPC.FADED_RED;
+      ctx.fillRect(markerX - 2, by + 0.8, 4, bh - 1.6);
+    }
+    if (spec.needsGlare) {
+      const glLbl = t("SIGHT_GLARE_LBL").replace("{n}", String(ss.shadesLeft));
+      drawText(ctx, glLbl, 34, 128.5, ss.glare > 0.6 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.6, true);
+      const gx = 114, gy = 129.2, gw = 110, gh = 7;
+      drawRoundedPanel(gx, gy, gw, gh, 1.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.8, false);
+      const fillW = Math.max(0, Math.min(1, ss.glare)) * (gw - 2);
+      ctx.fillStyle = ss.glare > 0.65 ? PALETTE[164] : (ss.glare > 0.35 ? PALETTE[197] : PALETTE[152]);
+      if (fillW > 0) ctx.fillRect(gx + 1, gy + 1, fillW, gh - 2);
+    }
+    if (!spec.needsWobble && !spec.needsGlare) {
+      const bHint = t("SIGHT_BACKSTAFF_HINT");
+      drawText(ctx, fitTextEllipsis(ctx, bHint, 252, 4.9), (VIEW.W - Math.min(252, measureTextWidth(ctx, bHint, 4.9))) * 0.5, 123, CPC.SEPIA, null, 4.9);
+    }
+    const spHint = fitTextEllipsis(ctx, t("SIGHT_SPACE_HINT"), 264, 5.2, true);
+    drawText(ctx, spHint, (VIEW.W - measureTextWidth(ctx, spHint, 5.2, true)) * 0.5, 146, CPC.FADED_RED, null, 5.2, true);
+  } else {
+    const res = ss.lastResult || ss.bestResult;
+    const kmVal = res ? res.measuredErrKm : 0;
+    const kmTxt = kmVal >= 10 ? String(Math.round(kmVal)) : formatNumber(kmVal, 1);
+    const resLine = t("SIGHT_RESULT_LINE").replace("{km}", kmTxt);
+    drawRoundedPanel(44, 118, 232, 28, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.9, true);
+    const rw = measureTextWidth(ctx, resLine, 6.4, true);
+    drawText(ctx, resLine, (VIEW.W - rw) * 0.5, 124.5, CPC.FADED_RED, null, 6.4, true);
+    if (ss.maxTries > 1) {
+      const tryStr = t("SIGHT_TRY_FMT").replace("{n}", String(ss.tryNum)).replace("{max}", String(ss.maxTries));
+      const tw = measureTextWidth(ctx, tryStr, 4.6);
+      drawText(ctx, tryStr, (VIEW.W - tw) * 0.5, 134.8, CPC.SEPIA, null, 4.6);
+    }
+    const btns = getSunSightButtonRects();
+    const labels = (ss.tryNum < ss.maxTries)
+      ? [t("SIGHT_BTN_RETRY"), t("SIGHT_BTN_ACCEPT")]
+      : [t("SIGHT_BTN_CONT")];
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], (ss.btnIndex || 0) === i, 5.2, 3.6);
+    }
+  }
+}
+
 function drawGovernorScreen() {
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
   const fac = getPortFaction(p);
@@ -51876,9 +52471,17 @@ function drawLogScreen() {
 
     const logInstId = state.navInstrument || "astrolabe";
     const logInstSpec = getNavInstrumentSpec(logInstId);
-    const instLine = t("LOG_INSTRUMENT")
+    let instLine = t("LOG_INSTRUMENT")
       .replace("{name}", getNavInstrumentName(logInstId))
       .replace("{km}", String(logInstSpec.errKm));
+    if (state.lastSunSightLog) {
+      const sKm = state.lastSunSightLog.errKm >= 10
+        ? String(Math.round(state.lastSunSightLog.errKm))
+        : formatNumber(state.lastSunSightLog.errKm, 1);
+      instLine += "  |  " + t("SIGHT_LOG_LAST")
+        .replace("{day}", String(state.lastSunSightLog.day))
+        .replace("{km}", sKm);
+    }
     drawUiIcon(logInstId, 28.0, entryYs[7] + 2.2, 0.8);
     let fInst = Math.max(4.0, fBody - 0.4);
     const instMaxW = 264;
@@ -71638,7 +72241,7 @@ function drawSneakScreen() {
 function isModalScreen() {
   return state.screen === "PORT" || state.screen === "MARKET" ||
     state.screen === "TAVERN" || state.screen === "GOVERNOR" ||
-    state.screen === "SHIPYARD" || state.screen === "INSTRUMENTS" || state.screen === "MENU" ||
+    state.screen === "SHIPYARD" || state.screen === "INSTRUMENTS" || state.screen === "SUN_SIGHT" || state.screen === "MENU" ||
     (state.screen === "DIFFICULTY" && state.difficultyMode === "PORT") ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
@@ -72232,6 +72835,9 @@ function drawMapAndHud() {
   ctx.restore();
 
   drawHUD();
+  if (state.screen === "MAP" && !isModalScreen()) {
+    drawNoonSightPrompt();
+  }
 }
 
 function render() {
@@ -72292,6 +72898,8 @@ function drawModalContent() {
     drawShipyardScreen();
   } else if (state.screen === "INSTRUMENTS") {
     drawInstrumentsScreen();
+  } else if (state.screen === "SUN_SIGHT") {
+    drawSunSightScreen();
   } else if (state.screen === "ENCOUNTER") {
     drawEncounterModal();
   } else if (state.screen === "BATTLE_SHIP_SELECT") {

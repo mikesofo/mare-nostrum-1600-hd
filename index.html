@@ -1893,7 +1893,7 @@ const CONFIG = {
 const STRINGS = {
   el: {
     TITLE: "MARE NOSTRUM 1600",
-    SUBTITLE: "ΑΙΓΑΙΟΝ ΠΕΛΑΓΟΣ - 1600 Μ.Χ.",
+    SUBTITLE: "ΜΕΣΟΓΕΙΟΣ ΘΑΛΑΣΣΑ - 1600 Μ.Χ.",
     DAY: "ΗΜ",
     GOLD: "ΧΡ",
     FOOD: "ΤΡ",
@@ -1991,8 +1991,8 @@ const STRINGS = {
     TERRAIN_ON: "ΑΝΑΓΛΥΦΑ:ΝΑΙ",
     TERRAIN_OFF: "ΑΝΑΓΛΥΦΑ:ΟΧΙ",
     LANG_NAME: "ΕΛΛΗΝΙΚΑ",
-    SOUND_ON: "ΗΧΟΣ:ΝΑΙ",
-    SOUND_OFF: "ΗΧΟΣ:ΟΧΙ",
+    SOUND_ON: "ΕΦΕ ΗΧΟΥ: ΝΑΙ",
+    SOUND_OFF: "ΕΦΕ ΗΧΟΥ: ΟΧΙ",
     SHAKE_ON: "ΚΛΥΔΩΝΙΣΜΟΣ ΜΑΧΗΣ: ΝΑΙ",
     SHAKE_OFF: "ΚΛΥΔΩΝΙΣΜΟΣ ΜΑΧΗΣ: ΟΧΙ",
     MENU_TITLE: "ΜΕΝΟΥ ΠΛΟΙΑΡΧΟΥ",
@@ -2935,7 +2935,7 @@ const STRINGS = {
   },
   en: {
     TITLE: "MARE NOSTRUM 1600",
-    SUBTITLE: "AEGEAN SEA - ANNO DOMINI 1600",
+    SUBTITLE: "MEDITERRANEAN SEA - ANNO DOMINI 1600",
     DAY: "DAY",
     GOLD: "GLD",
     FOOD: "FD",
@@ -3033,8 +3033,8 @@ const STRINGS = {
     TERRAIN_ON: "TERRAIN:ON",
     TERRAIN_OFF: "TERRAIN:OFF",
     LANG_NAME: "ENGLISH",
-    SOUND_ON: "SND:ON",
-    SOUND_OFF: "SND:OFF",
+    SOUND_ON: "SOUND FX: ON",
+    SOUND_OFF: "SOUND FX: OFF",
     SHAKE_ON: "BATTLE SHAKE: ON",
     SHAKE_OFF: "BATTLE SHAKE: OFF",
     MENU_TITLE: "CAPTAIN MENU",
@@ -51991,11 +51991,22 @@ function drawMenuModal() {
   const pipW = 8.4;
   const pipGap = 1.6;
   const pipsX0 = vb.x + (vb.w - (10 * pipW + 9 * pipGap)) * 0.5;
-  const pipY = vb.y + vb.h - 2.6;
+  const pipY = vb.y + vb.h - 3.2;
+  ctx.save();
   for (let p = 0; p < 10; p++) {
-    ctx.fillStyle = p < steps ? CPC.MUTED_GOLD : CPC.SEPIA;
-    ctx.fillRect(pipsX0 + p * (pipW + pipGap), pipY, pipW, 1.4);
+    const px = pipsX0 + p * (pipW + pipGap);
+    if (p < steps) {
+      ctx.fillStyle = CPC.INK_BROWN;
+      ctx.fillRect(px, pipY, pipW, 2.0);
+    } else {
+      ctx.fillStyle = CPC.PARCHMENT;
+      ctx.fillRect(px, pipY, pipW, 2.0);
+      ctx.strokeStyle = CPC.SEPIA;
+      ctx.lineWidth = 0.35;
+      ctx.strokeRect(px + 0.175, pipY + 0.175, pipW - 0.35, 2.0 - 0.35);
+    }
   }
+  ctx.restore();
 
   drawHeadingRule(bx + 18, by + bh - 19.5, bw - 36, CPC.SEPIA);
   const hintStr = fitTextEllipsis(ctx, t("MENU_HINT"), bw - 24, 4.3);

@@ -8524,6 +8524,232 @@ async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 4
   return await off.startRendering();
 }
 
+function repeatMusicPattern(pattern, times) {
+  const out = [];
+  for (let i = 0; i < times; i++) {
+    for (let j = 0; j < pattern.length; j++) out.push(pattern[j]);
+  }
+  return out;
+}
+
+// Note: grounds below are historical 16th-century chord schemes (romanesca, passamezzo antico,
+// passamezzo moderno); all melodies and percussion parts are original compositions in period style.
+const MUSIC_TRACK_ORDER = ["title", "venetian", "battle"];
+
+MUSIC_TRACKS.title = {
+  id: "title",
+  tempo: 60,
+  meter: "4/4",
+  loopBars: 16,
+  voices: [
+    {
+      instrument: "lute",
+      // Romanesca ground in G minor: III-VII-i-V-III-VII-i-V-i (Bb F Gm D Bb F Gm D Gm)
+      notes: expandGround(
+        [["Bb", 8], ["F", 8], ["Gm", 8], ["D", 8], ["Bb", 8], ["F", 8], ["Gm", 4], ["D", 4], ["Gm", 8]],
+        [[0, 1, 0.72], [2, 1, 0.58], [3, 1, 0.65], [1, 1, 0.56]],
+        { octave: 3 }
+      )
+    },
+    {
+      instrument: "recorder",
+      notes: [
+        ["D5", 1.5, 0.78], ["C5", 0.5, 0.68], ["Bb4", 1, 0.72], ["F4", 1, 0.66],
+        ["G4", 1, 0.70], ["A4", 1, 0.72], ["Bb4", 2, 0.76],
+        ["C5", 1.5, 0.78], ["Bb4", 0.5, 0.68], ["A4", 1, 0.72], ["F4", 1, 0.66],
+        ["G4", 0.5, 0.68], ["A4", 0.5, 0.70], ["Bb4", 1, 0.74], ["A4", 2, 0.72],
+        ["Bb4", 1.5, 0.76], ["A4", 0.5, 0.68], ["G4", 1, 0.72], ["D4", 1, 0.66],
+        ["G4", 1, 0.72], ["A4", 1, 0.74], ["Bb4", 2, 0.76],
+        ["A4", 1.5, 0.78], ["G4", 0.5, 0.68], ["F#4", 1, 0.72], ["G4", 1, 0.70],
+        ["A4", 3, 0.76], ["r", 1, 0],
+        ["F5", 1.5, 0.80], ["Eb5", 0.5, 0.70], ["D5", 1, 0.76], ["C5", 1, 0.70],
+        ["Bb4", 1, 0.74], ["C5", 1, 0.76], ["D5", 2, 0.78],
+        ["C5", 1.5, 0.78], ["D5", 0.5, 0.72], ["C5", 1, 0.74], ["A4", 1, 0.68],
+        ["Bb4", 1, 0.72], ["A4", 1, 0.70], ["F4", 2, 0.68],
+        ["G4", 1, 0.74], ["Bb4", 1, 0.76], ["D5", 1.5, 0.80], ["C5", 0.5, 0.70],
+        ["Bb4", 1, 0.74], ["A4", 1.5, 0.76], ["G4", 0.5, 0.68], ["F#4", 1, 0.72],
+        ["G4", 1.5, 0.76], ["A4", 0.5, 0.70], ["Bb4", 1, 0.72], ["A4", 1, 0.68],
+        ["G4", 3, 0.78], ["r", 1, 0]
+      ]
+    }
+  ]
+};
+
+MUSIC_TRACKS.venetian = {
+  id: "venetian",
+  tempo: 138,
+  meter: "3/2",
+  loopBars: 16,
+  voices: [
+    {
+      instrument: "lute",
+      // Passamezzo antico ground in D minor: i-VII-i-V-III-VII-i-V-i (Dm C Dm A F C Dm A Dm)
+      notes: expandGround(
+        [["Dm", 12], ["C", 12], ["Dm", 12], ["A", 12], ["F", 12], ["C", 12], ["Dm", 6], ["A", 6], ["Dm", 12]],
+        [[0, 2, 0.76], [2, 1, 0.62], [3, 2, 0.70], [1, 1, 0.60]],
+        { octave: 3 }
+      )
+    },
+    {
+      instrument: "recorder",
+      notes: [
+        ["D5", 2, 0.80], ["E5", 1, 0.72], ["F5", 2, 0.82], ["D5", 1, 0.74],
+        ["A4", 2, 0.76], ["D5", 1, 0.74], ["F5", 2, 0.80], ["E5", 1, 0.72],
+        ["E5", 2, 0.78], ["D5", 1, 0.70], ["C5", 2, 0.76], ["G4", 1, 0.68],
+        ["C5", 2, 0.76], ["D5", 1, 0.72], ["E5", 2, 0.78], ["C5", 1, 0.70],
+        ["D5", 1.5, 0.80], ["C5", 0.5, 0.70], ["D5", 1, 0.74], ["F5", 2, 0.82], ["E5", 1, 0.72],
+        ["D5", 2, 0.78], ["A4", 1, 0.70], ["Bb4", 2, 0.74], ["A4", 1, 0.68],
+        ["A4", 2, 0.76], ["C#5", 1, 0.74], ["E5", 2, 0.80], ["C#5", 1, 0.72],
+        ["A4", 4, 0.78], ["r", 2, 0],
+        ["F5", 2, 0.82], ["E5", 1, 0.74], ["C5", 2, 0.78], ["A4", 1, 0.70],
+        ["C5", 2, 0.76], ["D5", 1, 0.72], ["F5", 2, 0.80], ["C5", 1, 0.72],
+        ["E5", 2, 0.80], ["D5", 1, 0.72], ["C5", 1.5, 0.76], ["B4", 0.5, 0.68], ["C5", 1, 0.72],
+        ["G4", 2, 0.72], ["C5", 2, 0.76], ["E5", 2, 0.80],
+        ["F5", 2, 0.82], ["E5", 1, 0.74], ["D5", 2, 0.78], ["C5", 1, 0.70],
+        ["Bb4", 2, 0.76], ["A4", 1, 0.72], ["G4", 2, 0.74], ["F4", 1, 0.68],
+        ["E4", 2, 0.74], ["A4", 2, 0.78], ["C#5", 2, 0.80],
+        ["D5", 4, 0.82], ["r", 2, 0]
+      ]
+    },
+    {
+      instrument: "tabor",
+      notes: repeatMusicPattern([["D3", 2, 0.70], ["D3", 1, 0.48], ["D3", 1.5, 0.66], ["D3", 0.5, 0.46], ["D3", 1, 0.56]], 16)
+    }
+  ]
+};
+
+MUSIC_TRACKS.battle = {
+  id: "battle",
+  tempo: 132,
+  meter: "4/4",
+  loopBars: 16,
+  voices: [
+    {
+      instrument: "lute",
+      // Passamezzo moderno ground in D: I-IV-I-V-I-IV-I-V-I (D G D A D G D A D)
+      notes: expandGround(
+        [["D", 8], ["G", 8], ["D", 8], ["A", 8], ["D", 8], ["G", 8], ["D", 4], ["A", 4], ["D", 8]],
+        [[0, 0.5, 0.80], [0, 0.5, 0.62], [2, 0.5, 0.74], [3, 0.5, 0.78], [2, 0.5, 0.70], [0, 0.5, 0.66], [1, 0.5, 0.72], [2, 0.5, 0.70]],
+        { octave: 3 }
+      )
+    },
+    {
+      instrument: "shawm",
+      notes: [
+        ["D5", 1, 0.82], ["F#5", 0.5, 0.76], ["G5", 0.5, 0.78], ["A5", 1, 0.84], ["F#5", 1, 0.78],
+        ["D5", 0.5, 0.76], ["E5", 0.5, 0.74], ["F#5", 1, 0.80], ["D5", 2, 0.82],
+        ["G5", 1, 0.84], ["B5", 0.5, 0.78], ["A5", 0.5, 0.76], ["G5", 1, 0.82], ["D5", 1, 0.76],
+        ["E5", 0.5, 0.74], ["F#5", 0.5, 0.76], ["G5", 1, 0.80], ["B4", 2, 0.76],
+        ["A4", 0.5, 0.74], ["D5", 0.5, 0.78], ["F#5", 1, 0.82], ["A5", 1, 0.84], ["G5", 0.5, 0.76], ["F#5", 0.5, 0.74],
+        ["E5", 1, 0.78], ["D5", 1, 0.76], ["F#5", 2, 0.82],
+        ["E5", 1, 0.80], ["A5", 0.5, 0.82], ["G5", 0.5, 0.76], ["E5", 1, 0.78], ["C#5", 1, 0.74],
+        ["A4", 1, 0.76], ["C#5", 1, 0.78], ["E5", 1.5, 0.82], ["r", 0.5, 0],
+        ["A5", 1, 0.85], ["G5", 0.5, 0.78], ["F#5", 0.5, 0.76], ["E5", 1, 0.80], ["D5", 1, 0.76],
+        ["F#5", 0.5, 0.78], ["G5", 0.5, 0.78], ["A5", 1, 0.84], ["D5", 2, 0.80],
+        ["B5", 1, 0.86], ["A5", 0.5, 0.80], ["G5", 0.5, 0.78], ["F#5", 1, 0.80], ["G5", 1, 0.82],
+        ["E5", 1, 0.78], ["D5", 1, 0.76], ["B4", 2, 0.76],
+        ["D5", 0.5, 0.78], ["E5", 0.5, 0.76], ["F#5", 0.5, 0.80], ["G5", 0.5, 0.80], ["A5", 1, 0.85], ["F#5", 1, 0.78],
+        ["G5", 0.5, 0.80], ["F#5", 0.5, 0.76], ["E5", 1, 0.80], ["C#5", 1, 0.76], ["A4", 1, 0.74],
+        ["D5", 1, 0.82], ["F#5", 1, 0.82], ["A5", 1, 0.85], ["F#5", 1, 0.80],
+        ["D5", 3, 0.84], ["r", 1, 0]
+      ]
+    },
+    {
+      instrument: "davul",
+      notes: repeatMusicPattern([["C2", 1, 0.90], ["r", 0.5, 0], ["C2", 0.5, 0.70], ["C2", 1, 0.86], ["r", 0.5, 0], ["C2", 0.5, 0.72]], 16)
+    },
+    {
+      instrument: "tabor",
+      notes: repeatMusicPattern([["D3", 0.5, 0.70], ["D3", 0.5, 0.50], ["D3", 0.5, 0.80], ["D3", 0.5, 0.54], ["D3", 0.5, 0.72], ["D3", 0.5, 0.52], ["D3", 0.5, 0.82], ["D3", 0.5, 0.60]], 16)
+    }
+  ]
+};
+
+function findNearestMusicPort(wx, wy) {
+  if (typeof PORTS === "undefined" || !PORTS.length) return null;
+  let best = null;
+  let bestD2 = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!p || isHideoutPort(p)) continue;
+    const px = Number.isFinite(p.seaX) ? p.seaX : p.x;
+    const py = Number.isFinite(p.seaY) ? p.seaY : p.y;
+    const dx = px - wx;
+    const dy = py - wy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = p;
+    }
+  }
+  return best;
+}
+
+function getDesiredMusicTrackId() {
+  if (typeof state === "undefined" || !state) return "title";
+  if (musicState.debugOverrideTrack && MUSIC_TRACKS[musicState.debugOverrideTrack]) {
+    return musicState.debugOverrideTrack;
+  }
+  const scr = state.screen;
+  if (scr === "TITLE" || scr === "NATION" || scr === "DIFFICULTY" || scr === "SPECIALTY") {
+    return "title";
+  }
+  if (scr === "BATTLE") {
+    return "battle";
+  }
+  if (scr === "PORT" || scr === "MARKET" || scr === "TAVERN" || scr === "GOVERNOR" ||
+      scr === "SHIPYARD" || scr === "FENCE" || scr === "INSTRUMENTS") {
+    const port = state.currentPort;
+    if (port && (getPortCulture(port) === "venetian" || getPortFaction(port) === "venice")) {
+      return "venetian";
+    }
+    return null;
+  }
+  if (scr === "MAP" || scr === "CHART" || scr === "LOG" || scr === "ENCOUNTER" || scr === "MENU") {
+    const np = state.nearPort || findNearestMusicPort(state.ship.x, state.ship.y);
+    if (np && (getPortCulture(np) === "venetian" || getPortFaction(np) === "venice")) {
+      return "venetian";
+    }
+    if (typeof worldToLonLat === "function" && typeof getRegionForLonLat === "function") {
+      const ll = worldToLonLat(state.ship.x, state.ship.y);
+      const reg = getRegionForLonLat(ll[0], ll[1]);
+      if (reg && reg.id === "italy") return "venetian";
+    }
+    return null;
+  }
+  return null;
+}
+
+function syncMusicForState(nowMs = 0) {
+  if (typeof state === "undefined" || !state) return;
+  if (musicState.lastAutoScreen !== state.screen) {
+    if (musicState.lastAutoScreen !== null) {
+      musicState.debugOverrideTrack = null;
+    }
+    musicState.lastAutoScreen = state.screen;
+  }
+  musicState.lastSyncMs = nowMs || performance.now();
+  const desired = getDesiredMusicTrackId();
+  if (desired !== musicState.desiredTrackId ||
+      (desired && musicState.currentTrackId !== desired && audioCtx && audioCtx.state === "running" &&
+       !state.muted && !state.paused && !document.hidden && musicState.enabled)) {
+    playMusicTrack(desired);
+  }
+}
+
+function cycleDebugMusicTrack() {
+  const cur = musicState.debugOverrideTrack || musicState.currentTrackId || musicState.desiredTrackId;
+  const idx = Math.max(-1, MUSIC_TRACK_ORDER.indexOf(cur));
+  const next = MUSIC_TRACK_ORDER[(idx + 1) % MUSIC_TRACK_ORDER.length];
+  musicState.debugOverrideTrack = next;
+  playMusicTrack(next);
+  state.hudNoticeKey = "";
+  state.hudNoticeArgs = null;
+  state.hudNoticeText = `DEBUG MUSIC: ${next}`;
+  state.hudNoticeUntil = performance.now() + 2600;
+  return next;
+}
+
 /* ==========================================================================
    4. STORAGE, LANGUAGE & GAME STATE
    ========================================================================== */
@@ -27095,6 +27321,10 @@ window.addEventListener("keydown", (e) => {
     }
     if (code === "KeyC" && state.screen !== "DUEL" && state.screen !== "BATTLE" && state.screen !== "TITLE" && state.screen !== "NATION" && state.screen !== "SPECIALTY") {
       if (!e.repeat) debugJumpYears(10);
+      return;
+    }
+    if (code === "Backquote") {
+      if (!e.repeat) cycleDebugMusicTrack();
       return;
     }
   }
@@ -74057,6 +74287,9 @@ function loop(now) {
   if (dt > 0) debugFps = debugFps * 0.92 + (1 / dt) * 0.08;
   lastTime = now;
   updateSimulation(dt);
+  if (state.screen !== musicState.lastAutoScreen || (now - (musicState.lastSyncMs || 0)) >= 250) {
+    syncMusicForState(now);
+  }
   render();
   const afterRenderMs = performance.now() - frameStart;
   const onMap = state.screen === "MAP";
@@ -74149,6 +74382,7 @@ function startMainLoop() {
   g10bGetTitleScene(fine);
   g10bGetIlluminatedMSprite(fine);
   stepG10aIdlePrewarm(6.0);
+  syncMusicForState(performance.now());
   lastTime = performance.now();
   requestAnimationFrame(loop);
 }

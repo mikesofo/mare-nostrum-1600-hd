@@ -557,13 +557,13 @@ const CONFIG = {
   DAYS_PER_SEC_PER_SAIL: 0.022, // extra days per second per sail level
 
   // Trade & economy
-  PRICE_PRODUCE_MOD: 0.65,    // local produce is cheap
-  PRICE_WANT_MOD: 1.45,       // locally wanted goods are dear
+  PRICE_PRODUCE_MOD: 0.75,    // local produce is cheaper
+  PRICE_WANT_MOD: 1.25,       // locally wanted goods are dearer
   PRICE_VARIATION: 0.07,      // +/- daily price variation
   PRICE_SUPPLY_MIN: 0.55,     // max discount from glut
   PRICE_SUPPLY_MAX: 1.85,     // max markup from shortage
   PRICE_RECOVERY: 0.82,       // price delta decay per day
-  PRICE_STEP: 0.026,          // price delta per unit bought or sold
+  PRICE_STEP: 0.004,          // price delta per unit bought or sold
   MARKET_DEPTH_MIN: 0.6,      // smallest market depth (tiny port)
   MARKET_DEPTH_MAX: 4,        // largest market depth (great city)
   MARKET_DEPTH_POP_REF: 40,   // population (thousands) where depth equals 1
@@ -575,22 +575,22 @@ const CONFIG = {
   MARKET_REGION_KM: 500,          // nearby producers within this km feed regional goods
   MARKET_REGIONAL_MIN: 2,         // min regional goods per port
   MARKET_REGIONAL_MAX: 4,         // max regional goods per port
-  MARKET_HUB_TOTAL_STOCKED: 15,   // trade hubs stock most of the 21 goods
-  MARKET_PRODUCE_STOCK_BASE: 30,  // base normalStock for produced goods (+ size * step)
-  MARKET_PRODUCE_STOCK_SIZE: 12,
-  MARKET_REGIONAL_STOCK_BASE: 16, // base normalStock for regional/hub goods (+ size * step)
-  MARKET_REGIONAL_STOCK_SIZE: 6,
+  MARKET_HUB_TOTAL_STOCKED: 16,   // trade hubs stock most of the 21 goods (>= 16)
+  MARKET_PRODUCE_STOCK_BASE: 14,  // base normalStock for produced goods (+ size * step)
+  MARKET_PRODUCE_STOCK_SIZE: 4,
+  MARKET_REGIONAL_STOCK_BASE: 8,  // base normalStock for regional/hub goods (+ size * step)
+  MARKET_REGIONAL_STOCK_SIZE: 3,
   MARKET_WANTED_STOCK: 0,         // wanted goods: 0 stock (sell only)
   MARKET_UNSTOCKED_SELL_MULT: 0.80, // unstocked non-wanted goods sell at 80% normal sell price
-  MARKET_REGIONAL_PRODUCE_MOD: 0.85, // regional produce (not port's own produce)
-  MARKET_REGIONAL_WANT_MOD: 1.35,    // regional want (not port's own want)
+  MARKET_REGIONAL_PRODUCE_MOD: 0.88, // regional produce (not port's own produce)
+  MARKET_REGIONAL_WANT_MOD: 1.18,    // regional want (not port's own want)
   MARKET_HUB_DEPTH: {         // minimum depth floor for major free ports / trade hubs
     livorno: 2.5,
     ragusa: 1.8,
     genova: 2.0,
     smyrna: { from: 1620, depth: 2.0 }
   },
-  SELL_SPREAD: 0.9,           // sell price is 90% of buy price
+  SELL_SPREAD: 0.88,          // sell price is 88% of buy price
   PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
   WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
   FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
@@ -1169,7 +1169,7 @@ const CONFIG = {
   PORT_OVERRIDES: {
     venezia: {
       produces: ["cloth", "silk", "books"],
-      wants: ["grain", "timber", "oil", "spices"],
+      wants: ["grain", "timber", "oil"],
       flavour: {
         el: "Βενετία: γυαλί από το Μουράνο, μετάξι, και βιβλία από τα τυπογραφεία της Μερτσερίας.",
         en: "Venice: glass from Murano, silk, and books from the printing shops of the Merceria."
@@ -1213,13 +1213,16 @@ const CONFIG = {
   ASSAULT_DUEL_WIN_LOSS_MAX: 0.18,
   ASSAULT_LOSE_LOSS_MIN: 0.25,
   ASSAULT_LOSE_LOSS_MAX: 0.40,
-  SACK_GOLD_MIN: 250,
-  SACK_MIN_GOLD: 250,
-  SACK_GOLD_PER_POP: 6,
-  SACK_GOLD_PER_SIZE_PROSP: 100,
-  SACK_HUB_GOODS_BONUS: 120,
-  SACK_LUXURY_GOODS_BONUS: 120,
-  SACK_STOCK_SHARE: 0.3,
+  SACK_GOLD_MIN: 110,
+  SACK_MIN_GOLD: 110,
+  SACK_GOLD_PER_POP: 4,
+  SACK_GOLD_PER_SIZE_PROSP: 90,
+  SACK_HUB_GOODS_BONUS: 90,
+  SACK_LUXURY_GOODS_BONUS: 80,
+  SACK_VILLAGE_GOLD_MULT: 0.45,
+  SACK_STOCK_SHARE: 0.14,
+  SACK_STOCK_MAX_UNITS: 40,
+  SACK_VILLAGE_STOCK_MAX_UNITS: 5,
   SACK_POP_DROP_MIN: 0.10,
   SACK_POP_DROP_MAX: 0.20,
   SACK_RECOVERY_YEARS: 10,
@@ -5805,7 +5808,7 @@ const EXTRA_PORTS = [
     town: [2.125, 51.015],
     anchor: [2.125, 51.033],
     size: 1,
-    produces: ["grain", "wool", "salt"],
+    produces: ["grain", "wool", "herring"],
     wants: ["wine", "spices", "weapons"],
     flavour: {
       el: "Γκραβλίν: ισπανικό φρούριο της Φλάνδρας στα σύνορα με τη Γαλλία, ανάμεσα στο Καλαί και τη Δουνκέρκη.",
@@ -5837,8 +5840,8 @@ const EXTRA_PORTS = [
     size: 2,
     townSide: "east",
     labelSide: "east",
-    produces: ["grain", "timber", "iron"],
-    wants: ["salt", "wine", "cloth"],
+    produces: ["grain", "timber", "tin"],
+    wants: ["spices", "wine", "cloth"],
     flavour: {
       el: "Χέλσινγκμποργκ: δανικό φρούριο στην ανατολική ακτή του Έρεσουντ, απέναντι από την Ελσινόρη.",
       en: "Helsingborg: a Danish fortress on the eastern shore of the Sound, facing Elsinore across the strait."
@@ -5853,7 +5856,7 @@ const EXTRA_PORTS = [
     anchor: [12.845, 55.855],
     size: 1,
     produces: ["grain", "timber", "honey"],
-    wants: ["salt", "cloth", "weapons"],
+    wants: ["wine", "cloth", "weapons"],
     flavour: {
       el: "Λάντσκρονα: απάνεμο λιμάνι της Σκάνιας στο στενό του Έρεσουντ με κάστρο στην ακτή.",
       en: "Landskrona: a sheltered Scanian harbour on the Sound, guarded by a royal coastal citadel."
@@ -5868,7 +5871,7 @@ const EXTRA_PORTS = [
     anchor: [14.680, 55.085],
     size: 1,
     produces: ["grain", "timber", "honey"],
-    wants: ["salt", "wine", "iron"],
+    wants: ["spices", "wine", "weapons"],
     flavour: {
       el: "Ρένε: το κύριο λιμάνι του νησιού Μπόρνχολμ στη Βαλτική, σταυροδρόμι Δανίας και Σουηδίας.",
       en: "Rønne: the main harbour of Bornholm in the Baltic, a contested stepping stone between Denmark and Sweden."
@@ -5882,7 +5885,7 @@ const EXTRA_PORTS = [
     town: [10.425, 42.735],
     anchor: [10.450, 42.715],
     size: 1,
-    produces: ["iron", "wine", "oil"],
+    produces: ["tin", "wine", "oil"],
     wants: ["grain", "cloth", "weapons"],
     flavour: {
       el: "Πόρτο Λονγκόνε: ισπανικό πρεζίντιο και οχυρός κόλπος στην ανατολική Έλβα.",
@@ -5897,8 +5900,8 @@ const EXTRA_PORTS = [
     town: [-1.792, 43.375],
     anchor: [-1.792, 43.393],
     size: 1,
-    produces: ["iron", "timber", "wine"],
-    wants: ["grain", "cloth", "salt"],
+    produces: ["weapons", "timber", "wine"],
+    wants: ["grain", "cloth", "spices"],
     flavour: {
       el: "Φουεντεραμπία: οχυρή βασκική πόλη στο στόμιο του Μπιδασόα, κλειδί των συνόρων με τη Γαλλία.",
       en: "Hondarribia (Fuenterrabía): a fortified Basque port at the Bidasoa mouth guarding the frontier with France."
@@ -6043,6 +6046,18 @@ function generatePortsFromMapData() {
     maltaPo.modernEl = "Βαλέτα";
     maltaPo.modernEn = "Valletta";
     maltaPo.name = { el: "Βαλέτα (Λα Βαλέτα)", en: "Valletta (La Valletta)" };
+  }
+  const hubList = Array.isArray(CONFIG.TRADE_HUBS) ? CONFIG.TRADE_HUBS : [];
+  for (let hi = 0; hi < hubList.length; hi++) {
+    const hp = PORTS.find((x) => x.id === hubList[hi]);
+    if (hp && Array.isArray(hp.wants) && hp.wants.includes("spices")) {
+      hp.wants = hp.wants.filter((g) => g !== "spices");
+      if (hp.wants.length < 3) {
+        const fb = ["grain", "timber", "oil", "wine"].find((g) => !(hp.produces || []).includes(g) && !hp.wants.includes(g));
+        if (fb) hp.wants.push(fb);
+      }
+      hp.hasGoodsOverride = true;
+    }
   }
 }
 
@@ -12763,10 +12778,11 @@ function computePortMarketProfile(port) {
   const isHub = hubs.includes(port.id);
   const hubGoods = [];
   if (isHub) {
-    const hubCap = Math.min(allGoods.length - wanted.length, Math.max(produced.length + regional.length, Number(CONFIG.MARKET_HUB_TOTAL_STOCKED) || 15));
+    const hubCap = Math.min(allGoods.length - wanted.length, Math.max(produced.length + regional.length, Number(CONFIG.MARKET_HUB_TOTAL_STOCKED) || 16));
     const need = Math.max(0, hubCap - produced.length - regional.length);
     if (need > 0) {
-      const prio = HUB_PRIORITY_GOODS[port.id] || [];
+      const prio = (HUB_PRIORITY_GOODS[port.id] || []).slice();
+      if (!prio.includes("spices")) prio.unshift("spices");
       const hubScores = Object.create(null);
       for (let gi = 0; gi < allGoods.length; gi++) {
         const g = allGoods[gi];
@@ -16820,18 +16836,60 @@ function getSackEstimatedGold(port) {
   const popK = p ? Math.max(0, Number(getPortPop(p)) || 0) : 0;
   const size = p ? Math.max(1, Math.min(3, Number(p.size) || 1)) : 1;
   const pros = p ? Math.max(1, Math.min(3, Number(p.prosperity) || size)) : size;
-  const perPop = Number(CONFIG.SACK_GOLD_PER_POP) || 6;
-  const perSP = Number(CONFIG.SACK_GOLD_PER_SIZE_PROSP) || 100;
-  const minGold = Number(CONFIG.SACK_GOLD_MIN ?? CONFIG.SACK_MIN_GOLD) || 250;
+  const perPop = Number(CONFIG.SACK_GOLD_PER_POP) || 5;
+  const perSP = Number(CONFIG.SACK_GOLD_PER_SIZE_PROSP) || 95;
+  const minGold = Number(CONFIG.SACK_GOLD_MIN ?? CONFIG.SACK_MIN_GOLD) || 120;
   let gold = Math.max(minGold, Math.round(perPop * popK + perSP * size * pros));
   const prods = p && Array.isArray(p.produces) ? p.produces : [];
   if (prods.length >= 3) {
-    gold += Number(CONFIG.SACK_HUB_GOODS_BONUS) || 120;
+    gold += Number(CONFIG.SACK_HUB_GOODS_BONUS) || 100;
   }
-  const luxBonus = Number(CONFIG.SACK_LUXURY_GOODS_BONUS) || 120;
+  const luxBonus = Number(CONFIG.SACK_LUXURY_GOODS_BONUS) || 90;
   if (prods.includes("spices")) gold += luxBonus;
   if (prods.includes("silk")) gold += luxBonus;
+  const villageMax = Number(CONFIG.VILLAGE_MAX_POPK) || 15;
+  if (size <= 1 && popK < villageMax && !(Array.isArray(CONFIG.TRADE_HUBS) && p && CONFIG.TRADE_HUBS.includes(p.id))) {
+    gold = Math.max(minGold, Math.round(gold * (Number(CONFIG.SACK_VILLAGE_GOLD_MULT) || 0.5)));
+  }
   return Math.round(gold);
+}
+
+function getSackStockLootPlan(port) {
+  const p = resolvePortById(port);
+  if (!p) return [];
+  const popK = Math.max(0, Number(getPortPop(p)) || 0);
+  const size = Math.max(1, Math.min(3, Number(p.size) || 1));
+  const isVillage = size <= 1 && popK < (Number(CONFIG.VILLAGE_MAX_POPK) || 15) &&
+    !(Array.isArray(CONFIG.TRADE_HUBS) && CONFIG.TRADE_HUBS.includes(p.id));
+  const share = Number(CONFIG.SACK_STOCK_SHARE) || 0.15;
+  const maxUnits = isVillage
+    ? Math.max(1, Number(CONFIG.SACK_VILLAGE_STOCK_MAX_UNITS) || 8)
+    : Math.max(1, Number(CONFIG.SACK_STOCK_MAX_UNITS) || 36);
+
+  const candidates = [];
+  const gKeys = Object.keys(GOODS);
+  for (let i = 0; i < gKeys.length; i++) {
+    const gId = gKeys[i];
+    const entry = getPortMarketEntry(p, gId);
+    const stock = Math.max(0, Math.floor(Number(entry && entry.stock) || 0));
+    const take = Math.floor(stock * share);
+    if (take > 0) {
+      candidates.push({ goodId: gId, take, unitVal: getSellPrice(p, gId) });
+    }
+  }
+  // Take highest-value goods first up to the capped unit limit
+  candidates.sort((a, b) => b.unitVal - a.unitVal);
+  let remaining = maxUnits;
+  const plan = [];
+  for (let i = 0; i < candidates.length && remaining > 0; i++) {
+    const c = candidates[i];
+    const take = Math.min(remaining, c.take);
+    if (take > 0) {
+      plan.push({ goodId: c.goodId, take });
+      remaining -= take;
+    }
+  }
+  return plan;
 }
 
 function executeTownSack() {
@@ -16847,25 +16905,24 @@ function executeTownSack() {
   const ownFaction = getPlayerFactionId();
   const sackPopK = Math.max(0.5, Number(getPortPop(p)) || 1);
 
-  // 1. Gold & market stock loot
+  // 1. Gold & capped market stock loot
   const gold = getSackEstimatedGold(p);
   state.gold = (Number(state.gold) || 0) + gold;
   addGoldFloat(gold, 160, 80);
 
-  const share = Number(CONFIG.SACK_STOCK_SHARE) || 0.3;
   let totalLoaded = 0;
-  const gKeys = Object.keys(GOODS);
-  for (let i = 0; i < gKeys.length; i++) {
-    const gId = gKeys[i];
-    const entry = getPortMarketEntry(p, gId);
+  const plan = getSackStockLootPlan(p);
+  for (let i = 0; i < plan.length; i++) {
+    const { goodId, take } = plan[i];
+    const entry = getPortMarketEntry(p, goodId);
     const stock = Math.max(0, Math.floor(Number(entry && entry.stock) || 0));
-    const take = Math.floor(stock * share);
-    if (take > 0) {
-      entry.stock = Math.max(0, stock - take);
+    const actualTake = Math.min(stock, take);
+    if (actualTake > 0) {
+      entry.stock = Math.max(0, stock - actualTake);
       const free = getFreeCargoSpace();
-      const loaded = Math.min(free, take);
+      const loaded = Math.min(free, actualTake);
       if (loaded > 0) {
-        state.cargo[gId] = (state.cargo[gId] || 0) + loaded;
+        state.cargo[goodId] = (state.cargo[goodId] || 0) + loaded;
         totalLoaded += loaded;
       }
     }

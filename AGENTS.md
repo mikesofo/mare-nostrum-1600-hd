@@ -58,3 +58,5 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - `PLAYER_NATION_ADJECTIVES` (male map) and `PLAYER_NATION_ADJECTIVES_F` (female map) give the
   player-only nation adjective; use `getPlayerNationAdjective()`.
 - `WORLD_NEWS` entries for player actions use `EV_SACK_F` / `EV_PLAYER_CAPTURE_F` / `EV_RAID_F`.
+- Female captain names are first name + female surname: `CONFIG.CAPTAIN_FEMALE_NAMES` +
+  `CONFIG.CAPTAIN_FEMALE_SURNAMES`, both read through `getPlayerCaptainName()`.

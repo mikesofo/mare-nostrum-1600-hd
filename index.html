@@ -1534,7 +1534,8 @@ const CONFIG = {
     drone: -0.18,
     trumpet: -0.28, shawm: 0.28, zurna: -0.28,
     frame_drum: 0, davul: 0, kettledrums: 0, nakkare: 0, tabor: 0, tambourine: 0, cymbal: 0,
-    bendir: 0, daf: 0, nakers: 0, zil: 0
+    bendir: 0, daf: 0, nakers: 0, zil: 0,
+    strings: -0.22, brass: 0.24, choir: 0.08, war_drums: 0, timpani: 0, cymbal_swell: 0
   },
   MUSIC_VOICE_EQ: {
     lute:        { hp: 110, type: "peaking", freq: 440,  q: 1.0, gainDb: 2.5 },
@@ -1552,7 +1553,12 @@ const CONFIG = {
     tabor:       { hp: 150, type: "peaking", freq: 1900, q: 1.0, gainDb: 2.0 },
     nakkare:     { hp: 150, type: "peaking", freq: 1750, q: 1.0, gainDb: 2.0 },
     tambourine:  { hp: 2200, type: "peaking", freq: 4500, q: 0.8, gainDb: 1.5 },
-    cymbal:      { hp: 2200, type: "peaking", freq: 4200, q: 0.8, gainDb: 1.5 }
+    cymbal:      { hp: 2200, type: "peaking", freq: 4200, q: 0.8, gainDb: 1.5 },
+    strings:     { hp: 70, lp: 3400, type: "peaking", freq: 340, q: 0.8, gainDb: 1.5 },
+    brass:       { hp: 140, type: "peaking", freq: 1350, q: 1.0, gainDb: 2.0 },
+    choir:       { hp: 150, type: "peaking", freq: 1050, q: 0.9, gainDb: 1.5 },
+    war_drums:   { type: "peaking", freq: 72, q: 0.9, gainDb: 2.6 },
+    cymbal_swell:{ hp: 2000, type: "peaking", freq: 4200, q: 0.8, gainDb: 1.5 }
   },
   MUSIC_TRACK_GAINS: {
     title: 1.03,
@@ -1602,6 +1608,71 @@ const CONFIG = {
     tambourine:  { type: "jingle",     gain: 0.12, attack: 0.002, decay: 0.075, sustain: 0.0, release: 0.03, filterHz: 5200, filterQ: 1.8 },
     cymbal:      { type: "cymbal",     gain: 0.16, attack: 0.004, decay: 1.15, sustain: 0.0,  release: 0.15, filterHz: 4400, filterQ: 0.9, noiseDur: 1.15 },
     tabor:       { type: "snare",      gain: 0.26, attack: 0.002, decay: 0.095, sustain: 0.0, release: 0.03, filterHz: 1850, pitchStart: 165, pitchEnd: 95, noiseGain: 0.48, noiseDur: 0.085 }
+  },
+  MUSIC_EPIC: {
+    strings: {
+      type: "epic_strings",
+      gain: 0.30,
+      detunes: [-7, 0, 7],
+      attack: 0.15,
+      decay: 0.18,
+      sustain: 0.84,
+      release: 0.16,
+      filterHz: 3000,
+      filterQ: 0.7
+    },
+    brass: {
+      type: "epic_brass",
+      gain: 0.36,
+      attack: 0.025,
+      decay: 0.14,
+      sustain: 0.80,
+      release: 0.08,
+      filterHz: 680,
+      filterPeakHz: 3600,
+      filterOpenSec: 0.065,
+      filterQ: 1.4,
+      vibDelay: 0.24,
+      vibHz: 5.0,
+      vibDepth: 0.005
+    },
+    choir: {
+      type: "epic_choir",
+      gain: 0.56,
+      duty: 0.32,
+      detunes: [-4, 4],
+      attack: 0.12,
+      decay: 0.16,
+      sustain: 0.85,
+      release: 0.18,
+      vibDelay: 0.22,
+      vibHz: 4.8,
+      vibDepth: 0.006,
+      vowels: {
+        aah: [{ f: 730, q: 4.2, g: 1.75 }, { f: 1090, q: 5.2, g: 1.25 }, { f: 2440, q: 7.0, g: 0.60 }],
+        ooh: [{ f: 320, q: 4.8, g: 1.05 }, { f: 800,  q: 5.8, g: 0.75 }, { f: 2250, q: 7.5, g: 0.32 }]
+      }
+    },
+    war_drums: {
+      type: "war_drums",
+      gain: 0.56,
+      attack: 0.003,
+      decay: 0.42,
+      pitchStart: 135,
+      pitchEnd: 42,
+      pitchDropSec: 0.055,
+      filterHz: 560,
+      filterQ: 1.1,
+      noiseGain: 0.36,
+      noiseDur: 0.075
+    },
+    cymbal_swell: {
+      type: "cymbal_swell",
+      gain: 0.26,
+      release: 0.12,
+      filterHz: 3800,
+      filterQ: 0.85
+    }
   }
 };
 
@@ -8159,12 +8230,17 @@ const MUSIC_INST_ALIASES = {
   bendir: "frame_drum",
   daf: "frame_drum",
   nakers: "kettledrums",
-  zil: "cymbal"
+  zil: "cymbal",
+  timpani: "kettledrums"
 };
 
 function resolveMusicInstrument(instId) {
   const id = MUSIC_INST_ALIASES[instId] || instId || "lute";
-  return { id, spec: (CONFIG.MUSIC_INSTRUMENTS && CONFIG.MUSIC_INSTRUMENTS[id]) || CONFIG.MUSIC_INSTRUMENTS.lute };
+  const spec = (CONFIG.MUSIC_INSTRUMENTS && CONFIG.MUSIC_INSTRUMENTS[id]) ||
+    (CONFIG.MUSIC_EPIC && CONFIG.MUSIC_EPIC[id]) ||
+    (CONFIG.MUSIC_METAL && CONFIG.MUSIC_METAL[id]) ||
+    CONFIG.MUSIC_INSTRUMENTS.lute;
+  return { id, spec };
 }
 
 function getMusicCtxCache(ac) {
@@ -8258,12 +8334,270 @@ function getPluckedStringBuffer(ac, instId, spec, midi) {
   return entry;
 }
 
+function scheduleEpicStringsNote(ac, destGain, spec, pitch, startTime, safeDur, peak, detuneCents) {
+  const midi = noteNameToMidi(pitch);
+  if (midi === null) return;
+  const freq = midiToFreq(midi);
+  const rel = spec.release || 0.16;
+  const stopAt = startTime + safeDur + rel;
+  const detunes = Array.isArray(spec.detunes) && spec.detunes.length ? spec.detunes : [-7, 0, 7];
+  const filt = ac.createBiquadFilter();
+  filt.type = "lowpass";
+  filt.frequency.setValueAtTime(spec.filterHz || 3000, startTime);
+  filt.Q.setValueAtTime(spec.filterQ || 0.7, startTime);
+  const env = ac.createGain();
+  const atk = Math.min(spec.attack || 0.15, safeDur * 0.6);
+  const decEnd = Math.min(safeDur, atk + (spec.decay || 0.18));
+  const sus = Math.max(0.0008, peak * (spec.sustain !== undefined ? spec.sustain : 0.84));
+  env.gain.setValueAtTime(0.0008, startTime);
+  env.gain.linearRampToValueAtTime(peak, startTime + atk);
+  if (decEnd > atk + 0.005) env.gain.linearRampToValueAtTime(sus, startTime + decEnd);
+  env.gain.setValueAtTime(sus, startTime + safeDur);
+  env.gain.exponentialRampToValueAtTime(0.0008, stopAt);
+  const voiceGain = ac.createGain();
+  voiceGain.gain.setValueAtTime(1 / detunes.length, startTime);
+  voiceGain.connect(filt);
+  filt.connect(env);
+  env.connect(destGain);
+  const oscs = [];
+  for (let i = 0; i < detunes.length; i++) {
+    const osc = ac.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(freq, startTime);
+    if (osc.detune) osc.detune.setValueAtTime(detunes[i] + detuneCents, startTime);
+    osc.connect(voiceGain);
+    osc.start(startTime);
+    osc.stop(stopAt + 0.02);
+    oscs.push(osc);
+  }
+  oscs[0].onended = () => {
+    try {
+      for (let i = 0; i < oscs.length; i++) oscs[i].disconnect();
+      voiceGain.disconnect();
+      filt.disconnect();
+      env.disconnect();
+    } catch (e) {}
+  };
+}
+
+function scheduleEpicBrassNote(ac, destGain, spec, pitch, startTime, safeDur, peak, detuneCents) {
+  const midi = noteNameToMidi(pitch);
+  if (midi === null) return;
+  const freq = midiToFreq(midi);
+  const rel = spec.release || 0.08;
+  const stopAt = startTime + safeDur + rel;
+  const osc = ac.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(freq, startTime);
+  if (detuneCents && osc.detune) osc.detune.setValueAtTime(detuneCents, startTime);
+  const filt = ac.createBiquadFilter();
+  filt.type = "lowpass";
+  const baseHz = spec.filterHz || 680;
+  const peakHz = spec.filterPeakHz || 3600;
+  const openSec = Math.min(safeDur * 0.45, spec.filterOpenSec || 0.065);
+  filt.Q.setValueAtTime(spec.filterQ || 1.4, startTime);
+  filt.frequency.setValueAtTime(baseHz, startTime);
+  filt.frequency.linearRampToValueAtTime(peakHz, startTime + openSec);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(baseHz, peakHz * 0.58), startTime + Math.max(openSec + 0.03, safeDur * 0.85));
+  let vibOsc = null;
+  let vibGain = null;
+  if (spec.vibDelay && safeDur > spec.vibDelay + 0.05) {
+    vibOsc = ac.createOscillator();
+    vibGain = ac.createGain();
+    vibOsc.type = "sine";
+    vibOsc.frequency.setValueAtTime(spec.vibHz || 5.0, startTime);
+    vibGain.gain.setValueAtTime(0, startTime);
+    vibGain.gain.setValueAtTime(0, startTime + spec.vibDelay);
+    vibGain.gain.linearRampToValueAtTime(freq * (spec.vibDepth || 0.005), startTime + spec.vibDelay + 0.12);
+    vibOsc.connect(vibGain);
+    vibGain.connect(osc.frequency);
+    vibOsc.start(startTime);
+    vibOsc.stop(stopAt + 0.02);
+  }
+  const env = ac.createGain();
+  const atk = Math.min(spec.attack || 0.025, safeDur * 0.45);
+  const dec = Math.min(spec.decay || 0.14, Math.max(0.02, safeDur - atk));
+  const sus = Math.max(0.0008, peak * (spec.sustain !== undefined ? spec.sustain : 0.80));
+  env.gain.setValueAtTime(0.0008, startTime);
+  env.gain.linearRampToValueAtTime(peak, startTime + atk);
+  env.gain.linearRampToValueAtTime(sus, startTime + atk + dec);
+  env.gain.setValueAtTime(sus, startTime + safeDur);
+  env.gain.exponentialRampToValueAtTime(0.0008, stopAt);
+  osc.connect(filt);
+  filt.connect(env);
+  env.connect(destGain);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      if (vibOsc) vibOsc.disconnect();
+      if (vibGain) vibGain.disconnect();
+      filt.disconnect();
+      env.disconnect();
+    } catch (e) {}
+  };
+  osc.start(startTime);
+  osc.stop(stopAt + 0.02);
+}
+
+function scheduleEpicChoirNote(ac, destGain, spec, pitch, startTime, safeDur, peak, detuneCents, opts) {
+  const midi = noteNameToMidi(pitch);
+  if (midi === null) return;
+  const freq = midiToFreq(midi);
+  const rel = spec.release || 0.18;
+  const stopAt = startTime + safeDur + rel;
+  const vowel = (opts && opts.vowel && spec.vowels && spec.vowels[opts.vowel]) ? opts.vowel : "aah";
+  const formants = (spec.vowels && spec.vowels[vowel]) || [
+    { f: 730, q: 6.0, g: 1.0 },
+    { f: 1090, q: 8.0, g: 0.72 },
+    { f: 2440, q: 10.0, g: 0.35 }
+  ];
+  const detunes = Array.isArray(spec.detunes) && spec.detunes.length ? spec.detunes : [-4, 4];
+  const pulse = getMusicPulseWave(ac, spec.duty || 0.32);
+  const preMix = ac.createGain();
+  preMix.gain.setValueAtTime(1 / detunes.length, startTime);
+  const env = ac.createGain();
+  const atk = Math.min(spec.attack || 0.12, safeDur * 0.55);
+  const decEnd = Math.min(safeDur, atk + (spec.decay || 0.16));
+  const sus = Math.max(0.0008, peak * (spec.sustain !== undefined ? spec.sustain : 0.85));
+  env.gain.setValueAtTime(0.0008, startTime);
+  env.gain.linearRampToValueAtTime(peak, startTime + atk);
+  if (decEnd > atk + 0.005) env.gain.linearRampToValueAtTime(sus, startTime + decEnd);
+  env.gain.setValueAtTime(sus, startTime + safeDur);
+  env.gain.exponentialRampToValueAtTime(0.0008, stopAt);
+  env.connect(destGain);
+
+  const filters = [];
+  const fGains = [];
+  for (let i = 0; i < formants.length; i++) {
+    const bp = ac.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(formants[i].f, startTime);
+    bp.Q.setValueAtTime(formants[i].q, startTime);
+    const fg = ac.createGain();
+    fg.gain.setValueAtTime(formants[i].g, startTime);
+    preMix.connect(bp);
+    bp.connect(fg);
+    fg.connect(env);
+    filters.push(bp);
+    fGains.push(fg);
+  }
+
+  let vibOsc = null;
+  let vibGain = null;
+  if (spec.vibDelay && safeDur > spec.vibDelay + 0.05) {
+    vibOsc = ac.createOscillator();
+    vibGain = ac.createGain();
+    vibOsc.type = "sine";
+    vibOsc.frequency.setValueAtTime(spec.vibHz || 4.8, startTime);
+    vibGain.gain.setValueAtTime(0, startTime);
+    vibGain.gain.setValueAtTime(0, startTime + spec.vibDelay);
+    vibGain.gain.linearRampToValueAtTime(freq * (spec.vibDepth || 0.006), startTime + spec.vibDelay + 0.14);
+    vibOsc.start(startTime);
+    vibOsc.stop(stopAt + 0.02);
+  }
+
+  const oscs = [];
+  for (let i = 0; i < detunes.length; i++) {
+    const osc = ac.createOscillator();
+    osc.setPeriodicWave(pulse);
+    osc.frequency.setValueAtTime(freq, startTime);
+    if (osc.detune) osc.detune.setValueAtTime(detunes[i] + detuneCents, startTime);
+    if (vibGain) vibGain.connect(osc.frequency);
+    osc.connect(preMix);
+    osc.start(startTime);
+    osc.stop(stopAt + 0.02);
+    oscs.push(osc);
+  }
+  oscs[0].onended = () => {
+    try {
+      for (let i = 0; i < oscs.length; i++) oscs[i].disconnect();
+      if (vibOsc) vibOsc.disconnect();
+      if (vibGain) vibGain.disconnect();
+      preMix.disconnect();
+      for (let i = 0; i < filters.length; i++) { filters[i].disconnect(); fGains[i].disconnect(); }
+      env.disconnect();
+    } catch (e) {}
+  };
+}
+
+function scheduleEpicWarDrumNote(ac, destGain, spec, pitch, startTime, peak) {
+  const pitchMidi = noteNameToMidi(pitch);
+  const pitchScale = pitchMidi !== null ? Math.pow(2, (pitchMidi - 36) / 24) : 1.0;
+  const decay = spec.decay || 0.42;
+  const osc = ac.createOscillator();
+  osc.type = "sine";
+  const f0 = (spec.pitchStart || 135) * pitchScale;
+  const f1 = Math.max(30, (spec.pitchEnd || 42) * pitchScale);
+  const dropSec = Math.min(decay * 0.4, spec.pitchDropSec || 0.055);
+  osc.frequency.setValueAtTime(f0, startTime);
+  osc.frequency.exponentialRampToValueAtTime(f1, startTime + dropSec);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0008, startTime);
+  env.gain.linearRampToValueAtTime(peak, startTime + (spec.attack || 0.003));
+  env.gain.exponentialRampToValueAtTime(0.0008, startTime + decay);
+  osc.connect(env);
+  env.connect(destGain);
+  osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (e) {} };
+  osc.start(startTime);
+  osc.stop(startTime + decay + 0.02);
+
+  if (spec.noiseGain) {
+    const noiseBuf = getMusicNoiseBuffer(ac);
+    const nSrc = ac.createBufferSource();
+    nSrc.buffer = noiseBuf;
+    const filt = ac.createBiquadFilter();
+    filt.type = "bandpass";
+    filt.frequency.setValueAtTime(spec.filterHz || 560, startTime);
+    filt.Q.setValueAtTime(spec.filterQ || 1.1, startTime);
+    const nEnv = ac.createGain();
+    const nDur = spec.noiseDur || 0.075;
+    nEnv.gain.setValueAtTime(0.0008, startTime);
+    nEnv.gain.linearRampToValueAtTime(peak * spec.noiseGain, startTime + 0.002);
+    nEnv.gain.exponentialRampToValueAtTime(0.0008, startTime + nDur);
+    nSrc.connect(filt);
+    filt.connect(nEnv);
+    nEnv.connect(destGain);
+    nSrc.onended = () => { try { nSrc.disconnect(); filt.disconnect(); nEnv.disconnect(); } catch (e) {} };
+    nSrc.start(startTime, 0, nDur + 0.02);
+  }
+}
+
+function scheduleEpicCymbalSwellNote(ac, destGain, spec, startTime, safeDur, peak) {
+  const noiseBuf = getMusicNoiseBuffer(ac);
+  const nSrc = ac.createBufferSource();
+  nSrc.buffer = noiseBuf;
+  const swellDur = Math.max(0.25, safeDur);
+  const peakTime = startTime + swellDur;
+  const stopAt = peakTime + (spec.release || 0.12);
+  if (swellDur + 0.15 > noiseBuf.duration) nSrc.loop = true;
+  const filt = ac.createBiquadFilter();
+  filt.type = "highpass";
+  filt.frequency.setValueAtTime(spec.filterHz || 3800, startTime);
+  filt.Q.setValueAtTime(spec.filterQ || 0.85, startTime);
+  const nEnv = ac.createGain();
+  nEnv.gain.setValueAtTime(0.0008, startTime);
+  nEnv.gain.exponentialRampToValueAtTime(Math.max(0.002, peak * 0.28), startTime + swellDur * 0.65);
+  nEnv.gain.linearRampToValueAtTime(Math.max(0.002, peak), peakTime);
+  nEnv.gain.exponentialRampToValueAtTime(0.0008, stopAt);
+  nSrc.connect(filt);
+  filt.connect(nEnv);
+  nEnv.connect(destGain);
+  nSrc.onended = () => { try { nSrc.disconnect(); filt.disconnect(); nEnv.disconnect(); } catch (e) {} };
+  nSrc.start(startTime, 0, swellDur + (spec.release || 0.12) + 0.02);
+}
+
 function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel = 0.7, opts = null) {
   if (!ac || !destGain || pitch === "r" || pitch === "R" || pitch === null || pitch === undefined) return;
   const { id, spec } = resolveMusicInstrument(instId);
   const safeDur = Math.max(0.04, durSec);
   const peak = Math.max(0.0008, Math.min(0.75, spec.gain * vel));
   const detuneCents = opts && Number.isFinite(opts.detune) ? opts.detune : 0;
+
+  if (spec.type === "epic_strings") return scheduleEpicStringsNote(ac, destGain, spec, pitch, startTime, safeDur, peak, detuneCents);
+  if (spec.type === "epic_brass") return scheduleEpicBrassNote(ac, destGain, spec, pitch, startTime, safeDur, peak, detuneCents);
+  if (spec.type === "epic_choir") return scheduleEpicChoirNote(ac, destGain, spec, pitch, startTime, safeDur, peak, detuneCents, opts);
+  if (spec.type === "war_drums") return scheduleEpicWarDrumNote(ac, destGain, spec, pitch, startTime, peak);
+  if (spec.type === "cymbal_swell") return scheduleEpicCymbalSwellNote(ac, destGain, spec, startTime, safeDur, peak);
 
   // 1) Plucked strings (lute, oud): cached Karplus-Strong AudioBuffer
   if (spec.type === "plucked") {

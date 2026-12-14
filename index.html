@@ -1562,13 +1562,16 @@ const CONFIG = {
     northern: 1.12,
     battle_european: 1.02,
     battle_mehter: 1.61,
-    duel: 1.2,
-    sneak: 0.75,
-    assault: 1.0,
-    promotion: 1.0,
-    treasure: 1.0,
-    defeat: 1.15,
-    wedding: 1.0
+    duel: 1.56,
+    sneak: 2.20,
+    "sneak:alarm": 1.08,
+    sneak_alarm: 1.80,
+    assault: 0.96,
+    "assault:mehter": 1.50,
+    promotion: 0.72,
+    treasure: 1.15,
+    defeat: 1.28,
+    wedding: 1.04
   },
   MUSIC_INSTRUMENTS: {
     lute:        { type: "plucked",    gain: 0.72, attack: 0.004, decay: 1.10, sustain: 0.0,  release: 0.10, filterHz: 2400, brightness: 0.56, damp: 0.991, maxDur: 1.8 },
@@ -7998,6 +8001,8 @@ const musicState = {
   desiredTrackId: null,
   desiredVariant: null,
   debugOverrideTrack: null,
+  stinger: null,
+  lastSneakAlarm: 0,
   lastAutoScreen: null,
   lastRegionChangeMs: null,
   activeTracks: [],
@@ -8013,7 +8018,7 @@ const musicState = {
 };
 
 function getMusicReverbWetForTrack(trackId) {
-  if (trackId && String(trackId).startsWith("battle")) {
+  if (trackId && (String(trackId).startsWith("battle") || trackId === "assault")) {
     return Number.isFinite(Number(CONFIG.MUSIC_REVERB_WET_BATTLE)) ? Number(CONFIG.MUSIC_REVERB_WET_BATTLE) : 0.12;
   }
   return Number.isFinite(Number(CONFIG.MUSIC_REVERB_WET)) ? Number(CONFIG.MUSIC_REVERB_WET) : 0.18;
@@ -8446,7 +8451,11 @@ function musicRand01(seedA, seedB = 0, seedC = 0, seedD = 0) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function getMusicTrackNormGain(trackId) {
+function getMusicTrackNormGain(trackId, variant = null) {
+  if (variant) {
+    const vCfg = CONFIG.MUSIC_TRACK_GAINS && CONFIG.MUSIC_TRACK_GAINS[trackId + ":" + variant];
+    if (Number.isFinite(Number(vCfg)) && Number(vCfg) > 0) return Number(vCfg);
+  }
   const cfg = CONFIG.MUSIC_TRACK_GAINS && CONFIG.MUSIC_TRACK_GAINS[trackId];
   if (Number.isFinite(Number(cfg)) && Number(cfg) > 0) return Number(cfg);
   const tr = MUSIC_TRACKS[trackId];
@@ -8655,7 +8664,7 @@ function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain 
   const loopBeats = Math.max(1, loopBars * barBeats);
   const initialLayer = Number.isFinite(Number(opts.layer)) ? Number(opts.layer) : (Number(track.defaultLayer) || 3);
   const variant = opts.variant || null;
-  const normGain = getMusicTrackNormGain(track.id);
+  const normGain = getMusicTrackNormGain(track.id, variant);
   const trackGain = ac.createGain();
   trackGain.gain.setValueAtTime(Math.max(0.0001, initialGain), startTime);
   trackGain.connect(masterGain);
@@ -8875,6 +8884,7 @@ function tickMusicScheduler() {
   if (!master) return;
   const now = ac.currentTime;
   const horizon = now + (Number(CONFIG.MUSIC_LOOKAHEAD_S) || 0.15);
+  let stingerFinished = false;
   for (let i = musicState.activeTracks.length - 1; i >= 0; i--) {
     const inst = musicState.activeTracks[i];
     if (inst.fadingOutUntil > 0 && now >= inst.fadingOutUntil + 0.05) {
@@ -8883,6 +8893,15 @@ function tickMusicScheduler() {
       continue;
     }
     scheduleTrackSlice(ac, inst, horizon);
+    if (inst.oneShot && inst.finished && !inst.fadingOutUntil && now >= (inst.finishedAt || 0) + 0.15) {
+      if (musicState.stinger && musicState.stinger.id === inst.id) {
+        musicState.stinger = null;
+        stingerFinished = true;
+      }
+    }
+  }
+  if (stingerFinished) {
+    syncMusicForState(performance.now());
   }
   if (musicState.activeTracks.length === 0) {
     stopMusicScheduler();
@@ -8944,7 +8963,7 @@ function playMusicTrack(trackId, opts = {}) {
     } catch (e) {}
     oldInst.fadingOutUntil = now + xfade;
   }
-  const targetGain = getMusicTrackNormGain(trackId);
+  const targetGain = getMusicTrackNormGain(trackId, reqVariant);
   const hasExisting = musicState.activeTracks.length > 0 && !opts.immediate;
   const startGain = hasExisting ? 0.0001 : targetGain;
   const nextInst = createMusicTrackInstance(ac, master, track, now + 0.02, startGain, {
@@ -9117,7 +9136,7 @@ async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 4
     master.gain.setValueAtTime(vol, 0);
     master.connect(off.destination);
   }
-  const initGain = opts.raw ? 1.0 : getMusicTrackNormGain(trackId);
+  const initGain = opts.raw ? 1.0 : getMusicTrackNormGain(trackId, opts.variant || null);
   const inst = createMusicTrackInstance(off, master, track, 0.05, initGain, {
     layer: opts.layer !== undefined ? Number(opts.layer) : (Number(track.defaultLayer) || 3),
     variant: opts.variant || null
@@ -9153,7 +9172,17 @@ const MUSIC_TRACK_ORDER = [
   "battle_european:3",
   "battle_mehter:1",
   "battle_mehter:2",
-  "battle_mehter:3"
+  "battle_mehter:3",
+  "duel",
+  "sneak:1",
+  "sneak:2",
+  "sneak:alarm",
+  "assault:european",
+  "assault:mehter",
+  "promotion",
+  "treasure",
+  "defeat",
+  "wedding"
 ];
 
 function buildSectionedNotes(sections) {
@@ -10187,6 +10216,660 @@ MUSIC_TRACKS.northern = {
   ]
 };
 
+// Situation themes (Step 8-3 Part 2): original period-style compositions
+// 1) Duel: tense ostinato (lute + frame drum + low drone + lyra stabs), 8+8 bars, rising tempo on low stamina
+const DUEL_A_LUTE = repeatMusicPattern([
+  ["D3", 0.5, 0.78], ["A3", 0.5, 0.62], ["Eb3", 0.5, 0.72], ["D3", 0.5, 0.64],
+  ["F3", 0.5, 0.74], ["D3", 0.5, 0.62], ["G3", 0.5, 0.76], ["F3", 0.5, 0.66],
+  ["D3", 0.5, 0.78], ["A3", 0.5, 0.64], ["Bb3", 0.5, 0.74], ["A3", 0.5, 0.66],
+  ["G3", 0.5, 0.74], ["F3", 0.5, 0.66], ["Eb3", 0.5, 0.72], ["C#3", 0.5, 0.68]
+], 4);
+const DUEL_B_LUTE = repeatMusicPattern([
+  ["D4", 0.5, 0.80], ["r", 0.5, 0], ["A3", 0.5, 0.68], ["Bb3", 0.5, 0.72],
+  ["C4", 0.5, 0.76], ["Bb3", 0.5, 0.68], ["A3", 1.0, 0.74],
+  ["G3", 0.5, 0.76], ["r", 0.5, 0], ["F3", 0.5, 0.68], ["Eb3", 0.5, 0.70],
+  ["D3", 0.5, 0.78], ["Eb3", 0.5, 0.68], ["A3", 1.0, 0.74]
+], 4);
+const DUEL_A_LYRA = [
+  ["r", 8, 0],
+  ["D5", 1.5, 0.76], ["Eb5", 0.5, 0.70], ["F5", 1.0, 0.78], ["D5", 1.0, 0.72],
+  ["r", 4, 0],
+  ["A4", 1.5, 0.74], ["Bb4", 0.5, 0.70], ["C#5", 1.0, 0.76], ["D5", 1.0, 0.78],
+  ["r", 8, 0],
+  ["F5", 1.0, 0.80], ["Eb5", 0.5, 0.72], ["D5", 0.5, 0.70], ["C#5", 1.0, 0.74], ["A4", 1.0, 0.70]
+];
+const DUEL_B_LYRA = [
+  ["A4", 1.0, 0.76], ["Bb4", 0.5, 0.70], ["C5", 0.5, 0.74], ["D5", 2.0, 0.80],
+  ["r", 4, 0],
+  ["G5", 1.0, 0.82], ["F5", 0.5, 0.74], ["Eb5", 0.5, 0.72], ["D5", 2.0, 0.78],
+  ["r", 4, 0],
+  ["D5", 1.0, 0.78], ["C5", 0.5, 0.72], ["Bb4", 0.5, 0.70], ["A4", 1.5, 0.76], ["G4", 0.5, 0.68],
+  ["r", 4, 0],
+  ["F4", 1.0, 0.72], ["Eb4", 1.0, 0.70], ["D4", 1.5, 0.76], ["r", 0.5, 0],
+  ["A4", 1.0, 0.78], ["C#5", 1.0, 0.80], ["D5", 1.5, 0.82], ["r", 0.5, 0]
+];
+
+MUSIC_TRACKS.duel = {
+  id: "duel",
+  tempo: 118,
+  meter: "4/4",
+  loopBars: 16,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }],
+  scale: [2, 3, 5, 7, 9, 10, 1],
+  voices: [
+    {
+      instrument: "lute",
+      layer: 1,
+      melody: true,
+      pan: -0.35,
+      notes: buildSectionedNotes([DUEL_A_LUTE, DUEL_B_LUTE])
+    },
+    {
+      instrument: "frame_drum",
+      layer: 1,
+      pan: 0,
+      notes: repeatMusicPattern([["D2", 0.5, 0.86], ["D4", 0.5, 0.56], ["D2", 0.5, 0.76], ["D4", 0.5, 0.62], ["D2", 0.5, 0.82], ["D4", 0.25, 0.54], ["D4", 0.25, 0.58], ["D3", 0.5, 0.72], ["D4", 0.5, 0.64]], 16)
+    },
+    {
+      instrument: "drone",
+      layer: 1,
+      pan: -0.18,
+      notes: repeatMusicPattern([["D2", 8, 0.58]], 8)
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([DUEL_A_LYRA, DUEL_B_LYRA])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([DUEL_A_LYRA, DUEL_B_LYRA])
+    }
+  ]
+};
+
+// 2) Sneak (7H): very quiet sparse plucks + low drone, no drums; L2 soft pulse above half meter; alarm = faster + drums
+const SNK_A_LUTE = [
+  ["D4", 0.5, 0.56], ["r", 1.5, 0], ["A3", 0.5, 0.48], ["r", 1.5, 0],
+  ["F4", 0.5, 0.56], ["r", 1.5, 0], ["E4", 0.5, 0.48], ["r", 1.5, 0],
+  ["D4", 0.5, 0.54], ["r", 1.0, 0], ["Bb3", 0.5, 0.48], ["A3", 1.0, 0.50], ["r", 1.0, 0],
+  ["G3", 0.5, 0.50], ["r", 1.5, 0], ["A3", 1.0, 0.52], ["r", 1.0, 0],
+  ["D4", 0.5, 0.56], ["r", 1.5, 0], ["C4", 0.5, 0.48], ["r", 1.5, 0],
+  ["Bb3", 0.5, 0.52], ["r", 1.5, 0], ["A3", 0.5, 0.48], ["r", 1.5, 0],
+  ["G3", 0.5, 0.50], ["F3", 0.5, 0.46], ["E3", 1.0, 0.48], ["r", 2.0, 0],
+  ["D3", 1.5, 0.54], ["r", 2.5, 0]
+];
+const SNK_B_LUTE = [
+  ["A4", 0.5, 0.54], ["r", 1.5, 0], ["G4", 0.5, 0.48], ["r", 1.5, 0],
+  ["F4", 0.5, 0.54], ["r", 1.5, 0], ["E4", 0.5, 0.48], ["r", 1.5, 0],
+  ["D4", 0.5, 0.52], ["r", 1.0, 0], ["C4", 0.5, 0.46], ["Bb3", 1.0, 0.48], ["r", 1.0, 0],
+  ["A3", 1.0, 0.52], ["r", 3.0, 0],
+  ["F4", 0.5, 0.54], ["r", 1.5, 0], ["D4", 0.5, 0.48], ["r", 1.5, 0],
+  ["E4", 0.5, 0.52], ["r", 1.5, 0], ["C#4", 0.5, 0.48], ["r", 1.5, 0],
+  ["D4", 0.5, 0.54], ["r", 1.0, 0], ["A3", 0.5, 0.46], ["r", 2.0, 0],
+  ["D3", 2.0, 0.52], ["r", 2.0, 0]
+];
+const SNK_C_LUTE = [
+  ["D5", 0.5, 0.52], ["r", 1.5, 0], ["C5", 0.5, 0.46], ["r", 1.5, 0],
+  ["Bb4", 0.5, 0.50], ["r", 1.5, 0], ["A4", 0.5, 0.46], ["r", 1.5, 0],
+  ["G4", 0.5, 0.50], ["r", 1.5, 0], ["F4", 0.5, 0.46], ["r", 1.5, 0],
+  ["E4", 0.5, 0.48], ["r", 1.5, 0], ["A3", 1.0, 0.50], ["r", 1.0, 0],
+  ["Bb3", 0.5, 0.50], ["r", 1.5, 0], ["C4", 0.5, 0.48], ["r", 1.5, 0],
+  ["D4", 0.5, 0.52], ["r", 1.5, 0], ["A3", 0.5, 0.46], ["r", 1.5, 0],
+  ["G3", 0.5, 0.48], ["r", 1.5, 0], ["E3", 0.5, 0.44], ["r", 1.5, 0],
+  ["D3", 1.5, 0.52], ["r", 2.5, 0]
+];
+
+MUSIC_TRACKS.sneak = {
+  id: "sneak",
+  tempo: 72,
+  meter: "4/4",
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 4, 5, 7, 9, 10, 0],
+  defaultLayer: 1,
+  variantTempoMult: { alarm: 1.5 },
+  voices: [
+    {
+      instrument: "lute",
+      layer: 1,
+      melody: true,
+      pan: -0.30,
+      notes: buildSectionedNotes([SNK_A_LUTE, SNK_B_LUTE, SNK_A_LUTE, SNK_C_LUTE])
+    },
+    {
+      instrument: "drone",
+      layer: 1,
+      pan: -0.18,
+      notes: repeatMusicPattern([["D3", 8, 0.42]], 16)
+    },
+    {
+      // Soft tense heartbeat pulse (no drums!) when guard detection > 50%
+      instrument: "lute",
+      layer: 2,
+      excludeVariant: "alarm",
+      ornament: false,
+      pan: 0.20,
+      notes: repeatMusicPattern([["D3", 0.25, 0.56], ["r", 0.75, 0], ["D3", 0.25, 0.44], ["r", 0.75, 0]], 64)
+    },
+    {
+      // Alarm pursuit layer
+      instrument: "tabor",
+      layer: 1,
+      variant: "alarm",
+      pan: 0,
+      notes: repeatMusicPattern([["D3", 0.5, 0.76], ["D3", 0.25, 0.52], ["D3", 0.25, 0.56], ["D3", 0.5, 0.72], ["D3", 0.5, 0.58]], 64)
+    },
+    {
+      instrument: "frame_drum",
+      layer: 1,
+      variant: "alarm",
+      pan: 0,
+      notes: repeatMusicPattern([["D2", 1.0, 0.84], ["D3", 0.5, 0.64], ["D2", 0.5, 0.78], ["D3", 1.0, 0.66], ["D2", 1.0, 0.80]], 32)
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      variant: "alarm",
+      melody: true,
+      pan: 0.30,
+      notes: repeatMusicPattern([
+        ["D5", 0.5, 0.76], ["F5", 0.5, 0.78], ["E5", 0.5, 0.72], ["D5", 0.5, 0.70], ["C5", 1.0, 0.74], ["A4", 1.0, 0.70],
+        ["Bb4", 0.5, 0.74], ["A4", 0.5, 0.70], ["G4", 0.5, 0.68], ["A4", 0.5, 0.72], ["D5", 1.5, 0.78], ["r", 0.5, 0]
+      ], 16)
+    }
+  ]
+};
+
+// Short drum-roll sting before switching into faster sneak alarm theme
+MUSIC_TRACKS.sneak_alarm = {
+  id: "sneak_alarm",
+  tempo: 132,
+  meter: "4/4",
+  loopBars: 1,
+  sections: [{ name: "A", bars: 1 }],
+  oneShot: true,
+  voices: [
+    {
+      instrument: "tabor",
+      layer: 1,
+      fill: false,
+      pan: 0,
+      notes: [
+        ["D3", 0.25, 0.55], ["D3", 0.25, 0.62], ["D3", 0.25, 0.68], ["D3", 0.25, 0.74],
+        ["D3", 0.25, 0.78], ["D3", 0.25, 0.84], ["D3", 0.25, 0.88], ["D3", 0.25, 0.92],
+        ["D3", 0.5, 0.96], ["r", 1.5, 0]
+      ]
+    },
+    {
+      instrument: "kettledrums",
+      layer: 1,
+      fill: false,
+      pan: 0,
+      notes: [["r", 2.0, 0], ["D3", 1.0, 0.92], ["A2", 1.0, 0.84]]
+    }
+  ]
+};
+
+// 3) Assault (7F): martial drums + trumpet (European) or zurna (Mehter) by attacker's side
+const ASS_B_TRP = [
+  ["D5", 1, 0.84], ["F#5", 0.5, 0.78], ["A5", 0.5, 0.82], ["D6", 2, 0.88],
+  ["r", 4, 0],
+  ["A5", 1, 0.84], ["F#5", 1, 0.80], ["D5", 2, 0.82],
+  ["r", 4, 0],
+  ["D5", 0.5, 0.80], ["F#5", 0.5, 0.82], ["A5", 1, 0.86], ["A4", 2, 0.80],
+  ["D5", 1, 0.84], ["A5", 1, 0.86], ["F#5", 1, 0.82], ["A5", 1, 0.84],
+  ["D6", 1.5, 0.88], ["A5", 0.5, 0.80], ["F#5", 1, 0.82], ["A4", 1, 0.78],
+  ["D5", 3, 0.86], ["r", 1, 0]
+];
+const ASS_B_SHAWM = [
+  ["r", 4, 0],
+  ["G5", 1, 0.82], ["A5", 0.5, 0.78], ["B5", 0.5, 0.82], ["A5", 2, 0.82],
+  ["r", 4, 0],
+  ["E5", 1, 0.80], ["F#5", 0.5, 0.76], ["G5", 0.5, 0.78], ["E5", 2, 0.78],
+  ["r", 4, 0],
+  ["F#5", 1, 0.80], ["G5", 1, 0.82], ["A5", 1, 0.84], ["G5", 1, 0.80],
+  ["F#5", 1.5, 0.80], ["E5", 0.5, 0.76], ["D5", 2, 0.80],
+  ["D5", 3, 0.84], ["r", 1, 0]
+];
+
+MUSIC_TRACKS.assault = {
+  id: "assault",
+  tempo: 120,
+  meter: "4/4",
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 4, 6, 7, 9, 11, 1],
+  defaultLayer: 2,
+  layer3TempoMult: 1.08,
+  voices: [
+    {
+      instrument: "kettledrums",
+      layer: 1,
+      excludeVariant: "mehter",
+      pan: 0,
+      notes: repeatMusicPattern([["D3", 1, 0.88], ["D3", 0.5, 0.72], ["A2", 0.5, 0.74], ["D3", 1, 0.86], ["A2", 1, 0.78]], 32)
+    },
+    {
+      instrument: "tabor",
+      layer: 1,
+      excludeVariant: "mehter",
+      pan: 0,
+      notes: repeatMusicPattern([["D3", 0.5, 0.80], ["D3", 0.25, 0.58], ["D3", 0.25, 0.62], ["D3", 0.5, 0.76], ["D3", 0.5, 0.64]], 64)
+    },
+    {
+      instrument: "lute",
+      layer: 1,
+      excludeVariant: "mehter",
+      pan: -0.35,
+      notes: buildSectionedNotes(repeatMusicPattern([
+        expandGround([["D", 4], ["G", 4], ["D", 4], ["A", 4], ["D", 4], ["G", 4], ["D", 2], ["A", 2], ["D", 4]], [[0, 1, 0.74], [2, 1, 0.66], [3, 1, 0.70], [2, 1, 0.64]], { octave: 3 })
+      ], 4))
+    },
+    {
+      instrument: "trumpet",
+      layer: 1,
+      excludeVariant: "mehter",
+      melody: true,
+      roundMod: 0,
+      pan: -0.26,
+      notes: buildSectionedNotes([BEU_A_TRP, ASS_B_TRP, BEU_A_TRP, BEU_C_TRP])
+    },
+    {
+      instrument: "shawm",
+      layer: 2,
+      excludeVariant: "mehter",
+      melody: true,
+      roundMod: 0,
+      pan: 0.26,
+      notes: buildSectionedNotes([BEU_A_SHAWM, ASS_B_SHAWM, BEU_A_SHAWM, BEU_C_SHAWM])
+    },
+    {
+      instrument: "shawm",
+      layer: 1,
+      excludeVariant: "mehter",
+      melody: true,
+      roundMod: 1,
+      pan: -0.26,
+      notes: buildSectionedNotes([BEU_A_TRP, ASS_B_TRP, BEU_A_TRP, BEU_C_TRP])
+    },
+    {
+      instrument: "trumpet",
+      layer: 2,
+      excludeVariant: "mehter",
+      melody: true,
+      roundMod: 1,
+      pan: 0.26,
+      notes: buildSectionedNotes([BEU_A_SHAWM, ASS_B_SHAWM, BEU_A_SHAWM, BEU_C_SHAWM])
+    },
+    // Mehter attacker variant
+    {
+      instrument: "davul",
+      layer: 1,
+      variant: "mehter",
+      pan: 0,
+      notes: repeatMusicPattern([["C2", 1, 0.92], ["D3", 1, 0.68], ["C2", 1, 0.88], ["D3", 0.5, 0.72], ["D3", 0.5, 0.56]], 32)
+    },
+    {
+      instrument: "nakkare",
+      layer: 1,
+      variant: "mehter",
+      pan: 0,
+      notes: repeatMusicPattern([["D4", 0.5, 0.74], ["A3", 0.5, 0.60], ["D4", 0.5, 0.76], ["A3", 0.5, 0.62]], 64)
+    },
+    {
+      instrument: "zurna",
+      layer: 1,
+      variant: "mehter",
+      melody: true,
+      pan: -0.28,
+      notes: buildSectionedNotes([MEHTER_A_Z1, MEHTER_B_Z1, MEHTER_A_Z1, MEHTER_C_Z1])
+    },
+    {
+      instrument: "zurna",
+      layer: 2,
+      variant: "mehter",
+      melody: true,
+      pan: 0.28,
+      detune: 7,
+      notes: buildSectionedNotes([MEHTER_A_Z1, MEHTER_B_Z2, MEHTER_A_Z1, MEHTER_C_Z1])
+    },
+    {
+      instrument: "zil",
+      layer: 3,
+      variant: "mehter",
+      pan: 0,
+      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 16)
+    }
+  ]
+};
+
+// 4) Promotion: short ceremonial fanfare (trumpet + kettledrums), plays once (~7.7s) then returns
+MUSIC_TRACKS.promotion = {
+  id: "promotion",
+  tempo: 124,
+  meter: "4/4",
+  loopBars: 4,
+  sections: [{ name: "A", bars: 4 }],
+  scale: [2, 4, 6, 7, 9, 11, 1],
+  oneShot: true,
+  voices: [
+    {
+      instrument: "trumpet",
+      layer: 1,
+      fill: false,
+      pan: -0.25,
+      notes: [
+        ["D5", 0.5, 0.86], ["D5", 0.5, 0.82], ["D5", 0.5, 0.84], ["A4", 0.5, 0.78], ["D5", 1.0, 0.88], ["F#5", 1.0, 0.88],
+        ["A5", 1.5, 0.90], ["F#5", 0.5, 0.82], ["D5", 1.0, 0.84], ["A5", 1.0, 0.88],
+        ["D6", 1.5, 0.92], ["A5", 0.5, 0.84], ["F#5", 1.0, 0.86], ["A5", 1.0, 0.86],
+        ["D6", 3.0, 0.92], ["r", 1.0, 0]
+      ]
+    },
+    {
+      instrument: "trumpet",
+      layer: 1,
+      fill: false,
+      pan: 0.25,
+      detune: 4,
+      notes: [
+        ["A4", 0.5, 0.78], ["A4", 0.5, 0.74], ["A4", 0.5, 0.76], ["F#4", 0.5, 0.72], ["A4", 1.0, 0.80], ["D5", 1.0, 0.82],
+        ["F#5", 1.5, 0.84], ["D5", 0.5, 0.76], ["A4", 1.0, 0.78], ["F#5", 1.0, 0.82],
+        ["A5", 1.5, 0.86], ["F#5", 0.5, 0.78], ["D5", 1.0, 0.80], ["F#5", 1.0, 0.80],
+        ["A5", 3.0, 0.86], ["r", 1.0, 0]
+      ]
+    },
+    {
+      instrument: "kettledrums",
+      layer: 1,
+      fill: false,
+      pan: 0,
+      notes: [
+        ["D3", 1.0, 0.90], ["A2", 0.5, 0.76], ["A2", 0.5, 0.78], ["D3", 1.0, 0.88], ["A2", 1.0, 0.80],
+        ["D3", 1.0, 0.90], ["A2", 1.0, 0.80], ["D3", 1.0, 0.88], ["A2", 1.0, 0.82],
+        ["D3", 0.5, 0.86], ["A2", 0.5, 0.78], ["D3", 0.5, 0.88], ["A2", 0.5, 0.80], ["D3", 1.0, 0.90], ["A2", 1.0, 0.82],
+        ["D3", 2.5, 0.92], ["r", 1.5, 0]
+      ]
+    },
+    {
+      instrument: "tabor",
+      layer: 1,
+      fill: false,
+      pan: 0,
+      notes: [
+        ["D3", 0.5, 0.76], ["D3", 0.25, 0.58], ["D3", 0.25, 0.62], ["D3", 0.5, 0.74], ["D3", 0.5, 0.64], ["D3", 1.0, 0.78], ["D3", 1.0, 0.72],
+        ["D3", 0.5, 0.76], ["D3", 0.25, 0.58], ["D3", 0.25, 0.62], ["D3", 1.0, 0.76], ["D3", 1.0, 0.76], ["D3", 1.0, 0.72],
+        ["D3", 0.25, 0.62], ["D3", 0.25, 0.66], ["D3", 0.25, 0.70], ["D3", 0.25, 0.74], ["D3", 1.0, 0.80], ["D3", 1.0, 0.78], ["D3", 1.0, 0.74],
+        ["D3", 2.0, 0.84], ["r", 2.0, 0]
+      ]
+    }
+  ]
+};
+
+// 5) Treasure found: short bright motif (lute + recorder + tambourine), once (~7.5s)
+MUSIC_TRACKS.treasure = {
+  id: "treasure",
+  tempo: 128,
+  meter: "4/4",
+  loopBars: 4,
+  sections: [{ name: "A", bars: 4 }],
+  scale: [7, 9, 11, 0, 2, 4, 6],
+  oneShot: true,
+  voices: [
+    {
+      instrument: "lute",
+      layer: 1,
+      pan: -0.35,
+      notes: [
+        ["G3", 1.0, 0.80], ["D4", 0.5, 0.68], ["B3", 0.5, 0.70], ["G3", 1.0, 0.76], ["D4", 1.0, 0.72],
+        ["C4", 1.0, 0.78], ["E4", 0.5, 0.70], ["G4", 0.5, 0.74], ["D4", 1.0, 0.76], ["A3", 1.0, 0.68],
+        ["G3", 1.0, 0.80], ["B3", 0.5, 0.70], ["D4", 0.5, 0.74], ["C4", 1.0, 0.76], ["D4", 1.0, 0.74],
+        ["G3", 2.5, 0.82], ["r", 1.5, 0]
+      ]
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      pan: 0.30,
+      notes: [
+        ["G5", 0.5, 0.82], ["A5", 0.5, 0.78], ["B5", 1.0, 0.86], ["G5", 1.0, 0.80], ["D5", 1.0, 0.76],
+        ["E5", 0.5, 0.80], ["F#5", 0.5, 0.78], ["G5", 1.0, 0.84], ["F#5", 1.0, 0.80], ["D5", 1.0, 0.76],
+        ["B4", 0.5, 0.78], ["D5", 0.5, 0.80], ["G5", 1.0, 0.86], ["E5", 1.0, 0.80], ["F#5", 1.0, 0.82],
+        ["G5", 2.5, 0.88], ["r", 1.5, 0]
+      ]
+    },
+    {
+      instrument: "tambourine",
+      layer: 1,
+      fill: false,
+      pan: 0,
+      notes: [
+        ["C4", 0.5, 0.74], ["C4", 0.5, 0.54], ["C4", 1.0, 0.70], ["C4", 0.5, 0.58], ["C4", 0.5, 0.64], ["C4", 1.0, 0.72],
+        ["C4", 0.5, 0.74], ["C4", 0.5, 0.54], ["C4", 1.0, 0.70], ["C4", 0.5, 0.58], ["C4", 0.5, 0.64], ["C4", 1.0, 0.72],
+        ["C4", 0.5, 0.76], ["C4", 0.25, 0.56], ["C4", 0.25, 0.62], ["C4", 1.0, 0.74], ["C4", 0.5, 0.60], ["C4", 0.5, 0.68], ["C4", 1.0, 0.76],
+        ["C4", 1.0, 0.82], ["r", 3.0, 0]
+      ]
+    }
+  ]
+};
+
+// 6) Defeat / ship sunk / jail: slow lament over the historical descending tetrachord ground (D C Bb A)
+const DEF_GROUND = repeatMusicPattern([
+  ["D3", 1.5, 0.72], ["A3", 0.5, 0.56], ["F3", 1.0, 0.60],
+  ["C3", 1.5, 0.70], ["G3", 0.5, 0.54], ["E3", 1.0, 0.58],
+  ["Bb2", 1.5, 0.70], ["F3", 0.5, 0.54], ["D3", 1.0, 0.58],
+  ["A2", 1.5, 0.72], ["E3", 0.5, 0.54], ["C#3", 1.0, 0.58]
+], 2);
+const DEF_A_LYRA = [
+  ["A4", 2.0, 0.76], ["G4", 1.0, 0.70],
+  ["G4", 1.5, 0.74], ["F4", 0.5, 0.66], ["E4", 1.0, 0.68],
+  ["F4", 2.0, 0.74], ["E4", 1.0, 0.68],
+  ["E4", 2.0, 0.72], ["r", 1.0, 0],
+  ["D5", 2.0, 0.80], ["C5", 1.0, 0.74],
+  ["C5", 1.5, 0.76], ["Bb4", 0.5, 0.68], ["A4", 1.0, 0.70],
+  ["Bb4", 2.0, 0.76], ["G4", 1.0, 0.68],
+  ["A4", 2.0, 0.74], ["r", 1.0, 0]
+];
+const DEF_B_LYRA = [
+  ["r", 3.0, 0],
+  ["E4", 1.5, 0.70], ["F4", 0.5, 0.66], ["G4", 1.0, 0.72],
+  ["r", 3.0, 0],
+  ["A4", 2.0, 0.74], ["r", 1.0, 0],
+  ["r", 3.0, 0],
+  ["G4", 1.5, 0.72], ["F4", 0.5, 0.66], ["E4", 1.0, 0.68],
+  ["F4", 2.0, 0.74], ["E4", 1.0, 0.68],
+  ["D4", 2.5, 0.76], ["r", 0.5, 0]
+];
+const DEF_B_REC = [
+  ["F5", 2.0, 0.76], ["D5", 1.0, 0.70],
+  ["r", 3.0, 0],
+  ["D5", 2.0, 0.74], ["Bb4", 1.0, 0.68],
+  ["r", 3.0, 0],
+  ["A5", 2.0, 0.78], ["F5", 1.0, 0.72],
+  ["r", 3.0, 0],
+  ["D5", 1.5, 0.74], ["C#5", 1.5, 0.72],
+  ["D5", 2.5, 0.76], ["r", 0.5, 0]
+];
+const DEF_C_LYRA = [
+  ["F5", 1.5, 0.80], ["E5", 0.5, 0.72], ["D5", 1.0, 0.76],
+  ["E5", 1.5, 0.78], ["D5", 0.5, 0.70], ["C5", 1.0, 0.74],
+  ["D5", 1.5, 0.76], ["C5", 0.5, 0.68], ["Bb4", 1.0, 0.72],
+  ["A4", 2.0, 0.74], ["r", 1.0, 0],
+  ["Bb4", 1.5, 0.74], ["A4", 0.5, 0.68], ["G4", 1.0, 0.70],
+  ["A4", 1.5, 0.74], ["G4", 0.5, 0.66], ["F4", 1.0, 0.68],
+  ["G4", 1.5, 0.72], ["F4", 0.5, 0.66], ["E4", 1.0, 0.68],
+  ["D4", 2.5, 0.76], ["r", 0.5, 0]
+];
+const DEF_AC_REC = repeatMusicPattern([["r", 3.0, 0], ["C5", 2.0, 0.52], ["r", 1.0, 0], ["Bb4", 2.0, 0.50], ["r", 1.0, 0], ["A4", 2.0, 0.52], ["r", 1.0, 0]], 2);
+
+MUSIC_TRACKS.defeat = {
+  id: "defeat",
+  tempo: 66,
+  meter: "3/4",
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 4, 5, 7, 9, 10, 0, 1],
+  voices: [
+    {
+      instrument: "lute",
+      layer: 1,
+      pan: -0.35,
+      notes: buildSectionedNotes(repeatMusicPattern([DEF_GROUND], 4))
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([DEF_A_LYRA, DEF_B_LYRA, DEF_A_LYRA, DEF_C_LYRA])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: -0.20,
+      notes: buildSectionedNotes([DEF_AC_REC, DEF_B_REC, DEF_AC_REC, DEF_AC_REC])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([DEF_A_LYRA, DEF_B_LYRA, DEF_A_LYRA, DEF_C_LYRA])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.20,
+      notes: buildSectionedNotes([DEF_AC_REC, DEF_B_REC, DEF_AC_REC, DEF_AC_REC])
+    },
+    {
+      instrument: "drone",
+      layer: 1,
+      pan: -0.18,
+      notes: repeatMusicPattern([["D3", 6.0, 0.36]], 16)
+    }
+  ]
+};
+
+// 7) Wedding (Step 9C, hook later): joyful galliard dance in G major (lute + recorder + tabor + tambourine), loopable
+const WED_A_REC = [
+  ["G4", 2, 0.80], ["B4", 1, 0.74], ["D5", 2, 0.84], ["G5", 1, 0.82],
+  ["F#5", 2, 0.82], ["D5", 1, 0.74], ["E5", 2, 0.80], ["C5", 1, 0.72],
+  ["D5", 2, 0.82], ["B4", 1, 0.74], ["C5", 2, 0.78], ["A4", 1, 0.70],
+  ["B4", 3, 0.78], ["A4", 2, 0.74], ["r", 1, 0],
+  ["G4", 2, 0.80], ["B4", 1, 0.74], ["D5", 2, 0.84], ["G5", 1, 0.82],
+  ["E5", 2, 0.82], ["C5", 1, 0.74], ["D5", 2, 0.80], ["B4", 1, 0.72],
+  ["C5", 1.5, 0.78], ["B4", 0.5, 0.70], ["A4", 2, 0.76], ["F#4", 2, 0.72],
+  ["G4", 4, 0.84], ["r", 2, 0]
+];
+const WED_B_REC = [
+  ["r", 6, 0],
+  ["D5", 2, 0.78], ["B4", 1, 0.72], ["G4", 2, 0.76], ["B4", 1, 0.72],
+  ["r", 6, 0],
+  ["E5", 2, 0.80], ["C5", 1, 0.74], ["A4", 3, 0.76],
+  ["r", 6, 0],
+  ["G5", 2, 0.84], ["F#5", 1, 0.76], ["E5", 2, 0.80], ["D5", 1, 0.74],
+  ["C5", 2, 0.78], ["B4", 2, 0.76], ["A4", 2, 0.74],
+  ["G4", 4, 0.84], ["r", 2, 0]
+];
+const WED_B_LYRA = [
+  ["B5", 2, 0.82], ["G5", 1, 0.76], ["D5", 2, 0.78], ["B4", 1, 0.72],
+  ["r", 6, 0],
+  ["C5", 2, 0.78], ["E5", 1, 0.74], ["G5", 2, 0.82], ["E5", 1, 0.74],
+  ["r", 6, 0],
+  ["D5", 2, 0.80], ["E5", 1, 0.74], ["F#5", 2, 0.82], ["D5", 1, 0.74],
+  ["r", 6, 0],
+  ["E5", 2, 0.80], ["D5", 2, 0.78], ["F#5", 2, 0.80],
+  ["G5", 4, 0.84], ["r", 2, 0]
+];
+const WED_C_REC = [
+  ["G5", 2, 0.84], ["D5", 1, 0.76], ["B4", 2, 0.78], ["G4", 1, 0.72],
+  ["C5", 2, 0.80], ["E5", 1, 0.76], ["G5", 2, 0.84], ["E5", 1, 0.76],
+  ["F#5", 2, 0.82], ["D5", 1, 0.74], ["E5", 2, 0.80], ["C5", 1, 0.72],
+  ["D5", 3, 0.82], ["A4", 2, 0.74], ["r", 1, 0],
+  ["B4", 2, 0.78], ["D5", 1, 0.74], ["G5", 2, 0.84], ["F#5", 1, 0.76],
+  ["E5", 2, 0.82], ["D5", 1, 0.74], ["C5", 2, 0.78], ["B4", 1, 0.72],
+  ["A4", 2, 0.76], ["D5", 2, 0.80], ["F#5", 2, 0.82],
+  ["G5", 4, 0.86], ["r", 2, 0]
+];
+const WED_AC_LYRA = repeatMusicPattern([["r", 6, 0], ["D5", 3, 0.50], ["B4", 3, 0.48], ["r", 6, 0], ["G4", 4, 0.50], ["r", 2, 0]], 2);
+
+MUSIC_TRACKS.wedding = {
+  id: "wedding",
+  tempo: 136,
+  meter: "3/2",
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [7, 9, 11, 0, 2, 4, 6],
+  voices: [
+    {
+      instrument: "lute",
+      layer: 1,
+      pan: -0.35,
+      notes: buildSectionedNotes(repeatMusicPattern([
+        expandGround([["G", 6], ["C", 6], ["G", 6], ["D", 6], ["G", 6], ["C", 6], ["G", 3], ["D", 3], ["G", 6]], [[0, 2, 0.78], [2, 1, 0.62], [3, 2, 0.72], [1, 1, 0.60]], { octave: 3 })
+      ], 4))
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([WED_A_REC, WED_B_REC, WED_A_REC, WED_C_REC])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: -0.22,
+      notes: buildSectionedNotes([WED_AC_LYRA, WED_B_LYRA, WED_AC_LYRA, WED_AC_LYRA])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([WED_A_REC, WED_B_REC, WED_A_REC, WED_C_REC])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.22,
+      notes: buildSectionedNotes([WED_AC_LYRA, WED_B_LYRA, WED_AC_LYRA, WED_AC_LYRA])
+    },
+    {
+      instrument: "tabor",
+      layer: 1,
+      pan: 0,
+      notes: repeatMusicPattern([["G3", 2, 0.72], ["G3", 1, 0.50], ["G3", 1.5, 0.68], ["G3", 0.5, 0.48], ["G3", 1, 0.58]], 32)
+    },
+    {
+      instrument: "tambourine",
+      layer: 1,
+      pan: 0,
+      notes: repeatMusicPattern([["r", 2, 0], ["C4", 1, 0.58], ["C4", 2, 0.64], ["C4", 1, 0.54]], 32)
+    }
+  ]
+};
+
 function findNearestMusicPort(wx, wy) {
   if (typeof PORTS === "undefined" || !PORTS.length) return null;
   let best = null;
@@ -10208,11 +10891,14 @@ function findNearestMusicPort(wx, wy) {
 }
 
 function parseMusicTrackSpec(spec) {
-  if (!spec) return { id: null, layer: null };
+  if (!spec) return { id: null, layer: null, variant: null };
   const parts = String(spec).split(":");
+  const arg = parts[1] || null;
+  const num = arg !== null && /^\d+$/.test(arg) ? Number(arg) : null;
   return {
     id: parts[0] || null,
-    layer: parts.length > 1 ? Number(parts[1]) : null
+    layer: num,
+    variant: num === null ? arg : (parts[2] || null)
   };
 }
 
@@ -10370,7 +11056,43 @@ function getMusicThemeForMap(wx, wy) {
 }
 
 function isCultureMusicTrackId(trackId) {
-  return Boolean(trackId && trackId !== "title" && !String(trackId).startsWith("battle"));
+  return trackId === "venetian" || trackId === "ottoman" || trackId === "barbary" ||
+    trackId === "greek" || trackId === "iberian" || trackId === "northern";
+}
+
+function getMusicTrackDurationMs(trackId, variant = null) {
+  const tr = MUSIC_TRACKS[trackId];
+  if (!tr) return 7000;
+  const m = parseTrackMeter(tr.meter);
+  const tempo = getMusicTrackTempo(tr, Number(tr.defaultLayer) || 3, variant, 1.0);
+  const beats = (Number(tr.loopBars) || 4) * m.beatsPerBar;
+  return Math.max(1200, Math.round((beats * 60 / tempo) * 1000));
+}
+
+function triggerMusicStinger(trackId, opts = {}) {
+  const tr = MUSIC_TRACKS[trackId];
+  if (!tr) return false;
+  const durMs = opts.maxSec ? Math.round(Number(opts.maxSec) * 1000) : getMusicTrackDurationMs(trackId, opts.variant || null);
+  musicState.stinger = {
+    id: trackId,
+    variant: opts.variant || null,
+    startedMs: performance.now(),
+    expiresMs: performance.now() + durMs + 250
+  };
+  playMusicTrack(trackId, {
+    variant: opts.variant || null,
+    layer: opts.layer !== undefined ? opts.layer : 3,
+    immediate: Boolean(opts.immediate),
+    oneShot: true
+  });
+  return true;
+}
+
+function getAssaultAttackerVariant() {
+  if (typeof getPlayerFactionId === "function") {
+    return getBattleMusicTrackIdForFaction(getPlayerFactionId()) === "battle_mehter" ? "mehter" : "european";
+  }
+  return "european";
 }
 
 function getDesiredMusicSpec() {
@@ -10378,27 +11100,64 @@ function getDesiredMusicSpec() {
   if (musicState.debugOverrideTrack) {
     const parsed = parseMusicTrackSpec(musicState.debugOverrideTrack);
     if (parsed.id && MUSIC_TRACKS[parsed.id]) {
-      return { id: parsed.id, layer: parsed.layer, variant: null, debug: true };
+      return { id: parsed.id, layer: parsed.layer, variant: parsed.variant || null, debug: true };
     }
   }
   const scr = state.screen;
   if (scr === "TITLE" || scr === "NATION" || scr === "DIFFICULTY" || scr === "SPECIALTY") {
     return { id: "title", layer: null, variant: null };
   }
+  if (scr === "CONDEMNED" || scr === "JAIL") {
+    return { id: "defeat", layer: null, variant: null };
+  }
+  if (scr === "BATTLE_RESULT" && state.battleResult && state.battleResult.outcome === "LOSE") {
+    return { id: "defeat", layer: null, variant: null };
+  }
+  if (scr === "BATTLE" && state.battle && state.battle.ending && state.battle.ending.sinkingWho === "player") {
+    return { id: "defeat", layer: null, variant: null };
+  }
+  if (scr === "DUEL" && state.duel) {
+    return { id: "duel", layer: 1, variant: null };
+  }
+  if (scr === "SNEAK" && state.sneak) {
+    const sc = state.sneak;
+    if ((sc.alarm || 0) >= 1) {
+      if (musicState.stinger && musicState.stinger.id === "sneak_alarm") {
+        return { id: "sneak_alarm", layer: 1, variant: null, stinger: true };
+      }
+      return { id: "sneak", layer: 1, variant: "alarm" };
+    }
+    const meter = Number(sc.meter) || 0;
+    return { id: "sneak", layer: meter > 0.5 ? 2 : 1, variant: null };
+  }
+  if (scr === "SNEAK_LANDING") {
+    return { id: "sneak", layer: 1, variant: null };
+  }
   if (scr === "BATTLE" && state.battle) {
     const b = state.battle;
+    if (b.mode === "ASSAULT") {
+      return { id: "assault", layer: getBattleMusicIntensity(), variant: getAssaultAttackerVariant() };
+    }
     const fac = (b.enemy && b.enemy.faction) || (b.fort && b.fort.owner) || "spain";
     return { id: getBattleMusicTrackIdForFaction(fac), layer: getBattleMusicIntensity(), variant: null };
   }
-  if (scr === "DUEL" && state.duel && !state.duel.practice) {
-    return { id: getBattleMusicTrackIdForFaction(state.duel.enemyFaction || "spain"), layer: 3, variant: null };
+  if (scr === "ASSAULT_LANDING" || scr === "ASSAULT_RAID") {
+    return { id: "assault", layer: 2, variant: getAssaultAttackerVariant() };
+  }
+  if (musicState.stinger) {
+    if (performance.now() < musicState.stinger.expiresMs) {
+      return { id: musicState.stinger.id, layer: 3, variant: musicState.stinger.variant || null, stinger: true };
+    }
+    musicState.stinger = null;
   }
   if (scr === "PORT" || scr === "MARKET" || scr === "TAVERN" || scr === "GOVERNOR" ||
-      scr === "SHIPYARD" || scr === "FENCE" || scr === "INSTRUMENTS") {
+      scr === "SHIPYARD" || scr === "FENCE" || scr === "INSTRUMENTS" || scr === "PROMOTION") {
     const theme = getMusicThemeForPort(state.currentPort);
     return { id: theme.id, layer: null, variant: theme.variant || null };
   }
-  if (scr === "MAP" || scr === "CHART" || scr === "LOG" || scr === "ENCOUNTER" || scr === "MENU") {
+  if (scr === "MAP" || scr === "CHART" || scr === "LOG" || scr === "ENCOUNTER" || scr === "MENU" ||
+      scr === "BATTLE_RESULT" || scr === "CAPTURED_CMD" || scr === "TOLL" || scr === "NEWS" ||
+      scr === "PORT_REFUSAL" || scr === "ASSAULT_CONFIRM" || scr === "ASSAULT_RESULT" || scr === "SUN_SIGHT") {
     const theme = getMusicThemeForMap(state.ship.x, state.ship.y);
     return { id: theme.id, layer: null, variant: theme.variant || null };
   }
@@ -10420,6 +11179,25 @@ function syncMusicForState(nowMs = performance.now()) {
   }
   const tNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : performance.now();
   musicState.lastSyncMs = tNow;
+
+  // Detect sneak alarm transition (0 -> >=1) to fire short drum-roll sting before faster sneak loop
+  if (state.screen === "SNEAK" && state.sneak) {
+    const curAlarm = Number(state.sneak.alarm) || 0;
+    if (curAlarm >= 1 && musicState.lastSneakAlarm < 1) {
+      musicState.lastSneakAlarm = curAlarm;
+      triggerMusicStinger("sneak_alarm", { immediate: true });
+      return;
+    }
+    musicState.lastSneakAlarm = curAlarm;
+  } else {
+    musicState.lastSneakAlarm = 0;
+  }
+
+  // Expire wall-clock stinger if audio context wasn't running
+  if (musicState.stinger && tNow >= musicState.stinger.expiresMs) {
+    musicState.stinger = null;
+  }
+
   const spec = getDesiredMusicSpec();
   const desired = spec.id;
   const variant = spec.variant || null;
@@ -10435,7 +11213,7 @@ function syncMusicForState(nowMs = performance.now()) {
     if (sameCultureSwap && musicState.lastRegionChangeMs !== null && (tNow - musicState.lastRegionChangeMs) < cooldownMs) {
       return;
     }
-    if (playMusicTrack(desired, { layer, variant, immediateLayer: !!spec.debug }) && isCultureMusicTrackId(desired)) {
+    if (playMusicTrack(desired, { layer, variant, immediateLayer: !!spec.debug, oneShot: !!spec.stinger }) && isCultureMusicTrackId(desired)) {
       musicState.lastRegionChangeMs = tNow;
     }
   } else if (desired && layer !== null && musicState.currentTrackId === desired) {
@@ -10444,18 +11222,32 @@ function syncMusicForState(nowMs = performance.now()) {
       setMusicTrackLayer(inst, layer, !!spec.debug);
     }
   }
+
+  // Dynamic duel tempo: speed up when either fencer's stamina falls below 45%
+  if (state.screen === "DUEL" && state.duel && musicState.currentTrackId === "duel") {
+    const inst = musicState.activeTracks.find((t) => !t.fadingOutUntil && t.id === "duel");
+    if (inst) {
+      const pFrac = (Number(state.duel.player && state.duel.player.stamina) || 0) / Math.max(1, Number(state.duel.player && state.duel.player.maxStamina) || 100);
+      const eFrac = (Number(state.duel.enemy && state.duel.enemy.stamina) || 0) / Math.max(1, Number(state.duel.enemy && state.duel.enemy.maxStamina) || 100);
+      const minFrac = Math.min(pFrac, eFrac);
+      inst.dynTempoMult = minFrac < 0.45 ? (1.0 + Math.min(0.24, (0.45 - minFrac) * 0.55)) : 1.0;
+    }
+  }
 }
 
 function cycleDebugMusicTrack() {
+  musicState.stinger = null;
   const cur = musicState.debugOverrideTrack || musicState.currentTrackId || musicState.desiredTrackId;
   const idx = Math.max(-1, MUSIC_TRACK_ORDER.indexOf(cur));
   const next = MUSIC_TRACK_ORDER[(idx + 1) % MUSIC_TRACK_ORDER.length];
   musicState.debugOverrideTrack = next;
   const parsed = parseMusicTrackSpec(next);
-  playMusicTrack(parsed.id, { layer: parsed.layer, immediateLayer: true });
+  playMusicTrack(parsed.id, { layer: parsed.layer, variant: parsed.variant || null, immediateLayer: true });
   state.hudNoticeKey = "";
   state.hudNoticeArgs = null;
-  state.hudNoticeText = parsed.layer ? `DEBUG MUSIC: ${parsed.id} (L${parsed.layer})` : `DEBUG MUSIC: ${parsed.id}`;
+  state.hudNoticeText = parsed.layer
+    ? `DEBUG MUSIC: ${parsed.id} (L${parsed.layer})`
+    : (parsed.variant ? `DEBUG MUSIC: ${parsed.id} (${parsed.variant})` : `DEBUG MUSIC: ${parsed.id}`);
   state.hudNoticeUntil = performance.now() + 2600;
   return next;
 }
@@ -13685,6 +14477,7 @@ function maybeStartPromotion(port, nationId = state.nation) {
     state.hudNoticeUntil = performance.now() + 3600;
     saveGame();
     playArcadeSound("sell");
+    triggerMusicStinger("promotion");
     return true;
   }
   state.promotion = { rank: rank, portId: port.id, reward: getRankReward(rank), nationId: nation.id };
@@ -13692,6 +14485,7 @@ function maybeStartPromotion(port, nationId = state.nation) {
   state.screen = "PROMOTION";
   clearHeldKeys();
   playArcadeSound("portArrive");
+  triggerMusicStinger("promotion");
   return true;
 }
 
@@ -13710,6 +14504,7 @@ function debugStagePromotion() {
   state.screen = "PROMOTION";
   clearHeldKeys();
   playArcadeSound("portArrive");
+  triggerMusicStinger("promotion");
   return true;
 }
 
@@ -17105,6 +17900,7 @@ function claimTreasure(site) {
   showTreasureNotice(parts.join("  "));
   saveGame();
   playBeep(880, 0.06, 1174);
+  triggerMusicStinger("treasure");
   return { gold, relicValue, relicStored, clue };
 }
 
@@ -20689,6 +21485,7 @@ function surrenderAtSea() {
   checkMissionLossAfterDefeat(ref);
   clearHeldKeys();
   playArcadeSound("warning");
+  triggerMusicStinger("defeat", { maxSec: 8 });
 }
 
 function resolveSeaBattle(outcome) {
@@ -74115,9 +74912,10 @@ function updateSneakScene(dt) {
   sc.meter = maxDet;
   if (maxDet >= 1.0) {
     sc.modal = { kind: "caught", guardIdx: Math.max(0, caughtGuardIdx), isSergeant: (sc.alarm || 0) >= 1 };
-    clearHeldKeys();
-    playArcadeSound("warning");
-  }
+  clearHeldKeys();
+  playArcadeSound("warning");
+  triggerMusicStinger("defeat", { maxSec: 8 });
+}
 }
 
 const SNEAK_TAVERN_BTN_RECTS = [

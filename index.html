@@ -1515,7 +1515,19 @@ const CONFIG = {
   MUSIC_VOLUME: 0.5,          // master music gain (separate from sound effects)
   MUSIC_XFADE_S: 1.5,         // cross-fade duration between tracks (seconds)
   MUSIC_LOOKAHEAD_S: 0.15,    // lookahead window scheduled onto Web Audio clock
-  MUSIC_TICK_MS: 25           // scheduler timer interval (ms; never in rAF)
+  MUSIC_TICK_MS: 25,          // scheduler timer interval (ms; never in rAF)
+  MUSIC_INSTRUMENTS: {
+    lute:       { type: "plucked", gain: 0.72, attack: 0.004, decay: 1.10, sustain: 0.0,  release: 0.10, filterHz: 2400, brightness: 0.56, damp: 0.991, maxDur: 1.8 },
+    oud:        { type: "plucked", gain: 0.75, attack: 0.008, decay: 1.25, sustain: 0.0,  release: 0.12, filterHz: 1150, brightness: 0.42, damp: 0.992, maxDur: 2.0, slideFrom: 0.955, slideSec: 0.055 },
+    recorder:   { type: "wind",    gain: 0.24, attack: 0.032, decay: 0.12, sustain: 0.78, release: 0.08, filterHz: 2200, triMix: 0.24, breathGain: 0.12, vibDelay: 0.20, vibHz: 5.2, vibDepth: 0.008 },
+    shawm:      { type: "reed",    gain: 0.62, attack: 0.022, decay: 0.10, sustain: 0.80, release: 0.06, filterHz: 1350, filterQ: 1.8, duty: 0.28, vibDelay: 0.16, vibHz: 5.6, vibDepth: 0.007 },
+    lyra:       { type: "bowed",   gain: 0.28, attack: 0.085, decay: 0.15, sustain: 0.76, release: 0.10, filterHz: 1650, filterQ: 1.1, vibDelay: 0.14, vibHz: 5.4, vibDepth: 0.007 },
+    drone:      { type: "drone",   gain: 0.08, attack: 0.18,  decay: 0.20, sustain: 0.85, release: 0.22, filterHz: 650,  duty: 0.24 },
+    frame_drum: { type: "drum",    gain: 0.32, attack: 0.003, decay: 0.14, sustain: 0.0,  release: 0.04, filterHz: 420,  pitchStart: 115, pitchEnd: 52,  noiseGain: 0.26, noiseDur: 0.05 },
+    davul:      { type: "drum",    gain: 0.36, attack: 0.003, decay: 0.19, sustain: 0.0,  release: 0.05, filterHz: 240,  pitchStart: 80,  pitchEnd: 38,  noiseGain: 0.22, noiseDur: 0.07 },
+    tambourine: { type: "jingle",  gain: 0.12, attack: 0.002, decay: 0.075, sustain: 0.0, release: 0.03, filterHz: 5200, filterQ: 1.8 },
+    tabor:      { type: "snare",   gain: 0.26, attack: 0.002, decay: 0.095, sustain: 0.0, release: 0.03, filterHz: 1850, pitchStart: 165, pitchEnd: 95, noiseGain: 0.48, noiseDur: 0.085 }
+  }
 };
 
 // === SECTION: STRINGS ===
@@ -7948,32 +7960,298 @@ function ensureMusicMasterGain(ac) {
   return g;
 }
 
+const musicCtxCacheMap = new WeakMap();
+const MUSIC_INST_ALIASES = { zurna: "shawm", bendir: "frame_drum", daf: "frame_drum" };
+
+function resolveMusicInstrument(instId) {
+  const id = MUSIC_INST_ALIASES[instId] || instId || "lute";
+  return { id, spec: (CONFIG.MUSIC_INSTRUMENTS && CONFIG.MUSIC_INSTRUMENTS[id]) || CONFIG.MUSIC_INSTRUMENTS.lute };
+}
+
+function getMusicCtxCache(ac) {
+  let entry = musicCtxCacheMap.get(ac);
+  if (!entry) {
+    entry = { plucked: new Map(), pulseWaves: new Map(), noise: null };
+    musicCtxCacheMap.set(ac, entry);
+  }
+  return entry;
+}
+
+function getMusicNoiseBuffer(ac) {
+  const cache = getMusicCtxCache(ac);
+  if (cache.noise) return cache.noise;
+  const count = Math.max(64, Math.floor(ac.sampleRate * 0.6));
+  const buf = ac.createBuffer(1, count, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  // Deterministic LCG so offline renders and cached voices never click or vary wildly
+  let s = 1337;
+  for (let i = 0; i < count; i++) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    data[i] = (s / 2147483648) - 1;
+  }
+  cache.noise = buf;
+  return buf;
+}
+
+function getMusicPulseWave(ac, duty = 0.28) {
+  const cache = getMusicCtxCache(ac);
+  const key = String(Math.round(duty * 100));
+  if (cache.pulseWaves.has(key)) return cache.pulseWaves.get(key);
+  const harmonics = 14;
+  const real = new Float32Array(harmonics + 1);
+  const imag = new Float32Array(harmonics + 1);
+  for (let n = 1; n <= harmonics; n++) {
+    imag[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+  }
+  const wave = ac.createPeriodicWave(real, imag, { disableNormalization: false });
+  cache.pulseWaves.set(key, wave);
+  return wave;
+}
+
+function getPluckedStringBuffer(ac, instId, spec, midi) {
+  const cache = getMusicCtxCache(ac);
+  const key = `${instId}:${midi}`;
+  if (cache.plucked.has(key)) return cache.plucked.get(key);
+  const sr = ac.sampleRate;
+  const freq = midiToFreq(midi);
+  const period = Math.max(4, Math.round(sr / freq));
+  const dur = Number(spec.maxDur) || 1.8;
+  const total = Math.max(period * 4, Math.round(sr * dur));
+  const buf = ac.createBuffer(1, total, sr);
+  const data = buf.getChannelData(0);
+
+  // Warm smoothed pluck excitation with soft attack
+  let s = (midi * 2654435761 + (instId === "oud" ? 97 : 31)) >>> 0;
+  const raw = new Float32Array(period);
+  for (let i = 0; i < period; i++) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    raw[i] = (s / 2147483648) - 1;
+  }
+  // 2-pass smoothing on initial excitation so gut strings sound warm, not metallic
+  for (let pass = 0; pass < (instId === "oud" ? 3 : 2); pass++) {
+    let prev = raw[period - 1];
+    for (let i = 0; i < period; i++) {
+      const cur = raw[i];
+      raw[i] = 0.5 * (cur + prev);
+      prev = cur;
+    }
+  }
+  const atkSamples = Math.max(1, Math.min(period, Math.round(sr * (spec.attack || 0.004))));
+  for (let i = 0; i < period; i++) {
+    const env = i < atkSamples ? (i / atkSamples) : 1;
+    data[i] = raw[i] * env;
+  }
+
+  // Karplus-Strong delay loop with pitch-compensated damping
+  const bright = Number.isFinite(spec.brightness) ? spec.brightness : 0.52;
+  const baseDamp = Number.isFinite(spec.damp) ? spec.damp : 0.991;
+  const damp = Math.min(0.9975, Math.pow(baseDamp, 220 / Math.max(70, freq)));
+  let lp = data[period - 1];
+  for (let i = period; i < total; i++) {
+    const a = data[i - period];
+    const b = data[i - period - 1] || a;
+    const avg = bright * a + (1 - bright) * b;
+    lp = lp + 0.65 * (avg - lp);
+    data[i] = damp * lp;
+  }
+  const entry = { buffer: buf, playbackRate: (freq * period) / sr };
+  cache.plucked.set(key, entry);
+  return entry;
+}
+
 function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel = 0.7) {
-  if (!ac || !destGain || pitch === "r" || pitch === "R" || pitch === null) return;
+  if (!ac || !destGain || pitch === "r" || pitch === "R" || pitch === null || pitch === undefined) return;
+  const { id, spec } = resolveMusicInstrument(instId);
+  const safeDur = Math.max(0.04, durSec);
+  const peak = Math.max(0.0008, Math.min(0.75, spec.gain * vel));
+
+  // 1) Plucked strings (lute, oud): cached Karplus-Strong AudioBuffer
+  if (spec.type === "plucked") {
+    const midi = noteNameToMidi(pitch);
+    if (midi === null) return;
+    const plucked = getPluckedStringBuffer(ac, id, spec, midi);
+    const src = ac.createBufferSource();
+    src.buffer = plucked.buffer;
+    src.playbackRate.setValueAtTime(plucked.playbackRate, startTime);
+    if (spec.slideFrom && spec.slideSec) {
+      src.playbackRate.setValueAtTime(plucked.playbackRate * spec.slideFrom, startTime);
+      src.playbackRate.exponentialRampToValueAtTime(plucked.playbackRate, startTime + Math.min(safeDur * 0.5, spec.slideSec));
+    }
+    const filt = ac.createBiquadFilter();
+    filt.type = "lowpass";
+    filt.frequency.setValueAtTime(spec.filterHz || 2000, startTime);
+    const env = ac.createGain();
+    const rel = spec.release || 0.1;
+    const playLen = Math.min(plucked.buffer.duration / plucked.playbackRate, safeDur + rel);
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peak, startTime + Math.min(spec.attack || 0.004, safeDur * 0.25));
+    env.gain.setValueAtTime(peak, startTime + Math.max(0.02, safeDur * 0.75));
+    env.gain.exponentialRampToValueAtTime(0.0008, startTime + playLen);
+    src.connect(filt);
+    filt.connect(env);
+    env.connect(destGain);
+    src.onended = () => { try { src.disconnect(); filt.disconnect(); env.disconnect(); } catch (e) {} };
+    src.start(startTime);
+    src.stop(startTime + playLen + 0.02);
+    return;
+  }
+
+  // 2) Percussion (frame_drum, davul, tambourine, tabor)
+  if (spec.type === "drum" || spec.type === "jingle" || spec.type === "snare") {
+    const pitchMidi = noteNameToMidi(pitch);
+    const pitchScale = pitchMidi !== null ? Math.pow(2, (pitchMidi - 36) / 24) : 1.0;
+    const noiseBuf = getMusicNoiseBuffer(ac);
+    if (spec.type !== "jingle") {
+      const osc = ac.createOscillator();
+      const env = ac.createGain();
+      osc.type = "sine";
+      const f0 = (spec.pitchStart || 100) * pitchScale;
+      const f1 = Math.max(28, (spec.pitchEnd || 45) * pitchScale);
+      const decay = spec.decay || 0.15;
+      osc.frequency.setValueAtTime(f0, startTime);
+      osc.frequency.exponentialRampToValueAtTime(f1, startTime + decay * 0.65);
+      env.gain.setValueAtTime(0.0008, startTime);
+      env.gain.linearRampToValueAtTime(peak, startTime + (spec.attack || 0.003));
+      env.gain.exponentialRampToValueAtTime(0.0008, startTime + decay);
+      osc.connect(env);
+      env.connect(destGain);
+      osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (e) {} };
+      osc.start(startTime);
+      osc.stop(startTime + decay + 0.02);
+    }
+    if (spec.type === "jingle" || spec.noiseGain) {
+      const nSrc = ac.createBufferSource();
+      nSrc.buffer = noiseBuf;
+      const filt = ac.createBiquadFilter();
+      filt.type = spec.type === "jingle" ? "highpass" : "bandpass";
+      filt.frequency.setValueAtTime(spec.filterHz || 1200, startTime);
+      if (spec.filterQ) filt.Q.setValueAtTime(spec.filterQ, startTime);
+      const nEnv = ac.createGain();
+      const nDur = spec.noiseDur || spec.decay || 0.075;
+      const nPeak = peak * (spec.type === "jingle" ? 1.0 : (spec.noiseGain || 0.3));
+      nEnv.gain.setValueAtTime(0.0008, startTime);
+      nEnv.gain.linearRampToValueAtTime(nPeak, startTime + 0.002);
+      nEnv.gain.exponentialRampToValueAtTime(0.0008, startTime + nDur);
+      nSrc.connect(filt);
+      filt.connect(nEnv);
+      nEnv.connect(destGain);
+      nSrc.onended = () => { try { nSrc.disconnect(); filt.disconnect(); nEnv.disconnect(); } catch (e) {} };
+      nSrc.start(startTime, 0, nDur + 0.02);
+    }
+    return;
+  }
+
+  // 3) Sustained melodic/drone instruments (recorder, shawm, lyra, drone)
   const midi = noteNameToMidi(pitch);
   if (midi === null) return;
   const freq = midiToFreq(midi);
-  const osc = ac.createOscillator();
+  const rel = spec.release || 0.08;
+  const stopAt = startTime + safeDur + rel;
   const filt = ac.createBiquadFilter();
   const env = ac.createGain();
-  osc.type = instId === "shawm" ? "sawtooth" : "triangle";
-  osc.frequency.setValueAtTime(freq, startTime);
-  filt.type = "lowpass";
-  filt.frequency.setValueAtTime(1600, startTime);
-  const peak = Math.max(0.001, Math.min(0.45, vel * 0.25));
-  const atk = 0.015;
-  const stopAt = startTime + Math.max(0.04, durSec);
-  env.gain.setValueAtTime(0.0001, startTime);
-  env.gain.linearRampToValueAtTime(peak, startTime + Math.min(atk, durSec * 0.3));
-  env.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-  osc.connect(filt);
+
+  const osc1 = ac.createOscillator();
+  let osc2 = null;
+  let osc2Gain = null;
+  let vibOsc = null;
+  let vibGain = null;
+  let breathSrc = null;
+  let breathFilt = null;
+  let breathEnv = null;
+
+  if (spec.type === "wind") {
+    osc1.type = "sine";
+    osc2 = ac.createOscillator();
+    osc2.type = "triangle";
+    osc2.frequency.setValueAtTime(freq, startTime);
+    osc2Gain = ac.createGain();
+    osc2Gain.gain.setValueAtTime(spec.triMix || 0.24, startTime);
+    filt.type = "lowpass";
+    filt.frequency.setValueAtTime(spec.filterHz || 2200, startTime);
+    if (spec.breathGain) {
+      breathSrc = ac.createBufferSource();
+      breathSrc.buffer = getMusicNoiseBuffer(ac);
+      breathFilt = ac.createBiquadFilter();
+      breathFilt.type = "bandpass";
+      breathFilt.frequency.setValueAtTime(Math.min(3400, freq * 2.2), startTime);
+      breathFilt.Q.setValueAtTime(2.0, startTime);
+      breathEnv = ac.createGain();
+      breathEnv.gain.setValueAtTime(0.0008, startTime);
+      breathEnv.gain.linearRampToValueAtTime(peak * spec.breathGain, startTime + 0.012);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0008, startTime + 0.055);
+      breathSrc.connect(breathFilt);
+      breathFilt.connect(breathEnv);
+      breathEnv.connect(destGain);
+      breathSrc.start(startTime, 0, 0.07);
+    }
+  } else if (spec.type === "reed" || spec.type === "drone") {
+    osc1.setPeriodicWave(getMusicPulseWave(ac, spec.duty || 0.26));
+    if (spec.type === "reed") {
+      filt.type = "bandpass";
+      filt.frequency.setValueAtTime(Math.max(850, Math.min(2100, (spec.filterHz || 1350) * 0.65 + freq * 0.6)), startTime);
+      filt.Q.setValueAtTime(spec.filterQ || 2.1, startTime);
+    } else {
+      filt.type = "lowpass";
+      filt.frequency.setValueAtTime(spec.filterHz || 650, startTime);
+    }
+  } else {
+    // bowed (lyra)
+    osc1.type = "sawtooth";
+    filt.type = "lowpass";
+    filt.frequency.setValueAtTime(spec.filterHz || 1650, startTime);
+    filt.Q.setValueAtTime(spec.filterQ || 1.1, startTime);
+  }
+
+  osc1.frequency.setValueAtTime(freq, startTime);
+  if (spec.vibDelay && safeDur > spec.vibDelay + 0.04) {
+    vibOsc = ac.createOscillator();
+    vibGain = ac.createGain();
+    vibOsc.type = "sine";
+    vibOsc.frequency.setValueAtTime(spec.vibHz || 5.2, startTime);
+    vibGain.gain.setValueAtTime(0, startTime);
+    vibGain.gain.setValueAtTime(0, startTime + spec.vibDelay);
+    vibGain.gain.linearRampToValueAtTime(freq * (spec.vibDepth || 0.007), startTime + spec.vibDelay + 0.12);
+    vibOsc.connect(vibGain);
+    vibGain.connect(osc1.frequency);
+    if (osc2) vibGain.connect(osc2.frequency);
+    vibOsc.start(startTime);
+    vibOsc.stop(stopAt + 0.02);
+  }
+
+  const atk = Math.min(spec.attack || 0.03, safeDur * 0.45);
+  const dec = Math.min(spec.decay || 0.12, Math.max(0.02, safeDur - atk));
+  const sus = peak * (spec.sustain !== undefined ? spec.sustain : 0.78);
+  env.gain.setValueAtTime(0.0008, startTime);
+  env.gain.linearRampToValueAtTime(peak, startTime + atk);
+  env.gain.linearRampToValueAtTime(Math.max(0.0008, sus), startTime + atk + dec);
+  env.gain.setValueAtTime(Math.max(0.0008, sus), startTime + safeDur);
+  env.gain.exponentialRampToValueAtTime(0.0008, stopAt);
+
+  osc1.connect(filt);
+  if (osc2 && osc2Gain) {
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(filt);
+    osc2.start(startTime);
+    osc2.stop(stopAt + 0.02);
+  }
   filt.connect(env);
   env.connect(destGain);
-  osc.onended = () => {
-    try { osc.disconnect(); filt.disconnect(); env.disconnect(); } catch (e) {}
+  osc1.onended = () => {
+    try {
+      osc1.disconnect();
+      if (osc2) osc2.disconnect();
+      if (osc2Gain) osc2Gain.disconnect();
+      if (vibOsc) vibOsc.disconnect();
+      if (vibGain) vibGain.disconnect();
+      if (breathSrc) breathSrc.disconnect();
+      if (breathFilt) breathFilt.disconnect();
+      if (breathEnv) breathEnv.disconnect();
+      filt.disconnect();
+      env.disconnect();
+    } catch (e) {}
   };
-  osc.start(startTime);
-  osc.stop(stopAt + 0.02);
+  osc1.start(startTime);
+  osc1.stop(stopAt + 0.02);
 }
 
 function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain = 0.0001) {

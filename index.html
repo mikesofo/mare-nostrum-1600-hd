@@ -1565,11 +1565,14 @@ const CONFIG = {
     battle_european: 1.02,
     battle_mehter: 1.61,
     duel: 1.56,
-    sneak: 2.20,
+    sneak: 5.34,
+    "sneak:1": 5.34,
+    "sneak:2": 3.53,
     "sneak:alarm": 1.08,
     sneak_alarm: 1.80,
     assault: 0.96,
     "assault:mehter": 1.50,
+    "battle_mehter:3": 1.45,
     promotion: 0.72,
     treasure: 1.15,
     defeat: 1.28,
@@ -8513,12 +8516,21 @@ function musicRand01(seedA, seedB = 0, seedC = 0, seedD = 0) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function getMusicTrackNormGain(trackId, variant = null) {
+function getMusicTrackNormGain(trackId, variant = null, layer = null) {
+  const table = CONFIG.MUSIC_TRACK_GAINS || {};
+  if (variant && layer !== null && layer !== undefined) {
+    const vlCfg = table[trackId + ":" + variant + ":" + layer];
+    if (Number.isFinite(Number(vlCfg)) && Number(vlCfg) > 0) return Number(vlCfg);
+  }
   if (variant) {
-    const vCfg = CONFIG.MUSIC_TRACK_GAINS && CONFIG.MUSIC_TRACK_GAINS[trackId + ":" + variant];
+    const vCfg = table[trackId + ":" + variant];
     if (Number.isFinite(Number(vCfg)) && Number(vCfg) > 0) return Number(vCfg);
   }
-  const cfg = CONFIG.MUSIC_TRACK_GAINS && CONFIG.MUSIC_TRACK_GAINS[trackId];
+  if (layer !== null && layer !== undefined) {
+    const lCfg = table[trackId + ":" + layer];
+    if (Number.isFinite(Number(lCfg)) && Number(lCfg) > 0) return Number(lCfg);
+  }
+  const cfg = table[trackId];
   if (Number.isFinite(Number(cfg)) && Number(cfg) > 0) return Number(cfg);
   const tr = MUSIC_TRACKS[trackId];
   if (tr && Number.isFinite(Number(tr.gain)) && Number(tr.gain) > 0) return Number(tr.gain);
@@ -8726,7 +8738,7 @@ function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain 
   const loopBeats = Math.max(1, loopBars * barBeats);
   const initialLayer = Number.isFinite(Number(opts.layer)) ? Number(opts.layer) : (Number(track.defaultLayer) || 3);
   const variant = opts.variant || null;
-  const normGain = getMusicTrackNormGain(track.id, variant);
+  const normGain = getMusicTrackNormGain(track.id, variant, initialLayer);
   const trackGain = ac.createGain();
   trackGain.gain.setValueAtTime(Math.max(0.0001, initialGain), startTime);
   trackGain.connect(masterGain);
@@ -8797,6 +8809,15 @@ function ensureMusicInstBar(ac, inst, barIdx) {
         inst.activeLayer = nextLayer;
         inst.lastLayerSwitchAt = nextStart;
         inst.layerSwitchCount = (inst.layerSwitchCount || 0) + 1;
+        const nextNorm = getMusicTrackNormGain(inst.id, inst.variant, nextLayer);
+        if (!inst.fadingOutUntil && Math.abs(nextNorm - inst.normGain) > 0.01) {
+          inst.normGain = nextNorm;
+          try {
+            const t0 = Math.max(ac.currentTime, nextStart - 0.006);
+            inst.trackGain.gain.setValueAtTime(Math.max(0.0001, inst.trackGain.gain.value), t0);
+            inst.trackGain.gain.linearRampToValueAtTime(nextNorm, Math.max(t0 + 0.02, nextStart + 0.08));
+          } catch (e) {}
+        }
       }
       inst.beatDur = nextBeatDur;
       for (let vi = 0; vi < inst.voices.length; vi++) {
@@ -8841,6 +8862,15 @@ function setMusicTrackLayer(inst, layer, immediate = false) {
       curBar.beatDur = newBeatDur;
     }
     const now = (audioCtx && audioCtx.currentTime) || 0;
+    const nextNorm = getMusicTrackNormGain(inst.id, inst.variant, clamped);
+    if (!inst.fadingOutUntil && Math.abs(nextNorm - inst.normGain) > 0.01) {
+      inst.normGain = nextNorm;
+      try {
+        inst.trackGain.gain.cancelScheduledValues(now);
+        inst.trackGain.gain.setValueAtTime(Math.max(0.0001, inst.trackGain.gain.value), now);
+        inst.trackGain.gain.linearRampToValueAtTime(nextNorm, now + 0.05);
+      } catch (e) {}
+    }
     for (let vi = 0; vi < inst.voices.length; vi++) {
       const v = inst.voices[vi];
       const wantOn = isMusicVoiceEnabled(v, clamped, inst.variant, curRound);
@@ -9250,11 +9280,12 @@ function playSynthMusicTrack(trackId, opts = {}) {
   }
   const hadFile = Boolean(musicState.activeFile);
   fadeOutMusicFile(ac, xfade);
-  const targetGain = getMusicTrackNormGain(trackId, reqVariant);
+  const effLayer = reqLayer !== null ? reqLayer : (Number(track.defaultLayer) || 3);
+  const targetGain = getMusicTrackNormGain(trackId, reqVariant, effLayer);
   const hasExisting = (musicState.activeTracks.length > 0 || hadFile) && !opts.immediate;
   const startGain = hasExisting ? 0.0001 : targetGain;
   const nextInst = createMusicTrackInstance(ac, master, track, now + 0.02, startGain, {
-    layer: reqLayer !== null ? reqLayer : (Number(track.defaultLayer) || 3),
+    layer: effLayer,
     variant: reqVariant,
     oneShot: Boolean(opts.oneShot || track.oneShot)
   });
@@ -9597,9 +9628,10 @@ async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 4
     master.gain.setValueAtTime(vol, 0);
     master.connect(off.destination);
   }
-  const initGain = opts.raw ? 1.0 : getMusicTrackNormGain(trackId, opts.variant || null);
+  const effLayer = opts.layer !== undefined ? Number(opts.layer) : (Number(track.defaultLayer) || 3);
+  const initGain = opts.raw ? 1.0 : getMusicTrackNormGain(trackId, opts.variant || null, effLayer);
   const inst = createMusicTrackInstance(off, master, track, 0.05, initGain, {
-    layer: opts.layer !== undefined ? Number(opts.layer) : (Number(track.defaultLayer) || 3),
+    layer: effLayer,
     variant: opts.variant || null
   });
   const endTime = Math.max(0.1, durationSec - 0.15);

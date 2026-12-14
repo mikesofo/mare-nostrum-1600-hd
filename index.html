@@ -1707,6 +1707,17 @@ const STRINGS = {
     MENU_SOUND: "ΗΧΟΣ [M]",
     MENU_GFX_FINE: "ΓΡΑΦΙΚΑ: ΛΕΠΤΟΜΕΡΗ",
     MENU_GFX_RETRO: "ΓΡΑΦΙΚΑ: ΡΕΤΡΟ",
+    MENU_MUSIC_HDR: "ΜΟΥΣΙΚΗ",
+    MENU_MUSIC_ON: "ΜΟΥΣΙΚΗ: ΝΑΙ",
+    MENU_MUSIC_OFF: "ΜΟΥΣΙΚΗ: ΟΧΙ",
+    MENU_MUSIC_VOL: "ΕΝΤΑΣΗ ΜΟΥΣΙΚΗΣ: {vol}%",
+    MENU_MUSIC_STYLE: "ΥΦΟΣ ΜΟΥΣΙΚΗΣ:",
+    MENU_STYLE_PERIOD: "ΕΠΟΧΗΣ",
+    MENU_STYLE_EPIC: "EPIC (σύντομα)",
+    MENU_STYLE_METAL: "METAL (σύντομα)",
+    MENU_MUSIC_SRC_SYNTH: "ΠΗΓΗ: ΣΥΝΘΕΣΗ",
+    MENU_MUSIC_SRC_FILES: "ΠΗΓΗ: ΑΡΧΕΙΑ",
+    MENU_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER/◄►:ΑΛΛΑΓΗ  ESC:ΠΙΣΩ",
     BTN_NEW_GAME: "ΝΕΟ ΤΑΞΙΔΙ",
     BTN_LOAD_GAME: "ΣΥΝΕΧΕΙΑ (ΦΟΡΤΩΣΗ)",
     BTN_SAVE_GAME: "ΑΠΟΘΗΚΕΥΣΗ",
@@ -2738,6 +2749,17 @@ const STRINGS = {
     MENU_SOUND: "SOUND [M]",
     MENU_GFX_FINE: "GRAPHICS: FINE",
     MENU_GFX_RETRO: "GRAPHICS: RETRO",
+    MENU_MUSIC_HDR: "MUSIC",
+    MENU_MUSIC_ON: "MUSIC: ON",
+    MENU_MUSIC_OFF: "MUSIC: OFF",
+    MENU_MUSIC_VOL: "MUSIC VOLUME: {vol}%",
+    MENU_MUSIC_STYLE: "MUSIC STYLE:",
+    MENU_STYLE_PERIOD: "PERIOD",
+    MENU_STYLE_EPIC: "EPIC (soon)",
+    MENU_STYLE_METAL: "METAL (soon)",
+    MENU_MUSIC_SRC_SYNTH: "SOURCE: SYNTH",
+    MENU_MUSIC_SRC_FILES: "SOURCE: FILES",
+    MENU_HINT: "ARROWS:SELECT  ENTER/◄►:CHANGE  ESC:BACK",
     BTN_NEW_GAME: "NEW VOYAGE",
     BTN_LOAD_GAME: "CONTINUE (LOAD)",
     BTN_SAVE_GAME: "SAVE GAME",
@@ -8074,11 +8096,20 @@ function createMusicBus(ac, wetLevel, vol) {
   return { master, dry, wet, conv };
 }
 
+function getLiveMusicVolume() {
+  if (typeof state === "undefined" || !state || state.muted || !musicState.enabled || state.paused || document.hidden) {
+    return 0;
+  }
+  const pct = (typeof settings !== "undefined" && Number.isFinite(Number(settings.musicVolume)))
+    ? Math.max(0, Math.min(100, Number(settings.musicVolume)))
+    : Math.round((Number(CONFIG.MUSIC_VOLUME) || 0.5) * 100);
+  return pct / 100;
+}
+
 function ensureMusicMasterGain(ac) {
   if (!ac) return null;
   if (musicState.masterGain && musicState.masterCtx === ac) return musicState.masterGain;
-  const vol = (state.muted || !musicState.enabled || state.paused || document.hidden)
-    ? 0 : (Number(CONFIG.MUSIC_VOLUME) || 0.5);
+  const vol = getLiveMusicVolume();
   const bus = createMusicBus(ac, getMusicReverbWetForTrack(musicState.currentTrackId || musicState.desiredTrackId), vol);
   musicState.masterGain = bus.master;
   musicState.dryGain = bus.dry;
@@ -9039,7 +9070,7 @@ function resumeMusic(fromVisible = false) {
   const now = ac.currentTime;
   try {
     master.gain.cancelScheduledValues(now);
-    master.gain.setTargetAtTime(Number(CONFIG.MUSIC_VOLUME) || 0.5, now, 0.03);
+    master.gain.setTargetAtTime(getLiveMusicVolume(), now, 0.03);
   } catch (e) {}
   if (musicState.paused && musicState.pausedAt > 0 && musicState.activeTracks.length > 0 && !fromVisible) {
     const delta = Math.max(0, now - musicState.pausedAt);
@@ -9084,7 +9115,7 @@ function unlockAudioOnGesture() {
       const master = ensureMusicMasterGain(ac);
       if (master) {
         try {
-          master.gain.setTargetAtTime(Number(CONFIG.MUSIC_VOLUME) || 0.5, ac.currentTime, 0.02);
+          master.gain.setTargetAtTime(getLiveMusicVolume(), ac.currentTime, 0.02);
         } catch (e) {}
       }
       if (musicState.desiredTrackId && !musicState.currentTrackId) {
@@ -11275,12 +11306,33 @@ function savePref(key, val) {
 
 const SAVE_KEY = "mn1600_save";
 
+function loadMusicFilesPref() {
+  try {
+    const raw = loadPref("mn1600_music_files", "");
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
 // Presentation preferences live outside the saved game (they survive new games).
 const settings = {
   gfxMode: loadPref("mn1600_gfx", "fine") === "retro" ? "retro" : "fine",
   mapZoom: [1, 1.5, 2].includes(Number(loadPref("mn1600_map_zoom", "1.5")))
-    ? Number(loadPref("mn1600_map_zoom", "1.5")) : 1.5
+    ? Number(loadPref("mn1600_map_zoom", "1.5")) : 1.5,
+  musicEnabled: loadPref("mn1600_music_on", "1") !== "0",
+  musicVolume: (() => {
+    const v = Number(loadPref("mn1600_music_vol", String(Math.round((Number(CONFIG.MUSIC_VOLUME) || 0.5) * 10) * 10)));
+    if (!Number.isFinite(v)) return 50;
+    return Math.max(0, Math.min(100, Math.round(v / 10) * 10));
+  })(),
+  musicStyle: "period",
+  musicSource: loadPref("mn1600_music_source", "synth") === "files" ? "files" : "synth",
+  musicFiles: loadMusicFilesPref()
 };
+musicState.enabled = settings.musicEnabled;
 
 function gfxScale() {
   return CONFIG.GFX_MODES[settings.gfxMode] || 1;
@@ -28195,6 +28247,73 @@ function toggleScreenShake() {
   playBeep(state.screenShake ? 587 : 440, 0.05);
 }
 
+function syncMusicSettings() {
+  musicState.enabled = Boolean(settings.musicEnabled);
+  const ac = audioCtx;
+  if (ac && musicState.masterGain && musicState.masterCtx === ac) {
+    try {
+      musicState.masterGain.gain.setTargetAtTime(getLiveMusicVolume(), ac.currentTime, 0.03);
+    } catch (e) {}
+  }
+  if (!musicState.enabled) {
+    pauseMusic(true);
+  } else if (!state.muted && !state.paused && !document.hidden) {
+    if (ac && ac.state === "suspended") {
+      ac.resume().then(() => resumeMusic(true)).catch(() => {});
+    } else {
+      resumeMusic(true);
+    }
+    syncMusicForState(performance.now());
+  }
+}
+
+function toggleMusicEnabled() {
+  settings.musicEnabled = !settings.musicEnabled;
+  savePref("mn1600_music_on", settings.musicEnabled ? "1" : "0");
+  syncMusicSettings();
+  playBeep(settings.musicEnabled ? 587 : 440, 0.05);
+}
+
+function stepMusicVolume(delta = 10, wrap = false) {
+  let next = (Number(settings.musicVolume) || 0) + Number(delta || 0);
+  if (wrap) {
+    if (next > 100) next = 0;
+    else if (next < 0) next = 100;
+  } else {
+    next = Math.max(0, Math.min(100, next));
+  }
+  next = Math.round(next / 10) * 10;
+  settings.musicVolume = next;
+  savePref("mn1600_music_vol", String(next));
+  syncMusicSettings();
+  playBeep(360 + next * 3, 0.04);
+}
+
+function setMusicStyle(styleId) {
+  if (styleId !== "period") {
+    playArcadeSound("warning");
+    return false;
+  }
+  settings.musicStyle = "period";
+  savePref("mn1600_music_style", "period");
+  playBeep(587, 0.05);
+  return true;
+}
+
+function toggleMusicSource() {
+  settings.musicSource = settings.musicSource === "files" ? "synth" : "files";
+  savePref("mn1600_music_source", settings.musicSource);
+  if (musicState.currentTrackId) {
+    const id = musicState.currentTrackId;
+    const variant = musicState.currentVariant;
+    const inst = musicState.activeTracks.find((t) => !t.fadingOutUntil);
+    const layer = inst ? inst.targetLayer : null;
+    stopMusic(true);
+    playMusicTrack(id, { layer, variant, immediate: true });
+  }
+  playBeep(settings.musicSource === "files" ? 660 : 523, 0.05);
+}
+
 // Graphics mode and map camera zoom are presentation settings, not game state.
 function setGfxMode(mode) {
   const next = mode === "retro" ? "retro" : "fine";
@@ -30690,12 +30809,30 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "MENU") {
-    if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
-      state.menuIndex = (state.menuIndex + 5) % 6;
+    const nav = MENU_NAV_ORDER;
+    const pos = Math.max(0, nav.indexOf(state.menuIndex));
+    if (code === "ArrowUp" || code === "KeyW") {
+      state.menuIndex = nav[(pos + nav.length - 1) % nav.length];
       playBeep(480, 0.04);
-    } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
-      state.menuIndex = (state.menuIndex + 1) % 6;
+    } else if (code === "ArrowDown" || code === "KeyS") {
+      state.menuIndex = nav[(pos + 1) % nav.length];
       playBeep(380, 0.04);
+    } else if (code === "ArrowLeft" || code === "KeyA") {
+      if (state.menuIndex === 7) {
+        stepMusicVolume(-10, false);
+      } else {
+        const rightMap = { 6: 0, 7: 1, 8: 2, 11: 5 };
+        state.menuIndex = rightMap[state.menuIndex] !== undefined ? rightMap[state.menuIndex] : 0;
+        playBeep(480, 0.04);
+      }
+    } else if (code === "ArrowRight" || code === "KeyD") {
+      if (state.menuIndex === 7) {
+        stepMusicVolume(10, false);
+      } else {
+        const leftMap = { 0: 6, 1: 7, 2: 8, 3: 8, 4: 11, 5: 11 };
+        state.menuIndex = leftMap[state.menuIndex] !== undefined ? leftMap[state.menuIndex] : 6;
+        playBeep(380, 0.04);
+      }
     } else if (isEnter || code === "Space") {
       activateMenuButton(state.menuIndex);
     }
@@ -44818,7 +44955,13 @@ function drawG10aKitSheet() {
   G10A_KIT_STATE.lastFrameMs = performance.now() - tStart;
 }
 
-function activateMenuButton(idx) {
+const MENU_NAV_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11];
+
+function activateMenuButton(idx, clickRelX = null) {
+  if (idx === 9 || idx === 10) {
+    playArcadeSound("warning");
+    return;
+  }
   state.menuIndex = idx;
   if (idx === 0) {
     state.screen = "MAP";
@@ -44834,6 +44977,16 @@ function activateMenuButton(idx) {
     toggleScreenShake();
   } else if (idx === 5) {
     toggleGfxMode();
+  } else if (idx === 6) {
+    toggleMusicEnabled();
+  } else if (idx === 7) {
+    if (clickRelX !== null && clickRelX < 0.30) stepMusicVolume(-10, false);
+    else if (clickRelX !== null && clickRelX > 0.70) stepMusicVolume(10, false);
+    else stepMusicVolume(10, true);
+  } else if (idx === 8) {
+    setMusicStyle("period");
+  } else if (idx === 11) {
+    toggleMusicSource();
   }
 }
 
@@ -48469,12 +48622,18 @@ function drawPauseOverlay() {
 }
 
 const MENU_BTN_RECTS = [
-  { x: 56, y: 70,  w: 208, h: 15 },
-  { x: 56, y: 87,  w: 208, h: 15 },
-  { x: 56, y: 104, w: 208, h: 15 },
-  { x: 56, y: 121, w: 208, h: 15 },
-  { x: 56, y: 138, w: 208, h: 15 },
-  { x: 56, y: 155, w: 208, h: 15 }
+  { x: 28,  y: 49,  w: 126, h: 15 },
+  { x: 28,  y: 67,  w: 126, h: 15 },
+  { x: 28,  y: 85,  w: 126, h: 15 },
+  { x: 28,  y: 103, w: 126, h: 15 },
+  { x: 28,  y: 121, w: 126, h: 15 },
+  { x: 28,  y: 139, w: 126, h: 15 },
+  { x: 166, y: 49,  w: 126, h: 15 },
+  { x: 166, y: 67,  w: 126, h: 15 },
+  { x: 166, y: 94,  w: 126, h: 12 },
+  { x: 166, y: 108, w: 126, h: 12 },
+  { x: 166, y: 122, w: 126, h: 12 },
+  { x: 166, y: 139, w: 126, h: 15 }
 ];
 
 function getTitleItems() {
@@ -49518,49 +49677,83 @@ function drawNationScreen() {
 }
 
 function drawMenuModal() {
-  const bx = 38;
-  const by = 22;
-  const bw = 244;
-  const bh = 158;
+  const bx = 18;
+  const by = 14;
+  const bw = 284;
+  const bh = 172;
 
   drawRoundedPanel(bx, by, bw, bh, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
   // Nation flag in thin gold frame flanking the Captain Menu header
   const mFlagW = 36 / VIEW_SCALE;
   const mFlagH = 24 / VIEW_SCALE;
-  const mFlagX = bx + 14;
-  const mFlagY = by + 9.5;
+  const mFlagX = bx + 12;
+  const mFlagY = by + 7.5;
   drawGoldFlagFrame(mFlagX, mFlagY, mFlagW, mFlagH);
   drawPeriodFlag(mFlagX, mFlagY, { nationId: state.nation, w: 36, h: 24, border: false });
 
   const menuHdr = t("MENU_TITLE");
-  const hdrW = measureTextWidth(ctx, menuHdr, 10.2, true);
-  drawText(ctx, menuHdr, bx + (bw - hdrW) * 0.5, by + 8.5, CPC.FADED_RED, null, 10.2, true);
+  const hdrW = measureTextWidth(ctx, menuHdr, 9.6, true);
+  drawText(ctx, menuHdr, bx + (bw - hdrW) * 0.5, by + 6.5, CPC.FADED_RED, null, 9.6, true);
 
   const subStr = `${t("TITLE")} — ${t("SUBTITLE")}`;
-  let fSub = 5.4;
+  let fSub = 5.0;
   let subW = measureTextWidth(ctx, subStr, fSub, true);
-  if (subW > bw - 56) {
-    fSub = Math.max(4.4, fSub * ((bw - 56) / subW));
+  if (subW > bw - 54) {
+    fSub = Math.max(4.0, fSub * ((bw - 54) / subW));
     subW = measureTextWidth(ctx, subStr, fSub, true);
   }
-  drawText(ctx, subStr, bx + (bw - subW) * 0.5, by + 22.8, CPC.INK_BROWN, null, fSub, true);
-  drawHeadingRule(bx + 18, by + 35.5, bw - 36, CPC.SEPIA);
+  drawText(ctx, subStr, bx + (bw - subW) * 0.5, by + 19.8, CPC.INK_BROWN, null, fSub, true);
+  drawHeadingRule(bx + 14, by + 31.2, bw - 28, CPC.SEPIA);
 
+  // Vertical sepia divider between general options (left) and music settings (right)
+  ctx.fillStyle = CPC.SEPIA;
+  ctx.fillRect(159.5, 42, 0.7, 114);
+
+  // Right column music section header & style label
+  const mHdr = t("MENU_MUSIC_HDR");
+  const mHdrW = measureTextWidth(ctx, mHdr, 5.4, true);
+  drawText(ctx, mHdr, 166 + (126 - mHdrW) * 0.5, 39.2, CPC.FADED_RED, null, 5.4, true);
+  drawText(ctx, t("MENU_MUSIC_STYLE"), 168, 86.2, CPC.INK_BROWN, null, 4.7, true);
+
+  const volPct = Math.max(0, Math.min(100, Math.round((Number(settings.musicVolume) || 0) / 10) * 10));
   const items = [
-    t("MENU_RESUME"),
-    state.nation === "venice" ? t("MENU_NEW_VENICE") : t("MENU_NEW"),
-    t("MENU_LANG"),
-    state.muted ? t("SOUND_OFF") : t("SOUND_ON"),
-    state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF"),
-    settings.gfxMode === "retro" ? t("MENU_GFX_RETRO") : t("MENU_GFX_FINE")
+    { label: t("MENU_RESUME"), disabled: false, fs: 5.5 },
+    { label: state.nation === "venice" ? t("MENU_NEW_VENICE") : t("MENU_NEW"), disabled: false, fs: 5.5 },
+    { label: t("MENU_LANG"), disabled: false, fs: 5.5 },
+    { label: state.muted ? t("SOUND_OFF") : t("SOUND_ON"), disabled: false, fs: 5.5 },
+    { label: state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF"), disabled: false, fs: 5.5 },
+    { label: settings.gfxMode === "retro" ? t("MENU_GFX_RETRO") : t("MENU_GFX_FINE"), disabled: false, fs: 5.5 },
+    { label: settings.musicEnabled ? t("MENU_MUSIC_ON") : t("MENU_MUSIC_OFF"), disabled: false, fs: 5.5 },
+    { label: t("MENU_MUSIC_VOL").replace("{vol}", String(volPct)), disabled: false, fs: 5.1 },
+    { label: `• ${t("MENU_STYLE_PERIOD")}`, disabled: false, fs: 5.0 },
+    { label: t("MENU_STYLE_EPIC"), disabled: true, fs: 4.8 },
+    { label: t("MENU_STYLE_METAL"), disabled: true, fs: 4.8 },
+    { label: settings.musicSource === "files" ? t("MENU_MUSIC_SRC_FILES") : t("MENU_MUSIC_SRC_SYNTH"), disabled: false, fs: 5.3 }
   ];
 
   for (let i = 0; i < items.length; i++) {
     const b = MENU_BTN_RECTS[i];
-    drawUiButton(b.x, b.y, b.w, b.h, items[i], state.menuIndex === i, 6.0);
+    const it = items[i];
+    drawUiButton(b.x, b.y, b.w, b.h, it.label, !it.disabled && state.menuIndex === i, it.fs, 3.8, it.disabled);
   }
-  drawHeadingRule(bx + 24, by + bh - 6.5, bw - 48, CPC.SEPIA);
+
+  // 10-step volume pips along the bottom rim of the volume button
+  const vb = MENU_BTN_RECTS[7];
+  const steps = Math.round(volPct / 10);
+  const pipW = 8.4;
+  const pipGap = 1.6;
+  const pipsX0 = vb.x + (vb.w - (10 * pipW + 9 * pipGap)) * 0.5;
+  const pipY = vb.y + vb.h - 2.6;
+  for (let p = 0; p < 10; p++) {
+    ctx.fillStyle = p < steps ? CPC.MUTED_GOLD : CPC.SEPIA;
+    ctx.fillRect(pipsX0 + p * (pipW + pipGap), pipY, pipW, 1.4);
+  }
+
+  drawHeadingRule(bx + 18, by + bh - 19.5, bw - 36, CPC.SEPIA);
+  const hintStr = fitTextEllipsis(ctx, t("MENU_HINT"), bw - 24, 4.3);
+  const hintW = measureTextWidth(ctx, hintStr, 4.3);
+  drawText(ctx, hintStr, bx + (bw - hintW) * 0.5, by + bh - 14.5, CPC.INK_BROWN, null, 4.3);
 }
 
 // Layout bounds for the 4 hideout port buttons and 5 regular port buttons (Market, Tavern, Shipyard, Governor, Leave)
@@ -49890,6 +50083,7 @@ canvas.addEventListener("mousemove", (e) => {
 
   if (state.screen === "MENU") {
     for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
+      if (i === 9 || i === 10) continue;
       const b = MENU_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.menuIndex = i;
@@ -50174,7 +50368,8 @@ canvas.addEventListener("click", (e) => {
     for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
       const b = MENU_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-        activateMenuButton(i);
+        const relX = (vx - b.x) / Math.max(1, b.w);
+        activateMenuButton(i, relX);
         return;
       }
     }

@@ -48,3 +48,13 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - `settings.musicFiles[role] = { url | fileHandleId, loopStart, loopEnd, gain }` lives in `settings` (`localStorage` `mn1600_music_files`), never in game saves (`settings.musicStyle` lives in `mn1600_music_style`).
 - When `settings.musicSource === "files"`, tracks load & decode via `fetch`/`decodeAudioData` into cached `AudioBuffer`s with loop points and bypass the synth reverb by default; missing or failed files fall back to the synth (warning in `#debug`).
 - Supported formats: `.mp3`, `.ogg`, `.wav` (all modern Chromium/Firefox support MP3 & WAV; Ogg Vorbis/Opus works natively on Firefox & Chromium). Under `#debug`, `window.debugMusicFiles` exposes `pick(role)` (`<input type="file">`), `loadBuffer(role, ab, opts)`, `setUrl(role, url, opts)`, and `remove(role)`.
+
+## Gendered text (Step 9A)
+- `state.captain.gender` is `"m"` or `"f"` (old saves without it load as `"m"`).
+- `t(key)` returns `STRINGS[lang][key]`. If the captain is female and `STRINGS[lang][key + "_F"]`
+  exists, that variant is used instead (`_F` may be a string, array or object map).
+- Inline tokens `{g:male|female}` inside any STRINGS string are resolved by `t(key)` according to
+  the captain's gender (e.g. `"στον βαθμό {g:του|της} {rank}"`).
+- `PLAYER_NATION_ADJECTIVES` (male map) and `PLAYER_NATION_ADJECTIVES_F` (female map) give the
+  player-only nation adjective; use `getPlayerNationAdjective()`.
+- `WORLD_NEWS` entries for player actions use `EV_SACK_F` / `EV_PLAYER_CAPTURE_F` / `EV_RAID_F`.

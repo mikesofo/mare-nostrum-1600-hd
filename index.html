@@ -2322,10 +2322,10 @@ const STRINGS = {
       HARDEST: "ΠΟΛΥ ΔΥΣΚΟΛΟ"
     },
     DIFF_DESCS: {
-      EASY: "Πλήρεις κώνοι όρασης φρουρών, πιο αργός εντοπισμός.",
-      NORMAL: "Ισορροπημένη πρόκληση· τυπικοί κώνοι και χρόνοι.",
-      HARD: "Στενοί κώνοι φρουρών, γρήγορος εντοπισμός.",
-      HARDEST: "Κρυφοί κώνοι (μόνο φανάρι), αμείλικτοι φρουροί."
+      EASY: "Πιο εύκολες μάχες/ξιφομαχίες, μικρές καταιγίδες, -20% τροφή, ορατοί φρουροί.",
+      NORMAL: "Κανονική ισορροπία σε μάχες, τιμές, καταιγίδες, περιπολίες και φρουρούς.",
+      HARD: "Πιο δύσκολες μάχες/ξιφομαχίες, +25% καταιγίδες/περιπολίες, στενοί κώνοι.",
+      HARDEST: "Σκληρές μάχες/ξιφομαχίες, +50% καταιγίδες/περιπολίες, +30% τροφή, κρυφοί κώνοι."
     },
     DIFF_MULT_FMT: "Συντελεστής βαθμολογίας: ×{mult}",
     DIFF_CONFIRM_FMT: "Νέος συντελεστής βαθμολογίας: ×{mult} (σταθμισμένος μέσος στο τέλος καριέρας)",
@@ -3352,10 +3352,10 @@ const STRINGS = {
       HARDEST: "HARDEST"
     },
     DIFF_DESCS: {
-      EASY: "Full guard sight cones, slower detection buildup.",
-      NORMAL: "Balanced challenge; standard cones and pacing.",
-      HARD: "Narrow guard sight cones, faster detection.",
-      HARDEST: "Hidden cones (lantern ring only), sharp guards."
+      EASY: "Easier battles & duels, fewer storms, -20% food, full guard cones.",
+      NORMAL: "Standard balance for battles, prices, storms, patrols, and guards.",
+      HARD: "Tougher battles & duels, +25% storms & patrols, narrow guard cones.",
+      HARDEST: "Brutal battles & duels, +50% storms & patrols, +30% food, hidden cones."
     },
     DIFF_MULT_FMT: "Score multiplier: ×{mult}",
     DIFF_CONFIRM_FMT: "New score multiplier: ×{mult} (time-weighted career average)",
@@ -10008,21 +10008,23 @@ function getPatrolCountForNation(factionId, month = getWorldMonth()) {
   const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
   const str = getNavyStrength(factionId);
   if (!spec || str < 10) return 0;
+  const spawnMult = diffMult("patrolSpawn");
+  const maxCap = Math.max(1, Math.round((CONFIG.PATROL_MAX_PER_NATION || 3) * spawnMult));
   const summerCount = str >= 80 ? 3 : (str >= 45 ? 2 : 1);
   if (spec.seaType === "mixed") {
     const medFac = getCampaignSeasonFactor(factionId, spec.bases[0], month);
     const atlFac = getCampaignSeasonFactor(factionId, spec.bases[spec.bases.length - 1], month);
     const medShare = isCampaignSeason(month) ? Math.max(1, Math.round((summerCount - 1) * medFac)) : (((portHash(factionId) + month) % 5 === 0) ? 1 : 0);
     const atlShare = Math.max(0, Math.round(1 * atlFac));
-    return Math.min(CONFIG.PATROL_MAX_PER_NATION || 3, medShare + atlShare);
+    return Math.min(maxCap, Math.round((medShare + atlShare) * spawnMult));
   }
   const fac = getCampaignSeasonFactor(factionId, spec.bases[0], month);
   if (spec.seaType === "med" && !isCampaignSeason(month)) {
     const h = (portHash(factionId) + month) % 5;
-    return h === 0 ? 1 : 0;
+    return h === 0 ? Math.max(0, Math.round(1 * spawnMult)) : 0;
   }
-  const raw = summerCount * fac;
-  return Math.max(fac >= 0.85 ? 1 : 0, Math.min(CONFIG.PATROL_MAX_PER_NATION || 3, Math.round(raw)));
+  const raw = summerCount * fac * spawnMult;
+  return Math.max((fac >= 0.85 && spawnMult >= 0.8) ? 1 : 0, Math.min(maxCap, Math.round(raw)));
 }
 
 function isNearAnyPort(wx, wy, minClear = 18) {
@@ -10200,6 +10202,8 @@ function createNavyPatrol(factionId, opts = null) {
     isWarship: true,
     isMainFleet: isMain,
     isOttomanTour,
+    aiSkill: diffMult("patrolSkill"),
+    duelAiSkill: (CONFIG.DUEL_AI_SKILL && (isMain ? CONFIG.DUEL_AI_SKILL.famous : CONFIG.DUEL_AI_SKILL.normal)) || 1.0,
     warshipCount,
     escortTypes,
     basePortId: basePort.id,
@@ -10253,6 +10257,10 @@ function syncNavyPatrols(forceInit = false) {
       else regs.push(ai);
     }
 
+    const pSkill = diffMult("patrolSkill");
+    for (let i = 0; i < regs.length; i++) regs[i].aiSkill = pSkill;
+    if (mainFleet) mainFleet.aiSkill = pSkill;
+
     if (!inSeason) {
       for (let i = 0; i < regs.length; i++) {
         const ai = regs[i];
@@ -10267,7 +10275,20 @@ function syncNavyPatrols(forceInit = false) {
         }
       }
     } else {
-      for (let i = 0; i < regs.length; i++) regs[i].winterRecall = false;
+      for (let i = 0; i < regs.length; i++) {
+        const ai = regs[i];
+        if (i >= desired) {
+          ai.winterRecall = true;
+          const bp = resolvePortById(ai.basePortId);
+          if (bp) {
+            ai.targetPortId = bp.id;
+            ai.targetX = bp.seaX;
+            ai.targetY = bp.seaY;
+          }
+        } else {
+          ai.winterRecall = false;
+        }
+      }
     }
 
     const activeRegs = regs.filter((a) => !a.winterRecall).length;
@@ -10381,9 +10402,10 @@ function getDesiredSeaHunterCount(factionId) {
   const b = typeof getBounty === "function" ? getBounty(factionId) : 0;
   const minB = Number(CONFIG.HUNTER_MIN_BOUNTY) || 1000;
   if (b < minB) return 0;
+  const spawnMult = diffMult("patrolSpawn");
   const per = Math.max(1, Number(CONFIG.HUNTER_PER_BOUNTY) || 2000);
-  const cap = Math.max(1, Number(CONFIG.HUNTER_MAX_PER_NATION) || 3);
-  return Math.min(cap, Math.max(1, Math.floor(b / per)));
+  const cap = Math.max(1, Math.round((Number(CONFIG.HUNTER_MAX_PER_NATION) || 3) * spawnMult));
+  return Math.min(cap, Math.max(1, Math.round(Math.max(1, Math.floor(b / per)) * spawnMult)));
 }
 
 function pickSeaHunterName(factionId) {
@@ -10457,6 +10479,7 @@ function createSeaHunter(factionId) {
     warshipCount: 1,
     canEnterAnyWaters: true,
     attackOnSight: true,
+    aiSkill: diffMult("patrolSkill"),
     duelAiSkill: (CONFIG.DUEL_AI_SKILL && CONFIG.DUEL_AI_SKILL.famous) || 1.25,
     captainName: nm,
     portraitSeed: `sh|${factionId}|${nm.en}|${id}`,
@@ -10494,6 +10517,8 @@ function syncSeaHunters(forceInit = false) {
       const ai = state.aiShips[i];
       if (ai && ai.isSeaHunter && ai.faction === fk) existing.push(ai);
     }
+    const hSkill = diffMult("patrolSkill");
+    for (let i = 0; i < existing.length; i++) existing[i].aiSkill = hSkill;
     if (existing.length > desired) {
       let removeCount = existing.length - desired;
       for (let i = state.aiShips.length - 1; i >= 0 && removeCount > 0; i--) {
@@ -17536,13 +17561,14 @@ function fireFortBombardmentVolley(b) {
   const hullDmg = Math.max(2, Math.round((Number(CONFIG.BATTLE_HULL_DAMAGE) || 3) + Math.min(6, activeGuns * 0.35)));
   const seq = (b.fortVolleySeq = ((b.fortVolleySeq || 0) + 1) & 1023);
 
+  const accMult = diffMult("battleAccuracy");
   for (let k = 0; k < count; k++) {
     const g = gunList[(seq + k * Math.max(1, Math.floor(gunList.length / Math.max(1, count)))) % gunList.length];
     const dist = Math.hypot(b.player.x - g.vx, b.player.y - g.vy);
     const distFrac = Math.max(0, Math.min(1, dist / Math.max(1, maxRange)));
-    const spreadAmp = 0.04 + distFrac * 0.24;
+    const spreadAmp = (0.04 + distFrac * 0.24) / accMult;
     const aim = Math.atan2(b.player.y - g.vy, b.player.x - g.vx);
-    const spread = (k - (count - 1) * 0.5) * 0.055 + (Math.random() - 0.5) * spreadAmp;
+    const spread = ((k - (count - 1) * 0.5) * 0.055) / accMult + (Math.random() - 0.5) * spreadAmp;
     const fireAng = aim + spread;
 
     const cbObj = G5_BATTLE_BALL_POOL.length > 0 ? G5_BATTLE_BALL_POOL.pop() : {};
@@ -17652,8 +17678,8 @@ function startAssaultBombardment(port, chosenShipUid = null) {
       garrison: def.garrison,
       initialGarrison: def.garrison,
       garrisonLost: 0,
-      reloadTimer: Math.min(1.6, Number(CONFIG.FORT_RELOAD) || 3.0),
-      reloadDuration: Number(CONFIG.FORT_RELOAD) || 3.0,
+      reloadTimer: Math.min(1.6, Number(CONFIG.FORT_RELOAD) || 3.0) * diffMult("battleReload"),
+      reloadDuration: (Number(CONFIG.FORT_RELOAD) || 3.0) * diffMult("battleReload"),
       x: geom.x,
       y: geom.y,
       halfSpan: geom.halfSpan,
@@ -17732,6 +17758,7 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
       isMerchant: Boolean(target.isMerchant),
       isPatrol: Boolean(target.isPatrol),
       isSeaHunter: Boolean(target.isSeaHunter),
+      aiSkill: (target.isPatrol || target.isSeaHunter) ? (Number(target.aiSkill) || diffMult("patrolSkill")) : 1.0,
       isWarship: Boolean(target.isWarship),
       warshipCount: Math.max(1, Number(target.warshipCount) || 1),
       escortTypes: Array.isArray(target.escortTypes) ? target.escortTypes.slice() : [],
@@ -17747,7 +17774,7 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
       sailFill: 0.70,
       speed: 0,
       reloadTimer: 0.9,
-      reloadDuration: CONFIG.BATTLE_RELOAD_ENEMY,
+      reloadDuration: CONFIG.BATTLE_RELOAD_ENEMY * diffMult("battleReload"),
       aiMode: "ALONGSIDE"
     },
     cannonballs: [],
@@ -17839,7 +17866,7 @@ function cycleDebugTestBattle() {
       sailFill: 1.0,
       speed: eSpec.maxSpeed * CONFIG.BATTLE_ENEMY_SPEED * 0.55,
       reloadTimer: 0.6,
-      reloadDuration: CONFIG.BATTLE_RELOAD_ENEMY,
+      reloadDuration: CONFIG.BATTLE_RELOAD_ENEMY * diffMult("battleReload"),
       aiMode: "ALONGSIDE"
     },
     cannonballs: [],
@@ -20548,10 +20575,12 @@ function fireBroadside(isPlayer, side) {
   }
 
   shooter.reloadTimer = shooter.reloadDuration;
+  const accMult = isPlayer ? 1.0 : diffMult("battleAccuracy");
   const sideAngle = shooter.angle + side * (Math.PI / 2);
   const aimToTarget = Math.atan2(target.y - shooter.y, target.x - shooter.x);
   const clampedSteer = Math.max(-0.42, Math.min(0.42, normalizeAngle(aimToTarget - sideAngle)));
-  const fireAngle = sideAngle + clampedSteer * 0.75;
+  const steerTrack = isPlayer ? 0.75 : Math.min(1.0, 0.75 * accMult);
+  const fireAngle = sideAngle + clampedSteer * steerTrack;
 
   const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
   const ballSpeed = 105;
@@ -20573,7 +20602,9 @@ function fireBroadside(isPlayer, side) {
     const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * (3.2 * bScale);
     const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * (4.5 * bScale);
     const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * (4.5 * bScale);
-    const spread = (i - (volleyCount - 1) * 0.5) * 0.055;
+    const baseSpread = (i - (volleyCount - 1) * 0.5) * (0.055 / accMult);
+    const accJitter = (!isPlayer && accMult < 1) ? (Math.random() - 0.5) * (1 - accMult) * 0.30 : 0;
+    const spread = baseSpread + accJitter;
     const gunT = volleyCount === 1 ? 0 : ((i / (volleyCount - 1)) - 0.5);
     const fxAlong = gunT * muzzleHullSpan;
     const muzzleX = shooter.x + Math.cos(shooter.angle) * fxAlong + Math.cos(sideAngle) * muzzleHalfBeam;
@@ -21351,7 +21382,7 @@ function getDailyWageCost() {
 }
 
 function getDailyFoodRations() {
-  return Math.max(1, Math.round(state.crew / CONFIG.FOOD_CREW_DIVISOR));
+  return Math.max(1, Math.round((state.crew / CONFIG.FOOD_CREW_DIVISOR) * diffMult("foodUse")));
 }
 
 function getDailyFoodGoldCost() {
@@ -21497,6 +21528,9 @@ function getBuyPrice(port, good) {
   } else {
     price = base / bargain;
   }
+  const mid = (1 + CONFIG.SELL_SPREAD) * 0.5;
+  const halfGap = (1 - CONFIG.SELL_SPREAD) * 0.5;
+  price *= mid + halfGap * diffMult("priceSpread");
   if (hasPerk("buy_10")) price *= CONFIG.PERK_BUY_MULT;
   return Math.max(1, Math.round(price));
 }
@@ -21515,7 +21549,10 @@ function isPortGoodWanted(port, goodId) {
 function getSellPrice(port, good) {
   const p = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
   const gId = typeof good === "string" ? good : (good && good.id);
-  let price = getPrice(port, good) * CONFIG.SELL_SPREAD * getCaptainSkillFactor("trading");
+  const mid = (1 + CONFIG.SELL_SPREAD) * 0.5;
+  const halfGap = (1 - CONFIG.SELL_SPREAD) * 0.5;
+  const sellSpread = Math.max(0.5, mid - halfGap * diffMult("priceSpread"));
+  let price = getPrice(port, good) * sellSpread * getCaptainSkillFactor("trading");
   if (p) price *= getNationGoodSellMultiplier(p, gId);
   if (p && !isPortGoodStocked(p, gId) && !isPortGoodWanted(p, gId)) {
     price *= Number(CONFIG.MARKET_UNSTOCKED_SELL_MULT) || 0.80;
@@ -22562,7 +22599,7 @@ function recruitHideoutCrew() {
   const spent = toHire * cost;
   state.gold -= spent;
   state.crew += toHire;
-  state.morale = Math.max(0, state.morale - CONFIG.HIDEOUT_RECRUIT_MORALE);
+  state.morale = Math.max(0, state.morale - Math.max(1, Math.round(CONFIG.HIDEOUT_RECRUIT_MORALE * diffMult("moraleLoss"))));
   setPortNotice("HIDEOUT_RECRUITED");
   addGoldFloat(-spent, 128, 136);
   playArcadeSound("buy");
@@ -22862,9 +22899,10 @@ function maybeTriggerTavernBountyHunter(port, rollOverride = null) {
   const bounty = fac ? getBounty(fac) : 0;
   const minB = Number(CONFIG.BOUNTY_HUNTER_MIN) || 2000;
   if (!fac || bounty < minB) return null;
-  const chance = Number(CONFIG.BOUNTY_HUNTER_TAVERN_CHANCE);
+  const baseChance = Number(CONFIG.BOUNTY_HUNTER_TAVERN_CHANCE);
+  const chance = (Number.isFinite(baseChance) ? baseChance : 0.25) * diffMult("patrolSpawn");
   const roll = typeof rollOverride === "number" ? rollOverride : Math.random();
-  if (roll >= (Number.isFinite(chance) ? chance : 0.25)) return null;
+  if (roll >= chance) return null;
   return createTavernBountyHunter(p, fac, bounty);
 }
 
@@ -27500,7 +27538,7 @@ function updateAiShips(dt) {
         continue;
       }
       const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
-      const sightR = (Number(CONFIG.PATROL_SIGHT_RADIUS) || 105) + 15;
+      const sightR = ((Number(CONFIG.PATROL_SIGHT_RADIUS) || 105) + 15) * (ai.aiSkill || diffMult("patrolSkill"));
       if (distPlayer < sightR && !getRiverAt(state.ship.x, state.ship.y)) {
         ai.targetX = state.ship.x;
         ai.targetY = state.ship.y;
@@ -27552,7 +27590,7 @@ function updateAiShips(dt) {
         }
       } else {
         const hasBounty = typeof isBountyActive === "function" && isBountyActive(ai.faction);
-        const sightR = Number(CONFIG.PATROL_SIGHT_RADIUS) || 105;
+        const sightR = (Number(CONFIG.PATROL_SIGHT_RADIUS) || 105) * (ai.aiSkill || diffMult("patrolSkill"));
         const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
         const rep = hasBounty && typeof getReportedLastSeen === "function" ? getReportedLastSeen(ai.faction) : null;
         if (hasBounty && distPlayer < sightR && !getRiverAt(state.ship.x, state.ship.y)) {
@@ -27648,7 +27686,10 @@ function updateAiShips(dt) {
       }
       const aiSailFrac = ai.sailLevel === 0 ? 0.45 : [0, 0.45, 0.78, 1.0][ai.sailLevel];
       const eff = spec.hasOars ? Math.max(0.32, windEff * aiSailFrac) : Math.max(0.18, windEff * aiSailFrac);
-      ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff * getLatitudeSpeedFactor(ai.x, ai.y);
+      const skillBoost = (ai.isSeaHunter || (ai.isPatrol && ai.patrolState === "CHASE"))
+        ? (1 + ((ai.aiSkill || diffMult("patrolSkill")) - 1) * 0.15)
+        : 1.0;
+      ai.speed = spec.maxSpeed * CONFIG.AI_SAIL_SPEED * eff * getLatitudeSpeedFactor(ai.x, ai.y) * skillBoost;
     }
 
     const nx = ai.x + Math.cos(ai.angle) * ai.speed * dt;
@@ -27810,7 +27851,16 @@ function updateWindAndWaves(dt, angleStep = CONFIG.WIND_ANGLE_STEP) {
     state.wind.driftTimer = 0;
     state.wind.targetAngle += (Math.random() - 0.5) * angleStep;
     if (!state.debugWeatherOverride) {
-      state.wind.targetStrength = Math.max(CONFIG.WIND_STRENGTH_MIN, Math.min(CONFIG.WIND_STRENGTH_MAX, state.wind.targetStrength + (Math.random() - 0.5) * CONFIG.WIND_STRENGTH_STEP));
+      const prevTarget = state.wind.targetStrength;
+      let nextTarget = Math.max(CONFIG.WIND_STRENGTH_MIN, Math.min(CONFIG.WIND_STRENGTH_MAX, prevTarget + (Math.random() - 0.5) * CONFIG.WIND_STRENGTH_STEP));
+      const stormMin = CONFIG.WEATHER.storm.min;
+      const sf = diffMult("stormFreq");
+      if (sf < 1 && prevTarget < stormMin && nextTarget >= stormMin && Math.random() >= sf) {
+        nextTarget = stormMin - 0.01;
+      } else if (sf > 1 && prevTarget < stormMin && nextTarget < stormMin && nextTarget >= CONFIG.WEATHER.strong.min && Math.random() < (sf - 1) * 0.18) {
+        nextTarget = stormMin + Math.random() * (CONFIG.WEATHER.storm.max - stormMin - 0.01);
+      }
+      state.wind.targetStrength = nextTarget;
     }
   }
   if (state.debugWeatherOverride && CONFIG.WEATHER[state.debugWeatherOverride]) {
@@ -28304,7 +28354,7 @@ function settleDailyUpkeep() {
     state.gold -= dailyGoldCost;
   } else {
     state.gold = 0;
-    state.morale = Math.max(0, state.morale - 10);
+    state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss"))));
     state.ship.moraleWarningTimer = 2.8;
     playArcadeSound("warning");
   }
@@ -28323,7 +28373,7 @@ function settleDailyUpkeep() {
         state.gold -= upkeep;
       } else {
         state.gold = 0;
-        state.morale = Math.max(0, state.morale - 5);
+        state.morale = Math.max(0, state.morale - Math.max(1, Math.round(5 * diffMult("moraleLoss"))));
         state.ship.moraleWarningTimer = 2.8;
         playArcadeSound("warning");
       }
@@ -28511,9 +28561,10 @@ function updateSimulation(dt) {
     state.ship.openSeaStormTimer += dt;
     if (state.ship.openSeaStormTimer >= CONFIG.OPEN_SEA_RISK.STORM_INTERVAL_SEC) {
       state.ship.openSeaStormTimer = 0;
-      if (Math.random() < CONFIG.OPEN_SEA_RISK.STORM_CHANCE) {
+      if (Math.random() < CONFIG.OPEN_SEA_RISK.STORM_CHANCE * diffMult("stormFreq")) {
         const R = CONFIG.OPEN_SEA_RISK;
-        const dmg = R.STORM_HULL_MIN + Math.floor(Math.random() * (R.STORM_HULL_MAX - R.STORM_HULL_MIN + 1));
+        const rawDmg = R.STORM_HULL_MIN + Math.floor(Math.random() * (R.STORM_HULL_MAX - R.STORM_HULL_MIN + 1));
+        const dmg = Math.max(1, Math.round(rawDmg * diffMult("stormDamage")));
         if (shipSpec.seagoing === false) {
           state.ship.hull = Math.max(1, state.ship.hull - dmg);
           syncShipToFlagship();
@@ -45014,6 +45065,7 @@ function confirmDifficultySelection() {
   if (state.difficultyMode === "PORT") {
     state.difficulty = picked;
     state.newGameDifficulty = picked;
+    if (typeof syncNavyPatrols === "function") syncNavyPatrols(false);
     const spec = getDifficultySpec(picked);
     state.screen = "PORT";
     setPortNotice("DIFF_CHANGED_NOTICE", t("DIFF_CHANGED_NOTICE")

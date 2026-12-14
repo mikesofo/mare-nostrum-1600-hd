@@ -42,8 +42,9 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
   or edit these blocks. Use window.MAP_DATA / window.TERRAIN_DATA and the helper functions.
 - They are replaced only by the scripts in docs/ (insert-fonts.py, insert-map*.py, insert-terrain.py).
 
-## Music audio files (Step 8-3 / future UI)
+## Music audio files (Step 8-3 / 8-4)
 - Roles are defined in `CONFIG.MUSIC_FILE_ROLES` (`title`, culture ids, `battle_european` / `battle_mehter` + `:1..3`, `duel`, `sneak`, `assault`, `promotion`, `treasure`, `defeat`, `wedding`).
-- `settings.musicFiles[role] = { url | fileHandleId, loopStart, loopEnd, gain }` lives in `settings` (`localStorage` `mn1600_music_files`), never in game saves.
+- Style variants: a role may have a `@style` suffix (`"role@style"`, e.g. `"battle_european@metal"`, `"duel@metal"`, `"title@epic"`). Lookup order: `"role@style"` (with `:layer` / `:variant` if applicable) -> `"role"` -> synth fallback.
+- `settings.musicFiles[role] = { url | fileHandleId, loopStart, loopEnd, gain }` lives in `settings` (`localStorage` `mn1600_music_files`), never in game saves (`settings.musicStyle` lives in `mn1600_music_style`).
 - When `settings.musicSource === "files"`, tracks load & decode via `fetch`/`decodeAudioData` into cached `AudioBuffer`s with loop points and bypass the synth reverb by default; missing or failed files fall back to the synth (warning in `#debug`).
 - Supported formats: `.mp3`, `.ogg`, `.wav` (all modern Chromium/Firefox support MP3 & WAV; Ogg Vorbis/Opus works natively on Firefox & Chromium). Under `#debug`, `window.debugMusicFiles` exposes `pick(role)` (`<input type="file">`), `loadBuffer(role, ab, opts)`, `setUrl(role, url, opts)`, and `remove(role)`.

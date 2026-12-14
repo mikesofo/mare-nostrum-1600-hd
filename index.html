@@ -2461,6 +2461,8 @@ const STRINGS = {
     SIGHT_BTN_ACCEPT: "ΚΑΤΑΧΩΡΗΣΗ",
     SIGHT_BTN_CONT: "ΣΥΝΕΧΕΙΑ",
     SIGHT_LOG_LAST: "Τελ. μέτρηση (Ημ. {day}): ±{km} χλμ.",
+    SIGHT_REGIMIENTO: "Regimiento · {date} · Απόκλιση ηλίου: {decl}°",
+    LOG_DECLINATION: "Απόκλιση ηλίου: {decl}°",
     LANDMARK_NAMES: {
       lanterna_genoa: "Φανάρι της Γένοβας",
       faro_messina: "Φάρος της Μεσσήνης",
@@ -3489,6 +3491,8 @@ const STRINGS = {
     SIGHT_BTN_ACCEPT: "ACCEPT",
     SIGHT_BTN_CONT: "CONTINUE",
     SIGHT_LOG_LAST: "Last sight (Day {day}): ±{km} km",
+    SIGHT_REGIMIENTO: "Regimiento · {date} · Sun's declination: {decl} deg",
+    LOG_DECLINATION: "Sun's declination: {decl} deg",
     LANDMARK_NAMES: {
       lanterna_genoa: "Lanterna di Genova",
       faro_messina: "Faro di Messina",
@@ -22221,6 +22225,18 @@ function getSunSightSpeedMult() {
   return Math.max(0.5, Number(map[diff]) || 1.0);
 }
 
+function getSunDeclinationDeg(day = state.day) {
+  const daysPerYear = Number(CONFIG.DAYS_PER_YEAR) || 365;
+  const doy = ((Math.floor(Number(day) || 1) - 1) % daysPerYear + daysPerYear) % daysPerYear;
+  const angle = (2 * Math.PI * (doy - 80)) / daysPerYear;
+  return Math.round(23.4 * Math.sin(angle));
+}
+
+function formatSignedDecl(deg) {
+  const n = Math.round(Number(deg) || 0);
+  return (n > 0 ? "+" : "") + String(n);
+}
+
 function createSunSightAttempt(tryNum, prevBest) {
   const inst = state.navInstrument || "astrolabe";
   const baseDur = Number(CONFIG.SUN_SIGHT_DURATION_SEC) || 6.0;
@@ -22360,7 +22376,7 @@ function applySunSightResult() {
     errKm: Number(measKm.toFixed(1)),
     afterKm: Number(afterKm.toFixed(1)),
     instrument: ss.instrument,
-    declDeg: 0
+    declDeg: getSunDeclinationDeg(state.day)
   };
   const kmDisplay = measKm >= 10 ? String(Math.round(measKm)) : formatNumber(measKm, 1);
   const noteStr = t("SIGHT_RESULT_LINE").replace("{km}", kmDisplay);
@@ -51807,11 +51823,19 @@ function drawSunSightScreen() {
   const escW = measureTextWidth(ctx, "ESC", 5.0, true);
   drawText(ctx, fitTextEllipsis(ctx, titleStr, 252 - escW, 7.0, true), 36, 17.5, CPC.FADED_RED, null, 7.0, true);
   drawText(ctx, "ESC", 292 - escW, 19.0, CPC.INK_BROWN, null, 5.0, true);
-  drawHeadingRule(26, 29.8, 268, CPC.SEPIA);
+  drawHeadingRule(26, 29.5, 268, CPC.SEPIA);
 
-  // Sky & horizon viewport (x: 34, y: 34, w: 252, h: 78)
-  const vx = 34, vy = 34, vw = 252, vh = 78;
-  const horY = vy + 61;
+  // Regimiento declination note (old-book flavour line)
+  const declDeg = getSunDeclinationDeg(state.day);
+  const regLine = t("SIGHT_REGIMIENTO")
+    .replace("{date}", formatWorldDayDate(state.day, true))
+    .replace("{decl}", formatSignedDecl(declDeg));
+  const regW = measureTextWidth(ctx, regLine, 4.3);
+  drawText(ctx, fitTextEllipsis(ctx, regLine, 266, 4.3), (VIEW.W - Math.min(266, regW)) * 0.5, 31.3, CPC.SEPIA, null, 4.3);
+
+  // Sky & horizon viewport (x: 34, y: 38.5, w: 252, h: 73.5)
+  const vx = 34, vy = 38.5, vw = 252, vh = 73.5;
+  const horY = vy + 57.5;
   drawRoundedPanel(vx - 1, vy - 1, vw + 2, vh + 2, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.9, false);
 
   ctx.save();
@@ -51838,7 +51862,7 @@ function drawSunSightScreen() {
   // Dashed sun arc + noon meridian vertical tick
   const cx = vx + vw * 0.5;
   const arcRx = vw * 0.41;
-  const arcRy = 46;
+  const arcRy = 42;
   ctx.strokeStyle = PALETTE[204];
   ctx.lineWidth = Math.max(pxV, 0.5);
   ctx.setLineDash([2.5, 2.5]);
@@ -52471,21 +52495,23 @@ function drawLogScreen() {
 
     const logInstId = state.navInstrument || "astrolabe";
     const logInstSpec = getNavInstrumentSpec(logInstId);
+    const declVal = state.lastSunSightLog ? state.lastSunSightLog.declDeg : getSunDeclinationDeg(state.day);
     let instLine = t("LOG_INSTRUMENT")
       .replace("{name}", getNavInstrumentName(logInstId))
       .replace("{km}", String(logInstSpec.errKm));
+    instLine += "  ·  " + t("LOG_DECLINATION").replace("{decl}", formatSignedDecl(declVal));
     if (state.lastSunSightLog) {
       const sKm = state.lastSunSightLog.errKm >= 10
         ? String(Math.round(state.lastSunSightLog.errKm))
         : formatNumber(state.lastSunSightLog.errKm, 1);
-      instLine += "  |  " + t("SIGHT_LOG_LAST")
+      instLine += "  ·  " + t("SIGHT_LOG_LAST")
         .replace("{day}", String(state.lastSunSightLog.day))
         .replace("{km}", sKm);
     }
     drawUiIcon(logInstId, 28.0, entryYs[7] + 2.2, 0.8);
-    let fInst = Math.max(4.0, fBody - 0.4);
+    let fInst = Math.max(3.8, fBody - 0.5);
     const instMaxW = 264;
-    if (measureTextWidth(ctx, instLine, fInst) > instMaxW) fInst = Math.max(3.8, fInst * (instMaxW / measureTextWidth(ctx, instLine, fInst)));
+    if (measureTextWidth(ctx, instLine, fInst) > instMaxW) fInst = Math.max(3.6, fInst * (instMaxW / measureTextWidth(ctx, instLine, fInst)));
     drawText(ctx, fitTextEllipsis(ctx, instLine, instMaxW, fInst), 33.5, entryYs[7], CPC.INK_BROWN, null, fInst);
 
     drawHeadingRule(24, 70.6, 274, CPC.SEPIA);

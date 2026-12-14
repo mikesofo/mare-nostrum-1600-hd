@@ -1410,7 +1410,31 @@ const CONFIG = {
   PATROL_RANSOM_MAX: 5000,
   PATROL_AMNESTY_MIN_REL: -29,
   BOUNTY_EXECUTION_THRESHOLD: 10000,
-  BOUNTY_EXECUTION_ENABLED: true
+  BOUNTY_EXECUTION_ENABLED: true,
+
+  // Navigation: dead reckoning & land fixes (Step 10-2)
+  NAV_ELLIPSE_EW: 3,
+  NAV_DRIFT_BASE: 140,
+  NAV_LAT_RATIO: 1 / 3,
+  NAV_DIFF_MULT: { EASY: 0, NORMAL: 1, HARD: 2, HARDEST: 3 },
+  NAV_ERR_MAX: { EASY: 0, NORMAL: 650, HARD: 1100, HARDEST: 1500 },
+  NAV_ERR_MAX_OPEN: { EASY: 0, NORMAL: 650, HARD: 1650, HARDEST: 2400 },
+  NAV_WIND_FACTOR_BASE: 0.60,
+  NAV_WIND_FACTOR_SPAN: 0.65,
+  NAV_CURRENT_OPEN_MULT: 1.15,
+  NAV_CURRENT_RIVER_MULT: 0.5,
+  NAV_STORM_MULT: 3.0,
+  NAV_SPECIALTY_MULT: 0.5,
+  NAV_SKILL_STEP: 0.05,
+  NAV_SKILL_MIN_MULT: 0.25,
+  NAV_WALK_BIAS_PERIOD_DAYS: 2.0,
+  NAV_SIGHT_KM: 28,
+  NAV_SIGHT_TOD_MULT: { day: 1.0, dawn: 0.72, dusk: 0.72, night: 0.45 },
+  NAV_SIGHT_WEATHER_MULT: { calm: 1.0, breeze: 1.0, strong: 0.85, storm: 0.45, fog: 0.35 },
+  NAV_LIGHTHOUSE_NIGHT_MULT: 1.45,
+  NAV_FIX_SNAP_SEC: 2.0,
+  NAV_FIX_LOG_MIN_ERR: 12,
+  NAV_HUD_ERR: 100
 };
 
 // === SECTION: STRINGS ===
@@ -2372,6 +2396,34 @@ const STRINGS = {
       santorini: "Σαντορίνη (Θήρα)",
       scarpanto: "Σκάρπαντο (Κάρπαθος)",
       malta: "Βαλέτα (Λα Βαλέτα)"
+    },
+    NAV_POS_UNCERTAIN: "ΘΕΣΗ: αβέβαιη",
+    NAV_LOST_AT_SEA: "Δεν ξέρεις πού βρίσκεσαι.",
+    NAV_SIGHT_CAPE: "Αναγνώρισες το ακρωτήριο {name}.",
+    NAV_SIGHT_COAST: "Βλέπεις την ακτή.",
+    LANDMARK_NAMES: {
+      lanterna_genoa: "Φανάρι της Γένοβας",
+      faro_messina: "Φάρος της Μεσσήνης",
+      qaitbay_alexandria: "Φάρος Καΐτμπεη",
+      hercules_coruna: "Πύργος του Ηρακλή",
+      mill_milos_1: "Ανεμόμυλοι Μήλου",
+      mill_milos_2: "Ανεμόμυλοι Μήλου",
+      mill_mykonos_1: "Ανεμόμυλοι Μυκόνου",
+      mill_mykonos_2: "Ανεμόμυλοι Μυκόνου",
+      mill_paros_1: "Ανεμόμυλοι Πάρου",
+      mill_paros_2: "Ανεμόμυλοι Πάρου",
+      fort_rumeli: "Ρούμελη Χισάρ",
+      fort_anadolu: "Αναντολού Χισάρ",
+      fort_kilitbahir: "Κιλιτμπαχίρ",
+      fort_canakkale: "Τσανάκκαλε",
+      fort_kronborg: "Κρόνμποργκ",
+      fort_helsingborg: "Χέλσινγκμποργκ",
+      fort_gibraltar: "Γιβραλτάρ",
+      fort_ceuta: "Θέουτα",
+      fort_rio: "Κάστρο του Ρίου",
+      fort_antirrio: "Κάστρο Αντιρρίου",
+      fort_scilla: "Σκύλλα",
+      fort_kerch: "Πορθμός του Κερτς"
     }
   },
   en: {
@@ -3329,6 +3381,34 @@ const STRINGS = {
       santorini: "Santorini (Thira)",
       scarpanto: "Scarpanto (Karpathos)",
       malta: "Valletta (La Valletta)"
+    },
+    NAV_POS_UNCERTAIN: "POSITION: uncertain",
+    NAV_LOST_AT_SEA: "You do not know where you are.",
+    NAV_SIGHT_CAPE: "You recognise the cape {name}.",
+    NAV_SIGHT_COAST: "You sight the coast.",
+    LANDMARK_NAMES: {
+      lanterna_genoa: "Lanterna di Genova",
+      faro_messina: "Faro di Messina",
+      qaitbay_alexandria: "Qaitbay Lighthouse",
+      hercules_coruna: "Tower of Hercules",
+      mill_milos_1: "Milos Windmills",
+      mill_milos_2: "Milos Windmills",
+      mill_mykonos_1: "Mykonos Windmills",
+      mill_mykonos_2: "Mykonos Windmills",
+      mill_paros_1: "Paros Windmills",
+      mill_paros_2: "Paros Windmills",
+      fort_rumeli: "Rumeli Hisari",
+      fort_anadolu: "Anadolu Hisari",
+      fort_kilitbahir: "Kilitbahir",
+      fort_canakkale: "Canakkale",
+      fort_kronborg: "Kronborg",
+      fort_helsingborg: "Helsingborg",
+      fort_gibraltar: "Gibraltar",
+      fort_ceuta: "Ceuta",
+      fort_rio: "Rio Castle",
+      fort_antirrio: "Antirrio Castle",
+      fort_scilla: "Scilla",
+      fort_kerch: "Kerch Strait"
     }
   }
 };
@@ -7701,6 +7781,8 @@ function saveGame() {
       angle: state.ship.angle,
       sailLevel: state.ship.sailLevel
     },
+    estPos: state.estPos ? { x: state.estPos.x, y: state.estPos.y } : { x: state.ship.x, y: state.ship.y },
+    estErr: state.estErr ? { x: state.estErr.x, y: state.estErr.y } : { x: 0, y: 0 },
     fleet: (state.fleet || []).slice(0, CONFIG.FLEET_ABS_MAX || 8).map((s) => ({
       uid: s.uid,
       type: s.type,
@@ -8043,6 +8125,36 @@ function loadGame() {
   state.ship.sailLevel = sailLevels.includes(sd.sailLevel) ? sd.sailLevel : 0;
   state.ship.sailFill = [0, 0.35, 0.70, 1.0][state.ship.sailLevel];
   state.ship.speed = 0;
+  const savedEstPos = data.estPos;
+  const savedEstErr = data.estErr;
+  if (!legacyMapSave && savedEstPos && typeof savedEstPos.x === "number" && typeof savedEstPos.y === "number" &&
+      Number.isFinite(savedEstPos.x) && Number.isFinite(savedEstPos.y)) {
+    state.estPos = {
+      x: Math.max(8, Math.min(WORLD.WIDTH - 8, savedEstPos.x)),
+      y: Math.max(8, Math.min(WORLD.HEIGHT - 8, savedEstPos.y))
+    };
+  } else {
+    state.estPos = { x: state.ship.x, y: state.ship.y };
+  }
+  if (!legacyMapSave && savedEstErr && typeof savedEstErr.x === "number" && typeof savedEstErr.y === "number" &&
+      Number.isFinite(savedEstErr.x) && Number.isFinite(savedEstErr.y)) {
+    state.estErr = {
+      x: Math.max(0, savedEstErr.x),
+      y: Math.max(0, savedEstErr.y)
+    };
+  } else {
+    state.estErr = { x: 0, y: 0 };
+  }
+  state._navBias = null;
+  state._navLostWarned = false;
+  state._navFixLogged = false;
+  state._navSightTimer = 0;
+  if (getDifficulty() === "EASY") {
+    state.estPos.x = state.ship.x;
+    state.estPos.y = state.ship.y;
+    state.estErr.x = 0;
+    state.estErr.y = 0;
+  }
 
   const wd = data.wind || {};
   if (typeof wd.angle === "number") state.wind.angle = wd.angle;
@@ -10903,6 +11015,12 @@ const state = {
     openSeaStormTimer: 0,
     riverWarningTimer: 0
   },
+  estPos: { x: 700, y: 520 },
+  estErr: { x: 0, y: 0 },
+  _navBias: null,
+  _navLostWarned: false,
+  _navFixLogged: false,
+  _navSightTimer: 0,
   fleet: [],
   flagshipUid: null,
   nextShipUid: 1,
@@ -23809,6 +23927,12 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.ship.openSeaWarningTimer = 0;
   state.ship.openSeaStormTimer = 0;
   state.ship.riverWarningTimer = 0;
+  state.estPos = { x: startX, y: startY };
+  state.estErr = { x: 0, y: 0 };
+  state._navBias = null;
+  state._navLostWarned = false;
+  state._navFixLogged = false;
+  state._navSightTimer = 0;
   state.camera.x = startX;
   state.camera.y = startY;
   state.wind.angle = -Math.PI * 0.25;
@@ -27594,6 +27718,9 @@ function updateSimulation(dt) {
     }
   }
   clampShipToWorld();
+  if (typeof syncNavMovement === "function") {
+    syncNavMovement(state.ship.x - state._prevShipX, state.ship.y - state._prevShipY);
+  }
   if ((state.debugEscorts && state.debugEscorts.length) || getActiveFleet().length > 1) recordEscortBreadcrumb();
   if (checkFixedRiverTolls()) return;
   if (checkSoundToll()) return;
@@ -42226,12 +42353,87 @@ function stepMinimapZoom(dir) {
   return true;
 }
 
+// Dead reckoning display helpers (Step 10-2)
+function getNavDisplayPos() {
+  if (getDifficulty() === "EASY" || !state.estPos ||
+      !Number.isFinite(state.estPos.x) || !Number.isFinite(state.estPos.y)) {
+    return { x: state.ship.x, y: state.ship.y };
+  }
+  return state.estPos;
+}
+
+function syncNavEstPosOnEasy() {
+  if (!state.estPos) state.estPos = { x: state.ship.x, y: state.ship.y };
+  if (!state.estErr) state.estErr = { x: 0, y: 0 };
+  if (getDifficulty() === "EASY") {
+    state.estPos.x = state.ship.x;
+    state.estPos.y = state.ship.y;
+    state.estErr.x = 0;
+    state.estErr.y = 0;
+    state._navLostWarned = false;
+    state._navFixLogged = false;
+  }
+}
+
+function syncNavMovement(dx, dy) {
+  if (!state.estPos) state.estPos = { x: state.ship.x, y: state.ship.y };
+  if (!state.estErr) state.estErr = { x: 0, y: 0 };
+  if (getDifficulty() === "EASY") {
+    syncNavEstPosOnEasy();
+    return;
+  }
+  state.estPos.x = Math.max(8, Math.min(WORLD.WIDTH - 8, state.estPos.x + dx));
+  state.estPos.y = Math.max(8, Math.min(WORLD.HEIGHT - 8, state.estPos.y + dy));
+}
+
+function drawNavUncertaintyEllipse(cx, cy, rxView, ryView, pxUnit, isMinimap) {
+  if (getDifficulty() === "EASY") return;
+  if (!state.estErr) return;
+  const ratio = Number(CONFIG.NAV_ELLIPSE_EW) || 3;
+  const ex = Math.max(0, Number(state.estErr.x) || 0);
+  const ey = Math.max(0, Number(state.estErr.y) || 0);
+  if (ex <= 1 && ey <= 1) return;
+  let rx = Math.max(pxUnit * 3, rxView);
+  let ry = Math.max(pxUnit * 1, ryView);
+  if (rx < ry * ratio) rx = ry * ratio;
+  const s = gfxScale();
+  ctx.save();
+  ctx.globalAlpha = isMinimap ? 0.16 : 0.13;
+  ctx.fillStyle = CPC.FADED_RED;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = 0.85;
+  ctx.strokeStyle = PALETTE[164];
+  ctx.lineWidth = isMinimap ? pxUnit : (s >= 1 ? 0.55 : 0.7);
+  ctx.setLineDash(isMinimap ? [pxUnit * 2, pxUnit * 1.5] : [2.2, 1.6]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (!isMinimap && rx >= 4) {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = CPC.INK_BROWN;
+    ctx.lineWidth = s >= 1 ? 0.45 : 0.6;
+    const tick = Math.min(2.2, Math.max(1.0, ry * 0.35));
+    ctx.beginPath();
+    ctx.moveTo(cx - rx - tick, cy); ctx.lineTo(cx - rx + tick * 0.4, cy);
+    ctx.moveTo(cx + rx - tick * 0.4, cy); ctx.lineTo(cx + rx + tick, cy);
+    ctx.moveTo(cx, cy - ry - tick); ctx.lineTo(cx, cy - ry + tick * 0.4);
+    ctx.moveTo(cx, cy + ry - tick * 0.4); ctx.lineTo(cx, cy + ry + tick);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Clamp minimap view centre so region/basin (and any zoom) never shows empty paper beyond world edges
 function getMinimapViewCenter(mw, mh) {
   const size = getMinimapWorldSize(mw, mh);
   const halfW = size.w * 0.5, halfH = size.h * 0.5;
-  const cx = WORLD.WIDTH <= size.w ? WORLD.WIDTH * 0.5 : Math.max(halfW, Math.min(WORLD.WIDTH - halfW, state.ship.x));
-  const cy = WORLD.HEIGHT <= size.h ? WORLD.HEIGHT * 0.5 : Math.max(halfH, Math.min(WORLD.HEIGHT - halfH, state.ship.y));
+  const navPos = getNavDisplayPos();
+  const cx = WORLD.WIDTH <= size.w ? WORLD.WIDTH * 0.5 : Math.max(halfW, Math.min(WORLD.WIDTH - halfW, navPos.x));
+  const cy = WORLD.HEIGHT <= size.h ? WORLD.HEIGHT * 0.5 : Math.max(halfH, Math.min(WORLD.HEIGHT - halfH, navPos.y));
   return { cx, cy, w: size.w, h: size.h };
 }
 
@@ -42493,7 +42695,8 @@ function drawMinimap() {
 
   // Camera viewport box in thin 1 px indigo ink (at coast zoom, hide if larger than 70% of the minimap)
   const mapZoom = getMapZoom();
-  const camTL = minimapWorldToScreen(state.camera.x - VIEW.W / (2 * mapZoom), state.camera.y - VIEW.H / (2 * mapZoom), mx, my, mw, mh);
+  const camFocus = state.chartMode ? state.camera : getNavDisplayPos();
+  const camTL = minimapWorldToScreen(camFocus.x - VIEW.W / (2 * mapZoom), camFocus.y - VIEW.H / (2 * mapZoom), mx, my, mw, mh);
   const camW = (VIEW.W / mapZoom / size.w) * mw;
   const camH = (VIEW.H / mapZoom / size.h) * mh;
   if (!isCoast || (camW <= mw * 0.70 && camH <= mh * 0.70)) {
@@ -42627,8 +42830,17 @@ function drawMinimap() {
   ctx.fillRect(zx0 + zw0 - pxUnit, zy0, pxUnit, zh0);
   drawText(ctx, zLabel, mx0 + 1.2, my0 + mh0 - 4.1, CPC.INK_BROWN, null, zFs);
 
-  // Player ship drawn LAST (above camera box, ports, rose & label) at its clamped minimap screen position
-  const shipMm = minimapWorldToScreen(state.ship.x, state.ship.y, mx, my, mw, mh);
+  // Player ship drawn LAST (above camera box, ports, rose & label) at its estimated minimap screen position
+  const navPos = getNavDisplayPos();
+  const shipMm = minimapWorldToScreen(navPos.x, navPos.y, mx, my, mw, mh);
+  if (state.estErr) {
+    drawNavUncertaintyEllipse(
+      shipMm.x, shipMm.y,
+      (state.estErr.x / size.w) * mw,
+      (state.estErr.y / size.h) * mh,
+      pxUnit, true
+    );
+  }
   g9bDrawHeadingPixelShip(ctx, shipMm.x, shipMm.y, state.ship.angle, pxUnit, "mini");
 
   ctx.restore();
@@ -42926,7 +43138,8 @@ function drawChartScreen() {
 
   // 3) Camera viewport box in thin 1 px indigo ink
   const mapZoom = getMapZoom();
-  const camTL = chartWorldToScreen(state.camera.x - VIEW.W / (2 * mapZoom), state.camera.y - VIEW.H / (2 * mapZoom));
+  const camFocus = state.chartMode ? state.camera : getNavDisplayPos();
+  const camTL = chartWorldToScreen(camFocus.x - VIEW.W / (2 * mapZoom), camFocus.y - VIEW.H / (2 * mapZoom));
   const camW = (VIEW.W / mapZoom) * cv.scale;
   const camH = (VIEW.H / mapZoom) * cv.scale;
   if (camTL.x + camW > 4 && camTL.x < VIEW.W - 4 && camTL.y + camH > 12 && camTL.y < VIEW.H - 12) {
@@ -43127,14 +43340,23 @@ function drawChartScreen() {
   drawText(ctx, knownText, 10.5, VIEW.H - 16.6, CPC.SEPIA, null, 4.0, true);
   drawText(ctx, hintText, 10.5, VIEW.H - 11.7, CPC.INK_BROWN, null, 3.75);
 
-  // 10) Player ship drawn LAST (above ports, labels & camera box) with 1 px paper halo + gentle 2 Hz blink!
+  // 10) Player ship drawn LAST (above ports, labels & camera box) with uncertainty ellipse + 1 px paper halo + gentle 2 Hz blink!
   //     Flush queued port/UI calligraphy text first so replayGfxText never paints port names over the ship!
-  const ss = chartWorldToScreen(state.ship.x, state.ship.y);
+  const navPos = getNavDisplayPos();
+  const ss = chartWorldToScreen(navPos.x, navPos.y);
   if (ss.x > 6 && ss.x < VIEW.W - 6 && ss.y > 20 && ss.y < VIEW.H - 20) {
     if (ctx === screenCtx && GFX_TEXT_COMMANDS.length > 0) {
       ctx.save();
       replayGfxText();
       ctx.restore();
+    }
+    if (state.estErr) {
+      drawNavUncertaintyEllipse(
+        ss.x, ss.y,
+        state.estErr.x * cv.scale,
+        state.estErr.y * cv.scale,
+        pxUnit, false
+      );
     }
     g9bDrawHeadingPixelShip(ctx, ss.x, ss.y, state.ship.angle, pxUnit, "chart");
   }

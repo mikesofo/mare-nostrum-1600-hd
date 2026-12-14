@@ -1511,8 +1511,12 @@ const CONFIG = {
   SUN_SIGHT_SPEED_BY_DIFF: { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 },
   SUN_SIGHT_MIN_ERR_KM: 0.5,
 
-  // Music engine (Step 8-1)
+  // Music engine (Step 8-1 / 8-2)
   MUSIC_VOLUME: 0.5,          // master music gain (separate from sound effects)
+  MUSIC_REVERB_WET: 0.18,     // room reverb wet mix for non-battle themes (dry stays 1.0)
+  MUSIC_REVERB_WET_BATTLE: 0.12, // tighter room reverb wet mix in battle
+  MUSIC_REVERB_IR_SEC: 1.6,   // generated stereo impulse response duration (seconds)
+  MUSIC_REVERB_DAMP: 0.42,    // light high-frequency damping factor over the IR tail
   MUSIC_XFADE_S: 1.5,         // cross-fade duration between tracks (seconds)
   MUSIC_LOOKAHEAD_S: 0.15,    // lookahead window scheduled onto Web Audio clock
   MUSIC_TICK_MS: 25,          // scheduler timer interval (ms; never in rAF)
@@ -7943,21 +7947,82 @@ const musicState = {
   paused: false,
   pausedAt: 0,
   masterGain: null,
+  dryGain: null,
+  wetGain: null,
+  convolver: null,
   masterCtx: null,
   gestureBound: false
 };
 
+function getMusicReverbWetForTrack(trackId) {
+  if (trackId && String(trackId).startsWith("battle")) {
+    return Number.isFinite(Number(CONFIG.MUSIC_REVERB_WET_BATTLE)) ? Number(CONFIG.MUSIC_REVERB_WET_BATTLE) : 0.12;
+  }
+  return Number.isFinite(Number(CONFIG.MUSIC_REVERB_WET)) ? Number(CONFIG.MUSIC_REVERB_WET) : 0.18;
+}
+
+function getMusicReverbIR(ac) {
+  const cache = getMusicCtxCache(ac);
+  if (cache.reverbIR) return cache.reverbIR;
+  const sr = ac.sampleRate || 44100;
+  const dur = Math.max(0.4, Number(CONFIG.MUSIC_REVERB_IR_SEC) || 1.6);
+  const len = Math.max(256, Math.round(sr * dur));
+  const buf = ac.createBuffer(2, len, sr);
+  const preDelay = Math.round(sr * 0.008);
+  const damp = Math.max(0.05, Math.min(0.85, Number(CONFIG.MUSIC_REVERB_DAMP) || 0.42));
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch);
+    let s = (ch === 0 ? 48271 : 987654321) >>> 0;
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      if (i < preDelay) {
+        data[i] = 0;
+        continue;
+      }
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      const white = (s / 2147483648) - 1;
+      const tNorm = (i - preDelay) / Math.max(1, len - preDelay);
+      // Exponential decay (-60 dB at end) with progressive light high-frequency damping
+      const env = Math.exp(-tNorm * 6.4);
+      const alpha = Math.max(0.14, (1 - damp * 0.65) * (1 - 0.55 * tNorm));
+      lp = lp + alpha * (white - lp);
+      data[i] = lp * env;
+    }
+  }
+  cache.reverbIR = buf;
+  return buf;
+}
+
+function createMusicBus(ac, wetLevel, vol) {
+  const master = ac.createGain();
+  master.gain.setValueAtTime(vol, ac.currentTime);
+  const dry = ac.createGain();
+  dry.gain.setValueAtTime(1.0, ac.currentTime);
+  const wet = ac.createGain();
+  wet.gain.setValueAtTime(Math.max(0, wetLevel), ac.currentTime);
+  const conv = ac.createConvolver();
+  conv.normalize = true;
+  conv.buffer = getMusicReverbIR(ac);
+  master.connect(dry);
+  dry.connect(ac.destination);
+  master.connect(conv);
+  conv.connect(wet);
+  wet.connect(ac.destination);
+  return { master, dry, wet, conv };
+}
+
 function ensureMusicMasterGain(ac) {
   if (!ac) return null;
   if (musicState.masterGain && musicState.masterCtx === ac) return musicState.masterGain;
-  const g = ac.createGain();
   const vol = (state.muted || !musicState.enabled || state.paused || document.hidden)
     ? 0 : (Number(CONFIG.MUSIC_VOLUME) || 0.5);
-  g.gain.setValueAtTime(vol, ac.currentTime);
-  g.connect(ac.destination);
-  musicState.masterGain = g;
+  const bus = createMusicBus(ac, getMusicReverbWetForTrack(musicState.currentTrackId || musicState.desiredTrackId), vol);
+  musicState.masterGain = bus.master;
+  musicState.dryGain = bus.dry;
+  musicState.wetGain = bus.wet;
+  musicState.convolver = bus.conv;
   musicState.masterCtx = ac;
-  return g;
+  return bus.master;
 }
 
 const musicCtxCacheMap = new WeakMap();
@@ -7971,7 +8036,7 @@ function resolveMusicInstrument(instId) {
 function getMusicCtxCache(ac) {
   let entry = musicCtxCacheMap.get(ac);
   if (!entry) {
-    entry = { plucked: new Map(), pulseWaves: new Map(), noise: null };
+    entry = { plucked: new Map(), pulseWaves: new Map(), noise: null, reverbIR: null };
     musicCtxCacheMap.set(ac, entry);
   }
   return entry;
@@ -8365,6 +8430,11 @@ function playMusicTrack(trackId, opts = {}) {
   }
   const master = ensureMusicMasterGain(ac);
   const now = ac.currentTime;
+  if (musicState.wetGain) {
+    try {
+      musicState.wetGain.gain.setTargetAtTime(getMusicReverbWetForTrack(trackId), now, 0.08);
+    } catch (e) {}
+  }
   const xfade = opts.immediate ? 0.03 : Math.max(0.05, Number(CONFIG.MUSIC_XFADE_S) || 1.5);
   for (let i = 0; i < musicState.activeTracks.length; i++) {
     const oldInst = musicState.activeTracks[i];
@@ -8506,16 +8576,22 @@ if (!musicState.gestureBound) {
   window.addEventListener("pointerdown", gestureHandler, { capture: true, passive: true });
 }
 
-async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 44100) {
+async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 44100, opts = {}) {
   const track = MUSIC_TRACKS[trackId];
   if (!track) throw new Error("Unknown music track: " + trackId);
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OAC) throw new Error("OfflineAudioContext not available");
   const totalSamples = Math.max(1, Math.round(sampleRate * durationSec));
   const off = new OAC(1, totalSamples, sampleRate);
-  const master = off.createGain();
-  master.gain.setValueAtTime(Number(CONFIG.MUSIC_VOLUME) || 0.5, 0);
-  master.connect(off.destination);
+  const vol = Number(CONFIG.MUSIC_VOLUME) || 0.5;
+  let master;
+  if (opts.reverb !== false) {
+    master = createMusicBus(off, getMusicReverbWetForTrack(trackId), vol).master;
+  } else {
+    master = off.createGain();
+    master.gain.setValueAtTime(vol, 0);
+    master.connect(off.destination);
+  }
   const inst = createMusicTrackInstance(off, master, track, 0.05, 1.0);
   const endTime = Math.max(0.1, durationSec - 0.15);
   for (let t = 0.05; t < endTime; t += 0.5) {

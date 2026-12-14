@@ -1511,8 +1511,12 @@ const CONFIG = {
   SUN_SIGHT_SPEED_BY_DIFF: { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 },
   SUN_SIGHT_MIN_ERR_KM: 0.5,
 
-  // Music engine (Step 8-1 / 8-2)
+  // Music engine (Step 8-1 / 8-2 / 8-3)
   MUSIC_VOLUME: 0.5,          // master music gain (separate from sound effects)
+  MUSIC_TARGET_RMS: 0.06,     // target offline RMS for culture/title themes
+  MUSIC_BATTLE_TARGET_RMS: 0.07, // target offline RMS for battle/assault themes
+  MUSIC_HUMANIZE_TIME_S: 0.008, // +-8 ms timing humanisation
+  MUSIC_HUMANIZE_VEL: 0.10,   // +-10% velocity humanisation
   MUSIC_REVERB_WET: 0.18,     // room reverb wet mix for non-battle themes (dry stays 1.0)
   MUSIC_REVERB_WET_BATTLE: 0.12, // tighter room reverb wet mix in battle
   MUSIC_REVERB_IR_SEC: 1.6,   // generated stereo impulse response duration (seconds)
@@ -1522,6 +1526,50 @@ const CONFIG = {
   MUSIC_BATTLE_NEAR: 92,      // battle distance (px) below which intensity rises from 1 to 2
   MUSIC_LOOKAHEAD_S: 0.15,    // lookahead window scheduled onto Web Audio clock
   MUSIC_TICK_MS: 25,          // scheduler timer interval (ms; never in rAF)
+  MUSIC_VOICE_PAN: {
+    lute: -0.35, oud: -0.35,
+    recorder: 0.30, ney: 0.30, lyra: 0.30,
+    drone: -0.18,
+    trumpet: -0.28, shawm: 0.28, zurna: -0.28,
+    frame_drum: 0, davul: 0, kettledrums: 0, nakkare: 0, tabor: 0, tambourine: 0, cymbal: 0,
+    bendir: 0, daf: 0, nakers: 0, zil: 0
+  },
+  MUSIC_VOICE_EQ: {
+    lute:        { hp: 110, type: "peaking", freq: 440,  q: 1.0, gainDb: 2.5 },
+    oud:         { hp: 100, type: "peaking", freq: 380,  q: 1.0, gainDb: 2.8 },
+    recorder:    { hp: 280, type: "peaking", freq: 2300, q: 1.0, gainDb: 2.5 },
+    ney:         { hp: 260, type: "peaking", freq: 1950, q: 1.1, gainDb: 2.4 },
+    lyra:        { hp: 220, type: "peaking", freq: 1650, q: 1.0, gainDb: 2.4 },
+    shawm:       { hp: 280, type: "peaking", freq: 1450, q: 1.2, gainDb: 2.0 },
+    zurna:       { hp: 280, type: "peaking", freq: 1450, q: 1.2, gainDb: 2.0 },
+    trumpet:     { hp: 240, type: "peaking", freq: 2050, q: 1.0, gainDb: 2.5 },
+    drone:       { lp: 620, type: "peaking", freq: 220,  q: 0.9, gainDb: -1.5 },
+    frame_drum:  { type: "peaking", freq: 120,  q: 0.9, gainDb: 2.4 },
+    davul:       { type: "peaking", freq: 95,   q: 0.9, gainDb: 2.4 },
+    kettledrums: { type: "peaking", freq: 130,  q: 0.9, gainDb: 2.2 },
+    tabor:       { hp: 150, type: "peaking", freq: 1900, q: 1.0, gainDb: 2.0 },
+    nakkare:     { hp: 150, type: "peaking", freq: 1750, q: 1.0, gainDb: 2.0 },
+    tambourine:  { hp: 2200, type: "peaking", freq: 4500, q: 0.8, gainDb: 1.5 },
+    cymbal:      { hp: 2200, type: "peaking", freq: 4200, q: 0.8, gainDb: 1.5 }
+  },
+  MUSIC_TRACK_GAINS: {
+    title: 1.03,
+    venetian: 1.05,
+    ottoman: 1.08,
+    barbary: 1.65,
+    greek: 1.35,
+    iberian: 1.19,
+    northern: 1.12,
+    battle_european: 1.02,
+    battle_mehter: 1.61,
+    duel: 1.2,
+    sneak: 0.75,
+    assault: 1.0,
+    promotion: 1.0,
+    treasure: 1.0,
+    defeat: 1.15,
+    wedding: 1.0
+  },
   MUSIC_INSTRUMENTS: {
     lute:        { type: "plucked",    gain: 0.72, attack: 0.004, decay: 1.10, sustain: 0.0,  release: 0.10, filterHz: 2400, brightness: 0.56, damp: 0.991, maxDur: 1.8 },
     oud:         { type: "plucked",    gain: 0.75, attack: 0.008, decay: 1.25, sustain: 0.0,  release: 0.12, filterHz: 1150, brightness: 0.42, damp: 0.992, maxDur: 2.0, slideFrom: 0.955, slideSec: 0.055 },
@@ -8380,13 +8428,213 @@ function scheduleMusicNote(ac, destGain, instId, pitch, startTime, durSec, vel =
   osc1.stop(stopAt + 0.02);
 }
 
-function isMusicVoiceEnabled(v, layer, variant) {
+function hashMusicStr(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str || "");
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function musicRand01(seedA, seedB = 0, seedC = 0, seedD = 0) {
+  let x = (seedA ^ Math.imul(seedB + 1, 0x9E3779B1) ^ Math.imul(seedC + 3, 0x85EBCA6B) ^ Math.imul(seedD + 7, 0xC2B2AE35)) >>> 0;
+  x = (x + 0x6D2B79F5) | 0;
+  let t = Math.imul(x ^ (x >>> 15), 1 | x);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function getMusicTrackNormGain(trackId) {
+  const cfg = CONFIG.MUSIC_TRACK_GAINS && CONFIG.MUSIC_TRACK_GAINS[trackId];
+  if (Number.isFinite(Number(cfg)) && Number(cfg) > 0) return Number(cfg);
+  const tr = MUSIC_TRACKS[trackId];
+  if (tr && Number.isFinite(Number(tr.gain)) && Number(tr.gain) > 0) return Number(tr.gain);
+  return 1.0;
+}
+
+function getMusicVoicePan(v, instId) {
+  if (v && Number.isFinite(Number(v.pan))) return Math.max(-1, Math.min(1, Number(v.pan)));
+  const map = CONFIG.MUSIC_VOICE_PAN || {};
+  if (Number.isFinite(Number(map[instId]))) return Math.max(-1, Math.min(1, Number(map[instId])));
+  const resId = MUSIC_INST_ALIASES[instId] || instId;
+  return Number.isFinite(Number(map[resId])) ? Math.max(-1, Math.min(1, Number(map[resId]))) : 0;
+}
+
+function connectVoiceEqAndPan(ac, gainNode, instId, panVal, destNode) {
+  const eqMap = CONFIG.MUSIC_VOICE_EQ || {};
+  const resId = MUSIC_INST_ALIASES[instId] || instId;
+  const eq = eqMap[instId] || eqMap[resId] || null;
+  let tail = gainNode;
+  if (eq && eq.hp) {
+    const hp = ac.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(eq.hp, 0);
+    tail.connect(hp);
+    tail = hp;
+  }
+  if (eq && eq.lp) {
+    const lp = ac.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(eq.lp, 0);
+    tail.connect(lp);
+    tail = lp;
+  }
+  if (eq && eq.freq) {
+    const pk = ac.createBiquadFilter();
+    pk.type = eq.type || "peaking";
+    pk.frequency.setValueAtTime(eq.freq, 0);
+    if (eq.q) pk.Q.setValueAtTime(eq.q, 0);
+    if (Number.isFinite(eq.gainDb)) pk.gain.setValueAtTime(eq.gainDb, 0);
+    tail.connect(pk);
+    tail = pk;
+  }
+  if (typeof ac.createStereoPanner === "function" && Math.abs(panVal) > 0.001) {
+    const panner = ac.createStereoPanner();
+    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, panVal)), 0);
+    tail.connect(panner);
+    panner.connect(destNode);
+  } else {
+    tail.connect(destNode);
+  }
+}
+
+function getMusicSectionForBar(track, barInLoop) {
+  const secs = track && Array.isArray(track.sections) ? track.sections : null;
+  if (!secs || !secs.length) {
+    const total = Math.max(1, Number(track && track.loopBars) || 16);
+    return { idx: 0, name: "A", bars: total, barInSection: barInLoop % total, isSectionEnd: (barInLoop % total) === total - 1 };
+  }
+  let acc = 0;
+  for (let i = 0; i < secs.length; i++) {
+    const b = Math.max(1, Number(secs[i].bars) || 8);
+    if (barInLoop < acc + b) {
+      const barInSec = barInLoop - acc;
+      return { idx: i, name: secs[i].name || "A", bars: b, barInSection: barInSec, isSectionEnd: barInSec === b - 1 };
+    }
+    acc += b;
+  }
+  const last = secs[secs.length - 1];
+  const lb = Math.max(1, Number(last.bars) || 8);
+  return { idx: secs.length - 1, name: last.name || "A", bars: lb, barInSection: lb - 1, isSectionEnd: true };
+}
+
+function getScaleStepMidi(scale, midi, stepDelta) {
+  if (!Array.isArray(scale) || !scale.length) return midi + stepDelta;
+  const pcs = scale.map((s) => ((s % 12) + 12) % 12);
+  const pc = ((midi % 12) + 12) % 12;
+  let bestIdx = 0, bestDist = 99;
+  for (let i = 0; i < pcs.length; i++) {
+    const d = Math.abs(pcs[i] - pc);
+    if (d < bestDist) { bestDist = d; bestIdx = i; }
+  }
+  const n = pcs.length;
+  const target = bestIdx + stepDelta;
+  const octShift = Math.floor(target / n);
+  const wrapIdx = ((target % n) + n) % n;
+  const octBase = Math.floor(midi / 12) * 12;
+  let res = octBase + octShift * 12 + pcs[wrapIdx];
+  if (stepDelta > 0 && res <= midi) res += 12;
+  if (stepDelta < 0 && res >= midi) res -= 12;
+  return res;
+}
+
+function expandMusicNoteVariations(inst, v, vIdx, item, nextItem, barIdx, barInLoop, beatInBar, noteIdx) {
+  const pitch = item[0];
+  const beats = Math.max(0.0625, Number(item[1]) || 1);
+  const vel = item[2] !== undefined ? Number(item[2]) : 0.7;
+  if (pitch === "r" || pitch === "R" || pitch === null || pitch === undefined) {
+    return [{ pitch, beats, vel, main: false }];
+  }
+  const track = inst.track;
+  const loopBars = Math.max(1, Number(track.loopBars) || 16);
+  const round = Math.floor(barIdx / loopBars);
+  const sec = getMusicSectionForBar(track, barInLoop);
+  const { spec } = resolveMusicInstrument(v.instrument);
+  const isPerc = spec.type === "drum" || spec.type === "tuned_drum" || spec.type === "jingle" || spec.type === "cymbal" || spec.type === "snare";
+  const seedBase = hashMusicStr(track.id) ^ Math.imul(round + 1, 7919) ^ Math.imul(vIdx + 1, 3571);
+
+  // Drum fills at the end of sections (last bar, final 1.5 beats)
+  if (isPerc && v.fill !== false && sec.isSectionEnd && beatInBar >= inst.barBeats - 1.51 && beats >= 0.5 && spec.type !== "cymbal") {
+    const rFill = musicRand01(seedBase, barInLoop, noteIdx, 11);
+    if (rFill < 0.78) {
+      const count = Math.min(4, Math.max(2, Math.round(beats / 0.25)));
+      const subDur = beats / count;
+      const out = [];
+      for (let k = 0; k < count; k++) {
+        out.push({ pitch, beats: subDur, vel: Math.min(0.96, vel * (0.72 + 0.12 * k)), main: k === 0 });
+      }
+      return out;
+    }
+  }
+
+  // Melodic ornaments (passing notes, turns, trills on long notes) on section repeats & subsequent loops
+  const allowOrn = !isPerc && spec.type !== "drone" && v.ornament !== false && (v.melody || (round >= 1 || sec.idx >= 2));
+  if (allowOrn && (round >= 1 || sec.idx === 2 || sec.idx === 3)) {
+    const midi = noteNameToMidi(pitch);
+    if (midi !== null) {
+      const rOrn = musicRand01(seedBase, barInLoop, noteIdx, 29);
+      const scale = track.scale;
+      // 1) Trill / mordent on long notes (>= 1.5 beats)
+      if (beats >= 1.5 && rOrn < 0.36) {
+        const up = midiToNoteName(getScaleStepMidi(scale, midi, 1));
+        if (beats >= 2.0) {
+          return [
+            { pitch, beats: 0.25, vel: vel * 0.94, main: true },
+            { pitch: up, beats: 0.25, vel: vel * 0.84, main: false },
+            { pitch, beats: 0.25, vel: vel * 0.92, main: false },
+            { pitch: up, beats: 0.25, vel: vel * 0.82, main: false },
+            { pitch, beats: beats - 1.0, vel: vel * 0.96, main: false }
+          ];
+        }
+        return [
+          { pitch, beats: 0.25, vel: vel * 0.95, main: true },
+          { pitch: up, beats: 0.25, vel: vel * 0.84, main: false },
+          { pitch, beats: beats - 0.5, vel: vel * 0.92, main: false }
+        ];
+      }
+      // 2) Turn on medium-long notes (1.0 - 1.5 beats)
+      if (beats >= 1.0 && beats <= 1.5 && rOrn >= 0.36 && rOrn < 0.56) {
+        const up = midiToNoteName(getScaleStepMidi(scale, midi, 1));
+        const dn = midiToNoteName(getScaleStepMidi(scale, midi, -1));
+        const tail = Math.max(0.25, beats - 0.75);
+        return [
+          { pitch, beats: 0.25, vel: vel * 0.96, main: true },
+          { pitch: up, beats: 0.25, vel: vel * 0.84, main: false },
+          { pitch: dn, beats: 0.25, vel: vel * 0.82, main: false },
+          { pitch, beats: tail, vel: vel * 0.90, main: false }
+        ];
+      }
+      // 3) Passing note toward a 3rd/4th leap
+      if (beats >= 0.75 && nextItem && nextItem[0] && nextItem[0] !== "r" && rOrn >= 0.56 && rOrn < 0.84) {
+        const nextMidi = noteNameToMidi(nextItem[0]);
+        if (nextMidi !== null) {
+          const diff = nextMidi - midi;
+          if (Math.abs(diff) >= 3 && Math.abs(diff) <= 5) {
+            const passMidi = getScaleStepMidi(scale, midi, diff > 0 ? 1 : -1);
+            const passDur = beats >= 1.0 ? 0.5 : 0.25;
+            return [
+              { pitch, beats: beats - passDur, vel, main: true },
+              { pitch: midiToNoteName(passMidi), beats: passDur, vel: vel * 0.84, main: false }
+            ];
+          }
+        }
+      }
+    }
+  }
+
+  return [{ pitch, beats, vel, main: true }];
+}
+
+function isMusicVoiceEnabled(v, layer, variant, round = 0) {
   if (v.variant && v.variant !== variant) return false;
   if (v.excludeVariant && v.excludeVariant === variant) return false;
+  if (v.roundMod !== undefined && v.roundMod !== null && (round % 2) !== Number(v.roundMod)) return false;
   return (v.layer || 1) <= layer;
 }
 
-function getMusicTrackTempo(track, layer, variant) {
+function getMusicTrackTempo(track, layer, variant, dynMult = 1.0) {
   let tempo = Math.max(30, Number(track && track.tempo) || 90);
   if (variant && track && track.variantTempoMult && Number.isFinite(track.variantTempoMult[variant])) {
     tempo *= track.variantTempoMult[variant];
@@ -8394,29 +8642,41 @@ function getMusicTrackTempo(track, layer, variant) {
   if (layer >= 3 && track && track.layer3TempoMult) {
     tempo *= Number(track.layer3TempoMult) || 1.1;
   }
+  if (Number.isFinite(dynMult) && dynMult > 0) {
+    tempo *= dynMult;
+  }
   return tempo;
 }
 
 function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain = 0.0001, opts = {}) {
   const meterInfo = parseTrackMeter(track.meter);
   const barBeats = meterInfo.beatsPerBar;
-  const loopBeats = Math.max(1, (Number(track.loopBars) || 16) * barBeats);
+  const loopBars = Math.max(1, Number(track.loopBars) || 16);
+  const loopBeats = Math.max(1, loopBars * barBeats);
   const initialLayer = Number.isFinite(Number(opts.layer)) ? Number(opts.layer) : (Number(track.defaultLayer) || 3);
   const variant = opts.variant || null;
+  const normGain = getMusicTrackNormGain(track.id);
   const trackGain = ac.createGain();
   trackGain.gain.setValueAtTime(Math.max(0.0001, initialGain), startTime);
   trackGain.connect(masterGain);
   const voices = (track.voices || []).map((v) => {
+    const instId = v.instrument || "lute";
     const gainNode = ac.createGain();
-    const active = isMusicVoiceEnabled(v, initialLayer, variant);
+    const active = isMusicVoiceEnabled(v, initialLayer, variant, 0);
     const initVGain = active ? 1.0 : 0.0001;
     gainNode.gain.setValueAtTime(initVGain, startTime);
-    gainNode.connect(trackGain);
+    const panVal = getMusicVoicePan(v, instId);
+    connectVoiceEqAndPan(ac, gainNode, instId, panVal, trackGain);
     return {
-      instrument: v.instrument || "lute",
+      instrument: instId,
       layer: Number.isFinite(Number(v.layer)) ? Number(v.layer) : 1,
       variant: v.variant || null,
       excludeVariant: v.excludeVariant || null,
+      roundMod: v.roundMod !== undefined ? v.roundMod : null,
+      melody: Boolean(v.melody),
+      ornament: v.ornament !== false,
+      fill: v.fill !== false,
+      pan: panVal,
       detune: Number.isFinite(Number(v.detune)) ? Number(v.detune) : 0,
       notes: Array.isArray(v.notes) ? v.notes : [],
       gainNode,
@@ -8426,21 +8686,26 @@ function createMusicTrackInstance(ac, masterGain, track, startTime, initialGain 
       noteIdx: 0
     };
   });
-  const bar0BeatDur = 60 / getMusicTrackTempo(track, initialLayer, variant);
+  const bar0BeatDur = 60 / getMusicTrackTempo(track, initialLayer, variant, 1.0);
   return {
     id: track.id,
     track,
     trackGain,
+    normGain,
     startTime,
     beatDur: bar0BeatDur,
     barBeats,
+    loopBars,
     loopBeats,
     variant,
+    dynTempoMult: 1.0,
     activeLayer: initialLayer,
     targetLayer: initialLayer,
     lastLayerSwitchAt: startTime,
     layerSwitchCount: 0,
-    bars: [{ idx: 0, startTime, beatDur: bar0BeatDur, layer: initialLayer }],
+    oneShot: Boolean(track.oneShot || opts.oneShot),
+    finished: false,
+    bars: [{ idx: 0, startTime, beatDur: bar0BeatDur, layer: initialLayer, round: 0 }],
     voices,
     fadingOutUntil: 0
   };
@@ -8454,15 +8719,18 @@ function ensureMusicInstBar(ac, inst, barIdx) {
     const nextStart = prev.startTime + inst.barBeats * prev.beatDur;
     const canSwitch = nextStart >= ac.currentTime - 0.025;
     const nextLayer = canSwitch ? inst.targetLayer : prev.layer;
-    const nextBeatDur = 60 / getMusicTrackTempo(inst.track, nextLayer, inst.variant);
-    if (nextLayer !== prev.layer) {
-      inst.activeLayer = nextLayer;
+    const nextRound = Math.floor(nextIdx / Math.max(1, inst.loopBars || 16));
+    const nextBeatDur = 60 / getMusicTrackTempo(inst.track, nextLayer, inst.variant, inst.dynTempoMult || 1.0);
+    if (nextLayer !== prev.layer || nextRound !== prev.round) {
+      if (nextLayer !== prev.layer) {
+        inst.activeLayer = nextLayer;
+        inst.lastLayerSwitchAt = nextStart;
+        inst.layerSwitchCount = (inst.layerSwitchCount || 0) + 1;
+      }
       inst.beatDur = nextBeatDur;
-      inst.lastLayerSwitchAt = nextStart;
-      inst.layerSwitchCount = (inst.layerSwitchCount || 0) + 1;
       for (let vi = 0; vi < inst.voices.length; vi++) {
         const v = inst.voices[vi];
-        const wantOn = isMusicVoiceEnabled(v, nextLayer, inst.variant);
+        const wantOn = isMusicVoiceEnabled(v, nextLayer, inst.variant, nextRound);
         const wantGain = wantOn ? 1.0 : 0.0001;
         if (Math.abs(wantGain - v.lastGain) > 0.01) {
           try {
@@ -8479,7 +8747,7 @@ function ensureMusicInstBar(ac, inst, barIdx) {
         }
       }
     }
-    bars.push({ idx: nextIdx, startTime: nextStart, beatDur: nextBeatDur, layer: nextLayer });
+    bars.push({ idx: nextIdx, startTime: nextStart, beatDur: nextBeatDur, layer: nextLayer, round: nextRound });
   }
   for (let i = 0; i < bars.length; i++) {
     if (bars[i].idx === barIdx) return bars[i];
@@ -8493,9 +8761,10 @@ function setMusicTrackLayer(inst, layer, immediate = false) {
   inst.targetLayer = clamped;
   if (immediate && inst.activeLayer !== clamped) {
     inst.activeLayer = clamped;
-    const newBeatDur = 60 / getMusicTrackTempo(inst.track, clamped, inst.variant);
+    const newBeatDur = 60 / getMusicTrackTempo(inst.track, clamped, inst.variant, inst.dynTempoMult || 1.0);
     inst.beatDur = newBeatDur;
     const curBar = inst.bars[inst.bars.length - 1];
+    const curRound = curBar ? (curBar.round || 0) : 0;
     if (curBar) {
       curBar.layer = clamped;
       curBar.beatDur = newBeatDur;
@@ -8503,7 +8772,7 @@ function setMusicTrackLayer(inst, layer, immediate = false) {
     const now = (audioCtx && audioCtx.currentTime) || 0;
     for (let vi = 0; vi < inst.voices.length; vi++) {
       const v = inst.voices[vi];
-      const wantOn = isMusicVoiceEnabled(v, clamped, inst.variant);
+      const wantOn = isMusicVoiceEnabled(v, clamped, inst.variant, curRound);
       const wantGain = wantOn ? 1.0 : 0.0001;
       try {
         v.gainNode.gain.cancelScheduledValues(now);
@@ -8516,39 +8785,78 @@ function setMusicTrackLayer(inst, layer, immediate = false) {
 }
 
 function scheduleTrackSlice(ac, inst, horizonTime) {
+  if (inst.finished) return 0;
   const maxNotesPerSlice = 256;
   let scheduled = 0;
   let minBarIdx = Infinity;
+  const humTime = Number(CONFIG.MUSIC_HUMANIZE_TIME_S) || 0.008;
+  const humVel = Number(CONFIG.MUSIC_HUMANIZE_VEL) || 0.10;
+  const seedTrack = hashMusicStr(inst.id);
   for (let vi = 0; vi < inst.voices.length; vi++) {
     const v = inst.voices[vi];
     if (!v.notes.length) continue;
     let guard = 0;
     while (guard++ < maxNotesPerSlice) {
+      if (inst.oneShot && v.absBeat >= inst.loopBeats - 1e-6) break;
       const barIdx = Math.floor((v.absBeat + 1e-6) / inst.barBeats);
       const bar = ensureMusicInstBar(ac, inst, barIdx);
       const beatInBar = v.absBeat - barIdx * inst.barBeats;
       const noteTime = bar.startTime + beatInBar * bar.beatDur;
       if (noteTime > horizonTime) break;
       const item = v.notes[v.noteIdx];
-      const pitch = item[0];
+      const nextItem = v.notes[(v.noteIdx + 1) % v.notes.length];
       const beats = Math.max(0.0625, Number(item[1]) || 1);
-      const vel = item[2] !== undefined ? Number(item[2]) : 0.7;
-      const durSec = beats * bar.beatDur;
-      if (noteTime >= ac.currentTime - 0.05 && isMusicVoiceEnabled(v, bar.layer, inst.variant)) {
-        const noteOpts = v.detune ? { detune: v.detune } : null;
-        scheduleMusicNote(ac, v.gainNode, v.instrument, pitch, Math.max(ac.currentTime, noteTime), durSec, vel, noteOpts);
-        scheduled++;
+      const round = Math.floor(barIdx / Math.max(1, inst.loopBars || 16));
+      if (noteTime >= ac.currentTime - 0.05 && isMusicVoiceEnabled(v, bar.layer, inst.variant, round)) {
+        const barInLoop = barIdx % Math.max(1, inst.loopBars || 16);
+        const parts = expandMusicNoteVariations(inst, v, vi, item, nextItem, barIdx, barInLoop, beatInBar, v.noteIdx);
+        let subBeatOff = 0;
+        for (let pi = 0; pi < parts.length; pi++) {
+          const p = parts[pi];
+          const pBeats = Math.max(0.05, p.beats);
+          const subTime = noteTime + subBeatOff * bar.beatDur;
+          if (p.pitch && p.pitch !== "r" && p.pitch !== "R") {
+            const rT = musicRand01(seedTrack, barIdx, vi * 97 + v.noteIdx, pi * 13 + 3);
+            const rV = musicRand01(seedTrack, barIdx, vi * 97 + v.noteIdx, pi * 13 + 7);
+            const isBassDrum = v.instrument === "davul" || v.instrument === "frame_drum" || v.instrument === "bendir" || v.instrument === "daf" || v.instrument === "kettledrums";
+            const tScale = isBassDrum ? 0.45 : 1.0;
+            const jitterT = (rT * 2 - 1) * humTime * tScale;
+            const jitterV = 1 + (rV * 2 - 1) * humVel;
+            const playAt = Math.max(ac.currentTime, subTime + jitterT);
+            const durSec = pBeats * bar.beatDur;
+            const vel = Math.max(0.08, Math.min(1.0, p.vel * jitterV));
+            const noteOpts = v.detune ? { detune: v.detune } : null;
+            scheduleMusicNote(ac, v.gainNode, v.instrument, p.pitch, playAt, durSec, vel, noteOpts);
+            scheduled++;
+          }
+          subBeatOff += pBeats;
+        }
       }
       v.absBeat += beats;
       v.nextBeat += beats;
       v.noteIdx++;
       if (v.noteIdx >= v.notes.length || v.nextBeat >= inst.loopBeats - 1e-6) {
-        v.nextBeat = 0;
-        v.noteIdx = 0;
+        if (!inst.oneShot) {
+          v.nextBeat = 0;
+          v.noteIdx = 0;
+        }
       }
     }
     const vBar = Math.floor((v.absBeat + 1e-6) / inst.barBeats);
     if (vBar < minBarIdx) minBarIdx = vBar;
+  }
+  if (inst.oneShot && !inst.finished) {
+    let allDone = true;
+    for (let vi = 0; vi < inst.voices.length; vi++) {
+      const v = inst.voices[vi];
+      if (!v.notes.length) continue;
+      if (v.absBeat < inst.loopBeats - 1e-6) { allDone = false; break; }
+    }
+    if (allDone) {
+      inst.finished = true;
+      const lastBar = inst.bars[inst.bars.length - 1];
+      inst.finishedAt = lastBar ? (lastBar.startTime + inst.barBeats * lastBar.beatDur) : (ac.currentTime + 0.5);
+    }
   }
   if (Number.isFinite(minBarIdx)) {
     while (inst.bars.length > 4 && inst.bars[0].idx < minBarIdx - 1) {
@@ -8636,15 +8944,16 @@ function playMusicTrack(trackId, opts = {}) {
     } catch (e) {}
     oldInst.fadingOutUntil = now + xfade;
   }
+  const targetGain = getMusicTrackNormGain(trackId);
   const hasExisting = musicState.activeTracks.length > 0 && !opts.immediate;
-  const startGain = hasExisting ? 0.0001 : 1.0;
+  const startGain = hasExisting ? 0.0001 : targetGain;
   const nextInst = createMusicTrackInstance(ac, master, track, now + 0.02, startGain, {
     layer: reqLayer !== null ? reqLayer : (Number(track.defaultLayer) || 3),
     variant: reqVariant
   });
   if (hasExisting) {
     nextInst.trackGain.gain.setValueAtTime(0.0001, now + 0.02);
-    nextInst.trackGain.gain.linearRampToValueAtTime(1.0, now + 0.02 + xfade);
+    nextInst.trackGain.gain.linearRampToValueAtTime(targetGain, now + 0.02 + xfade);
   }
   musicState.activeTracks.push(nextInst);
   musicState.currentTrackId = trackId;
@@ -8779,14 +9088,27 @@ if (!musicState.gestureBound) {
   window.addEventListener("pointerdown", gestureHandler, { capture: true, passive: true });
 }
 
+function measureMusicBufferRms(buf) {
+  if (!buf) return 0;
+  const chCount = Math.max(1, buf.numberOfChannels || 1);
+  let sumSq = 0;
+  const len = buf.length || 1;
+  for (let c = 0; c < chCount; c++) {
+    const ch = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) sumSq += ch[i] * ch[i];
+  }
+  return Math.sqrt(sumSq / (len * chCount));
+}
+
 async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 44100, opts = {}) {
   const track = MUSIC_TRACKS[trackId];
   if (!track) throw new Error("Unknown music track: " + trackId);
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OAC) throw new Error("OfflineAudioContext not available");
   const totalSamples = Math.max(1, Math.round(sampleRate * durationSec));
-  const off = new OAC(1, totalSamples, sampleRate);
-  const vol = Number(CONFIG.MUSIC_VOLUME) || 0.5;
+  const channels = opts.mono ? 1 : 2;
+  const off = new OAC(channels, totalSamples, sampleRate);
+  const vol = opts.volume !== undefined ? Number(opts.volume) : (Number(CONFIG.MUSIC_VOLUME) || 0.5);
   let master;
   if (opts.reverb !== false) {
     master = createMusicBus(off, getMusicReverbWetForTrack(trackId), vol).master;
@@ -8795,7 +9117,8 @@ async function renderMusicTrackOffline(trackId, durationSec = 30, sampleRate = 4
     master.gain.setValueAtTime(vol, 0);
     master.connect(off.destination);
   }
-  const inst = createMusicTrackInstance(off, master, track, 0.05, 1.0, {
+  const initGain = opts.raw ? 1.0 : getMusicTrackNormGain(trackId);
+  const inst = createMusicTrackInstance(off, master, track, 0.05, initGain, {
     layer: opts.layer !== undefined ? Number(opts.layer) : (Number(track.defaultLayer) || 3),
     variant: opts.variant || null
   });
@@ -8833,92 +9156,278 @@ const MUSIC_TRACK_ORDER = [
   "battle_mehter:3"
 ];
 
+function buildSectionedNotes(sections) {
+  const out = [];
+  for (let i = 0; i < sections.length; i++) {
+    const s = sections[i];
+    for (let j = 0; j < s.length; j++) out.push(s[j]);
+  }
+  return out;
+}
+
+const TITLE_A_REC = [
+  ["D5", 1.5, 0.78], ["C5", 0.5, 0.68], ["Bb4", 1, 0.72], ["F4", 1, 0.66],
+  ["G4", 1, 0.70], ["A4", 1, 0.72], ["Bb4", 2, 0.76],
+  ["C5", 1.5, 0.78], ["Bb4", 0.5, 0.68], ["A4", 1, 0.72], ["F4", 1, 0.66],
+  ["G4", 0.5, 0.68], ["A4", 0.5, 0.70], ["Bb4", 1, 0.74], ["A4", 2, 0.72],
+  ["Bb4", 1.5, 0.76], ["A4", 0.5, 0.68], ["G4", 1, 0.72], ["D4", 1, 0.66],
+  ["G4", 1, 0.72], ["A4", 1, 0.74], ["Bb4", 2, 0.76],
+  ["A4", 1.5, 0.78], ["G4", 0.5, 0.68], ["F#4", 1, 0.72], ["G4", 1, 0.70],
+  ["A4", 3, 0.76], ["r", 1, 0]
+];
+const TITLE_B_REC = [
+  ["r", 4, 0],
+  ["F5", 1, 0.76], ["Eb5", 0.5, 0.68], ["D5", 0.5, 0.70], ["C5", 2, 0.74],
+  ["r", 4, 0],
+  ["D5", 1, 0.74], ["C5", 0.5, 0.68], ["Bb4", 0.5, 0.70], ["A4", 2, 0.72],
+  ["r", 4, 0],
+  ["Bb4", 1, 0.74], ["C5", 1, 0.76], ["D5", 2, 0.78],
+  ["C5", 1, 0.74], ["Bb4", 1, 0.70], ["A4", 1, 0.72], ["F#4", 1, 0.68],
+  ["G4", 3, 0.76], ["r", 1, 0]
+];
+const TITLE_C_REC = [
+  ["F5", 1.5, 0.80], ["Eb5", 0.5, 0.70], ["D5", 1, 0.76], ["C5", 1, 0.70],
+  ["Bb4", 1, 0.74], ["C5", 1, 0.76], ["D5", 2, 0.78],
+  ["C5", 1.5, 0.78], ["D5", 0.5, 0.72], ["C5", 1, 0.74], ["A4", 1, 0.68],
+  ["Bb4", 1, 0.72], ["A4", 1, 0.70], ["F4", 2, 0.68],
+  ["G4", 1, 0.74], ["Bb4", 1, 0.76], ["D5", 1.5, 0.80], ["C5", 0.5, 0.70],
+  ["Bb4", 1, 0.74], ["A4", 1.5, 0.76], ["G4", 0.5, 0.68], ["F#4", 1, 0.72],
+  ["G4", 1.5, 0.76], ["A4", 0.5, 0.70], ["Bb4", 1, 0.72], ["A4", 1, 0.68],
+  ["G4", 3, 0.78], ["r", 1, 0]
+];
+const TITLE_B_LYRA = [
+  ["Bb4", 1.5, 0.72], ["C5", 0.5, 0.68], ["D5", 2, 0.76],
+  ["r", 4, 0],
+  ["G4", 1.5, 0.70], ["A4", 0.5, 0.66], ["Bb4", 2, 0.74],
+  ["r", 4, 0],
+  ["D5", 1.5, 0.78], ["C5", 0.5, 0.70], ["Bb4", 1, 0.74], ["G4", 1, 0.68],
+  ["r", 4, 0],
+  ["A4", 2, 0.74], ["D5", 2, 0.76],
+  ["Bb4", 3, 0.76], ["r", 1, 0]
+];
+const TITLE_AC_LYRA = [
+  ["G4", 4, 0.52], ["F4", 4, 0.50], ["Bb4", 4, 0.54], ["A4", 4, 0.52],
+  ["G4", 4, 0.52], ["F4", 4, 0.50], ["G4", 2, 0.52], ["F#4", 2, 0.50], ["G4", 4, 0.54]
+];
+
 MUSIC_TRACKS.title = {
   id: "title",
-  tempo: 60,
+  tempo: 64,
   meter: "4/4",
-  loopBars: 16,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [7, 9, 10, 0, 2, 3, 5, 6],
   voices: [
     {
       instrument: "lute",
       layer: 1,
-      // Romanesca ground in G minor: III-VII-i-V-III-VII-i-V-i (Bb F Gm D Bb F Gm D Gm)
-      notes: expandGround(
-        [["Bb", 8], ["F", 8], ["Gm", 8], ["D", 8], ["Bb", 8], ["F", 8], ["Gm", 4], ["D", 4], ["Gm", 8]],
-        [[0, 1, 0.72], [2, 1, 0.58], [3, 1, 0.65], [1, 1, 0.56]],
-        { octave: 3 }
-      )
+      pan: -0.35,
+      // Romanesca ground in G minor across A-B-A-C
+      notes: buildSectionedNotes([
+        expandGround([["Bb", 4], ["F", 4], ["Gm", 4], ["D", 4], ["Bb", 4], ["F", 4], ["Gm", 2], ["D", 2], ["Gm", 4]], [[0, 1, 0.72], [2, 1, 0.58], [3, 1, 0.65], [1, 1, 0.56]], { octave: 3 }),
+        expandGround([["Bb", 4], ["F", 4], ["Gm", 4], ["D", 4], ["Bb", 4], ["F", 4], ["Gm", 2], ["D", 2], ["Gm", 4]], [[0, 0.5, 0.70], [1, 0.5, 0.56], [2, 1, 0.64], [3, 1, 0.66], [2, 1, 0.58]], { octave: 3 }),
+        expandGround([["Bb", 4], ["F", 4], ["Gm", 4], ["D", 4], ["Bb", 4], ["F", 4], ["Gm", 2], ["D", 2], ["Gm", 4]], [[0, 1, 0.72], [2, 1, 0.58], [3, 1, 0.65], [1, 1, 0.56]], { octave: 3 }),
+        expandGround([["Bb", 4], ["F", 4], ["Gm", 4], ["D", 4], ["Bb", 4], ["F", 4], ["Gm", 2], ["D", 2], ["Gm", 4]], [[0, 1, 0.74], [3, 0.5, 0.64], [2, 0.5, 0.60], [1, 1, 0.60], [2, 1, 0.58]], { octave: 3 })
+      ])
     },
     {
       instrument: "recorder",
       layer: 1,
-      notes: [
-        ["D5", 1.5, 0.78], ["C5", 0.5, 0.68], ["Bb4", 1, 0.72], ["F4", 1, 0.66],
-        ["G4", 1, 0.70], ["A4", 1, 0.72], ["Bb4", 2, 0.76],
-        ["C5", 1.5, 0.78], ["Bb4", 0.5, 0.68], ["A4", 1, 0.72], ["F4", 1, 0.66],
-        ["G4", 0.5, 0.68], ["A4", 0.5, 0.70], ["Bb4", 1, 0.74], ["A4", 2, 0.72],
-        ["Bb4", 1.5, 0.76], ["A4", 0.5, 0.68], ["G4", 1, 0.72], ["D4", 1, 0.66],
-        ["G4", 1, 0.72], ["A4", 1, 0.74], ["Bb4", 2, 0.76],
-        ["A4", 1.5, 0.78], ["G4", 0.5, 0.68], ["F#4", 1, 0.72], ["G4", 1, 0.70],
-        ["A4", 3, 0.76], ["r", 1, 0],
-        ["F5", 1.5, 0.80], ["Eb5", 0.5, 0.70], ["D5", 1, 0.76], ["C5", 1, 0.70],
-        ["Bb4", 1, 0.74], ["C5", 1, 0.76], ["D5", 2, 0.78],
-        ["C5", 1.5, 0.78], ["D5", 0.5, 0.72], ["C5", 1, 0.74], ["A4", 1, 0.68],
-        ["Bb4", 1, 0.72], ["A4", 1, 0.70], ["F4", 2, 0.68],
-        ["G4", 1, 0.74], ["Bb4", 1, 0.76], ["D5", 1.5, 0.80], ["C5", 0.5, 0.70],
-        ["Bb4", 1, 0.74], ["A4", 1.5, 0.76], ["G4", 0.5, 0.68], ["F#4", 1, 0.72],
-        ["G4", 1.5, 0.76], ["A4", 0.5, 0.70], ["Bb4", 1, 0.72], ["A4", 1, 0.68],
-        ["G4", 3, 0.78], ["r", 1, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([TITLE_A_REC, TITLE_B_REC, TITLE_A_REC, TITLE_C_REC])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: -0.22,
+      notes: buildSectionedNotes([TITLE_AC_LYRA, TITLE_B_LYRA, TITLE_AC_LYRA, TITLE_AC_LYRA])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([TITLE_A_REC, TITLE_B_REC, TITLE_A_REC, TITLE_C_REC])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.22,
+      notes: buildSectionedNotes([TITLE_AC_LYRA, TITLE_B_LYRA, TITLE_AC_LYRA, TITLE_AC_LYRA])
     }
   ]
 };
+
+const VEN_A_REC = [
+  ["D5", 2, 0.80], ["E5", 1, 0.72], ["F5", 2, 0.82], ["D5", 1, 0.74],
+  ["A4", 2, 0.76], ["D5", 1, 0.74], ["F5", 2, 0.80], ["E5", 1, 0.72],
+  ["E5", 2, 0.78], ["D5", 1, 0.70], ["C5", 2, 0.76], ["G4", 1, 0.68],
+  ["C5", 2, 0.76], ["D5", 1, 0.72], ["E5", 2, 0.78], ["C5", 1, 0.70],
+  ["D5", 1.5, 0.80], ["C5", 0.5, 0.70], ["D5", 1, 0.74], ["F5", 2, 0.82], ["E5", 1, 0.72],
+  ["D5", 2, 0.78], ["A4", 1, 0.70], ["Bb4", 2, 0.74], ["A4", 1, 0.68],
+  ["A4", 2, 0.76], ["C#5", 1, 0.74], ["E5", 2, 0.80], ["C#5", 1, 0.72],
+  ["A4", 4, 0.78], ["r", 2, 0]
+];
+const VEN_B_REC = [
+  ["r", 6, 0],
+  ["C5", 1.5, 0.74], ["D5", 1.5, 0.76], ["E5", 3, 0.78],
+  ["r", 6, 0],
+  ["A4", 1.5, 0.72], ["Bb4", 1.5, 0.74], ["A4", 3, 0.76],
+  ["r", 6, 0],
+  ["G4", 2, 0.72], ["A4", 1, 0.70], ["C5", 2, 0.76], ["E5", 1, 0.74],
+  ["F5", 2, 0.80], ["E5", 1, 0.74], ["D5", 2, 0.78], ["C#5", 1, 0.72],
+  ["D5", 4, 0.80], ["r", 2, 0]
+];
+const VEN_C_REC = [
+  ["F5", 2, 0.82], ["E5", 1, 0.74], ["C5", 2, 0.78], ["A4", 1, 0.70],
+  ["C5", 2, 0.76], ["D5", 1, 0.72], ["F5", 2, 0.80], ["C5", 1, 0.72],
+  ["E5", 2, 0.80], ["D5", 1, 0.72], ["C5", 1.5, 0.76], ["B4", 0.5, 0.68], ["C5", 1, 0.72],
+  ["G4", 2, 0.72], ["C5", 2, 0.76], ["E5", 2, 0.80],
+  ["F5", 2, 0.82], ["E5", 1, 0.74], ["D5", 2, 0.78], ["C5", 1, 0.70],
+  ["Bb4", 2, 0.76], ["A4", 1, 0.72], ["G4", 2, 0.74], ["F4", 1, 0.68],
+  ["E4", 2, 0.74], ["A4", 2, 0.78], ["C#5", 2, 0.80],
+  ["D5", 4, 0.82], ["r", 2, 0]
+];
+const VEN_B_LYRA = [
+  ["A5", 2, 0.78], ["G5", 1, 0.72], ["F5", 2, 0.76], ["D5", 1, 0.70],
+  ["r", 6, 0],
+  ["F5", 2, 0.76], ["E5", 1, 0.72], ["D5", 2, 0.74], ["A4", 1, 0.68],
+  ["r", 6, 0],
+  ["C5", 2, 0.74], ["D5", 1, 0.70], ["F5", 2, 0.78], ["C5", 1, 0.70],
+  ["r", 6, 0],
+  ["D5", 2, 0.76], ["E5", 2, 0.78], ["C#5", 2, 0.74],
+  ["D5", 4, 0.80], ["r", 2, 0]
+];
+const VEN_AC_LYRA = repeatMusicPattern([["D4", 6, 0.44], ["C4", 6, 0.42], ["D4", 6, 0.44], ["A3", 6, 0.42]], 2);
 
 MUSIC_TRACKS.venetian = {
   id: "venetian",
   tempo: 138,
   meter: "3/2",
-  loopBars: 16,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 4, 5, 7, 9, 10, 0, 1],
   voices: [
     {
       instrument: "lute",
       layer: 1,
-      // Passamezzo antico ground in D minor: i-VII-i-V-III-VII-i-V-i (Dm C Dm A F C Dm A Dm)
-      notes: expandGround(
-        [["Dm", 12], ["C", 12], ["Dm", 12], ["A", 12], ["F", 12], ["C", 12], ["Dm", 6], ["A", 6], ["Dm", 12]],
-        [[0, 2, 0.76], [2, 1, 0.62], [3, 2, 0.70], [1, 1, 0.60]],
-        { octave: 3 }
-      )
+      pan: -0.35,
+      // Passamezzo antico ground in D minor across A-B-A-C
+      notes: buildSectionedNotes([
+        expandGround([["Dm", 6], ["C", 6], ["Dm", 6], ["A", 6], ["F", 6], ["C", 6], ["Dm", 3], ["A", 3], ["Dm", 6]], [[0, 2, 0.76], [2, 1, 0.62], [3, 2, 0.70], [1, 1, 0.60]], { octave: 3 }),
+        expandGround([["Dm", 6], ["C", 6], ["Dm", 6], ["A", 6], ["F", 6], ["C", 6], ["Dm", 3], ["A", 3], ["Dm", 6]], [[0, 1.5, 0.74], [2, 1.5, 0.64], [3, 1.5, 0.70], [1, 1.5, 0.60]], { octave: 3 }),
+        expandGround([["Dm", 6], ["C", 6], ["Dm", 6], ["A", 6], ["F", 6], ["C", 6], ["Dm", 3], ["A", 3], ["Dm", 6]], [[0, 2, 0.76], [2, 1, 0.62], [3, 2, 0.70], [1, 1, 0.60]], { octave: 3 }),
+        expandGround([["Dm", 6], ["C", 6], ["Dm", 6], ["A", 6], ["F", 6], ["C", 6], ["Dm", 3], ["A", 3], ["Dm", 6]], [[0, 1, 0.78], [2, 1, 0.64], [3, 1, 0.72], [1, 1, 0.62], [2, 2, 0.66]], { octave: 3 })
+      ])
     },
     {
       instrument: "recorder",
       layer: 1,
-      notes: [
-        ["D5", 2, 0.80], ["E5", 1, 0.72], ["F5", 2, 0.82], ["D5", 1, 0.74],
-        ["A4", 2, 0.76], ["D5", 1, 0.74], ["F5", 2, 0.80], ["E5", 1, 0.72],
-        ["E5", 2, 0.78], ["D5", 1, 0.70], ["C5", 2, 0.76], ["G4", 1, 0.68],
-        ["C5", 2, 0.76], ["D5", 1, 0.72], ["E5", 2, 0.78], ["C5", 1, 0.70],
-        ["D5", 1.5, 0.80], ["C5", 0.5, 0.70], ["D5", 1, 0.74], ["F5", 2, 0.82], ["E5", 1, 0.72],
-        ["D5", 2, 0.78], ["A4", 1, 0.70], ["Bb4", 2, 0.74], ["A4", 1, 0.68],
-        ["A4", 2, 0.76], ["C#5", 1, 0.74], ["E5", 2, 0.80], ["C#5", 1, 0.72],
-        ["A4", 4, 0.78], ["r", 2, 0],
-        ["F5", 2, 0.82], ["E5", 1, 0.74], ["C5", 2, 0.78], ["A4", 1, 0.70],
-        ["C5", 2, 0.76], ["D5", 1, 0.72], ["F5", 2, 0.80], ["C5", 1, 0.72],
-        ["E5", 2, 0.80], ["D5", 1, 0.72], ["C5", 1.5, 0.76], ["B4", 0.5, 0.68], ["C5", 1, 0.72],
-        ["G4", 2, 0.72], ["C5", 2, 0.76], ["E5", 2, 0.80],
-        ["F5", 2, 0.82], ["E5", 1, 0.74], ["D5", 2, 0.78], ["C5", 1, 0.70],
-        ["Bb4", 2, 0.76], ["A4", 1, 0.72], ["G4", 2, 0.74], ["F4", 1, 0.68],
-        ["E4", 2, 0.74], ["A4", 2, 0.78], ["C#5", 2, 0.80],
-        ["D5", 4, 0.82], ["r", 2, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([VEN_A_REC, VEN_B_REC, VEN_A_REC, VEN_C_REC])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: -0.20,
+      notes: buildSectionedNotes([VEN_AC_LYRA, VEN_B_LYRA, VEN_AC_LYRA, VEN_AC_LYRA])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([VEN_A_REC, VEN_B_REC, VEN_A_REC, VEN_C_REC])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.20,
+      notes: buildSectionedNotes([VEN_AC_LYRA, VEN_B_LYRA, VEN_AC_LYRA, VEN_AC_LYRA])
     },
     {
       instrument: "tabor",
       layer: 1,
-      notes: repeatMusicPattern([["D3", 2, 0.70], ["D3", 1, 0.48], ["D3", 1.5, 0.66], ["D3", 0.5, 0.46], ["D3", 1, 0.56]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["D3", 2, 0.70], ["D3", 1, 0.48], ["D3", 1.5, 0.66], ["D3", 0.5, 0.46], ["D3", 1, 0.56]], 32)
     }
   ]
 };
+
+const BEU_A_TRP = [
+  ["D5", 1, 0.84], ["A4", 0.5, 0.76], ["D5", 0.5, 0.80], ["F#5", 1, 0.84], ["A5", 1, 0.86],
+  ["D6", 1.5, 0.86], ["A5", 0.5, 0.78], ["F#5", 1, 0.80], ["r", 1, 0],
+  ["r", 4, 0],
+  ["D5", 1, 0.82], ["D5", 0.5, 0.76], ["A4", 0.5, 0.74], ["D5", 2, 0.84],
+  ["A4", 0.5, 0.78], ["D5", 0.5, 0.82], ["F#5", 1, 0.84], ["A5", 1, 0.86], ["F#5", 1, 0.80],
+  ["D5", 1.5, 0.82], ["r", 2.5, 0],
+  ["r", 4, 0],
+  ["A4", 1, 0.82], ["A5", 1, 0.86], ["A4", 1, 0.78], ["r", 1, 0]
+];
+const BEU_B_TRP = [
+  ["r", 4, 0],
+  ["A5", 1, 0.84], ["F#5", 1, 0.80], ["D5", 2, 0.82],
+  ["r", 4, 0],
+  ["D5", 0.5, 0.78], ["F#5", 0.5, 0.82], ["A5", 1, 0.86], ["A4", 2, 0.80],
+  ["D6", 1, 0.88], ["A5", 0.5, 0.82], ["F#5", 0.5, 0.80], ["D5", 2, 0.84],
+  ["r", 4, 0],
+  ["A4", 0.5, 0.78], ["D5", 0.5, 0.82], ["F#5", 1, 0.84], ["A5", 2, 0.86],
+  ["D5", 3, 0.86], ["r", 1, 0]
+];
+const BEU_C_TRP = [
+  ["D5", 0.5, 0.84], ["D5", 0.5, 0.78], ["A5", 1, 0.86], ["F#5", 1, 0.82], ["D5", 1, 0.80],
+  ["D6", 1, 0.88], ["A5", 1, 0.82], ["r", 2, 0],
+  ["r", 4, 0],
+  ["D5", 1, 0.82], ["A5", 0.5, 0.80], ["D6", 0.5, 0.84], ["A5", 2, 0.82],
+  ["F#5", 1, 0.84], ["A5", 1, 0.86], ["D6", 1, 0.88], ["A5", 1, 0.82],
+  ["A5", 1, 0.84], ["A4", 1, 0.78], ["r", 2, 0],
+  ["D5", 0.5, 0.84], ["F#5", 0.5, 0.84], ["A5", 1, 0.86], ["D6", 1, 0.88], ["A5", 1, 0.82],
+  ["D5", 3, 0.86], ["r", 1, 0]
+];
+const BEU_A_SHAWM = [
+  ["r", 4, 0],
+  ["r", 3, 0], ["D5", 0.5, 0.76], ["E5", 0.5, 0.78],
+  ["G5", 1, 0.82], ["B5", 0.5, 0.78], ["A5", 0.5, 0.76], ["G5", 1, 0.80], ["E5", 1, 0.76],
+  ["D5", 1, 0.78], ["r", 3, 0],
+  ["r", 4, 0],
+  ["r", 1.5, 0], ["F#5", 0.5, 0.78], ["G5", 1, 0.82], ["A5", 1, 0.84],
+  ["E5", 1, 0.80], ["A5", 0.5, 0.82], ["G5", 0.5, 0.78], ["E5", 1, 0.78], ["C#5", 1, 0.74],
+  ["r", 3, 0], ["A4", 1, 0.76]
+];
+const BEU_B_SHAWM = [
+  ["B5", 1, 0.82], ["A5", 0.5, 0.78], ["G5", 0.5, 0.76], ["F#5", 1, 0.80], ["E5", 1, 0.76],
+  ["r", 4, 0],
+  ["G5", 1, 0.82], ["F#5", 0.5, 0.78], ["E5", 0.5, 0.76], ["D5", 1, 0.78], ["E5", 1, 0.76],
+  ["r", 4, 0],
+  ["r", 4, 0],
+  ["B5", 1, 0.84], ["G5", 0.5, 0.78], ["B5", 0.5, 0.80], ["A5", 1, 0.82], ["G5", 1, 0.78],
+  ["r", 4, 0],
+  ["D5", 3, 0.82], ["r", 1, 0]
+];
+const BEU_C_SHAWM = [
+  ["r", 4, 0],
+  ["r", 2, 0], ["F#5", 0.5, 0.78], ["G5", 0.5, 0.80], ["A5", 1, 0.84],
+  ["B5", 1, 0.84], ["A5", 0.5, 0.80], ["G5", 0.5, 0.78], ["F#5", 1, 0.80], ["G5", 1, 0.82],
+  ["E5", 1, 0.78], ["r", 3, 0],
+  ["r", 4, 0],
+  ["r", 2, 0], ["E5", 0.5, 0.78], ["F#5", 0.5, 0.80], ["G5", 1, 0.82],
+  ["F#5", 1, 0.82], ["G5", 0.5, 0.80], ["E5", 0.5, 0.78], ["F#5", 1, 0.82], ["E5", 1, 0.78],
+  ["D5", 3, 0.84], ["r", 1, 0]
+];
 
 // Original European naval battle piece in period style (NOT a transcription),
 // built over the 16th-c. passamezzo moderno ground in D with natural-trumpet harmonic series.
@@ -8926,91 +9435,77 @@ MUSIC_TRACKS.battle_european = {
   id: "battle_european",
   tempo: 132,
   meter: "4/4",
-  loopBars: 16,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 4, 6, 7, 9, 11, 1],
   defaultLayer: 2,
   layer3TempoMult: 1.10,
   voices: [
     {
       instrument: "lute",
       layer: 1,
-      // Passamezzo moderno ground in D: I-IV-I-V-I-IV-I-V-I (low register ostinato)
-      notes: expandGround(
-        [["D", 8], ["G", 8], ["D", 8], ["A", 8], ["D", 8], ["G", 8], ["D", 4], ["A", 4], ["D", 8]],
-        [[0, 1, 0.76], [2, 0.5, 0.62], [0, 0.5, 0.66], [2, 1, 0.70], [3, 1, 0.74]],
-        { octave: 3 }
-      )
+      pan: -0.35,
+      notes: buildSectionedNotes(repeatMusicPattern([
+        expandGround([["D", 4], ["G", 4], ["D", 4], ["A", 4], ["D", 4], ["G", 4], ["D", 2], ["A", 2], ["D", 4]], [[0, 1, 0.76], [2, 0.5, 0.62], [0, 0.5, 0.66], [2, 1, 0.70], [3, 1, 0.74]], { octave: 3 })
+      ], 4))
     },
     {
       instrument: "kettledrums",
       layer: 1,
-      // Tuned to tonic (D3) and fifth (A2)
-      notes: repeatMusicPattern([["D3", 1, 0.86], ["r", 0.5, 0], ["A2", 0.5, 0.72], ["D3", 1, 0.82], ["A2", 1, 0.76]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["D3", 1, 0.86], ["r", 0.5, 0], ["A2", 0.5, 0.72], ["D3", 1, 0.82], ["A2", 1, 0.76]], 32)
     },
     {
       instrument: "trumpet",
       layer: 2,
-      // Natural trumpet in D: harmonic series only (D4 A4 D5 F#5 A5 D6), fanfare calls
-      notes: [
-        ["D5", 1, 0.84], ["A4", 0.5, 0.76], ["D5", 0.5, 0.80], ["F#5", 1, 0.84], ["A5", 1, 0.86],
-        ["D6", 1.5, 0.86], ["A5", 0.5, 0.78], ["F#5", 1, 0.80], ["r", 1, 0],
-        ["r", 4, 0],
-        ["D5", 1, 0.82], ["D5", 0.5, 0.76], ["A4", 0.5, 0.74], ["D5", 2, 0.84],
-        ["A4", 0.5, 0.78], ["D5", 0.5, 0.82], ["F#5", 1, 0.84], ["A5", 1, 0.86], ["F#5", 1, 0.80],
-        ["D5", 1.5, 0.82], ["r", 2.5, 0],
-        ["r", 4, 0],
-        ["A4", 1, 0.82], ["A5", 1, 0.86], ["A4", 1, 0.78], ["r", 1, 0],
-        ["D5", 0.5, 0.84], ["D5", 0.5, 0.78], ["A5", 1, 0.86], ["F#5", 1, 0.82], ["D5", 1, 0.80],
-        ["D6", 1, 0.88], ["A5", 1, 0.82], ["r", 2, 0],
-        ["r", 4, 0],
-        ["D5", 1, 0.82], ["A5", 0.5, 0.80], ["D6", 0.5, 0.84], ["A5", 2, 0.82],
-        ["F#5", 1, 0.84], ["A5", 1, 0.86], ["D6", 1, 0.88], ["A5", 1, 0.82],
-        ["A5", 1, 0.84], ["A4", 1, 0.78], ["r", 2, 0],
-        ["D5", 0.5, 0.84], ["F#5", 0.5, 0.84], ["A5", 1, 0.86], ["D6", 1, 0.88], ["A5", 1, 0.82],
-        ["D5", 3, 0.86], ["r", 1, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: -0.28,
+      notes: buildSectionedNotes([BEU_A_TRP, BEU_B_TRP, BEU_A_TRP, BEU_C_TRP])
     },
     {
       instrument: "shawm",
       layer: 2,
-      // Call-and-answer partner to trumpet
-      notes: [
-        ["r", 4, 0],
-        ["r", 3, 0], ["D5", 0.5, 0.76], ["E5", 0.5, 0.78],
-        ["G5", 1, 0.82], ["B5", 0.5, 0.78], ["A5", 0.5, 0.76], ["G5", 1, 0.80], ["E5", 1, 0.76],
-        ["D5", 1, 0.78], ["r", 3, 0],
-        ["r", 4, 0],
-        ["r", 1.5, 0], ["F#5", 0.5, 0.78], ["G5", 1, 0.82], ["A5", 1, 0.84],
-        ["E5", 1, 0.80], ["A5", 0.5, 0.82], ["G5", 0.5, 0.78], ["E5", 1, 0.78], ["C#5", 1, 0.74],
-        ["r", 3, 0], ["A4", 1, 0.76],
-        ["r", 4, 0],
-        ["r", 2, 0], ["F#5", 0.5, 0.78], ["G5", 0.5, 0.80], ["A5", 1, 0.84],
-        ["B5", 1, 0.84], ["A5", 0.5, 0.80], ["G5", 0.5, 0.78], ["F#5", 1, 0.80], ["G5", 1, 0.82],
-        ["E5", 1, 0.78], ["r", 3, 0],
-        ["r", 4, 0],
-        ["r", 2, 0], ["E5", 0.5, 0.78], ["F#5", 0.5, 0.80], ["G5", 1, 0.82],
-        ["F#5", 1, 0.82], ["G5", 0.5, 0.80], ["E5", 0.5, 0.78], ["F#5", 1, 0.82], ["E5", 1, 0.78],
-        ["D5", 3, 0.84], ["r", 1, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: 0.28,
+      notes: buildSectionedNotes([BEU_A_SHAWM, BEU_B_SHAWM, BEU_A_SHAWM, BEU_C_SHAWM])
+    },
+    {
+      instrument: "shawm",
+      layer: 2,
+      melody: true,
+      roundMod: 1,
+      pan: -0.28,
+      notes: buildSectionedNotes([BEU_A_TRP, BEU_B_TRP, BEU_A_TRP, BEU_C_TRP])
+    },
+    {
+      instrument: "trumpet",
+      layer: 2,
+      melody: true,
+      roundMod: 1,
+      pan: 0.28,
+      notes: buildSectionedNotes([BEU_A_SHAWM, BEU_B_SHAWM, BEU_A_SHAWM, BEU_C_SHAWM])
     },
     {
       instrument: "tabor",
       layer: 3,
+      pan: 0,
       notes: repeatMusicPattern([
         ["D3", 0.5, 0.82], ["D3", 0.25, 0.60], ["D3", 0.25, 0.64], ["D3", 0.5, 0.76], ["D3", 0.5, 0.62],
         ["D3", 0.5, 0.84], ["D3", 0.25, 0.62], ["D3", 0.25, 0.66], ["D3", 0.5, 0.78], ["D3", 0.5, 0.68]
-      ], 16)
+      ], 32)
     },
     {
       instrument: "cymbal",
       layer: 3,
-      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 8)
+      pan: 0,
+      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 16)
     }
   ]
 };
 
-// Original Ottoman mehter naval battle march in period style (NOT a transcription),
-// in makam Hicaz on D (D Eb F# G A Bb C D), two zurnas in unison, davul, nakkare and zil.
-const MEHTER_ZURNA_NOTES = [
+const MEHTER_A_Z1 = [
   ["D4", 1, 0.80], ["F#4", 0.5, 0.76], ["G4", 0.5, 0.78], ["A4", 1, 0.84], ["G4", 1, 0.78],
   ["F#4", 1, 0.80], ["Eb4", 0.5, 0.74], ["F#4", 0.5, 0.76], ["D4", 2, 0.82],
   ["D4", 0.5, 0.78], ["Eb4", 0.5, 0.74], ["F#4", 1, 0.80], ["G4", 1, 0.82], ["A4", 1, 0.84],
@@ -9018,7 +9513,29 @@ const MEHTER_ZURNA_NOTES = [
   ["A4", 1, 0.84], ["G4", 0.5, 0.78], ["F#4", 0.5, 0.76], ["G4", 1, 0.80], ["F#4", 1, 0.78],
   ["Eb4", 1, 0.78], ["D4", 1, 0.76], ["F#4", 1, 0.80], ["D4", 1, 0.78],
   ["G4", 1, 0.82], ["F#4", 0.5, 0.76], ["Eb4", 0.5, 0.74], ["D4", 1, 0.78], ["Eb4", 1, 0.76],
-  ["F#4", 1, 0.80], ["Eb4", 1, 0.76], ["D4", 1.5, 0.82], ["r", 0.5, 0],
+  ["F#4", 1, 0.80], ["Eb4", 1, 0.76], ["D4", 1.5, 0.82], ["r", 0.5, 0]
+];
+const MEHTER_B_Z1 = [
+  ["D5", 1, 0.84], ["C5", 0.5, 0.78], ["Bb4", 0.5, 0.76], ["A4", 2, 0.82],
+  ["r", 4, 0],
+  ["Bb4", 1, 0.82], ["A4", 0.5, 0.76], ["G4", 0.5, 0.74], ["F#4", 2, 0.80],
+  ["r", 4, 0],
+  ["A4", 0.5, 0.80], ["Bb4", 0.5, 0.78], ["C5", 1, 0.84], ["D5", 1, 0.86], ["C5", 1, 0.80],
+  ["Bb4", 1, 0.82], ["A4", 1, 0.78], ["G4", 2, 0.78],
+  ["F#4", 1, 0.80], ["G4", 0.5, 0.76], ["A4", 0.5, 0.78], ["G4", 1, 0.78], ["Eb4", 1, 0.74],
+  ["D4", 3, 0.84], ["r", 1, 0]
+];
+const MEHTER_B_Z2 = [
+  ["r", 4, 0],
+  ["A4", 1, 0.82], ["G4", 0.5, 0.76], ["F#4", 0.5, 0.74], ["G4", 2, 0.80],
+  ["r", 4, 0],
+  ["G4", 1, 0.80], ["F#4", 0.5, 0.74], ["Eb4", 0.5, 0.72], ["D4", 2, 0.78],
+  ["r", 4, 0],
+  ["G4", 1, 0.80], ["F#4", 1, 0.76], ["Eb4", 2, 0.76],
+  ["F#4", 1, 0.80], ["Eb4", 0.5, 0.74], ["D4", 0.5, 0.74], ["Eb4", 1, 0.76], ["F#4", 1, 0.78],
+  ["D4", 3, 0.84], ["r", 1, 0]
+];
+const MEHTER_C_Z1 = [
   ["A4", 1, 0.84], ["Bb4", 0.5, 0.80], ["C5", 0.5, 0.82], ["A4", 1, 0.84], ["G4", 1, 0.78],
   ["F#4", 1, 0.80], ["G4", 0.5, 0.78], ["A4", 0.5, 0.80], ["Bb4", 1, 0.82], ["A4", 1, 0.80],
   ["G4", 1, 0.82], ["F#4", 1, 0.78], ["Eb4", 1, 0.76], ["F#4", 1, 0.80],
@@ -9033,319 +9550,639 @@ MUSIC_TRACKS.battle_mehter = {
   id: "battle_mehter",
   tempo: 112,
   meter: "4/4",
-  loopBars: 16,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 3, 6, 7, 9, 10, 0],
   defaultLayer: 2,
   layer3TempoMult: 1.10,
   voices: [
     {
       instrument: "davul",
       layer: 1,
-      // Heavy march usul: DUM tek DUM tek-tek
-      notes: repeatMusicPattern([["C2", 1, 0.92], ["D3", 1, 0.68], ["C2", 1, 0.88], ["D3", 0.5, 0.70], ["D3", 0.5, 0.54]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["C2", 1, 0.92], ["D3", 1, 0.68], ["C2", 1, 0.88], ["D3", 0.5, 0.70], ["D3", 0.5, 0.54]], 32)
     },
     {
       instrument: "nakkare",
       layer: 1,
-      notes: repeatMusicPattern([["r", 1, 0], ["D4", 0.5, 0.74], ["A3", 0.5, 0.60], ["r", 1, 0], ["D4", 0.5, 0.76], ["A3", 0.5, 0.62]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["r", 1, 0], ["D4", 0.5, 0.74], ["A3", 0.5, 0.60], ["r", 1, 0], ["D4", 0.5, 0.76], ["A3", 0.5, 0.62]], 32)
     },
     {
       instrument: "zurna",
       layer: 1,
-      notes: MEHTER_ZURNA_NOTES
+      melody: true,
+      roundMod: 0,
+      pan: -0.28,
+      notes: buildSectionedNotes([MEHTER_A_Z1, MEHTER_B_Z1, MEHTER_A_Z1, MEHTER_C_Z1])
     },
     {
       instrument: "zurna",
       layer: 2,
+      melody: true,
+      roundMod: 0,
+      pan: 0.28,
       detune: 7,
-      notes: MEHTER_ZURNA_NOTES
+      notes: buildSectionedNotes([MEHTER_A_Z1, MEHTER_B_Z2, MEHTER_A_Z1, MEHTER_C_Z1])
+    },
+    {
+      instrument: "zurna",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.28,
+      notes: buildSectionedNotes([MEHTER_A_Z1, MEHTER_B_Z1, MEHTER_A_Z1, MEHTER_C_Z1])
+    },
+    {
+      instrument: "zurna",
+      layer: 2,
+      melody: true,
+      roundMod: 1,
+      pan: -0.28,
+      detune: 7,
+      notes: buildSectionedNotes([MEHTER_A_Z1, MEHTER_B_Z2, MEHTER_A_Z1, MEHTER_C_Z1])
     },
     {
       instrument: "nakkare",
       layer: 3,
+      pan: 0,
       notes: repeatMusicPattern([
         ["D4", 0.25, 0.76], ["A3", 0.25, 0.62], ["D4", 0.25, 0.78], ["A3", 0.25, 0.64], ["D4", 0.5, 0.80], ["A3", 0.5, 0.68],
         ["D4", 0.25, 0.78], ["A3", 0.25, 0.64], ["D4", 0.25, 0.80], ["A3", 0.25, 0.66], ["D4", 0.5, 0.82], ["A3", 0.5, 0.70]
-      ], 16)
+      ], 32)
     },
     {
       instrument: "zil",
       layer: 3,
-      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 8)
+      pan: 0,
+      notes: repeatMusicPattern([["C4", 2, 0.88], ["r", 2, 0], ["r", 4, 0]], 16)
     }
   ]
 };
 
+const OTT_A_NEY = [
+  ["D4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["G4", 0.5, 0.72], ["A4", 1.5, 0.78], ["G4", 0.5, 0.70],
+  ["F#4", 1.0, 0.74], ["Eb4", 0.5, 0.68], ["F#4", 0.5, 0.70], ["D4", 2.0, 0.74],
+  ["F#4", 1.0, 0.74], ["G4", 0.5, 0.72], ["A4", 0.5, 0.76], ["Bb4", 1.5, 0.80], ["A4", 0.5, 0.74],
+  ["G4", 1.0, 0.74], ["F#4", 1.0, 0.72], ["A4", 1.5, 0.76], ["r", 0.5, 0],
+  ["A4", 1.0, 0.78], ["Bb4", 0.5, 0.74], ["C5", 0.5, 0.76], ["D5", 1.5, 0.82], ["C5", 0.5, 0.74],
+  ["Bb4", 1.0, 0.78], ["A4", 0.5, 0.72], ["G4", 0.5, 0.70], ["A4", 2.0, 0.78],
+  ["G4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["G4", 1.0, 0.74],
+  ["F#4", 1.0, 0.72], ["Eb4", 1.0, 0.68], ["D4", 1.5, 0.76], ["r", 0.5, 0]
+];
+const OTT_B_NEY = [
+  ["r", 4.0, 0],
+  ["A4", 1.5, 0.76], ["G4", 0.5, 0.70], ["F#4", 1.0, 0.72], ["G4", 1.0, 0.72],
+  ["r", 4.0, 0],
+  ["Bb4", 1.0, 0.78], ["A4", 0.5, 0.72], ["G4", 0.5, 0.70], ["F#4", 2.0, 0.74],
+  ["r", 4.0, 0],
+  ["D5", 1.0, 0.80], ["C5", 0.5, 0.74], ["Bb4", 0.5, 0.72], ["A4", 2.0, 0.76],
+  ["G4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["Eb4", 1.0, 0.70],
+  ["D4", 3.0, 0.78], ["r", 1.0, 0]
+];
+const OTT_C_NEY = [
+  ["D5", 1.0, 0.82], ["C5", 0.5, 0.76], ["Bb4", 0.5, 0.74], ["A4", 1.5, 0.78], ["G4", 0.5, 0.72],
+  ["F#4", 1.0, 0.74], ["G4", 0.5, 0.72], ["A4", 0.5, 0.74], ["Bb4", 1.5, 0.78], ["A4", 0.5, 0.72],
+  ["G4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["G4", 1.0, 0.72],
+  ["A4", 1.5, 0.78], ["G4", 0.5, 0.70], ["F#4", 1.5, 0.74], ["r", 0.5, 0],
+  ["A4", 0.5, 0.76], ["G4", 0.5, 0.72], ["F#4", 1.0, 0.74], ["G4", 1.0, 0.74], ["Eb4", 1.0, 0.70],
+  ["F#4", 1.0, 0.74], ["Eb4", 0.5, 0.68], ["D4", 0.5, 0.70], ["Eb4", 1.0, 0.72], ["F#4", 1.0, 0.74],
+  ["G4", 1.0, 0.76], ["F#4", 0.5, 0.72], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["Eb4", 1.0, 0.70],
+  ["D4", 3.0, 0.78], ["r", 1.0, 0]
+];
+const OTT_OUD_DUYEK = repeatMusicPattern([
+  ["D3", 1.0, 0.74], ["A3", 0.5, 0.58], ["F#3", 0.5, 0.56], ["D3", 1.0, 0.70], ["A3", 1.0, 0.62],
+  ["D3", 1.0, 0.72], ["Eb3", 0.5, 0.60], ["F#3", 0.5, 0.58], ["D3", 1.0, 0.70], ["A2", 1.0, 0.60],
+  ["G3", 1.0, 0.74], ["D3", 0.5, 0.58], ["Bb3", 0.5, 0.62], ["G3", 1.0, 0.70], ["D3", 1.0, 0.60],
+  ["D3", 1.0, 0.72], ["Eb3", 0.5, 0.60], ["F#3", 0.5, 0.60], ["D3", 1.0, 0.74], ["A2", 1.0, 0.58]
+], 2);
+const OTT_B_OUD_SOLO = [
+  ["D4", 1.0, 0.78], ["Eb4", 0.5, 0.72], ["F#4", 0.5, 0.74], ["G4", 1.0, 0.78], ["F#4", 1.0, 0.74],
+  ["D3", 1.0, 0.72], ["A3", 0.5, 0.60], ["F#3", 0.5, 0.58], ["D3", 2.0, 0.68],
+  ["G4", 1.0, 0.80], ["F#4", 0.5, 0.74], ["Eb4", 0.5, 0.70], ["D4", 1.0, 0.76], ["Eb4", 1.0, 0.72],
+  ["G3", 1.0, 0.72], ["D3", 1.0, 0.64], ["A3", 2.0, 0.66],
+  ["A4", 1.0, 0.82], ["G4", 0.5, 0.74], ["F#4", 0.5, 0.72], ["Eb4", 1.0, 0.74], ["F#4", 1.0, 0.76],
+  ["D3", 1.0, 0.72], ["A3", 0.5, 0.60], ["F#3", 0.5, 0.58], ["D3", 2.0, 0.68],
+  ["D3", 1.0, 0.72], ["Eb3", 0.5, 0.62], ["F#3", 0.5, 0.64], ["G3", 1.0, 0.70], ["A3", 1.0, 0.68],
+  ["D3", 2.0, 0.74], ["A2", 2.0, 0.64]
+];
+
 // Original Ottoman theme in period style (NOT a transcription):
-// Makam Hicaz on D, 2-bar free-rhythm ney opening followed by usul duyek (8/8: DUM . tek tek DUM . tek .).
+// Makam Hicaz on D over usul duyek (8/8: DUM . tek tek DUM . tek .), A-B-A-C.
 MUSIC_TRACKS.ottoman = {
   id: "ottoman",
-  tempo: 88,
+  tempo: 92,
   meter: "8/8",
-  loopBars: 18,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 3, 6, 7, 9, 10, 0],
   voices: [
     {
       instrument: "ney",
       layer: 1,
-      notes: [
-        // 2-bar free-rhythm ney taksim opening (8 beats)
-        ["A4", 1.75, 0.72], ["Bb4", 0.75, 0.68], ["A4", 1.5, 0.74],
-        ["G4", 1.0, 0.70], ["F#4", 1.25, 0.76], ["Eb4", 0.75, 0.68], ["D4", 1.0, 0.74],
-        // 16-bar Hicaz melody over usul duyek (64 beats)
-        ["D4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["G4", 0.5, 0.72], ["A4", 1.5, 0.78], ["G4", 0.5, 0.70],
-        ["F#4", 1.0, 0.74], ["Eb4", 0.5, 0.68], ["F#4", 0.5, 0.70], ["D4", 2.0, 0.74],
-        ["F#4", 1.0, 0.74], ["G4", 0.5, 0.72], ["A4", 0.5, 0.76], ["Bb4", 1.5, 0.80], ["A4", 0.5, 0.74],
-        ["G4", 1.0, 0.74], ["F#4", 1.0, 0.72], ["A4", 1.5, 0.76], ["r", 0.5, 0],
-        ["A4", 1.0, 0.78], ["Bb4", 0.5, 0.74], ["C5", 0.5, 0.76], ["D5", 1.5, 0.82], ["C5", 0.5, 0.74],
-        ["Bb4", 1.0, 0.78], ["A4", 0.5, 0.72], ["G4", 0.5, 0.70], ["A4", 2.0, 0.78],
-        ["G4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["G4", 1.0, 0.74],
-        ["F#4", 1.0, 0.72], ["Eb4", 1.0, 0.68], ["D4", 1.5, 0.76], ["r", 0.5, 0],
-        ["D5", 1.0, 0.82], ["C5", 0.5, 0.76], ["Bb4", 0.5, 0.74], ["A4", 1.5, 0.78], ["G4", 0.5, 0.72],
-        ["F#4", 1.0, 0.74], ["G4", 0.5, 0.72], ["A4", 0.5, 0.74], ["Bb4", 1.5, 0.78], ["A4", 0.5, 0.72],
-        ["G4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["G4", 1.0, 0.72],
-        ["A4", 1.5, 0.78], ["G4", 0.5, 0.70], ["F#4", 1.5, 0.74], ["r", 0.5, 0],
-        ["A4", 0.5, 0.76], ["G4", 0.5, 0.72], ["F#4", 1.0, 0.74], ["G4", 1.0, 0.74], ["Eb4", 1.0, 0.70],
-        ["F#4", 1.0, 0.74], ["Eb4", 0.5, 0.68], ["D4", 0.5, 0.70], ["Eb4", 1.0, 0.72], ["F#4", 1.0, 0.74],
-        ["G4", 1.0, 0.76], ["F#4", 0.5, 0.72], ["Eb4", 0.5, 0.68], ["F#4", 1.0, 0.74], ["Eb4", 1.0, 0.70],
-        ["D4", 3.0, 0.78], ["r", 1.0, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([OTT_A_NEY, OTT_B_NEY, OTT_A_NEY, OTT_C_NEY])
     },
     {
       instrument: "oud",
       layer: 1,
-      notes: [
-        ["D3", 3.5, 0.56], ["r", 0.5, 0], ["A2", 2.5, 0.50], ["D3", 1.5, 0.54],
-        ...repeatMusicPattern([
-          ["D3", 1.0, 0.74], ["A3", 0.5, 0.58], ["F#3", 0.5, 0.56], ["D3", 1.0, 0.70], ["A3", 1.0, 0.62],
-          ["D3", 1.0, 0.72], ["Eb3", 0.5, 0.60], ["F#3", 0.5, 0.58], ["D3", 1.0, 0.70], ["A2", 1.0, 0.60],
-          ["G3", 1.0, 0.74], ["D3", 0.5, 0.58], ["Bb3", 0.5, 0.62], ["G3", 1.0, 0.70], ["D3", 1.0, 0.60],
-          ["D3", 1.0, 0.72], ["Eb3", 0.5, 0.60], ["F#3", 0.5, 0.60], ["D3", 1.0, 0.74], ["A2", 1.0, 0.58]
-        ], 4)
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: -0.35,
+      notes: buildSectionedNotes([OTT_OUD_DUYEK, OTT_B_OUD_SOLO, OTT_OUD_DUYEK, OTT_OUD_DUYEK])
+    },
+    {
+      instrument: "oud",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([OTT_A_NEY, OTT_B_NEY, OTT_A_NEY, OTT_C_NEY])
+    },
+    {
+      instrument: "ney",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.35,
+      notes: buildSectionedNotes([OTT_OUD_DUYEK, OTT_B_OUD_SOLO, OTT_OUD_DUYEK, OTT_OUD_DUYEK])
     },
     {
       instrument: "daf",
       layer: 1,
-      notes: [
-        ["r", 4, 0], ["r", 4, 0],
-        ...repeatMusicPattern([["D2", 1.0, 0.84], ["D4", 0.5, 0.62], ["D4", 0.5, 0.54], ["D2", 1.0, 0.80], ["D4", 1.0, 0.64]], 16)
-      ]
+      pan: 0,
+      notes: repeatMusicPattern([["D2", 1.0, 0.84], ["D4", 0.5, 0.62], ["D4", 0.5, 0.54], ["D2", 1.0, 0.80], ["D4", 1.0, 0.64]], 32)
     }
   ]
 };
 
-// Original Barbary theme in period style (NOT a transcription): Hijaz mode on D in 6/8.
+const BARB_A_OUD = [
+  ["D4", 1.0, 0.80], ["F#4", 0.5, 0.72], ["G4", 1.0, 0.78], ["F#4", 0.5, 0.70],
+  ["Eb4", 1.0, 0.74], ["D4", 0.5, 0.68], ["F#4", 1.0, 0.76], ["D4", 0.5, 0.70],
+  ["D4", 0.5, 0.76], ["Eb4", 0.5, 0.70], ["F#4", 0.5, 0.74], ["G4", 1.0, 0.80], ["A4", 0.5, 0.76],
+  ["Bb4", 1.0, 0.80], ["A4", 0.5, 0.72], ["G4", 1.0, 0.76], ["r", 0.5, 0],
+  ["A4", 1.0, 0.82], ["Bb4", 0.5, 0.76], ["C5", 1.0, 0.82], ["Bb4", 0.5, 0.74],
+  ["A4", 1.0, 0.78], ["G4", 0.5, 0.72], ["F#4", 1.0, 0.76], ["G4", 0.5, 0.70],
+  ["F#4", 0.5, 0.76], ["G4", 0.5, 0.74], ["Eb4", 0.5, 0.70], ["F#4", 1.0, 0.76], ["Eb4", 0.5, 0.68],
+  ["D4", 1.5, 0.80], ["A3", 1.0, 0.68], ["r", 0.5, 0]
+];
+const BARB_B_OUD = [
+  ["D3", 1.0, 0.74], ["A3", 0.5, 0.62], ["D4", 1.0, 0.76], ["A3", 0.5, 0.62],
+  ["Eb3", 1.0, 0.72], ["Bb3", 0.5, 0.62], ["G3", 1.0, 0.74], ["D3", 0.5, 0.62],
+  ["D3", 1.0, 0.74], ["A3", 0.5, 0.62], ["D4", 1.0, 0.76], ["A3", 0.5, 0.62],
+  ["F#3", 1.0, 0.74], ["Eb3", 0.5, 0.64], ["D3", 1.5, 0.74],
+  ["G3", 1.0, 0.76], ["D4", 0.5, 0.66], ["Bb3", 1.0, 0.74], ["G3", 0.5, 0.64],
+  ["F#3", 1.0, 0.74], ["Eb3", 0.5, 0.64], ["D3", 1.5, 0.74],
+  ["Eb3", 0.5, 0.70], ["F#3", 0.5, 0.72], ["G3", 0.5, 0.74], ["A3", 1.0, 0.78], ["F#3", 0.5, 0.68],
+  ["D3", 2.0, 0.78], ["r", 1.0, 0]
+];
+const BARB_C_OUD = [
+  ["A4", 1.0, 0.82], ["G4", 0.5, 0.74], ["F#4", 1.0, 0.78], ["G4", 0.5, 0.74],
+  ["A4", 1.0, 0.80], ["Bb4", 0.5, 0.76], ["A4", 1.0, 0.78], ["G4", 0.5, 0.72],
+  ["F#4", 1.0, 0.78], ["Eb4", 0.5, 0.70], ["D4", 1.0, 0.76], ["Eb4", 0.5, 0.70],
+  ["F#4", 1.0, 0.78], ["G4", 0.5, 0.72], ["A4", 1.0, 0.80], ["r", 0.5, 0],
+  ["Bb4", 1.0, 0.82], ["A4", 0.5, 0.74], ["G4", 1.0, 0.78], ["F#4", 0.5, 0.72],
+  ["G4", 1.0, 0.78], ["Eb4", 0.5, 0.70], ["F#4", 1.0, 0.76], ["Eb4", 0.5, 0.68],
+  ["D4", 0.5, 0.76], ["Eb4", 0.5, 0.70], ["F#4", 0.5, 0.76], ["Eb4", 1.0, 0.72], ["D4", 0.5, 0.70],
+  ["D4", 2.0, 0.82], ["r", 1.0, 0]
+];
+const BARB_B_NEY = [
+  ["r", 3.0, 0],
+  ["G5", 1.0, 0.76], ["F#5", 0.5, 0.70], ["Eb5", 1.0, 0.74], ["D5", 0.5, 0.68],
+  ["r", 3.0, 0],
+  ["A4", 1.0, 0.74], ["Bb4", 0.5, 0.70], ["A4", 1.5, 0.72],
+  ["r", 3.0, 0],
+  ["D5", 1.0, 0.78], ["C5", 0.5, 0.72], ["Bb4", 1.0, 0.74], ["A4", 0.5, 0.68],
+  ["G4", 1.0, 0.74], ["F#4", 0.5, 0.70], ["Eb4", 1.0, 0.70], ["F#4", 0.5, 0.70],
+  ["D4", 2.0, 0.76], ["r", 1.0, 0]
+];
+const BARB_AC_NEY = repeatMusicPattern([["r", 3.0, 0], ["A4", 1.5, 0.54], ["D5", 1.5, 0.56], ["r", 3.0, 0], ["D4", 2.0, 0.52], ["r", 1.0, 0]], 2);
+
+// Original Barbary theme in period style (NOT a transcription): Hijaz mode on D in 6/8, A-B-A-C.
 MUSIC_TRACKS.barbary = {
   id: "barbary",
-  tempo: 100,
+  tempo: 104,
   meter: "6/8",
-  loopBars: 16,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 3, 6, 7, 9, 10, 0],
   voices: [
     {
       instrument: "oud",
       layer: 1,
-      notes: [
-        ["D4", 1.0, 0.80], ["F#4", 0.5, 0.72], ["G4", 1.0, 0.78], ["F#4", 0.5, 0.70],
-        ["Eb4", 1.0, 0.74], ["D4", 0.5, 0.68], ["F#4", 1.0, 0.76], ["D4", 0.5, 0.70],
-        ["D4", 0.5, 0.76], ["Eb4", 0.5, 0.70], ["F#4", 0.5, 0.74], ["G4", 1.0, 0.80], ["A4", 0.5, 0.76],
-        ["Bb4", 1.0, 0.80], ["A4", 0.5, 0.72], ["G4", 1.0, 0.76], ["r", 0.5, 0],
-        ["A4", 1.0, 0.82], ["Bb4", 0.5, 0.76], ["C5", 1.0, 0.82], ["Bb4", 0.5, 0.74],
-        ["A4", 1.0, 0.78], ["G4", 0.5, 0.72], ["F#4", 1.0, 0.76], ["G4", 0.5, 0.70],
-        ["F#4", 0.5, 0.76], ["G4", 0.5, 0.74], ["Eb4", 0.5, 0.70], ["F#4", 1.0, 0.76], ["Eb4", 0.5, 0.68],
-        ["D4", 1.5, 0.80], ["A3", 1.0, 0.68], ["r", 0.5, 0],
-        ["A4", 1.0, 0.82], ["G4", 0.5, 0.74], ["F#4", 1.0, 0.78], ["G4", 0.5, 0.74],
-        ["A4", 1.0, 0.80], ["Bb4", 0.5, 0.76], ["A4", 1.0, 0.78], ["G4", 0.5, 0.72],
-        ["F#4", 1.0, 0.78], ["Eb4", 0.5, 0.70], ["D4", 1.0, 0.76], ["Eb4", 0.5, 0.70],
-        ["F#4", 1.0, 0.78], ["G4", 0.5, 0.72], ["A4", 1.0, 0.80], ["r", 0.5, 0],
-        ["Bb4", 1.0, 0.82], ["A4", 0.5, 0.74], ["G4", 1.0, 0.78], ["F#4", 0.5, 0.72],
-        ["G4", 1.0, 0.78], ["Eb4", 0.5, 0.70], ["F#4", 1.0, 0.76], ["Eb4", 0.5, 0.68],
-        ["D4", 0.5, 0.76], ["Eb4", 0.5, 0.70], ["F#4", 0.5, 0.76], ["Eb4", 1.0, 0.72], ["D4", 0.5, 0.70],
-        ["D4", 2.0, 0.82], ["r", 1.0, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: -0.35,
+      notes: buildSectionedNotes([BARB_A_OUD, BARB_B_OUD, BARB_A_OUD, BARB_C_OUD])
+    },
+    {
+      instrument: "ney",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([BARB_AC_NEY, BARB_B_NEY, BARB_AC_NEY, BARB_AC_NEY])
+    },
+    {
+      instrument: "ney",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([BARB_A_OUD, BARB_B_OUD, BARB_A_OUD, BARB_C_OUD])
+    },
+    {
+      instrument: "oud",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.35,
+      notes: buildSectionedNotes([BARB_AC_NEY, BARB_B_NEY, BARB_AC_NEY, BARB_AC_NEY])
     },
     {
       instrument: "bendir",
       layer: 1,
-      notes: repeatMusicPattern([["D2", 1.0, 0.84], ["D4", 0.5, 0.60], ["D2", 0.5, 0.76], ["D4", 0.5, 0.64], ["D4", 0.5, 0.52]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["D2", 1.0, 0.84], ["D4", 0.5, 0.60], ["D2", 0.5, 0.76], ["D4", 0.5, 0.64], ["D4", 0.5, 0.52]], 32)
     },
     {
       instrument: "tabor",
       layer: 1,
-      notes: repeatMusicPattern([["r", 0.5, 0], ["D4", 0.5, 0.56], ["D4", 0.5, 0.68], ["r", 0.5, 0], ["D4", 0.25, 0.54], ["D4", 0.25, 0.60], ["D4", 0.5, 0.66]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["r", 0.5, 0], ["D4", 0.5, 0.56], ["D4", 0.5, 0.68], ["r", 0.5, 0], ["D4", 0.25, 0.54], ["D4", 0.25, 0.60], ["D4", 0.5, 0.66]], 32)
     }
   ]
 };
 
-// Original Greek island syrtos in period style (NOT a transcription): Dorian on D in 2/4.
+const GRK_A_LYRA = [
+  ["D5", 0.75, 0.80], ["C5", 0.25, 0.72], ["D5", 0.5, 0.78], ["E5", 0.5, 0.76],
+  ["F5", 0.75, 0.82], ["E5", 0.25, 0.74], ["D5", 0.5, 0.76], ["C5", 0.5, 0.72],
+  ["D5", 0.75, 0.80], ["A4", 0.25, 0.70], ["C5", 0.5, 0.74], ["B4", 0.5, 0.72],
+  ["A4", 1.5, 0.78], ["r", 0.5, 0],
+  ["F5", 0.75, 0.82], ["G5", 0.25, 0.76], ["A5", 0.5, 0.84], ["G5", 0.5, 0.78],
+  ["F5", 0.75, 0.80], ["E5", 0.25, 0.74], ["D5", 0.5, 0.76], ["C5", 0.5, 0.72],
+  ["D5", 0.75, 0.80], ["C5", 0.25, 0.70], ["E5", 0.5, 0.76], ["C5", 0.5, 0.72],
+  ["D5", 1.5, 0.82], ["r", 0.5, 0],
+  ["A4", 0.75, 0.76], ["B4", 0.25, 0.70], ["C5", 0.5, 0.76], ["D5", 0.5, 0.78],
+  ["E5", 0.75, 0.80], ["D5", 0.25, 0.72], ["C5", 0.5, 0.74], ["A4", 0.5, 0.70],
+  ["G4", 0.75, 0.74], ["A4", 0.25, 0.70], ["C5", 0.5, 0.76], ["B4", 0.5, 0.72],
+  ["A4", 1.5, 0.78], ["r", 0.5, 0],
+  ["D5", 0.75, 0.80], ["E5", 0.25, 0.74], ["F5", 0.5, 0.82], ["D5", 0.5, 0.76],
+  ["C5", 0.75, 0.78], ["B4", 0.25, 0.70], ["A4", 0.5, 0.74], ["G4", 0.5, 0.70],
+  ["A4", 0.75, 0.76], ["C5", 0.25, 0.72], ["E5", 0.5, 0.78], ["C5", 0.5, 0.72],
+  ["D5", 1.5, 0.82], ["r", 0.5, 0]
+];
+const GRK_B_LYRA = [
+  ["r", 4.0, 0],
+  ["A4", 0.5, 0.76], ["C5", 0.5, 0.78], ["D5", 0.5, 0.80], ["E5", 0.5, 0.78],
+  ["F5", 1.5, 0.82], ["r", 0.5, 0],
+  ["r", 4.0, 0],
+  ["G5", 0.5, 0.82], ["F5", 0.5, 0.78], ["E5", 0.5, 0.76], ["D5", 0.5, 0.74],
+  ["C5", 1.5, 0.78], ["r", 0.5, 0],
+  ["r", 4.0, 0],
+  ["D5", 0.75, 0.80], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74], ["A4", 0.5, 0.72],
+  ["G4", 0.5, 0.74], ["A4", 0.5, 0.74], ["B4", 0.5, 0.76], ["C5", 0.5, 0.78],
+  ["D5", 1.5, 0.82], ["r", 0.5, 0],
+  ["r", 2.0, 0],
+  ["F5", 0.5, 0.80], ["E5", 0.5, 0.76], ["D5", 0.5, 0.78], ["C5", 0.5, 0.74],
+  ["D5", 1.5, 0.82], ["r", 0.5, 0]
+];
+const GRK_B_REC = [
+  ["F5", 0.75, 0.80], ["G5", 0.25, 0.74], ["A5", 0.5, 0.82], ["F5", 0.5, 0.76],
+  ["E5", 0.75, 0.78], ["D5", 0.25, 0.72], ["C5", 1.0, 0.76],
+  ["r", 4.0, 0],
+  ["A5", 0.75, 0.82], ["G5", 0.25, 0.76], ["F5", 0.5, 0.78], ["E5", 0.5, 0.76],
+  ["D5", 1.5, 0.80], ["r", 0.5, 0],
+  ["r", 4.0, 0],
+  ["E5", 0.75, 0.78], ["F5", 0.25, 0.74], ["G5", 0.5, 0.80], ["E5", 0.5, 0.76],
+  ["F5", 0.75, 0.80], ["E5", 0.25, 0.74], ["D5", 1.0, 0.76],
+  ["r", 4.0, 0],
+  ["C5", 0.75, 0.78], ["D5", 0.25, 0.72], ["E5", 0.5, 0.78], ["C5", 0.5, 0.74],
+  ["A4", 1.5, 0.76], ["r", 0.5, 0],
+  ["r", 4.0, 0]
+];
+const GRK_C_LYRA = [
+  ["A5", 0.75, 0.84], ["G5", 0.25, 0.76], ["F5", 0.5, 0.80], ["E5", 0.5, 0.76],
+  ["D5", 0.5, 0.78], ["E5", 0.5, 0.78], ["F5", 0.5, 0.82], ["G5", 0.5, 0.80],
+  ["A5", 0.75, 0.84], ["F5", 0.25, 0.76], ["G5", 0.5, 0.80], ["E5", 0.5, 0.76],
+  ["D5", 1.5, 0.82], ["r", 0.5, 0],
+  ["C5", 0.75, 0.78], ["D5", 0.25, 0.72], ["E5", 0.5, 0.78], ["F5", 0.5, 0.80],
+  ["G5", 0.75, 0.82], ["F5", 0.25, 0.76], ["E5", 0.5, 0.78], ["D5", 0.5, 0.74],
+  ["C5", 0.75, 0.78], ["B4", 0.25, 0.72], ["A4", 0.5, 0.76], ["C5", 0.5, 0.76],
+  ["D5", 1.5, 0.82], ["r", 0.5, 0],
+  ["F5", 0.5, 0.82], ["G5", 0.5, 0.80], ["A5", 0.5, 0.84], ["G5", 0.5, 0.78],
+  ["F5", 0.75, 0.80], ["E5", 0.25, 0.74], ["D5", 0.5, 0.78], ["C5", 0.5, 0.74],
+  ["D5", 0.75, 0.80], ["E5", 0.25, 0.74], ["F5", 0.5, 0.82], ["D5", 0.5, 0.76],
+  ["C5", 1.5, 0.78], ["r", 0.5, 0],
+  ["A4", 0.5, 0.76], ["C5", 0.5, 0.78], ["D5", 0.5, 0.80], ["E5", 0.5, 0.80],
+  ["F5", 0.75, 0.82], ["E5", 0.25, 0.74], ["D5", 0.5, 0.78], ["C5", 0.5, 0.74],
+  ["D5", 0.5, 0.80], ["E5", 0.5, 0.78], ["C5", 0.5, 0.74], ["A4", 0.5, 0.72],
+  ["D5", 1.5, 0.84], ["r", 0.5, 0]
+];
+const GRK_AC_REC = repeatMusicPattern([["r", 4.0, 0], ["A5", 0.75, 0.56], ["G5", 0.25, 0.50], ["F5", 1.0, 0.54], ["r", 2.0, 0]], 4);
+
+// Original Greek island syrtos in period style (NOT a transcription): Dorian on D in 2/4, A-B-A-C.
 MUSIC_TRACKS.greek = {
   id: "greek",
-  tempo: 108,
+  tempo: 112,
   meter: "2/4",
-  loopBars: 16,
+  loopBars: 64,
+  sections: [{ name: "A", bars: 16 }, { name: "B", bars: 16 }, { name: "A", bars: 16 }, { name: "C", bars: 16 }],
+  scale: [2, 4, 5, 7, 9, 11, 0],
   voices: [
     {
       instrument: "lyra",
       layer: 1,
-      notes: [
-        ["D5", 0.75, 0.80], ["C5", 0.25, 0.72], ["D5", 0.5, 0.78], ["E5", 0.5, 0.76],
-        ["F5", 0.75, 0.82], ["E5", 0.25, 0.74], ["D5", 0.5, 0.76], ["C5", 0.5, 0.72],
-        ["D5", 0.75, 0.80], ["A4", 0.25, 0.70], ["C5", 0.5, 0.74], ["B4", 0.5, 0.72],
-        ["A4", 1.5, 0.78], ["r", 0.5, 0],
-        ["F5", 0.75, 0.82], ["G5", 0.25, 0.76], ["A5", 0.5, 0.84], ["G5", 0.5, 0.78],
-        ["F5", 0.75, 0.80], ["E5", 0.25, 0.74], ["D5", 0.5, 0.76], ["C5", 0.5, 0.72],
-        ["D5", 0.75, 0.80], ["C5", 0.25, 0.70], ["E5", 0.5, 0.76], ["C5", 0.5, 0.72],
-        ["D5", 1.5, 0.82], ["r", 0.5, 0],
-        ["A4", 0.75, 0.76], ["B4", 0.25, 0.70], ["C5", 0.5, 0.76], ["D5", 0.5, 0.78],
-        ["E5", 0.75, 0.80], ["D5", 0.25, 0.72], ["C5", 0.5, 0.74], ["A4", 0.5, 0.70],
-        ["G4", 0.75, 0.74], ["A4", 0.25, 0.70], ["C5", 0.5, 0.76], ["B4", 0.5, 0.72],
-        ["A4", 1.5, 0.78], ["r", 0.5, 0],
-        ["D5", 0.75, 0.80], ["E5", 0.25, 0.74], ["F5", 0.5, 0.82], ["D5", 0.5, 0.76],
-        ["C5", 0.75, 0.78], ["B4", 0.25, 0.70], ["A4", 0.5, 0.74], ["G4", 0.5, 0.70],
-        ["A4", 0.75, 0.76], ["C5", 0.25, 0.72], ["E5", 0.5, 0.78], ["C5", 0.5, 0.72],
-        ["D5", 1.5, 0.82], ["r", 0.5, 0]
-      ]
-    },
-    {
-      instrument: "lute",
-      layer: 1,
-      notes: expandGround(
-        [["Dm", 4], ["C", 4], ["Dm", 2], ["C", 2], ["Dm", 4], ["F", 4], ["C", 4], ["Dm", 2], ["C", 2], ["Dm", 4]],
-        [[0, 0.75, 0.74], [2, 0.25, 0.58], [3, 0.5, 0.64], [2, 0.5, 0.58]],
-        { octave: 3 }
-      )
-    },
-    {
-      instrument: "drone",
-      layer: 1,
-      notes: repeatMusicPattern([["D3", 4, 0.44]], 8)
-    }
-  ]
-};
-
-// Original Iberian piece in period style (NOT a transcription):
-// Conde Claros ground (historical Spanish I-V alternation in D) in 3/4.
-MUSIC_TRACKS.iberian = {
-  id: "iberian",
-  tempo: 126,
-  meter: "3/4",
-  loopBars: 16,
-  voices: [
-    {
-      instrument: "lute",
-      layer: 1,
-      notes: expandGround(
-        [
-          ["D", 3], ["A", 3], ["D", 3], ["A", 3], ["D", 3], ["A", 3], ["D", 3], ["A", 3],
-          ["D", 3], ["A", 3], ["D", 3], ["A", 3], ["D", 3], ["A", 3], ["A", 3], ["D", 3]
-        ],
-        [[0, 1.0, 0.78], [2, 0.5, 0.64], [1, 0.5, 0.60], [3, 1.0, 0.72]],
-        { octave: 3 }
-      )
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([GRK_A_LYRA, GRK_B_LYRA, GRK_A_LYRA, GRK_C_LYRA])
     },
     {
       instrument: "recorder",
       layer: 1,
-      notes: [
-        ["F#5", 1.0, 0.80], ["G5", 0.5, 0.74], ["A5", 1.5, 0.84],
-        ["E5", 1.0, 0.78], ["F#5", 0.5, 0.72], ["E5", 1.0, 0.74], ["C#5", 0.5, 0.68],
-        ["D5", 1.0, 0.80], ["E5", 0.5, 0.74], ["F#5", 1.0, 0.82], ["D5", 0.5, 0.74],
-        ["E5", 2.0, 0.78], ["r", 1.0, 0],
-        ["A5", 1.0, 0.84], ["G5", 0.5, 0.76], ["F#5", 1.0, 0.80], ["D5", 0.5, 0.74],
-        ["E5", 1.0, 0.78], ["C#5", 0.5, 0.72], ["A4", 1.5, 0.74],
-        ["D5", 1.5, 0.80], ["E5", 1.5, 0.78],
-        ["C#5", 2.0, 0.76], ["r", 1.0, 0],
-        ["F#5", 1.0, 0.82], ["E5", 0.5, 0.74], ["D5", 1.0, 0.78], ["F#5", 0.5, 0.76],
-        ["E5", 1.0, 0.78], ["D5", 0.5, 0.72], ["C#5", 1.0, 0.74], ["A4", 0.5, 0.68],
-        ["D5", 0.5, 0.76], ["E5", 0.5, 0.74], ["F#5", 1.0, 0.82], ["A5", 1.0, 0.84],
-        ["G5", 1.0, 0.78], ["F#5", 0.5, 0.74], ["E5", 1.5, 0.78],
-        ["F#5", 1.0, 0.82], ["G5", 0.5, 0.76], ["A5", 1.0, 0.84], ["F#5", 0.5, 0.76],
-        ["E5", 1.0, 0.78], ["D5", 0.5, 0.72], ["C#5", 1.5, 0.76],
-        ["E5", 1.5, 0.80], ["C#5", 1.5, 0.76],
-        ["D5", 2.0, 0.84], ["r", 1.0, 0]
-      ]
+      melody: true,
+      roundMod: 0,
+      pan: -0.22,
+      notes: buildSectionedNotes([GRK_AC_REC, GRK_B_REC, GRK_AC_REC, GRK_AC_REC])
     },
     {
-      instrument: "tambourine",
+      instrument: "recorder",
       layer: 1,
-      notes: repeatMusicPattern([["C4", 1.0, 0.72], ["C4", 0.5, 0.50], ["C4", 0.5, 0.56], ["C4", 1.0, 0.66]], 16)
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([GRK_A_LYRA, GRK_B_LYRA, GRK_A_LYRA, GRK_C_LYRA])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.22,
+      notes: buildSectionedNotes([GRK_AC_REC, GRK_B_REC, GRK_AC_REC, GRK_AC_REC])
+    },
+    {
+      instrument: "lute",
+      layer: 1,
+      pan: -0.35,
+      notes: buildSectionedNotes(repeatMusicPattern([
+        expandGround([["Dm", 4], ["C", 4], ["Dm", 2], ["C", 2], ["Dm", 4], ["F", 4], ["C", 4], ["Dm", 2], ["C", 2], ["Dm", 4]], [[0, 0.75, 0.74], [2, 0.25, 0.58], [3, 0.5, 0.64], [2, 0.5, 0.58]], { octave: 3 })
+      ], 4))
+    },
+    {
+      instrument: "drone",
+      layer: 1,
+      pan: -0.18,
+      notes: repeatMusicPattern([["D3", 4, 0.42]], 32)
     }
   ]
 };
 
+const IBE_A_REC = [
+  ["F#5", 1.0, 0.80], ["G5", 0.5, 0.74], ["A5", 1.5, 0.84],
+  ["E5", 1.0, 0.78], ["F#5", 0.5, 0.72], ["E5", 1.0, 0.74], ["C#5", 0.5, 0.68],
+  ["D5", 1.0, 0.80], ["E5", 0.5, 0.74], ["F#5", 1.0, 0.82], ["D5", 0.5, 0.74],
+  ["E5", 2.0, 0.78], ["r", 1.0, 0],
+  ["A5", 1.0, 0.84], ["G5", 0.5, 0.76], ["F#5", 1.0, 0.80], ["D5", 0.5, 0.74],
+  ["E5", 1.0, 0.78], ["C#5", 0.5, 0.72], ["A4", 1.5, 0.74],
+  ["D5", 1.5, 0.80], ["E5", 1.5, 0.78],
+  ["C#5", 2.0, 0.76], ["r", 1.0, 0]
+];
+const IBE_B_REC = [
+  ["r", 3.0, 0],
+  ["A4", 1.0, 0.74], ["B4", 0.5, 0.70], ["C#5", 1.5, 0.76],
+  ["r", 3.0, 0],
+  ["E5", 1.0, 0.78], ["D5", 0.5, 0.72], ["C#5", 1.5, 0.74],
+  ["r", 3.0, 0],
+  ["G5", 1.0, 0.80], ["F#5", 0.5, 0.74], ["E5", 1.5, 0.76],
+  ["F#5", 1.0, 0.80], ["E5", 0.5, 0.74], ["D5", 1.0, 0.78], ["C#5", 0.5, 0.72],
+  ["D5", 2.0, 0.82], ["r", 1.0, 0]
+];
+const IBE_C_REC = [
+  ["F#5", 1.0, 0.82], ["E5", 0.5, 0.74], ["D5", 1.0, 0.78], ["F#5", 0.5, 0.76],
+  ["E5", 1.0, 0.78], ["D5", 0.5, 0.72], ["C#5", 1.0, 0.74], ["A4", 0.5, 0.68],
+  ["D5", 0.5, 0.76], ["E5", 0.5, 0.74], ["F#5", 1.0, 0.82], ["A5", 1.0, 0.84],
+  ["G5", 1.0, 0.78], ["F#5", 0.5, 0.74], ["E5", 1.5, 0.78],
+  ["F#5", 1.0, 0.82], ["G5", 0.5, 0.76], ["A5", 1.0, 0.84], ["F#5", 0.5, 0.76],
+  ["E5", 1.0, 0.78], ["D5", 0.5, 0.72], ["C#5", 1.5, 0.76],
+  ["E5", 1.5, 0.80], ["C#5", 1.5, 0.76],
+  ["D5", 2.0, 0.84], ["r", 1.0, 0]
+];
+const IBE_LUTE_GROUND = expandGround(
+  [["D", 3], ["A", 3], ["D", 3], ["A", 3], ["D", 3], ["A", 3], ["A", 3], ["D", 3]],
+  [[0, 1.0, 0.78], [2, 0.5, 0.64], [1, 0.5, 0.60], [3, 1.0, 0.72]],
+  { octave: 3 }
+);
+const IBE_B_LUTE = [
+  ["D4", 0.5, 0.78], ["E4", 0.5, 0.72], ["F#4", 0.5, 0.76], ["A4", 1.0, 0.80], ["F#4", 0.5, 0.72],
+  ["E3", 1.0, 0.72], ["A3", 1.0, 0.66], ["C#4", 1.0, 0.68],
+  ["F#4", 0.5, 0.80], ["G4", 0.5, 0.74], ["A4", 0.5, 0.78], ["D4", 1.0, 0.78], ["F#4", 0.5, 0.72],
+  ["A3", 1.0, 0.74], ["E4", 1.0, 0.68], ["A3", 1.0, 0.64],
+  ["D4", 0.5, 0.78], ["F#4", 0.5, 0.74], ["A4", 0.5, 0.80], ["F#4", 0.5, 0.72], ["D4", 1.0, 0.76],
+  ["A3", 1.0, 0.74], ["C#4", 1.0, 0.68], ["E4", 1.0, 0.70],
+  ["D3", 1.0, 0.76], ["A3", 1.0, 0.68], ["A2", 1.0, 0.64],
+  ["D3", 2.0, 0.78], ["r", 1.0, 0]
+];
+
+// Original Iberian piece in period style (NOT a transcription):
+// Conde Claros ground (historical Spanish I-V alternation in D) in 3/4, A-B-A-C.
+MUSIC_TRACKS.iberian = {
+  id: "iberian",
+  tempo: 126,
+  meter: "3/4",
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [2, 4, 6, 7, 9, 11, 1],
+  voices: [
+    {
+      instrument: "lute",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: -0.35,
+      notes: buildSectionedNotes([IBE_LUTE_GROUND, IBE_B_LUTE, IBE_LUTE_GROUND, IBE_LUTE_GROUND])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      pan: 0.30,
+      notes: buildSectionedNotes([IBE_A_REC, IBE_B_REC, IBE_A_REC, IBE_C_REC])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: 0.30,
+      notes: buildSectionedNotes([IBE_A_REC, IBE_B_REC, IBE_A_REC, IBE_C_REC])
+    },
+    {
+      instrument: "lute",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      pan: -0.35,
+      notes: buildSectionedNotes([IBE_LUTE_GROUND, IBE_B_LUTE, IBE_LUTE_GROUND, IBE_LUTE_GROUND])
+    },
+    {
+      instrument: "tambourine",
+      layer: 1,
+      pan: 0,
+      notes: repeatMusicPattern([["C4", 1.0, 0.72], ["C4", 0.5, 0.50], ["C4", 0.5, 0.56], ["C4", 1.0, 0.66]], 32)
+    }
+  ]
+};
+
+const NOR_A_REC = [
+  ["G4", 1.0, 0.78], ["B4", 0.5, 0.72], ["D5", 1.0, 0.82], ["B4", 0.5, 0.74],
+  ["G4", 1.0, 0.76], ["A4", 0.5, 0.70], ["B4", 1.5, 0.78],
+  ["C5", 1.0, 0.80], ["E5", 0.5, 0.74], ["G5", 1.0, 0.84], ["E5", 0.5, 0.74],
+  ["C5", 1.0, 0.76], ["D5", 0.5, 0.72], ["E5", 1.5, 0.80],
+  ["D5", 1.0, 0.80], ["B4", 0.5, 0.72], ["G4", 1.0, 0.76], ["B4", 0.5, 0.72],
+  ["D5", 1.5, 0.82], ["B4", 1.0, 0.74], ["r", 0.5, 0],
+  ["A4", 1.0, 0.78], ["D5", 0.5, 0.76], ["F#5", 1.0, 0.82], ["D5", 0.5, 0.74],
+  ["A4", 1.5, 0.76], ["r", 1.5, 0]
+];
+const NOR_B_REC = [
+  ["r", 3.0, 0],
+  ["D5", 0.5, 0.76], ["E5", 0.5, 0.74], ["F#5", 0.5, 0.78], ["G5", 1.5, 0.82],
+  ["r", 3.0, 0],
+  ["E5", 1.0, 0.78], ["C5", 0.5, 0.72], ["A4", 1.5, 0.74],
+  ["r", 3.0, 0],
+  ["B4", 0.5, 0.74], ["C5", 0.5, 0.72], ["D5", 0.5, 0.76], ["E5", 1.0, 0.78], ["C5", 0.5, 0.72],
+  ["D5", 1.0, 0.80], ["B4", 0.5, 0.72], ["A4", 1.0, 0.74], ["F#4", 0.5, 0.70],
+  ["G4", 2.0, 0.82], ["r", 1.0, 0]
+];
+const NOR_C_REC = [
+  ["G5", 1.0, 0.84], ["F#5", 0.5, 0.76], ["G5", 1.0, 0.82], ["D5", 0.5, 0.74],
+  ["B4", 1.0, 0.76], ["D5", 0.5, 0.74], ["G5", 1.5, 0.84],
+  ["E5", 1.0, 0.80], ["C5", 0.5, 0.72], ["G4", 1.0, 0.74], ["C5", 0.5, 0.72],
+  ["E5", 1.0, 0.80], ["G5", 0.5, 0.76], ["E5", 1.5, 0.80],
+  ["D5", 1.0, 0.80], ["B4", 0.5, 0.72], ["G4", 1.0, 0.76], ["B4", 0.5, 0.72],
+  ["A4", 1.0, 0.76], ["F#4", 0.5, 0.70], ["D4", 1.5, 0.74],
+  ["G4", 1.0, 0.78], ["B4", 0.5, 0.74], ["D5", 1.0, 0.82], ["B4", 0.5, 0.74],
+  ["G4", 2.0, 0.82], ["r", 1.0, 0]
+];
+const NOR_FR_A_REC = [
+  ["G4", 0.5, 0.76], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74], ["D5", 0.75, 0.82], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74],
+  ["G4", 0.5, 0.76], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74], ["A4", 0.5, 0.70], ["B4", 1.0, 0.78],
+  ["C5", 0.5, 0.78], ["D5", 0.5, 0.74], ["E5", 0.5, 0.76], ["G5", 0.75, 0.84], ["F#5", 0.25, 0.74], ["E5", 0.5, 0.74],
+  ["C5", 0.5, 0.76], ["D5", 0.5, 0.72], ["E5", 0.5, 0.76], ["D5", 0.5, 0.72], ["E5", 1.0, 0.80],
+  ["D5", 0.5, 0.80], ["C5", 0.5, 0.72], ["B4", 0.5, 0.74], ["G4", 0.5, 0.74], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74],
+  ["D5", 0.75, 0.82], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74], ["A4", 1.0, 0.74], ["r", 0.5, 0],
+  ["A4", 0.5, 0.76], ["B4", 0.5, 0.72], ["D5", 0.5, 0.76], ["F#5", 0.75, 0.82], ["E5", 0.25, 0.74], ["D5", 0.5, 0.74],
+  ["A4", 1.5, 0.76], ["r", 1.5, 0]
+];
+const NOR_FR_C_REC = [
+  ["G5", 0.5, 0.84], ["F#5", 0.5, 0.76], ["E5", 0.5, 0.76], ["G5", 0.75, 0.82], ["F#5", 0.25, 0.74], ["D5", 0.5, 0.74],
+  ["B4", 0.5, 0.76], ["C5", 0.5, 0.72], ["D5", 0.5, 0.76], ["G5", 1.0, 0.84], ["F#5", 0.5, 0.74],
+  ["E5", 0.5, 0.80], ["D5", 0.5, 0.74], ["C5", 0.5, 0.72], ["G4", 0.5, 0.74], ["A4", 0.5, 0.70], ["C5", 0.5, 0.72],
+  ["E5", 0.5, 0.80], ["F#5", 0.5, 0.76], ["G5", 0.5, 0.78], ["E5", 1.5, 0.80],
+  ["D5", 0.5, 0.80], ["C5", 0.5, 0.74], ["B4", 0.5, 0.74], ["G4", 0.5, 0.74], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74],
+  ["A4", 0.5, 0.76], ["G4", 0.5, 0.70], ["F#4", 0.5, 0.70], ["D4", 1.5, 0.74],
+  ["G4", 0.5, 0.76], ["A4", 0.5, 0.72], ["B4", 0.5, 0.74], ["D5", 0.75, 0.82], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74],
+  ["G4", 2.0, 0.82], ["r", 1.0, 0]
+];
+const NOR_B_LYRA = [
+  ["D5", 1.0, 0.78], ["B4", 0.5, 0.72], ["G4", 1.0, 0.74], ["B4", 0.5, 0.70],
+  ["r", 3.0, 0],
+  ["E5", 1.0, 0.80], ["C5", 0.5, 0.74], ["G4", 1.5, 0.74],
+  ["r", 3.0, 0],
+  ["D5", 1.0, 0.78], ["F#5", 0.5, 0.76], ["A5", 1.5, 0.82],
+  ["r", 3.0, 0],
+  ["A4", 1.0, 0.76], ["D5", 0.5, 0.74], ["C5", 1.0, 0.74], ["A4", 0.5, 0.70],
+  ["G4", 2.0, 0.78], ["r", 1.0, 0]
+];
+const NOR_AC_LYRA = repeatMusicPattern([["r", 3.0, 0], ["D5", 1.5, 0.50], ["B4", 1.5, 0.48], ["r", 3.0, 0], ["G4", 2.0, 0.48], ["r", 1.0, 0]], 2);
+
 // Original northern European country-dance in period style (NOT a transcription):
-// Passamezzo moderno ground in G (G C G D G C G D G) in 6/8, with French & Dutch/Hansa variants.
+// Passamezzo moderno ground in G (G C G D G C G D G) in 6/8, A-B-A-C, with French & Dutch/Hansa variants.
 MUSIC_TRACKS.northern = {
   id: "northern",
   tempo: 116,
   meter: "6/8",
-  loopBars: 16,
+  loopBars: 32,
+  sections: [{ name: "A", bars: 8 }, { name: "B", bars: 8 }, { name: "A", bars: 8 }, { name: "C", bars: 8 }],
+  scale: [7, 9, 11, 0, 2, 4, 6],
   variantTempoMult: { french: 0.86 },
   voices: [
     {
       instrument: "lute",
       layer: 1,
-      notes: expandGround(
-        [["G", 6], ["C", 6], ["G", 6], ["D", 6], ["G", 6], ["C", 6], ["G", 3], ["D", 3], ["G", 6]],
-        [[0, 1.0, 0.76], [2, 0.5, 0.60], [3, 1.0, 0.70], [1, 0.5, 0.58]],
-        { octave: 3 }
-      )
+      pan: -0.35,
+      notes: buildSectionedNotes(repeatMusicPattern([
+        expandGround([["G", 3], ["C", 3], ["G", 3], ["D", 3], ["G", 3], ["C", 3], ["G", 1.5], ["D", 1.5], ["G", 3]], [[0, 1.0, 0.76], [2, 0.5, 0.60], [3, 1.0, 0.70], [1, 0.5, 0.58]], { octave: 3 })
+      ], 4))
     },
     {
       instrument: "recorder",
       layer: 1,
+      melody: true,
+      roundMod: 0,
       excludeVariant: "french",
-      notes: [
-        ["G4", 1.0, 0.78], ["B4", 0.5, 0.72], ["D5", 1.0, 0.82], ["B4", 0.5, 0.74],
-        ["G4", 1.0, 0.76], ["A4", 0.5, 0.70], ["B4", 1.5, 0.78],
-        ["C5", 1.0, 0.80], ["E5", 0.5, 0.74], ["G5", 1.0, 0.84], ["E5", 0.5, 0.74],
-        ["C5", 1.0, 0.76], ["D5", 0.5, 0.72], ["E5", 1.5, 0.80],
-        ["D5", 1.0, 0.80], ["B4", 0.5, 0.72], ["G4", 1.0, 0.76], ["B4", 0.5, 0.72],
-        ["D5", 1.5, 0.82], ["B4", 1.0, 0.74], ["r", 0.5, 0],
-        ["A4", 1.0, 0.78], ["D5", 0.5, 0.76], ["F#5", 1.0, 0.82], ["D5", 0.5, 0.74],
-        ["A4", 1.5, 0.76], ["r", 1.5, 0],
-        ["G5", 1.0, 0.84], ["F#5", 0.5, 0.76], ["G5", 1.0, 0.82], ["D5", 0.5, 0.74],
-        ["B4", 1.0, 0.76], ["D5", 0.5, 0.74], ["G5", 1.5, 0.84],
-        ["E5", 1.0, 0.80], ["C5", 0.5, 0.72], ["G4", 1.0, 0.74], ["C5", 0.5, 0.72],
-        ["E5", 1.0, 0.80], ["G5", 0.5, 0.76], ["E5", 1.5, 0.80],
-        ["D5", 1.0, 0.80], ["B4", 0.5, 0.72], ["G4", 1.0, 0.76], ["B4", 0.5, 0.72],
-        ["A4", 1.0, 0.76], ["F#4", 0.5, 0.70], ["D4", 1.5, 0.74],
-        ["G4", 1.0, 0.78], ["B4", 0.5, 0.74], ["D5", 1.0, 0.82], ["B4", 0.5, 0.74],
-        ["G4", 2.0, 0.82], ["r", 1.0, 0]
-      ]
+      pan: 0.30,
+      notes: buildSectionedNotes([NOR_A_REC, NOR_B_REC, NOR_A_REC, NOR_C_REC])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 0,
+      excludeVariant: "french",
+      pan: -0.22,
+      notes: buildSectionedNotes([NOR_AC_LYRA, NOR_B_LYRA, NOR_AC_LYRA, NOR_AC_LYRA])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      roundMod: 1,
+      excludeVariant: "french",
+      pan: 0.30,
+      notes: buildSectionedNotes([NOR_A_REC, NOR_B_REC, NOR_A_REC, NOR_C_REC])
     },
     {
       instrument: "recorder",
       layer: 1,
+      melody: true,
+      roundMod: 1,
+      excludeVariant: "french",
+      pan: -0.22,
+      notes: buildSectionedNotes([NOR_AC_LYRA, NOR_B_LYRA, NOR_AC_LYRA, NOR_AC_LYRA])
+    },
+    {
+      instrument: "recorder",
+      layer: 1,
+      melody: true,
       variant: "french",
-      // Slower French court/maritime dance variant with added mordents and passing ornaments
-      notes: [
-        ["G4", 0.5, 0.76], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74], ["D5", 0.75, 0.82], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74],
-        ["G4", 0.5, 0.76], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74], ["A4", 0.5, 0.70], ["B4", 1.0, 0.78],
-        ["C5", 0.5, 0.78], ["D5", 0.5, 0.74], ["E5", 0.5, 0.76], ["G5", 0.75, 0.84], ["F#5", 0.25, 0.74], ["E5", 0.5, 0.74],
-        ["C5", 0.5, 0.76], ["D5", 0.5, 0.72], ["E5", 0.5, 0.76], ["D5", 0.5, 0.72], ["E5", 1.0, 0.80],
-        ["D5", 0.5, 0.80], ["C5", 0.5, 0.72], ["B4", 0.5, 0.74], ["G4", 0.5, 0.74], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74],
-        ["D5", 0.75, 0.82], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74], ["A4", 1.0, 0.74], ["r", 0.5, 0],
-        ["A4", 0.5, 0.76], ["B4", 0.5, 0.72], ["D5", 0.5, 0.76], ["F#5", 0.75, 0.82], ["E5", 0.25, 0.74], ["D5", 0.5, 0.74],
-        ["A4", 1.5, 0.76], ["r", 1.5, 0],
-        ["G5", 0.5, 0.84], ["F#5", 0.5, 0.76], ["E5", 0.5, 0.76], ["G5", 0.75, 0.82], ["F#5", 0.25, 0.74], ["D5", 0.5, 0.74],
-        ["B4", 0.5, 0.76], ["C5", 0.5, 0.72], ["D5", 0.5, 0.76], ["G5", 1.0, 0.84], ["F#5", 0.5, 0.74],
-        ["E5", 0.5, 0.80], ["D5", 0.5, 0.74], ["C5", 0.5, 0.72], ["G4", 0.5, 0.74], ["A4", 0.5, 0.70], ["C5", 0.5, 0.72],
-        ["E5", 0.5, 0.80], ["F#5", 0.5, 0.76], ["G5", 0.5, 0.78], ["E5", 1.5, 0.80],
-        ["D5", 0.5, 0.80], ["C5", 0.5, 0.74], ["B4", 0.5, 0.74], ["G4", 0.5, 0.74], ["A4", 0.5, 0.70], ["B4", 0.5, 0.74],
-        ["A4", 0.5, 0.76], ["G4", 0.5, 0.70], ["F#4", 0.5, 0.70], ["D4", 1.5, 0.74],
-        ["G4", 0.5, 0.76], ["A4", 0.5, 0.72], ["B4", 0.5, 0.74], ["D5", 0.75, 0.82], ["C5", 0.25, 0.72], ["B4", 0.5, 0.74],
-        ["G4", 2.0, 0.82], ["r", 1.0, 0]
-      ]
+      pan: 0.30,
+      notes: buildSectionedNotes([NOR_FR_A_REC, NOR_B_REC, NOR_FR_A_REC, NOR_FR_C_REC])
+    },
+    {
+      instrument: "lyra",
+      layer: 1,
+      melody: true,
+      variant: "french",
+      pan: -0.22,
+      notes: buildSectionedNotes([NOR_AC_LYRA, NOR_B_LYRA, NOR_AC_LYRA, NOR_AC_LYRA])
     },
     {
       instrument: "tabor",
       layer: 1,
-      notes: repeatMusicPattern([["G3", 1.0, 0.68], ["G3", 0.5, 0.48], ["G3", 1.0, 0.64], ["G3", 0.5, 0.50]], 16)
+      pan: 0,
+      notes: repeatMusicPattern([["G3", 1.0, 0.68], ["G3", 0.5, 0.48], ["G3", 1.0, 0.64], ["G3", 0.5, 0.50]], 32)
     },
     {
       instrument: "drone",
       layer: 1,
       variant: "dutch",
-      notes: repeatMusicPattern([["G3", 6.0, 0.50]], 8)
+      pan: -0.18,
+      notes: repeatMusicPattern([["G3", 6.0, 0.48]], 16)
     }
   ]
 };

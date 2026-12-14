@@ -591,6 +591,8 @@ const CONFIG = {
     smyrna: { from: 1620, depth: 2.0 }
   },
   SELL_SPREAD: 0.88,          // sell price is 88% of buy price
+  PRICE_CAP_BASE_GAP: 0.05,   // minimum same-port buy-sell gap on NORMAL
+  PRICE_CAP_SPREAD_SLOPE: 0.07, // extra arbitrage cap gap per +1.0 priceSpread above NORMAL
   PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
   WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
   FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
@@ -618,6 +620,11 @@ const CONFIG = {
   BATTLE_LOSS_GOLD: 0.35,     // share of gold lost when defeated
   BATTLE_LOSS_CARGO: 0.4,     // share of cargo lost when defeated
   BATTLE_ESCAPE_COOLDOWN: 6.0, // seconds before an escaped ship can engage again
+  BATTLE_STEER_TRACK: 0.75,    // base carriage traverse toward off-broadside targets
+  BATTLE_VOLLEY_SPREAD: 0.055, // angular spacing between cannonballs in a broadside
+  BATTLE_ACC_HIGH_K: 0.0305,   // smooth enemy traverse gain for battleAccuracy > 1
+  BATTLE_ACC_LOW_K: 0.10,      // smooth enemy traverse loss for battleAccuracy < 1
+  BATTLE_ACC_JITTER_K: 0.22,   // smooth enemy spread jitter for battleAccuracy < 1
 
   // Duel (Step 5C)
   DUEL_TITLE_Y: 3,             // title text top edge
@@ -1340,7 +1347,7 @@ const CONFIG = {
     HARD: {
       battleReload: 0.9,
       battleAccuracy: 1.1,
-      priceSpread: 1.1,
+      priceSpread: 1.35,
       stormFreq: 1.25,
       stormDamage: 1.25,
       moraleLoss: 1.15,
@@ -1352,7 +1359,7 @@ const CONFIG = {
     HARDEST: {
       battleReload: 0.8,
       battleAccuracy: 1.2,
-      priceSpread: 1.2,
+      priceSpread: 1.7,
       stormFreq: 1.5,
       stormDamage: 1.5,
       moraleLoss: 1.3,
@@ -20594,8 +20601,7 @@ function fireBroadside(isPlayer, side) {
   const sideAngle = shooter.angle + side * (Math.PI / 2);
   const aimToTarget = Math.atan2(target.y - shooter.y, target.x - shooter.x);
   const clampedSteer = Math.max(-0.42, Math.min(0.42, normalizeAngle(aimToTarget - sideAngle)));
-  const steerTrack = isPlayer ? 0.75 : Math.min(1.0, 0.75 * accMult);
-  const fireAngle = sideAngle + clampedSteer * steerTrack;
+  const baseSteer = Number(CONFIG.BATTLE_STEER_TRACK) || 0.75;
 
   const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
   const ballSpeed = 105;
@@ -20617,8 +20623,13 @@ function fireBroadside(isPlayer, side) {
     const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * (3.2 * bScale);
     const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * (4.5 * bScale);
     const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * (4.5 * bScale);
-    const baseSpread = (i - (volleyCount - 1) * 0.5) * (0.055 / accMult);
-    const accJitter = (!isPlayer && accMult < 1) ? (Math.random() - 0.5) * (1 - accMult) * 0.30 : 0;
+    const baseSpread = (i - (volleyCount - 1) * 0.5) * (Number(CONFIG.BATTLE_VOLLEY_SPREAD) || 0.055);
+    const steerDelta = isPlayer ? 0 : (accMult >= 1
+      ? Math.pow(accMult - 1, 0.25) * (Number(CONFIG.BATTLE_ACC_HIGH_K) || 0.0315) * Math.random()
+      : -Math.pow(1 - accMult, 0.5) * (Number(CONFIG.BATTLE_ACC_LOW_K) || 0.10) * Math.random());
+    const steerTrack = Math.min(1.0, baseSteer + steerDelta);
+    const fireAngle = sideAngle + clampedSteer * steerTrack;
+    const accJitter = (!isPlayer && accMult < 1) ? (Math.random() - 0.5) * (1 - accMult) * (Number(CONFIG.BATTLE_ACC_JITTER_K) || 0.22) : 0;
     const spread = baseSpread + accJitter;
     const gunT = volleyCount === 1 ? 0 : ((i / (volleyCount - 1)) - 0.5);
     const fxAlong = gunT * muzzleHullSpan;
@@ -21576,7 +21587,9 @@ function getSellPrice(port, good) {
   let sell = Math.max(1, Math.floor(price));
   // After every modifier, never let a same-port sell beat the buy price (no buy+sell free gold).
   const buy = getBuyPrice(port, good);
-  const cap = buy - Math.max(1, Math.round(buy * 0.05));
+  const spreadMult = diffMult("priceSpread");
+  const capFrac = (Number(CONFIG.PRICE_CAP_BASE_GAP) || 0.05) + Math.max(0, spreadMult - 1) * (Number(CONFIG.PRICE_CAP_SPREAD_SLOPE) || 0.07);
+  const cap = buy - Math.max(1, Math.round(buy * capFrac));
   if (sell > cap) sell = Math.max(1, cap);
   return sell;
 }
@@ -21588,6 +21601,8 @@ function assertMarketNoArbitrage() {
   const specIds = Object.keys(CAPTAIN_SPECIALTIES);
   const savedCaptain = state.captain;
   let fails = 0;
+  const spreadMult = diffMult("priceSpread");
+  const capFrac = (Number(CONFIG.PRICE_CAP_BASE_GAP) || 0.05) + Math.max(0, spreadMult - 1) * (Number(CONFIG.PRICE_CAP_SPREAD_SLOPE) || 0.07);
   for (let si = 0; si < specIds.length; si++) {
     state.captain = createCaptain(specIds[si]);
     for (let pi = 0; pi < PORTS.length; pi++) {
@@ -21596,7 +21611,7 @@ function assertMarketNoArbitrage() {
         const gId = goods[gi];
         const buy = getBuyPrice(p, gId);
         const sell = getSellPrice(p, gId);
-        const cap = buy - Math.max(1, Math.round(buy * 0.05));
+        const cap = buy - Math.max(1, Math.round(buy * capFrac));
         if (sell > cap) {
           fails++;
           console.assert(false, `Market arbitrage: ${p.id}/${gId} (${specIds[si]}) sell ${sell} > cap ${cap} (buy ${buy})`);

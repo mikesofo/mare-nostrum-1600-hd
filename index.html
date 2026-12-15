@@ -2984,6 +2984,7 @@ const CONFIG = {
   DOWRY_BY_SIZE: { small: 300, medium: 600, large: 1000 },
   SPOUSE_HOME_REPAIR: -0.25,
   SPOUSE_HOME_SAILORS: 0.20,
+  SPOUSE_VISIT_DAYS: 365,
   SPOUSE_SCORE_BONUS: 200
 };
 
@@ -4512,7 +4513,15 @@ const STRINGS = {
     LOG_SPOUSE_HDR: "ΣΥΖΥΓΟΣ",
     LOG_SPOUSE_STATUS_OK: "Κατάσταση: Εν τάξει",
     LOG_SPOUSE_STATUS_WAITING: "Κατάσταση: Σε αναμονή",
-    LOG_SPOUSE_STATUS_LOST: "Κατάσταση: Πρόσφυγας ({refuge})"
+    LOG_SPOUSE_STATUS_LOST: "Κατάσταση: Πρόσφυγας ({refuge})",
+    SPOUSE_LETTER_TITLE: "ΓΡΑΜΜΑ ΑΠΟ ΤΟ ΣΠΙΤΙ",
+    SPOUSE_LETTER_BODY: "Γράμμα από {spouseArtAcc} {spouseAcc}: «Η θάλασσα σε κρατά μακριά πολύ καιρό. Το σπίτι σε περιμένει.»",
+    SPOUSE_WELCOME_LINE: "{spouseArtNom} {spouseName} σε καλωσορίζει πίσω στο σπίτι.",
+    SPOUSE_HOMELOST_TITLE: "ΧΑΜΕΝΗ ΕΣΤΙΑ",
+    SPOUSE_HOMELOST_BODY: "{portArtNom} {port} {fallVerb} στα χέρια {enemyGen}. {spouseArtNom} {spouseName} κατέφυγε {refugeSe} {refuge}. Πάρε πίσω την πόλη.",
+    SPOUSE_RETURN_TITLE: "ΕΠΙΣΤΡΟΦΗ ΣΤΗΝ ΕΣΤΙΑ",
+    SPOUSE_RETURN_BODY: "{portArtNom} {port} είναι ξανά ελεύθερ{adjSuffix}! {spouseArtNom} {spouseName} επέστρεψε στο σπίτι.",
+    SPOUSE_MSG_DAY: "Ημέρα {day}"
   },
   en: {
     TITLE: "MARE NOSTRUM 1600",
@@ -6017,7 +6026,15 @@ const STRINGS = {
     LOG_SPOUSE_HDR: "SPOUSE",
     LOG_SPOUSE_STATUS_OK: "Status: At home",
     LOG_SPOUSE_STATUS_WAITING: "Status: Waiting",
-    LOG_SPOUSE_STATUS_LOST: "Status: Fled ({refuge})"
+    LOG_SPOUSE_STATUS_LOST: "Status: Fled ({refuge})",
+    SPOUSE_LETTER_TITLE: "A LETTER FROM HOME",
+    SPOUSE_LETTER_BODY: "A letter from {spouseName}: 'The sea has kept you away too long. The house is waiting for you.'",
+    SPOUSE_WELCOME_LINE: "{spouseName} welcomes you back home.",
+    SPOUSE_HOMELOST_TITLE: "HOME PORT LOST",
+    SPOUSE_HOMELOST_BODY: "{port} has fallen to {enemyEn}. {spouseName} fled to {refuge}. Take the city back.",
+    SPOUSE_RETURN_TITLE: "RETURN HOME",
+    SPOUSE_RETURN_BODY: "{port} is friendly again! {spouseName} has returned home.",
+    SPOUSE_MSG_DAY: "Day {day}"
   }
 };
 
@@ -17246,6 +17263,10 @@ function getDesiredMusicSpec() {
   if (scr === "WEDDING") {
     return { id: "wedding", layer: null, variant: null };
   }
+  if (scr === "SPOUSE_MSG" && state.spouseMsgReturnScreen && state.spouseMsgReturnScreen !== "MAP" && state.currentPort) {
+    const theme = getMusicThemeForPort(state.currentPort);
+    return { id: theme.id, layer: null, variant: theme.variant || null };
+  }
   if (musicState.stinger) {
     if (performance.now() < musicState.stinger.expiresMs) {
       return { id: musicState.stinger.id, layer: 3, variant: musicState.stinger.variant || null, stinger: true };
@@ -20923,6 +20944,9 @@ const state = {
   promotionBtnIndex: 0,
   spouse: null,             // Step 9C: { name, nameEn, port, gender, culture, seed, day, status, homeLost, lastVisitDay, sponsorType, refugePort, lastLog }
   wedding: null,            // transient while WEDDING screen is open
+  spouseMsg: null,          // transient while SPOUSE_MSG modal is open
+  spouseMsgReturnScreen: "MAP",
+  pendingSpouseMsgs: [],    // queued spouse alerts when triggered during battle/duel
   governorBtnIndex: 0,
   governorTab: "MISSION",
   governorMsgKey: "",
@@ -21427,6 +21451,7 @@ function applyWorldStatusPlayerEffect(a, b, prevStatus, nextStatus) {
   } else if (nextStatus === "alliance") {
     adjustRelation(other, Number(CONFIG.WORLD_ALLIANCE_REL) || 10);
   }
+  if (typeof checkSpouseWorldWarStatus === "function") checkSpouseWorldWarStatus(other);
 }
 
 function getWorldStepReasonKey(fromStatus, toStatus, a, b) {
@@ -21985,6 +22010,9 @@ function transferPortOwner(portId, newOwner, oldOwner, cause = "siege", opts) {
         }
       }
     }
+  }
+  if (typeof onSpousePortOwnerChanged === "function") {
+    onSpousePortOwnerChanged(pid, newOwner, prevOwner, cause);
   }
   return true;
 }
@@ -22547,6 +22575,7 @@ function debugAdvanceWorldDays(days) {
     updateWorldPoliticsDaily();
     if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
     if (typeof updateMissionsDaily === "function") updateMissionsDaily();
+    if (typeof checkSpouseDaily === "function") checkSpouseDaily();
   }
   return state.world ? state.world.news.slice() : [];
 }
@@ -22558,6 +22587,7 @@ function debugJumpYears(years = 10) {
     state.day++;
     updateWorldPoliticsDaily();
     if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
+    if (typeof checkSpouseDaily === "function") checkSpouseDaily();
   }
   if (typeof updatePortPopulations === "function") updatePortPopulations();
   if (typeof syncFamousCaptainsActiveYears === "function") syncFamousCaptainsActiveYears();
@@ -31262,6 +31292,7 @@ function openPortScreen(port) {
       setPortNotice("PLAGUE_CREW_LOSS", t("PLAGUE_CREW_LOSS").replace("{n}", lossTxt));
     }
   }
+  if (typeof onEnterSpousePort === "function") onEnterSpousePort(port);
   saveGame(); // autosave on entering any port
   checkMissionOnPortEnter(port);
   let openedClosingStory = false;
@@ -34470,6 +34501,261 @@ function closeWeddingScreen() {
   if (typeof syncMusicForState === "function") syncMusicForState();
 }
 
+function isFactionHostileToPlayer(fac, port = null) {
+  if (!fac) return false;
+  const ownFac = getPlayerFactionId();
+  if (port && isPirateNation() && isPirateFriendlyPort(port)) return false;
+  if (ownFac && fac !== ownFac && typeof isWorldHostileOrWar === "function" && isWorldHostileOrWar(ownFac, fac)) {
+    return true;
+  }
+  const rel = Number(state.relations && state.relations[fac]) || 0;
+  return rel <= CONFIG.HOSTILE_RELATION;
+}
+
+function findSpouseRefugePort(homePort, prevOwner) {
+  const hp = resolvePortById(homePort);
+  const excludeId = hp ? hp.id : "";
+  if (hp && prevOwner && !isFactionHostileToPlayer(prevOwner)) {
+    const sameFac = findNearestOwnedPort(hp, prevOwner, excludeId);
+    if (sameFac) return sameFac;
+  }
+  const ownFac = getPlayerFactionId();
+  if (hp && ownFac) {
+    const ownNearest = findNearestOwnedPort(hp, ownFac, excludeId);
+    if (ownNearest) return ownNearest;
+  }
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const q = PORTS[i];
+    if (!q || q.id === excludeId || isHideoutPort(q) || !isPortActive(q)) continue;
+    const qFac = getPortFaction(q);
+    if (isFactionHostileToPlayer(qFac, q)) continue;
+    const isAlly = ownFac && (qFac === ownFac || (typeof getWorldStatus === "function" && getWorldStatus(ownFac, qFac) === "alliance"));
+    if (!isAlly) continue;
+    const d = hp ? Math.hypot(q.x - hp.x, q.y - hp.y) : 0;
+    if (d < bestDist) {
+      bestDist = d;
+      best = q;
+    }
+  }
+  if (best) return best;
+  for (let i = 0; i < PORTS.length; i++) {
+    const q = PORTS[i];
+    if (!q || q.id === excludeId || isHideoutPort(q) || !isPortActive(q)) continue;
+    if (isFactionHostileToPlayer(getPortFaction(q), q)) continue;
+    const d = hp ? Math.hypot(q.x - hp.x, q.y - hp.y) : 0;
+    if (d < bestDist) {
+      bestDist = d;
+      best = q;
+    }
+  }
+  return best || getPlayerHomePort();
+}
+
+function formatSpouseMsgText(msg) {
+  const sp = state.spouse;
+  if (!msg || !sp) return "";
+  const spName = state.lang === "el" ? sp.name : sp.nameEn;
+  const spArtNom = sp.gender === "m" ? "Ο" : "Η";
+  if (msg.kind === "letter") {
+    const spAcc = state.lang === "el" ? getSpouseGreekCaseName(sp, "acc") : sp.nameEn;
+    const keepNu = /^[αάεέηήιίϊΐοόυύϋΰωώκπτξψ]|^(γκ|μπ|ντ|τζ|τσ)/i.test(spAcc);
+    const spArtAcc = sp.gender === "m" ? (keepNu ? "τον" : "το") : (keepNu ? "την" : "τη");
+    return t("SPOUSE_LETTER_BODY")
+      .replace("{spouseArtAcc}", spArtAcc)
+      .replace("{spouseAcc}", spAcc)
+      .replace("{spouseName}", spName);
+  }
+  const p = resolvePortById(msg.portId || sp.port);
+  const portName = p ? getPortDisplayName(p, false) : String(msg.portId || sp.port || "");
+  const art = getPortGreekArticle(p || portName);
+  if (msg.kind === "lost") {
+    const refP = resolvePortById(msg.refugePort || sp.refugePort);
+    const refName = refP ? getPortDisplayName(refP, false) : "—";
+    const refArt = getPortGreekArticle(refP || refName);
+    const enemyFac = msg.enemyFac || (p ? getPortFaction(p) : "ottoman");
+    const enemyGen = getFactionGenEl(enemyFac);
+    const enemyEn = typeof getFactionNameEn === "function" ? getFactionNameEn(enemyFac, true) : enemyFac;
+    return t("SPOUSE_HOMELOST_BODY")
+      .replace("{portArtNom}", art.nom)
+      .replace("{port}", portName)
+      .replace("{fallVerb}", art.plural ? "έπεσαν" : "έπεσε")
+      .replace("{enemyGen}", enemyGen)
+      .replace("{enemyEn}", enemyEn)
+      .replace("{spouseArtNom}", spArtNom)
+      .replace("{spouseName}", spName)
+      .replace("{refugeSe}", refArt.se)
+      .replace("{refuge}", refName);
+  }
+  if (msg.kind === "return") {
+    return t("SPOUSE_RETURN_BODY")
+      .replace("{portArtNom}", art.nom)
+      .replace("{port}", portName)
+      .replace("{adjSuffix}", art.adjSuffix)
+      .replace("{spouseArtNom}", spArtNom)
+      .replace("{spouseName}", spName);
+  }
+  return "";
+}
+
+function queueOrShowSpouseMsg(msgObj) {
+  if (!msgObj || !state.spouse) return;
+  state.spouse.lastLog = {
+    kind: msgObj.kind,
+    day: Math.max(1, Math.floor(Number(msgObj.day) || state.day || 1)),
+    portId: msgObj.portId || state.spouse.port,
+    refugePort: msgObj.refugePort || "",
+    enemyFac: msgObj.enemyFac || ""
+  };
+  const showScreens = new Set(["MAP", "PORT", "LOG", "TAVERN", "GOVERNOR", "MARKET", "SHIPYARD", "INSTRUMENTS"]);
+  if (showScreens.has(state.screen)) {
+    state.spouseMsgReturnScreen = state.screen;
+    state.spouseMsg = msgObj;
+    state.screen = "SPOUSE_MSG";
+    clearHeldKeys();
+    playBeep(msgObj.kind === "lost" ? 280 : 523, 0.08, msgObj.kind === "lost" ? 210 : 659);
+  } else {
+    if (!Array.isArray(state.pendingSpouseMsgs)) state.pendingSpouseMsgs = [];
+    state.pendingSpouseMsgs.push(msgObj);
+  }
+}
+
+function closeSpouseMsgModal() {
+  if (Array.isArray(state.pendingSpouseMsgs) && state.pendingSpouseMsgs.length > 0) {
+    state.spouseMsg = state.pendingSpouseMsgs.shift();
+    clearHeldKeys();
+    playBeep(523, 0.05);
+    return;
+  }
+  const ret = state.spouseMsgReturnScreen || "MAP";
+  state.spouseMsg = null;
+  state.screen = ret === "SPOUSE_MSG" ? "MAP" : ret;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function flushPendingSpouseMsg() {
+  if (!Array.isArray(state.pendingSpouseMsgs) || state.pendingSpouseMsgs.length === 0) return false;
+  if (state.screen !== "MAP" && state.screen !== "PORT") return false;
+  const next = state.pendingSpouseMsgs.shift();
+  if (!next) return false;
+  state.spouseMsgReturnScreen = state.screen;
+  state.spouseMsg = next;
+  state.screen = "SPOUSE_MSG";
+  clearHeldKeys();
+  return true;
+}
+
+function onSpousePortOwnerChanged(portId, newOwner, prevOwner, cause) {
+  if (!state.spouse || state.spouse.port !== portId) return;
+  const port = resolvePortById(portId);
+  if (!port) return;
+  const ownFac = getPlayerFactionId();
+  const isAllyOrOwn = newOwner === ownFac || (ownFac && typeof getWorldStatus === "function" && getWorldStatus(ownFac, newOwner) === "alliance");
+  const hostile = isFactionHostileToPlayer(newOwner, port) || (cause !== "treaty" && !isAllyOrOwn);
+  if (hostile && state.spouse.status !== "lost") {
+    const refuge = findSpouseRefugePort(port, prevOwner);
+    state.spouse.status = "lost";
+    state.spouse.homeLost = true;
+    state.spouse.refugePort = refuge ? refuge.id : "";
+    if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+    queueOrShowSpouseMsg({
+      kind: "lost",
+      portId: port.id,
+      enemyFac: newOwner,
+      refugePort: state.spouse.refugePort,
+      day: state.day
+    });
+    saveGame();
+  } else if (!isFactionHostileToPlayer(newOwner, port) && (isAllyOrOwn || cause === "player" || cause === "treaty" || (Number(state.relations && state.relations[newOwner]) || 0) >= 0) && state.spouse.status === "lost") {
+    state.spouse.status = "ok";
+    state.spouse.homeLost = false;
+    state.spouse.refugePort = "";
+    state.spouse.lastVisitDay = Math.max(1, Math.floor(Number(state.day) || 1));
+    if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+    queueOrShowSpouseMsg({
+      kind: "return",
+      portId: port.id,
+      day: state.day
+    });
+    saveGame();
+  }
+}
+
+function checkSpouseWorldWarStatus(fac) {
+  if (!state.spouse) return;
+  const port = resolvePortById(state.spouse.port);
+  if (!port) return;
+  const owner = getPortFaction(port);
+  if (fac && owner !== fac) return;
+  if (isFactionHostileToPlayer(owner, port) && state.spouse.status !== "lost") {
+    const refuge = findSpouseRefugePort(port, owner);
+    state.spouse.status = "lost";
+    state.spouse.homeLost = true;
+    state.spouse.refugePort = refuge ? refuge.id : "";
+    if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+    queueOrShowSpouseMsg({
+      kind: "lost",
+      portId: port.id,
+      enemyFac: owner,
+      refugePort: state.spouse.refugePort,
+      day: state.day
+    });
+    saveGame();
+  } else if (!isFactionHostileToPlayer(owner, port) && state.spouse.status === "lost") {
+    state.spouse.status = "ok";
+    state.spouse.homeLost = false;
+    state.spouse.refugePort = "";
+    state.spouse.lastVisitDay = Math.max(1, Math.floor(Number(state.day) || 1));
+    if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+    queueOrShowSpouseMsg({
+      kind: "return",
+      portId: port.id,
+      day: state.day
+    });
+    saveGame();
+  }
+}
+
+function checkSpouseDaily() {
+  if (!state.spouse) return;
+  if (state.spouse.status === "ok") {
+    const visitLimit = Math.max(1, Math.floor(Number(CONFIG.SPOUSE_VISIT_DAYS) || 365));
+    const lastV = Math.max(1, Math.floor(Number(state.spouse.lastVisitDay) || state.spouse.day || 1));
+    if ((state.day - lastV) >= visitLimit) {
+      state.spouse.status = "waiting";
+      if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+      queueOrShowSpouseMsg({
+        kind: "letter",
+        portId: state.spouse.port,
+        day: state.day
+      });
+      saveGame();
+    }
+  }
+}
+
+function onEnterSpousePort(port) {
+  if (!state.spouse || !port || port.id !== state.spouse.port) return false;
+  if (isHostilePort(port) || (typeof isPortUnderWhiteFlag === "function" && isPortUnderWhiteFlag(port))) return false;
+  state.spouse.lastVisitDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  if (state.spouse.status === "waiting") {
+    state.spouse.status = "ok";
+    if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+    const sp = state.spouse;
+    const spArt = sp.gender === "m" ? "Ο" : "Η";
+    const spName = state.lang === "el" ? sp.name : sp.nameEn;
+    const welcomeTxt = t("SPOUSE_WELCOME_LINE")
+      .replace("{spouseArtNom}", spArt)
+      .replace("{spouseName}", spName);
+    sp.lastLog = { kind: "welcome", day: state.day, portId: port.id, refugePort: "", enemyFac: "" };
+    setPortNotice("SPOUSE_WELCOME", welcomeTxt);
+    return true;
+  }
+  return false;
+}
+
 function getGovernorActions(port) {
   const p = resolvePortById(port || state.currentPort || state.nearPort);
   const actions = [];
@@ -34768,6 +35054,9 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.promotionBtnIndex = 0;
   state.spouse = null;
   state.wedding = null;
+  state.spouseMsg = null;
+  state.spouseMsgReturnScreen = "MAP";
+  state.pendingSpouseMsgs = [];
   state.shipOffer = null;
   state.landGrants.length = 0;
   state.nextLandIncomeDay = CONFIG.LAND_INCOME_FIRST_DAY;
@@ -36969,6 +37258,10 @@ window.addEventListener("keydown", (e) => {
       closeWeddingScreen();
       return;
     }
+    if (state.screen === "SPOUSE_MSG") {
+      closeSpouseMsgModal();
+      return;
+    }
     if (state.screen === "NEWS") {
       closeNewsPanel();
       return;
@@ -37201,6 +37494,11 @@ window.addEventListener("keydown", (e) => {
 
   if (state.screen === "WEDDING") {
     if (isEnter || code === "Space") closeWeddingScreen();
+    return;
+  }
+
+  if (state.screen === "SPOUSE_MSG") {
+    if (isEnter || code === "Space") closeSpouseMsgModal();
     return;
   }
 
@@ -38826,6 +39124,7 @@ function settleDailyUpkeep() {
   if (typeof pruneLastSeenDaily === "function") pruneLastSeenDaily();
   if (typeof syncNavyPatrols === "function") syncNavyPatrols(false);
   if (typeof updateMissionsDaily === "function") updateMissionsDaily();
+  if (typeof checkSpouseDaily === "function") checkSpouseDaily();
   checkLetterRevocations();
   if (state.day - (Number(state.lastLetterCheckDay) || 1) >= (Number(CONFIG.LETTER_DISCOVER_INTERVAL_DAYS) || 30)) {
     state.lastLetterCheckDay = state.day;
@@ -57197,6 +57496,7 @@ function getTollBtnRects(tm) {
 
 const PROMOTION_BTN_RECT = { x: 120, y: 138, w: 80, h: 14 };
 const WEDDING_BTN_RECT = { x: 112, y: 150, w: 96, h: 16 };
+const SPOUSE_MSG_BTN_RECT = { x: 118, y: 142, w: 84, h: 16 };
 
 // Small mouse-only Save & Difficulty buttons in the port screen header
 const PORT_DIFF_RECT = { x: 178, y: 15.5, w: 62, h: 13 };
@@ -57788,6 +58088,14 @@ canvas.addEventListener("click", (e) => {
     const b = WEDDING_BTN_RECT;
     if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
       closeWeddingScreen();
+    }
+    return;
+  }
+
+  if (state.screen === "SPOUSE_MSG") {
+    const b = SPOUSE_MSG_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      closeSpouseMsgModal();
     }
     return;
   }
@@ -64030,11 +64338,13 @@ function drawLogScreen() {
       let stLine = t("LOG_SPOUSE_STATUS_OK");
       let stCol = PALETTE[84];
       if (sp.status === "waiting") {
-        stLine = t("LOG_SPOUSE_STATUS_WAITING");
+        const dSuffix = (sp.lastLog && sp.lastLog.kind === "letter") ? ` (${sp.lastLog.day})` : "";
+        stLine = t("LOG_SPOUSE_STATUS_WAITING") + dSuffix;
         stCol = PALETTE[147] || CPC.SEPIA;
       } else if (sp.status === "lost") {
         const refName = getPortDisplayNameById(sp.refugePort, false) || "—";
-        stLine = t("LOG_SPOUSE_STATUS_LOST").replace("{refuge}", refName);
+        const dSuffix = (sp.lastLog && sp.lastLog.kind === "lost") ? ` (${sp.lastLog.day})` : "";
+        stLine = t("LOG_SPOUSE_STATUS_LOST").replace("{refuge}", refName) + dSuffix;
         stCol = CPC.FADED_RED;
       }
       drawText(ctx, fitTextEllipsis(ctx, t("LOG_SPOUSE_HDR"), tw, fSmall - 0.5, true), tx, boxY + 2.2, CPC.FADED_RED, null, fSmall - 0.5, true);
@@ -64824,6 +65134,61 @@ function drawWeddingScreen() {
   const hintStr = t("PROMOTION_HINT");
   const hintW = measureTextWidth(ctx, hintStr, 4.7);
   drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, py + ph - 10.5, CPC.INK_BROWN, null, 4.7);
+}
+
+// Old-book spouse letter / home-lost / return popup modal (Step 9C-2).
+function drawSpouseMsgModal() {
+  const msg = state.spouseMsg;
+  const sp = state.spouse;
+  if (!msg || !sp) return;
+  const s = gfxScale();
+  const px = 36, py = 26, pw = 248, ph = 144;
+  drawRoundedPanel(px - 3, py - 3, pw + 6, 5.5, 2.2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.9, false);
+  drawRoundedPanel(px - 3, py + ph - 2.5, pw + 6, 5.5, 2.2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.9, false);
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, msg.kind === "lost" ? CPC.FADED_RED : CPC.MUTED_GOLD, 1, true);
+
+  const p = resolvePortById(msg.portId || sp.port);
+  const flagFac = msg.kind === "lost" ? (msg.enemyFac || getPortFaction(p)) : (p ? getPortFaction(p) : getPlayerFactionId());
+  const fW = 48 / VIEW_SCALE;
+  const fH = 32 / VIEW_SCALE;
+  drawGoldFlagFrame(px + 9, py + 7.0, fW, fH);
+  drawPeriodFlag(px + 9, py + 7.0, { factionId: flagFac, w: 48, h: 32, border: false });
+
+  const titleKey = msg.kind === "lost" ? "SPOUSE_HOMELOST_TITLE" : (msg.kind === "return" ? "SPOUSE_RETURN_TITLE" : "SPOUSE_LETTER_TITLE");
+  const titleStr = fitTextEllipsis(ctx, t(titleKey), pw - fW - 28, 8.2, true);
+  const titleW = measureTextWidth(ctx, titleStr, 8.2, true);
+  drawText(ctx, titleStr, px + 18 + (pw - 24 - titleW) * 0.5, py + 7.8, CPC.FADED_RED, null, 8.2, true);
+  drawHeadingRule(px + 10, py + 19.2, pw - 20, CPC.SEPIA);
+
+  const spSpr = drawPortrait({ role: "spouse", gender: sp.gender, culture: sp.culture, age: 22, seed: sp.seed, scale: s });
+  if (spSpr) {
+    const ox = Math.round((VIEW_OFFSET_X + (px + 10) * VIEW_SCALE) * s);
+    const oy = Math.round((py + 24.5) * VIEW_SCALE * s);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spSpr, ox, oy);
+    ctx.restore();
+  }
+
+  const colX = px + 60;
+  const colW = pw - 70;
+  const spName = state.lang === "el" ? sp.name : sp.nameEn;
+  const portName = p ? getPortDisplayName(p, false) : String(sp.port || "");
+  drawText(ctx, fitTextEllipsis(ctx, `${spName}  ·  ${portName}`, colW, 5.3, true), colX, py + 25.0, CPC.FADED_RED, null, 5.3, true);
+
+  drawRoundedPanel(colX, py + 34.5, colW, 58, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+  const body = formatSpouseMsgText(msg);
+  drawWrappedText(ctx, body, colX + 5, py + 39.0, colW - 10, 6.8, CPC.INK_BROWN, null, 5.2, true);
+
+  const dayStr = t("SPOUSE_MSG_DAY").replace("{day}", String(msg.day || state.day));
+  drawText(ctx, dayStr, colX + 2, py + 96.5, CPC.SEPIA, null, 4.7);
+
+  drawUiButton(SPOUSE_MSG_BTN_RECT.x, SPOUSE_MSG_BTN_RECT.y, SPOUSE_MSG_BTN_RECT.w,
+    SPOUSE_MSG_BTN_RECT.h, t("SIGHT_BTN_CONT"), true, 5.8);
+  const hintStr = t("PROMOTION_HINT");
+  const hintW = measureTextWidth(ctx, hintStr, 4.6);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, py + ph - 10.2, CPC.INK_BROWN, null, 4.6);
 }
 
 // Old-book parchment broadsheet shown on entering port when unseen political news arrives (Step 7A).
@@ -84167,7 +84532,7 @@ function isModalScreen() {
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
     state.screen === "CAPTURED_CMD" || state.screen === "CONDEMNED" ||
-    state.screen === "LOG" || state.screen === "PROMOTION" || state.screen === "WEDDING" ||
+    state.screen === "LOG" || state.screen === "PROMOTION" || state.screen === "WEDDING" || state.screen === "SPOUSE_MSG" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
     state.screen === "PORT_REFUSAL" || state.screen === "JAIL" ||
     state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING" ||
@@ -84834,6 +85199,8 @@ function drawModalContent() {
     drawPromotionScreen();
   } else if (state.screen === "WEDDING") {
     drawWeddingScreen();
+  } else if (state.screen === "SPOUSE_MSG") {
+    drawSpouseMsgModal();
   } else if (state.screen === "NEWS") {
     drawNewsPanelModal();
   } else if (state.screen === "TOLL") {
@@ -85192,6 +85559,9 @@ function loop(now) {
     if (!window.__sneakBakeMaxFrame) window.__sneakBakeMaxFrame = {};
     const tKey = state.sneakLanding.tier || "town";
     window.__sneakBakeMaxFrame[tKey] = Math.max(window.__sneakBakeMaxFrame[tKey] || 0, fMs);
+  }
+  if ((state.screen === "MAP" || state.screen === "PORT") && typeof flushPendingSpouseMsg === "function") {
+    flushPendingSpouseMsg();
   }
   requestAnimationFrame(loop);
 }

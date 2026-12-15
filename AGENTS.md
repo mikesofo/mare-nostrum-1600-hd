@@ -64,3 +64,8 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 ## Relics & Debug Keys (Step 9B-1)
 - Permanent relics live in `state.relics = [{id, source, day}]`; sellable dig trinkets live in `state.treasureRelics = [{siteId, value, day}]` (old saves migrate automatically).
 - `#debug` relic keys: `Shift+[` (`BracketLeft`) grants all relics (`grantAllRelicsDebug()`); `Shift+]` (`BracketRight`) clears all relics (`clearAllRelics()`).
+
+## Spouse & Score Flag (Step 9C)
+- Marriage state lives in `state.spouse = { name, nameEn, port, gender, culture, seed, day, status, homeLost, lastVisitDay, sponsorType, refugePort, lastLog }` (`status`: `"ok" | "waiting" | "lost"`).
+- `state.spouse.homeLost` is `true` while the spouse's home port is held by a hostile faction (`status === "lost"`), and resets to `false` if the port becomes friendly again (`status === "ok"`).
+- End-of-career scoring (Step 9D) awards `CONFIG.SPOUSE_SCORE_BONUS` only when `state.spouse && !state.spouse.homeLost`.

@@ -472,13 +472,22 @@ const CONFIG = {
   FORCED_END_SCORE_MULT: 0.85,
   RUIN_END_SCORE_MULT: 0.6,
   DEATH_END_SCORE_MULT: 0.6,
-  RETIRE_HOME_MIN: 20,
-  RETIRE_OTHER_MIN: 50,
-  RETIRE_EXILE_MAX_TIER: 4,
-  TITLE_FOREIGN_CAP: {
-    venice: 8, genoa: 8, hansa: 8, malta: 6, poland: 9,
-    spain: 9, france: 9, england: 9, dutch: 9, denmark: 9,
-    sweden: 9, tuscany: 9, uskoks: 9, maniots: 9, ottoman: 10, barbary: 10
+  SETTLE: {
+    EXILE_BELOW: 20,
+    EXILE_CAP: 4,
+    HOME_MIN: 30,
+    FOREIGN_MIN: 50,
+    FALLBACK_CAP: 6,
+    HOME_CAPS: [
+      { minRel: 50, cap: 10 },
+      { minRel: 30, cap: 8 }
+    ],
+    FOREIGN_CAPS: [
+      { minRel: 90, cap: 10 },
+      { minRel: 80, cap: 9 },
+      { minRel: 65, cap: 8 },
+      { minRel: 50, cap: 7 }
+    ]
   },
   TITLE_THRESHOLDS: [0, 300, 800, 1500, 2600, 4200, 6500, 9500, 13500, 19000],
   TITLE_LADDER: {
@@ -20936,17 +20945,38 @@ function getCareerEndMultiplier(reason) {
   return 1.0;
 }
 
-function getForeignerTitleCap(nationId) {
-  const caps = CONFIG.TITLE_FOREIGN_CAP || {};
-  const v = Number(caps[nationId]);
-  return Number.isFinite(v) && v >= 1 ? Math.round(v) : 8;
+function getSettleCap(isHome, rel) {
+  const cfg = CONFIG.SETTLE || {};
+  const r = Math.round(Number(rel) || 0);
+  const exileBelow = Number.isFinite(Number(cfg.EXILE_BELOW)) ? Number(cfg.EXILE_BELOW) : 20;
+  const exileCap = Number(cfg.EXILE_CAP) || 4;
+  if (r < exileBelow) return exileCap;
+  const fallbackCap = Number(cfg.FALLBACK_CAP) || 6;
+  if (isHome) {
+    const homeMin = Number.isFinite(Number(cfg.HOME_MIN)) ? Number(cfg.HOME_MIN) : 30;
+    if (r < homeMin) return fallbackCap;
+    const tiers = Array.isArray(cfg.HOME_CAPS) ? cfg.HOME_CAPS : [];
+    for (let i = 0; i < tiers.length; i++) {
+      if (r >= tiers[i].minRel) return tiers[i].cap;
+    }
+    return fallbackCap;
+  }
+  const foreignMin = Number.isFinite(Number(cfg.FOREIGN_MIN)) ? Number(cfg.FOREIGN_MIN) : 50;
+  if (r < foreignMin) return fallbackCap;
+  const tiers = Array.isArray(cfg.FOREIGN_CAPS) ? cfg.FOREIGN_CAPS : [];
+  for (let i = 0; i < tiers.length; i++) {
+    if (r >= tiers[i].minRel) return tiers[i].cap;
+  }
+  return fallbackCap;
 }
 
 function getSettleOptions() {
+  const cfg = CONFIG.SETTLE || {};
   const homeId = getNation(state.nation) ? state.nation : "venice";
-  const homeMin = Number(CONFIG.RETIRE_HOME_MIN) || 20;
-  const otherMin = Number(CONFIG.RETIRE_OTHER_MIN) || 50;
-  const exileCap = Number(CONFIG.RETIRE_EXILE_MAX_TIER) || 4;
+  const exileBelow = Number.isFinite(Number(cfg.EXILE_BELOW)) ? Number(cfg.EXILE_BELOW) : 20;
+  const homeMin = Number.isFinite(Number(cfg.HOME_MIN)) ? Number(cfg.HOME_MIN) : 30;
+  const foreignMin = Number.isFinite(Number(cfg.FOREIGN_MIN)) ? Number(cfg.FOREIGN_MIN) : 50;
+  const exileCap = Number(cfg.EXILE_CAP) || 4;
   const order = Array.isArray(CONFIG.NATION_ORDER) ? CONFIG.NATION_ORDER : Object.keys(CONFIG.NATIONS || {});
   const all = [];
   for (let i = 0; i < order.length; i++) {
@@ -20971,14 +21001,16 @@ function getSettleOptions() {
       facId: entry.facId,
       rel: entry.rel,
       isHome: entry.isHome,
-      cap: entry.isHome ? 10 : getForeignerTitleCap(entry.nationId)
+      cap: getSettleCap(entry.isHome, entry.rel)
     });
   };
-  const homeEntry = all.find((x) => x.isHome);
-  if (homeEntry && homeEntry.rel >= homeMin) pushOpt(homeEntry);
-  if (!best.isHome && best.rel >= homeMin) pushOpt(best);
-  const extras = all.filter((x) => x.rel >= otherMin && !seen.has(x.nationId)).sort((a, b) => b.rel - a.rel || a.orderIdx - b.orderIdx);
-  for (let i = 0; i < extras.length; i++) pushOpt(extras[i]);
+  if (best.rel >= exileBelow) {
+    const homeEntry = all.find((x) => x.isHome);
+    if (homeEntry && homeEntry.rel >= homeMin) pushOpt(homeEntry);
+    const foreigns = all.filter((x) => !x.isHome && x.rel >= foreignMin).sort((a, b) => b.rel - a.rel || a.orderIdx - b.orderIdx);
+    for (let i = 0; i < foreigns.length; i++) pushOpt(foreigns[i]);
+    if (options.length === 0) pushOpt(best);
+  }
 
   return {
     exile: options.length === 0,
@@ -21092,7 +21124,8 @@ function finalizeCareerSettlement(chosenOpt) {
   const isExile = Boolean(settle.exile || !chosenOpt);
   const settleNationId = isExile ? null : chosenOpt.nationId;
   const ladderNationId = isExile ? (settle.bestNationId || state.nation || "venice") : chosenOpt.nationId;
-  const maxTier = isExile ? (settle.exileCap || 4) : (chosenOpt.isHome ? 10 : getForeignerTitleCap(chosenOpt.nationId));
+  const cfgSettle = CONFIG.SETTLE || {};
+  const maxTier = isExile ? (Number(settle.exileCap) || Number(cfgSettle.EXILE_CAP) || 4) : getSettleCap(Boolean(chosenOpt.isHome), chosenOpt.rel);
   const rawScore = computeCareerScore();
   const mult = Number(ce.mult) || 1.0;
   const finalScore = Math.round(rawScore * mult);
@@ -76144,15 +76177,18 @@ function drawCareerSettleScreen() {
   drawHeadingRule(rx, 31.5, rw, CPC.SEPIA);
 
   if (cs.exile || opts.length === 0) {
+    const cfgSettle = CONFIG.SETTLE || {};
+    const exileMin = Number.isFinite(Number(cfgSettle.EXILE_BELOW)) ? Number(cfgSettle.EXILE_BELOW) : 20;
+    const exileCap = Number(cs.exileCap) || Number(cfgSettle.EXILE_CAP) || 4;
     drawText(ctx, t("SETTLE_EXILE_TITLE"), rx, 36.0, CPC.FADED_RED, null, 7.2, true);
     drawRoundedPanel(rx, 48, rw, 54, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
-    const body = t("SETTLE_EXILE_BODY").replace("{min}", String(CONFIG.RETIRE_HOME_MIN || 20));
+    const body = t("SETTLE_EXILE_BODY").replace("{min}", String(exileMin));
     drawWrappedText(ctx, body, rx + 7, 54, rw - 14, 7.0, CPC.INK_BROWN, null, 5.4);
 
     drawRoundedPanel(rx, 108, rw, 40, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
     const bestNatName = getNationName(cs.bestNationId || state.nation);
     const capTxt = t("SETTLE_EXILE_CAP")
-      .replace("{cap}", String(cs.exileCap || 4))
+      .replace("{cap}", String(exileCap))
       .replace("{nation}", bestNatName);
     drawWrappedText(ctx, capTxt, rx + 7, 114, rw - 14, 6.6, CPC.FADED_RED, null, 5.1, true);
     const relStr = t("SETTLE_REL_FMT").replace("{rel}", (cs.bestRel >= 0 ? "+" : "") + String(cs.bestRel || 0));
@@ -76183,7 +76219,8 @@ function drawCareerSettleScreen() {
     const relW = measureTextWidth(ctx, relTxt, 4.7, true);
     const natStr = fitTextEllipsis(ctx, getNationName(opt.nationId), r.w - (nameX - r.x) - relW - 10, 5.1, true);
     drawText(ctx, natStr, nameX, r.y + 3.2, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 5.1, true);
-    drawText(ctx, relTxt, r.x + r.w - relW - 5, r.y + 3.4, opt.rel >= 50 ? PALETTE[84] : CPC.INK_BROWN, null, 4.7, true);
+    const foreignMin = (CONFIG.SETTLE && Number.isFinite(Number(CONFIG.SETTLE.FOREIGN_MIN))) ? Number(CONFIG.SETTLE.FOREIGN_MIN) : 50;
+    drawText(ctx, relTxt, r.x + r.w - relW - 5, r.y + 3.4, opt.rel >= foreignMin ? PALETTE[84] : CPC.INK_BROWN, null, 4.7, true);
 
     const capKey = opt.isHome ? "SETTLE_HOME_CAP" : "SETTLE_FOREIGN_CAP";
     const capStr = t(capKey).replace("{cap}", String(opt.cap));

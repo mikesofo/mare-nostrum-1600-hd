@@ -489,7 +489,11 @@ const CONFIG = {
       { minRel: 50, cap: 7 }
     ]
   },
-  TITLE_THRESHOLDS: [0, 300, 750, 1150, 1800, 2400, 3400, 4600, 6200, 8200],
+  TITLE_THRESHOLDS: [0, 300, 750, 1150, 1800, 2400, 3400, 5000, 6800, 9200],
+  TITLE_GATES: {
+    9:  { minRank: 3 },
+    10: { minRank: 4, minFullEstates: 1 }
+  },
   SCORE: {
     DIFF_MULT: { EASY: 0.5, NORMAL: 1.0, HARD: 1.5, HARDEST: 2.0 },
     LAND_SIZE_POINTS: [0, 140, 210, 300],
@@ -21372,7 +21376,7 @@ function computeCareerScore(st = state, settleOpt = null) {
 }
 
 function getTitleTierForScore(score, maxTier = 10) {
-  const thresholds = Array.isArray(CONFIG.TITLE_THRESHOLDS) ? CONFIG.TITLE_THRESHOLDS : [0, 300, 800, 1500, 2600, 4200, 6500, 9500, 13500, 19000];
+  const thresholds = Array.isArray(CONFIG.TITLE_THRESHOLDS) ? CONFIG.TITLE_THRESHOLDS : [0, 300, 750, 1150, 1800, 2400, 3400, 5000, 6800, 9200];
   const s = Math.max(0, Number(score) || 0);
   let rawTier = 1;
   for (let i = 0; i < thresholds.length && i < 10; i++) {
@@ -21380,6 +21384,158 @@ function getTitleTierForScore(score, maxTier = 10) {
   }
   const cap = Math.max(1, Math.min(10, Math.floor(Number(maxTier) || 10)));
   return { rawTier, tier: Math.min(cap, rawTier), cap };
+}
+
+function getGatedTitleTier(st, settleOpt, scoreObj, maxTier = 10) {
+  const rawScoreTier = getTitleTierForScore(scoreObj ? scoreObj.base : 0, 10).rawTier;
+  const gates = CONFIG.TITLE_GATES || {};
+  const isExile = !settleOpt || Boolean(settleOpt.exile) || !settleOpt.nationId;
+  const settleNatId = isExile ? null : settleOpt.nationId;
+  const ladderRank = settleNatId ? getCareerLadderRankForState(st, settleNatId) : 0;
+  const fullEstates = scoreObj ? (Number(scoreObj.fullEstatesCount) || 0) : 0;
+  let gatedTier = rawScoreTier;
+  while (gatedTier > 1) {
+    const g = gates[gatedTier];
+    if (!g) break;
+    let ok = true;
+    if (g.minRank != null && ladderRank < Number(g.minRank)) ok = false;
+    if (g.minFullEstates != null && fullEstates < Number(g.minFullEstates)) ok = false;
+    if (ok) break;
+    gatedTier--;
+  }
+  const cap = Math.max(1, Math.min(10, Math.floor(Number(maxTier) || 10)));
+  return {
+    scoreTier: rawScoreTier,
+    gatedTier,
+    tier: Math.min(cap, gatedTier),
+    cap,
+    ladderRank,
+    fullEstates
+  };
+}
+
+function simulateCareers() {
+  if (typeof window === "undefined" || !window.location || window.location.hash !== "#debug") return null;
+  const baseTemplate = (id, label, target, over) => {
+    const st = {
+      nation: over.nation || "venice",
+      homePortId: over.homePortId || "candia",
+      difficulty: over.difficulty || "NORMAL",
+      difficultyDays: over.difficultyDays || null,
+      day: over.day || 365 * 3 + 1,
+      gold: over.gold != null ? over.gold : 300,
+      debt: 0,
+      fame: over.fame || 0,
+      rank: over.rank || 0,
+      ranks: over.ranks || null,
+      captain: { age: over.age || 28, health: over.health != null ? over.health : 95, gender: over.gender || "m" },
+      fleet: over.fleet || [{ type: "fusta", hull: 45, maxHull: 45 }],
+      landGrants: over.landGrants || [],
+      land: over.land || [],
+      deeds: Object.assign({ corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0, missionsDone: 0, townsCaptured: 0, townsSacked: 0 }, over.deeds || {}),
+      famousDefeated: over.famousDefeated || {},
+      trophies: [],
+      story: over.story || { stage: "M1" },
+      relics: over.relics || [],
+      spouse: over.spouse || null,
+      relations: Object.assign({ venice: 50 }, over.relations || {}),
+      careerEnd: { reason: over.reason || "retire" }
+    };
+    const settleNat = over.settleNationId !== undefined ? over.settleNationId : st.nation;
+    const isExile = Boolean(over.exile || !settleNat);
+    const settleRel = isExile ? 0 : (Number(st.relations[getPlayerFactionId(settleNat)]) || 0);
+    const isHome = !isExile && settleNat === st.nation;
+    const maxTier = isExile ? ((CONFIG.SETTLE && CONFIG.SETTLE.EXILE_CAP) || 4) : getSettleCap(isHome, settleRel);
+    const settleOpt = isExile ? { exile: true, nationId: null } : { exile: false, nationId: settleNat, isHome, rel: settleRel, cap: maxTier };
+    const scoreObj = computeCareerScore(st, settleOpt);
+    const tierRes = getGatedTitleTier(st, settleOpt, scoreObj, maxTier);
+    const titleEl = getCareerTitleText(settleNat || st.nation, tierRes.tier, st.captain.gender, "el");
+    const titleEn = getCareerTitleText(settleNat || st.nation, tierRes.tier, st.captain.gender, "en");
+    return {
+      id, label, target, difficulty: st.difficulty,
+      parts: scoreObj.parts, base: scoreObj.base, endMult: scoreObj.endMult, diffMult: scoreObj.diffMult, final: scoreObj.final,
+      rawTier: tierRes.scoreTier, gatedTier: tierRes.gatedTier, cap: maxTier, finalTier: tierRes.tier,
+      ladderRank: tierRes.ladderRank, fullEstates: tierRes.fullEstates,
+      titleEl, titleEn
+    };
+  };
+
+  const runs = [
+    baseTemplate("A", "idle 3y, no estates, 1 small ship", "1-2", {
+      day: 365 * 3 + 1, gold: 300, age: 28, health: 95,
+      fleet: [{ type: "fusta", hull: 45, maxHull: 45 }]
+    }),
+    baseTemplate("B", "small trader 8y, 1 estate", "4", {
+      day: 365 * 8 + 1, gold: 4000, age: 33, health: 90, rank: 1, fame: 30,
+      fleet: [{ type: "fluyt", hull: 120, maxHull: 120 }],
+      landGrants: [{ portId: "candia", income: 90, day: 1200 }],
+      deeds: { missionsDone: 3 }
+    }),
+    baseTemplate("C", "solid privateer 12y, 2 estates, mid rank", "6", {
+      day: 365 * 12 + 1, gold: 12000, age: 37, health: 88, rank: 2, fame: 180,
+      fleet: [{ type: "brigantine", hull: 100, maxHull: 100 }, { type: "galiot", hull: 80, maxHull: 80 }],
+      landGrants: [{ portId: "candia", income: 90, day: 1200 }, { portId: "corfu", income: 90, day: 2500 }],
+      deeds: { corsairsDefeated: 8, captivesFreed: 12, enemyShipsTaken: 10, missionsDone: 6 },
+      relics: [{ id: "pir_1", pirateType: "sword", day: 2000 }]
+    }),
+    baseTemplate("D", "strong 18y, 3 estates, high rank, story, married", "8", {
+      day: 365 * 18 + 1, gold: 30000, age: 43, health: 85, rank: 3, fame: 360,
+      fleet: [{ type: "nave", hull: 160, maxHull: 160 }, { type: "brigantine", hull: 100, maxHull: 100 }, { type: "pinnace", hull: 90, maxHull: 90 }],
+      landGrants: [{ portId: "venezia", income: 90, day: 1200 }, { portId: "candia", income: 90, day: 2400 }, { portId: "zante", income: 90, day: 3600 }],
+      deeds: { corsairsDefeated: 14, captivesFreed: 24, enemyShipsTaken: 20, missionsDone: 12, townsCaptured: 1 },
+      famousDefeated: { f1: true },
+      story: { stage: "COMPLETE" },
+      relics: [{ id: "venice", day: 3000 }, { id: "pir_1", pirateType: "sword", day: 4000 }],
+      spouse: { name: "Elena", port: "candia", homeLost: false, status: "ok" }
+    }),
+    baseTemplate("E", "great 25y, 5 estates, rank top-1, fame high, story relics", "9", {
+      day: 365 * 25 + 1, gold: 70000, age: 50, health: 80, rank: 3, fame: 650,
+      fleet: [{ type: "galleon_small", hull: 180, maxHull: 180 }, { type: "nave", hull: 160, maxHull: 160 }, { type: "galley", hull: 140, maxHull: 140 }, { type: "brigantine", hull: 100, maxHull: 100 }],
+      landGrants: [{ portId: "venezia", income: 90, day: 1200 }, { portId: "candia", income: 90, day: 2400 }, { portId: "canea", income: 90, day: 3600 }, { portId: "corfu", income: 90, day: 4800 }, { portId: "zante", income: 90, day: 6000 }],
+      deeds: { corsairsDefeated: 24, captivesFreed: 40, enemyShipsTaken: 35, missionsDone: 20, townsCaptured: 2, townsSacked: 1 },
+      famousDefeated: { f1: true, f2: true, f3: true },
+      story: { stage: "COMPLETE" },
+      relics: [{ id: "venice", day: 3000 }, { id: "pir_1", pirateType: "sword", day: 4000 }, { id: "pir_2", pirateType: "pistols", day: 5000 }],
+      spouse: { name: "Elena", port: "candia", homeLost: false, status: "ok" }
+    }),
+    baseTemplate("F", "legend 30y, 6+ estates, top rank, top fame, story, spouse, relics", "10", {
+      day: 365 * 30 + 1, gold: 160000, age: 55, health: 80, rank: 4, fame: 1000,
+      fleet: [{ type: "galleon_small", hull: 180, maxHull: 180 }, { type: "nave", hull: 160, maxHull: 160 }, { type: "galley", hull: 140, maxHull: 140 }, { type: "hulk", hull: 170, maxHull: 170 }],
+      landGrants: [{ portId: "venezia", income: 90, day: 1000 }, { portId: "candia", income: 90, day: 2000 }, { portId: "canea", income: 90, day: 3000 }, { portId: "corfu", income: 90, day: 4000 }, { portId: "zante", income: 90, day: 5000 }, { portId: "retimo", income: 90, day: 6000 }],
+      land: [{ id: "est_extra", portId: "venezia", income: 50, day: 7000 }],
+      deeds: { corsairsDefeated: 40, captivesFreed: 65, enemyShipsTaken: 55, missionsDone: 30, townsCaptured: 4, townsSacked: 2 },
+      famousDefeated: { f1: true, f2: true, f3: true, f4: true, f5: true },
+      story: { stage: "COMPLETE" },
+      relics: [{ id: "venice", day: 3000 }, { id: "pir_1", pirateType: "sword", day: 4000 }, { id: "pir_2", pirateType: "pistols", day: 5000 }, { id: "pir_3", pirateType: "ring", day: 6000 }, { id: "pir_4", pirateType: "flag", day: 7000 }, { id: "pir_5", pirateType: "chart", day: 8000 }],
+      spouse: { name: "Elena", port: "candia", homeLost: false, status: "ok" }
+    }),
+    baseTemplate("D_EASY", "D on EASY", "8", {
+      difficulty: "EASY",
+      day: 365 * 18 + 1, gold: 30000, age: 43, health: 85, rank: 3, fame: 360,
+      fleet: [{ type: "nave", hull: 160, maxHull: 160 }, { type: "brigantine", hull: 100, maxHull: 100 }, { type: "pinnace", hull: 90, maxHull: 90 }],
+      landGrants: [{ portId: "venezia", income: 90, day: 1200 }, { portId: "candia", income: 90, day: 2400 }, { portId: "zante", income: 90, day: 3600 }],
+      deeds: { corsairsDefeated: 14, captivesFreed: 24, enemyShipsTaken: 20, missionsDone: 12, townsCaptured: 1 },
+      famousDefeated: { f1: true },
+      story: { stage: "COMPLETE" },
+      relics: [{ id: "venice", day: 3000 }, { id: "pir_1", pirateType: "sword", day: 4000 }],
+      spouse: { name: "Elena", port: "candia", homeLost: false, status: "ok" }
+    }),
+    baseTemplate("D_HARDEST", "D on HARDEST", "8", {
+      difficulty: "HARDEST",
+      day: 365 * 18 + 1, gold: 30000, age: 43, health: 85, rank: 3, fame: 360,
+      fleet: [{ type: "nave", hull: 160, maxHull: 160 }, { type: "brigantine", hull: 100, maxHull: 100 }, { type: "pinnace", hull: 90, maxHull: 90 }],
+      landGrants: [{ portId: "venezia", income: 90, day: 1200 }, { portId: "candia", income: 90, day: 2400 }, { portId: "zante", income: 90, day: 3600 }],
+      deeds: { corsairsDefeated: 14, captivesFreed: 24, enemyShipsTaken: 20, missionsDone: 12, townsCaptured: 1 },
+      famousDefeated: { f1: true },
+      story: { stage: "COMPLETE" },
+      relics: [{ id: "venice", day: 3000 }, { id: "pir_1", pirateType: "sword", day: 4000 }],
+      spouse: { name: "Elena", port: "candia", homeLost: false, status: "ok" }
+    })
+  ];
+  return { thresholds: CONFIG.TITLE_THRESHOLDS.slice(), gates: CONFIG.TITLE_GATES, runs };
+}
+if (typeof window !== "undefined" && window.location && window.location.hash === "#debug") {
+  window.simulateCareers = simulateCareers;
 }
 
 function getCareerTitleText(nationId, tier, gender = getCaptainGender(), lang = state.lang) {
@@ -21452,7 +21608,7 @@ function finalizeCareerSettlement(chosenOpt) {
   const endMult = scoreObj.endMult;
   const diffMult = scoreObj.diffMult;
   const finalScore = scoreObj.final;
-  const tierInfo = getTitleTierForScore(baseScore, maxTier);
+  const tierInfo = getGatedTitleTier(state, optForScore, scoreObj, maxTier);
   const daysAtSea = Math.max(1, Math.floor(Number(state.day) || 1));
   const yearsAtSea = Math.max(0, Math.floor((daysAtSea - 1) / (Number(CONFIG.DAYS_PER_YEAR) || 365)));
 
@@ -21470,7 +21626,8 @@ function finalizeCareerSettlement(chosenOpt) {
     ladderNationId,
     maxTier,
     tier: tierInfo.tier,
-    rawTier: tierInfo.rawTier,
+    rawTier: tierInfo.gatedTier,
+    scoreTier: tierInfo.scoreTier,
     isForeigner: !isExile && settleNationId !== state.nation,
     settleRel: isExile ? (settle.bestRel || 0) : chosenOpt.rel,
     day: daysAtSea,

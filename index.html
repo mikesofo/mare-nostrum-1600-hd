@@ -3390,7 +3390,12 @@ const STRINGS = {
     CAREER_EPITAPH_OPEN: "«",
     CAREER_EPITAPH_CLOSE: "»",
     CAREER_EPITAPHS: {
-      retire: "Άφησε τη θάλασσα με όσα πρόλαβε να μαζέψει, και λίγη αρμύρα στα χέρια {g:του|της}.",
+      tier1_2: "Η θάλασσα {g:του|της} πήρε τα πάντα, εκτός από τις ιστορίες.",
+      tier3_4: "{g:Πέθανε ήσυχα|Πέθανε ήσυχα}, με τη μυρωδιά της αρμύρας στο παράθυρο.",
+      tier5_6: "Τα καράβια {g:του|της} έπλεαν ακόμη, πολύ μετά από {g:αυτόν|αυτήν}.",
+      tier7_8: "Η πόλη έδωσε το όνομά {g:του|της} σε έναν δρόμο κοντά στο λιμάνι.",
+      tier9_10: "Οι χρονογράφοι έγραψαν για {g:αυτόν|αυτήν} περισσότερα απ' όσα έγιναν, κανείς δεν τους διόρθωσε.",
+      retire_default: "Άφησε τη θάλασσα με όσα πρόλαβε να μαζέψει, και λίγη αρμύρα στα χέρια {g:του|της}.",
       stop: "Η θάλασσα {g:του|της} πήρε τα πάντα, εκτός από τις ιστορίες.",
       exile: "Πέθανε στην εξορία, {g:ξένος|ξένη} παντού.",
       death: "Κρεμάστηκε στο λιμάνι που κάποτε φοβόταν το όνομά {g:του|της}.",
@@ -4975,7 +4980,12 @@ const STRINGS = {
     CAREER_EPITAPH_OPEN: "“",
     CAREER_EPITAPH_CLOSE: "”",
     CAREER_EPITAPHS: {
-      retire: "{g:He|She} left the sea with what {g:he|she} could carry, and a little salt on {g:his|her} hands.",
+      tier1_2: "The sea took everything from {g:him|her} except the stories.",
+      tier3_4: "{g:He|She} died quietly, with the smell of salt at the window.",
+      tier5_6: "{g:His|Her} ships still sailed long after {g:him|her}.",
+      tier7_8: "The city named a street by the harbour after {g:him|her}.",
+      tier9_10: "The chroniclers wrote more about {g:him|her} than ever happened; no one corrected them.",
+      retire_default: "{g:He|She} left the sea with what {g:he|she} could carry, and a little salt on {g:his|her} hands.",
       stop: "The sea took everything from {g:him|her} except the stories.",
       exile: "{g:He|She} died in exile, a stranger everywhere.",
       death: "Hanged in the harbour that once feared {g:his|her} name.",
@@ -21096,11 +21106,17 @@ function getCareerTitleText(nationId, tier, gender = getCaptainGender(), lang = 
 }
 
 function getCareerEpitaphKey(ce) {
-  if (!ce) return "retire";
+  if (!ce) return "retire_default";
   const r = ce.reason || "retire";
   if (r === "death" || r === "ruin" || r === "health" || r === "age") return r;
   if (ce.exile) return "exile";
-  return r === "stop" ? "stop" : "retire";
+  if (r === "stop") return "stop";
+  const tier = Math.max(1, Math.min(10, Math.floor(Number(ce.tier) || 1)));
+  if (tier <= 2) return "tier1_2";
+  if (tier <= 4) return "tier3_4";
+  if (tier <= 6) return "tier5_6";
+  if (tier <= 8) return "tier7_8";
+  return "tier9_10";
 }
 
 function getCareerYearsText(ce) {
@@ -21123,7 +21139,7 @@ function getCareerEpitaphText(ce, lang = state.lang) {
   const key = getCareerEpitaphKey(ce);
   const tbl = STRINGS[lang] || STRINGS[state.lang] || STRINGS.el;
   const map = (tbl && tbl.CAREER_EPITAPHS) || {};
-  const raw = map[key] || "";
+  const raw = map[key] || map.retire_default || "";
   return typeof applyGenderTokens === "function" ? applyGenderTokens(raw, getCaptainGender() === "f") : raw;
 }
 
@@ -76093,7 +76109,7 @@ const CAREER_CONFIRM_BTN_RECTS = [
   { x: 64,  y: 124, w: 88, h: 16 },
   { x: 168, y: 124, w: 88, h: 16 }
 ];
-const CAREER_SETTLE_CONFIRM_RECT = { x: 176, y: 164, w: 116, h: 15 };
+const CAREER_SETTLE_CONFIRM_RECT = { x: 186, y: 164, w: 109, h: 15 };
 const CAREER_FINAL_BTN_RECT = { x: 100, y: 164, w: 120, h: 15 };
 
 function getCareerSettleCardRects(count) {
@@ -76239,7 +76255,14 @@ function drawCareerSettleScreen() {
     drawText(ctx, fitTextEllipsis(ctx, capStr, r.w - (nameX - r.x) - 8, 4.4), nameX, r.y + Math.min(r.h - 6.8, 12.2), CPC.SEPIA, null, 4.4);
   }
 
-  drawText(ctx, fitTextEllipsis(ctx, t("SETTLE_HINT"), 78, 4.2), rx, 168.5, CPC.INK_BROWN, null, 4.2);
+  const settleHintStr = t("SETTLE_HINT");
+  const settleHintMaxW = CAREER_SETTLE_CONFIRM_RECT.x - rx - 8;
+  let fSettleHint = 3.8;
+  const settleHintW = measureTextWidth(ctx, settleHintStr, fSettleHint);
+  if (settleHintW > settleHintMaxW && settleHintW > 0) {
+    fSettleHint = Math.max(3.0, fSettleHint * (settleHintMaxW / settleHintW));
+  }
+  drawText(ctx, settleHintStr, rx, 168.8, CPC.INK_BROWN, null, fSettleHint);
   drawUiButton(CAREER_SETTLE_CONFIRM_RECT.x, CAREER_SETTLE_CONFIRM_RECT.y, CAREER_SETTLE_CONFIRM_RECT.w, CAREER_SETTLE_CONFIRM_RECT.h, t("SETTLE_BTN_CHOOSE"), true, 5.1, 3.4);
 }
 

@@ -2862,6 +2862,7 @@ const CONFIG = {
   MUSIC_XFADE_S: 1.5,         // cross-fade duration between tracks (seconds)
   MUSIC_STYLE_XFADE_S: 1.0,   // cross-fade duration when switching music style (seconds)
   MUSIC_STYLES: ["period", "epic", "metal"],
+  MUSIC_STYLE_GAIN: { period: 1.0, epic: 1.0, metal: 0.94 },
   MUSIC_METAL_TEMPO: {
     cultureMult: 1.15,
     cultureCap: 150,
@@ -14046,25 +14047,32 @@ function getMusicTrackNormGain(trackId, variant = null, layer = null, style = nu
   const root = CONFIG.MUSIC_TRACK_GAINS || {};
   const st = style || "period";
   const table = (st !== "period" && root[st] && typeof root[st] === "object") ? root[st] : root;
+  let raw = 0;
   if (variant && layer !== null && layer !== undefined) {
     const vlCfg = table[trackId + ":" + variant + ":" + layer];
-    if (Number.isFinite(Number(vlCfg)) && Number(vlCfg) > 0) return Number(vlCfg);
+    if (Number.isFinite(Number(vlCfg)) && Number(vlCfg) > 0) raw = Number(vlCfg);
   }
-  if (variant) {
+  if (!raw && variant) {
     const vCfg = table[trackId + ":" + variant];
-    if (Number.isFinite(Number(vCfg)) && Number(vCfg) > 0) return Number(vCfg);
+    if (Number.isFinite(Number(vCfg)) && Number(vCfg) > 0) raw = Number(vCfg);
   }
-  if (layer !== null && layer !== undefined) {
+  if (!raw && layer !== null && layer !== undefined) {
     const lCfg = table[trackId + ":" + layer];
-    if (Number.isFinite(Number(lCfg)) && Number(lCfg) > 0) return Number(lCfg);
+    if (Number.isFinite(Number(lCfg)) && Number(lCfg) > 0) raw = Number(lCfg);
   }
-  const cfg = table[trackId];
-  if (Number.isFinite(Number(cfg)) && Number(cfg) > 0) return Number(cfg);
-  if (st === "period") {
+  if (!raw) {
+    const cfg = table[trackId];
+    if (Number.isFinite(Number(cfg)) && Number(cfg) > 0) raw = Number(cfg);
+  }
+  if (!raw && st === "period") {
     const tr = MUSIC_TRACKS[trackId];
-    if (tr && Number.isFinite(Number(tr.gain)) && Number(tr.gain) > 0) return Number(tr.gain);
+    if (tr && Number.isFinite(Number(tr.gain)) && Number(tr.gain) > 0) raw = Number(tr.gain);
   }
-  return 1.0;
+  if (!raw) raw = 1.0;
+  const styleGains = CONFIG.MUSIC_STYLE_GAIN || {};
+  const mult = Number(styleGains[st]);
+  const styleMult = Number.isFinite(mult) && mult > 0 ? mult : 1.0;
+  return raw * styleMult;
 }
 
 function getMusicVoicePan(v, instId) {

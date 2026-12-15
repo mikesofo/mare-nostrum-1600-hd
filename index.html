@@ -3216,7 +3216,7 @@ const STRINGS = {
     STORY_VENICE_ALGIERS_FREED_SNEAK: "Ελευθέρωσες τον Ζουάνε από τα μπάνια! Γύρνα στο καράβι και πλεύσε για την Κάντια.",
     STORY_VENICE_CLOSING: "Ο Ζουάνε φιλά το χώμα της Κάντιας. Σου δίνει την πυξίδα του πατέρα: «Εσύ τη χρειάζεσαι πια περισσότερο.»",
     STORY_VENICE_REWARD_LINE: "Ανταμοιβή: Η πυξίδα του αδελφού (Πλοήγηση −20%) · Φήμη +{fame}",
-    STORY_LOG_READ_HINT: "W/S ή Βέλη: αλλαγή σελίδας · A/D: αλλαγή καρτέλας",
+    STORY_LOG_READ_HINT: "W/S ή Βέλη: σελίδα · ◀/▶: καρτέλα",
     LOG_INSTRUMENT: "Όργανο: {name} (±{km} χλμ.)",
     NOON_HUD_HINT: "Μεσημέρι: Q για μέτρηση ηλίου",
     SIGHT_TITLE: "ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ ΗΛΙΟΥ",
@@ -4409,7 +4409,7 @@ const STRINGS = {
     STORY_VENICE_ALGIERS_FREED_SNEAK: "You freed Zuane from the bagnios! Return to your ship and sail for Candia.",
     STORY_VENICE_CLOSING: "Zuane kisses the soil of Candia. He gives you your father's compass: 'You need it more than I do now.'",
     STORY_VENICE_REWARD_LINE: "Reward: Your brother's compass (Navigation drift −20%) · Fame +{fame}",
-    STORY_LOG_READ_HINT: "W/S or Arrows: turn page · A/D: switch tab",
+    STORY_LOG_READ_HINT: "W/S or Up/Down: page · ◀/▶: tab",
     LOG_INSTRUMENT: "Instrument: {name} (±{km} km)",
     NOON_HUD_HINT: "Noon: press Q to take a sun sight",
     SIGHT_TITLE: "NOON SUN SIGHT",
@@ -30249,9 +30249,11 @@ function toggleLogScreen(tab) {
   state.logScroll = 0;
   state.letterScroll = 0;
   state.newsScroll = 0;
-  state.logTab = (tab === "MAPS" || tab === "NEWS") ? tab : "CAPTAIN";
+  state.logTab = (tab === "STORY" || tab === "MAPS" || tab === "NEWS") ? tab : "CAPTAIN";
   if (state.logTab === "MAPS") {
     state.mapIndex = Math.max(0, Math.min(state.maps.length - 1, state.mapIndex || 0));
+  } else if (state.logTab === "STORY") {
+    state.storyLogPage = 0;
   }
   clearHeldKeys();
   playBeep(587, 0.06, 784);
@@ -31657,7 +31659,6 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.relics = [];
   state.land = [];
   state.nextMonthlyLandDay = 1 + (Number(CONFIG.DAYS_PER_MONTH) || 30);
-  if (typeof initStoryForNation === "function") initStoryForNation(state.nation);
   state.logTab = "CAPTAIN";
   state.mapIndex = 0;
   state.tavernMapOffer = null;
@@ -31682,6 +31683,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.governorMsgFree = 0;
   state.mission = null;
   state.portMissionOffers = Object.create(null);
+  if (typeof initStoryForNation === "function") initStoryForNation(state.nation);
   state.promotion = null;
   state.promotionBtnIndex = 0;
   state.shipOffer = null;
@@ -51366,6 +51368,15 @@ function drawMinimap() {
         drawMissionTargetStar(ms.x, ms.y, pxUnit, s >= 1 ? 4 : 2);
       }
     }
+    if (state.story && state.story.nation === "venice" && state.story.stage === "M2_RANSOM") {
+      const hasan = findStoryHasanShip();
+      if (hasan) {
+        const hs = minimapWorldToScreen(hasan.x, hasan.y, mx, my, mw, mh);
+        if (hs.x >= mx - 4 && hs.x <= mx + mw + 4 && hs.y >= my - 4 && hs.y <= my + mh + 4) {
+          drawMissionTargetStar(hs.x, hs.y, pxUnit, s >= 1 ? 4 : 2);
+        }
+      }
+    }
   }
   if (state.debugShowPatrols && typeof drawMinimapPatrolDebugOverlay === "function") {
     drawMinimapPatrolDebugOverlay(mx, my, mw, mh, pxUnit);
@@ -51817,6 +51828,15 @@ function drawChartScreen() {
         const ms = chartWorldToScreen(mp.x, mp.y);
         if (ms.x >= 4 && ms.x <= VIEW.W - 4 && ms.y >= 12 && ms.y <= VIEW.H - 12) {
           drawMissionTargetStar(ms.x, ms.y - pxUnit * (s >= 1 ? 4 : 2), pxUnit, s >= 1 ? 5 : 3);
+        }
+      }
+      if (state.story && state.story.nation === "venice" && state.story.stage === "M2_RANSOM") {
+        const hasan = findStoryHasanShip();
+        if (hasan) {
+          const hs = chartWorldToScreen(hasan.x, hasan.y);
+          if (hs.x >= 4 && hs.x <= VIEW.W - 4 && hs.y >= 12 && hs.y <= VIEW.H - 12) {
+            drawMissionTargetStar(hs.x, hs.y, pxUnit, s >= 1 ? 5 : 3);
+          }
         }
       }
     }
@@ -53203,8 +53223,7 @@ function drawStoryScreen() {
 
   // Left page column: nation flag, player portrait, captain name
   drawRoundedPanel(26, 20, 62, 134, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
-  const nat = getNation(state.nation);
-  const natLabel = nat ? (nat.name[state.lang] || nat.id) : "";
+  const natLabel = getNationName(state.nation) || String(state.nation || "");
   const fW = 48 / VIEW_SCALE;
   const fH = 32 / VIEW_SCALE;
   drawGoldFlagFrame(26 + (62 - fW) * 0.5, 25, fW, fH);
@@ -59255,8 +59274,17 @@ function drawPortScreen() {
   if (!hideout) drawGoldFlagFrame(28, 19.5, portFlagW, portFlagH);
   drawPeriodFlag(28, 19.5, { port: p, w: 48, h: 32, border: false, outline: hideout });
   const hdrTextX = 28 + portFlagW + 3.8;
-  const portTitle = fitTextEllipsis(ctx, getPortDisplayName(p, true), PORT_DIFF_RECT.x - hdrTextX - 4, 8.6, true);
+  const isWhiteFlagPort = p.id === "algeri" && state.story && state.story.nation === "venice" && state.story.path === "PAY" && (state.story.stage === "M3_ALGIERS" || state.story.stage === "M3_RETURN");
+  const wfTag = isWhiteFlagPort ? (state.lang === "el" ? "ΛΕΥΚΗ ΣΗΜΑΙΑ" : "WHITE FLAG") : "";
+  const wfTagW = wfTag ? (measureTextWidth(ctx, wfTag, 4.6, true) + 7.5) : 0;
+  const portTitleMaxW = PORT_DIFF_RECT.x - hdrTextX - 4 - (wfTagW ? wfTagW + 4 : 0);
+  const portTitle = fitTextEllipsis(ctx, getPortDisplayName(p, true), portTitleMaxW, 8.6, true);
   drawText(ctx, portTitle, hdrTextX, 15.8, CPC.FADED_RED, null, 8.6, true);
+  if (wfTag) {
+    const titleEnd = hdrTextX + measureTextWidth(ctx, portTitle, 8.6, true) + 4.5;
+    drawRoundedPanel(titleEnd, 16.4, wfTagW, 9.2, 2.0, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.9, false);
+    drawText(ctx, wfTag, titleEnd + 3.6, 18.2, CPC.FADED_RED, null, 4.6, true);
+  }
 
   const sizeLabel = hideout
     ? t("HIDEOUT_SIZE_LABEL")
@@ -59264,12 +59292,8 @@ function drawPortScreen() {
   // Size label appears in the header only for hideouts; regular ports show the
   // owner here and the size label once in dossier row 2.
   const ownerText = `${t("OWNER")}: ${t("FACTIONS")[getPortFaction(p)]}`;
-  const isWhiteFlagPort = p.id === "algeri" && state.story && state.story.nation === "venice" && state.story.path === "PAY" && (state.story.stage === "M3_ALGIERS" || state.story.stage === "M3_RETURN");
-  const ownerFull = isWhiteFlagPort
-    ? `${ownerText}  ·  ${state.lang === "el" ? "ΛΕΥΚΗ ΣΗΜΑΙΑ" : "WHITE FLAG"}`
-    : (hideout ? `${ownerText}  |  ${sizeLabel}` : ownerText);
-  const ownerLabel = fitTextEllipsis(ctx, ownerFull, PORT_DIFF_RECT.x - hdrTextX - 4, 5.8);
-  drawText(ctx, ownerLabel, hdrTextX, 27.2, isWhiteFlagPort ? CPC.FADED_RED : CPC.INK_BROWN, null, 5.8, isWhiteFlagPort);
+  const ownerLabel = fitTextEllipsis(ctx, hideout ? `${ownerText}  |  ${sizeLabel}` : ownerText, PORT_DIFF_RECT.x - hdrTextX - 4, 5.8);
+  drawText(ctx, ownerLabel, hdrTextX, 27.2, CPC.INK_BROWN, null, 5.8);
   drawUiButton(PORT_DIFF_RECT.x, PORT_DIFF_RECT.y, PORT_DIFF_RECT.w, PORT_DIFF_RECT.h, t("DIFF_BTN"), false, 4.8);
   drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.0);
   drawHeadingRule(28, 36.2, 264, CPC.SEPIA);

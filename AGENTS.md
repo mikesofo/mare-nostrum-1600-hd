@@ -69,3 +69,6 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - Marriage state lives in `state.spouse = { name, nameEn, port, gender, culture, seed, day, status, homeLost, lastVisitDay, sponsorType, refugePort, lastLog }` (`status`: `"ok" | "waiting" | "lost"`).
 - `state.spouse.homeLost` is `true` while the spouse's home port is held by a hostile faction (`status === "lost"`), and resets to `false` if the port becomes friendly again (`status === "ok"`).
 - End-of-career scoring (Step 9D) awards `CONFIG.SPOUSE_SCORE_BONUS` only when `state.spouse && !state.spouse.homeLost`.
+
+## End of Career & Debug Key (Step 9D-1)
+- `#debug` career-end key: `Shift+Quote` (`'`) triggers `triggerCareerEnd("retire")` immediately to open the end-of-career settle flow.

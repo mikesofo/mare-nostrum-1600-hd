@@ -1451,6 +1451,12 @@ const CONFIG = {
     },
     esztergom: {
       owner: "Ottoman"
+    },
+    emden: {
+      produces: ["herring", "cheese", "wool", "cloth"]
+    },
+    algeri: {
+      produces: ["furs", "honey", "wool"]
     }
   },
 
@@ -4545,10 +4551,10 @@ const STRINGS = {
       tycho_quadrant: "Το τεταρτημόριο του Τύχο"
     },
     INST_DESCS: {
-      astrolabe: "Βαρύς ορειχάλκινος δακτύλιος, ταλαντεύεται στον κυματισμό (±40 χλμ.).",
-      crossstaff: "Ξύλινος κανόνας σκόπευσης, έχει αντηλιά στον χαμηλό ήλιο (±25 χλμ.).",
-      backstaff: "Αγγλικό όργανο του 1594, μετρά τη σκιά με την πλάτη στον ήλιο (±12 χλμ.).",
-      tycho_quadrant: "Αστρονομικό τεταρτημόριο ακριβείας, μοναδικό κειμήλιο, δεν πωλείται (±6 χλμ.)."
+      astrolabe: "Βαρύς ορειχάλκινος δακτύλιος, ταλαντεύεται στον κυματισμό.",
+      crossstaff: "Ξύλινος κανόνας σκόπευσης, έχει αντηλιά στον χαμηλό ήλιο.",
+      backstaff: "Αγγλικό όργανο του 1594, μετρά τη σκιά με την πλάτη στον ήλιο.",
+      tycho_quadrant: "Αστρονομικό τεταρτημόριο ακριβείας, μοναδικό κειμήλιο, δεν πωλείται."
     },
     RELIC_NAME_VENICE: "Η πυξίδα του αδελφού",
     RELIC_NAME_SPAIN: "Συναλλαγματική της Γένοβας",
@@ -6207,10 +6213,10 @@ const STRINGS = {
       tycho_quadrant: "Tycho's quadrant"
     },
     INST_DESCS: {
-      astrolabe: "Heavy brass ring; sways with the ship's roll (±40 km).",
-      crossstaff: "Sliding sight rod; suffers glare near the horizon (±25 km).",
-      backstaff: "1594 shadow quadrant; no glare, reads with back to the sun (±12 km).",
-      tycho_quadrant: "Precision astronomical quadrant; unique treasure, cannot be sold (±6 km)."
+      astrolabe: "Heavy brass ring; sways with the ship's roll.",
+      crossstaff: "Sliding sight rod; suffers glare near the horizon.",
+      backstaff: "1594 shadow quadrant; no glare, reads with back to the sun.",
+      tycho_quadrant: "Precision astronomical quadrant; unique treasure, cannot be sold."
     },
     RELIC_NAME_VENICE: "Your brother's compass",
     RELIC_NAME_SPAIN: "Genoese bill of exchange",
@@ -7279,7 +7285,7 @@ const REGIONS = [
   {
     id: "barbary", name: { el: "ΒΑΡΒΑΡΙΑ", en: "BARBARY" },
     boxes: [[-12, 29.5, 25, 37.5]],
-    produces: ["oil", "honey", "wine", "cheese"], wants: ["timber", "cloth", "weapons", "grain"],
+    produces: ["oil", "honey", "wool", "furs"], wants: ["timber", "cloth", "weapons", "grain"],
     flavour: {
       el: "{port}: πουλιούνται ζάχαρη, δέρματα και άλογα, και οι κουρσάροι μετράνε τη λεία τους.",
       en: "At {port}, sugar, hides and horses are sold, and corsairs count their plunder."
@@ -7324,7 +7330,7 @@ const REGIONS = [
   {
     id: "low_countries", name: { el: "ΚΑΤΩ ΧΩΡΕΣ", en: "LOW COUNTRIES" },
     boxes: [[2.2, 50, 7.5, 54]],
-    produces: ["herring", "cloth", "books", "spices"], wants: ["grain", "timber", "wine", "oil"],
+    produces: ["herring", "cheese", "wool", "cloth"], wants: ["grain", "timber", "wine", "oil"],
     flavour: {
       el: "{port}: ζει από ρέγγα, ύφασμα και τραπεζικά γράμματα.",
       en: "{port} lives on herring, cloth and letters of credit."
@@ -7814,7 +7820,7 @@ const POP1600_RAW = {
   rotterdam: 20, francoforte: 20, porto_pt: 20, saint_malo: 19, arles: 16,
   blois: 16, siracusa: 15, elbing: 15, dresda: 15, ratisbona: 15,
   dunkerque: 10, emden: 10, saumur: 10, stoccolma: 9, tolone: 8,
-  cagliari: 8, smyrna: 5
+  cagliari: 8, smyrna: 5, candia: 18, rodi: 10
 };
 
 const POP1600_ALIASES = {
@@ -33810,6 +33816,13 @@ function getPortInstrumentsList(port) {
   return list.length ? list : ["astrolabe"];
 }
 
+// Stock list for the instrument shop: the owned instrument is shown once in
+// the OWNED header, so it is removed from the purchasable rows.
+function getPortInstrumentShopList(port) {
+  const curId = state.navInstrument || "astrolabe";
+  return getPortInstrumentsList(port).filter((id) => id !== curId);
+}
+
 function setInstrumentsMessage(key, text, isErr = false) {
   state.instrumentsMsgKey = key || "";
   state.instrumentsMsgText = text != null ? text : (key ? t(key) : "");
@@ -33819,12 +33832,10 @@ function setInstrumentsMessage(key, text, isErr = false) {
 function openInstrumentsScreen() {
   const port = state.currentPort || state.nearPort || getPlayerHomePort();
   if (!portHasShipyard(port)) return false;
-  const list = getPortInstrumentsList(port);
+  const list = getPortInstrumentShopList(port);
   state.screen = "INSTRUMENTS";
-  const curId = state.navInstrument || "astrolabe";
-  const upgIdx = list.findIndex((id) => id !== curId);
-  state.instrumentsIndex = upgIdx >= 0 ? upgIdx : 0;
-  state.instrumentsBtnIndex = list[state.instrumentsIndex] === curId ? 1 : 0;
+  state.instrumentsIndex = 0;
+  state.instrumentsBtnIndex = list.length ? 0 : 1;
   setInstrumentsMessage("", "");
   if (typeof handleStoryInstrumentsOpen === "function") handleStoryInstrumentsOpen(port);
   clearHeldKeys();
@@ -33834,10 +33845,10 @@ function openInstrumentsScreen() {
 
 function buySelectedInstrument() {
   const port = state.currentPort || state.nearPort || getPlayerHomePort();
-  const list = getPortInstrumentsList(port);
+  const list = getPortInstrumentShopList(port);
   const idx = Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0));
-  const targetId = list[idx] || "astrolabe";
   const curId = state.navInstrument || "astrolabe";
+  const targetId = list[idx] || curId;
   if (targetId === curId) {
     setInstrumentsMessage("INST_ALREADY", t("INST_ALREADY"), false);
     playBeep(440, 0.04);
@@ -39391,14 +39402,14 @@ window.addEventListener("keydown", (e) => {
     }
   if (state.screen === "INSTRUMENTS") {
     const port = state.currentPort || state.nearPort || getPlayerHomePort();
-    const list = getPortInstrumentsList(port);
+    const list = getPortInstrumentShopList(port);
     const canSell = canSellCurrentInstrument();
     const btnCount = canSell ? 3 : 2;
-    if (code === "ArrowUp" || code === "KeyW") {
+    if ((code === "ArrowUp" || code === "KeyW") && list.length) {
       state.instrumentsIndex = ((state.instrumentsIndex || 0) + list.length - 1) % list.length;
       setInstrumentsMessage("", "");
       playBeep(480, 0.03);
-    } else if (code === "ArrowDown" || code === "KeyS") {
+    } else if ((code === "ArrowDown" || code === "KeyS") && list.length) {
       state.instrumentsIndex = ((state.instrumentsIndex || 0) + 1) % list.length;
       setInstrumentsMessage("", "");
       playBeep(420, 0.03);
@@ -61096,7 +61107,7 @@ canvas.addEventListener("click", (e) => {
 
   if (state.screen === "INSTRUMENTS") {
     const port = state.currentPort || state.nearPort || getPlayerHomePort();
-    const list = getPortInstrumentsList(port);
+    const list = getPortInstrumentShopList(port);
     const rowY0 = 60;
     const rowH = 26;
     for (let i = 0; i < list.length; i++) {
@@ -65862,10 +65873,10 @@ function getInstrumentsButtonRects() {
 
 function drawInstrumentsScreen() {
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
-  const list = getPortInstrumentsList(p);
+  const list = getPortInstrumentShopList(p);
   const curId = state.navInstrument || "astrolabe";
   const curSpec = getNavInstrumentSpec(curId);
-  const selIdx = Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0));
+  const selIdx = list.length ? Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0)) : 0;
   state.instrumentsIndex = selIdx;
   const refund = getNavInstrumentSellPrice(curId);
   const canSell = canSellCurrentInstrument();
@@ -65904,7 +65915,6 @@ function drawInstrumentsScreen() {
     const id = list[i];
     const spec = getNavInstrumentSpec(id);
     const isSel = i === selIdx;
-    const isOwned = id === curId;
     const ry = rowY0 + i * rowH;
     drawRoundedPanel(
       26, ry, 268, rowH - 2.2, 3,
@@ -65915,11 +65925,11 @@ function drawInstrumentsScreen() {
       isSel
     );
     drawUiIcon(id, 35, ry + (rowH - 2.2) * 0.5, 0.95);
-    const nameStr = getNavInstrumentName(id) + (isOwned ? `  [${t("INST_BTN_OWNED")}]` : "");
+    const nameStr = getNavInstrumentName(id);
     const errStr = t("INST_ERR_FMT").replace("{km}", String(spec.errKm));
     const priceVal = Math.max(0, Math.round(Number(spec.price) || 0));
     let rightStr = priceVal === 0 ? t("INST_PRICE_FREE") : t("INST_PRICE_FMT").replace("{gold}", String(priceVal));
-    if (!isOwned && priceVal > 0 && refund > 0) {
+    if (priceVal > 0 && refund > 0) {
       rightStr = t("INST_TRADE_FMT").replace("{net}", String(priceVal - refund)).replace("{refund}", String(refund));
     }
     const rw = measureTextWidth(ctx, rightStr, 4.5, true);
@@ -65928,7 +65938,7 @@ function drawInstrumentsScreen() {
     drawText(ctx, fitTextEllipsis(ctx, `${errStr}  ·  ${getNavInstrumentDesc(id)}`, 242, 4.2), 44, ry + 12.2, CPC.SEPIA, null, 4.2);
   }
 
-  if (list.length <= 1) {
+  if (list.length === 0) {
     drawWrappedText(ctx, t("INST_NONE_EXTRA"), 30, rowY0 + rowH + 6, 260, 7.0, CPC.SEPIA, null, 4.6);
   }
 
@@ -65944,7 +65954,7 @@ function drawInstrumentsScreen() {
 
   // Action buttons
   const btns = getInstrumentsButtonRects();
-  const selId = list[selIdx] || "astrolabe";
+  const selId = list[selIdx] || curId;
   const buyLabel = selId === curId ? t("INST_BTN_OWNED") : t("INST_BTN_BUY");
   const buyDisabled = selId === curId;
   const labels = canSell

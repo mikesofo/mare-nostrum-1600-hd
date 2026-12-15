@@ -60,3 +60,7 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - `WORLD_NEWS` entries for player actions use `EV_SACK_F` / `EV_PLAYER_CAPTURE_F` / `EV_RAID_F`.
 - Female captain names are first name + female surname: `CONFIG.CAPTAIN_FEMALE_NAMES` +
   `CONFIG.CAPTAIN_FEMALE_SURNAMES`, both read through `getPlayerCaptainName()`.
+
+## Relics & Debug Keys (Step 9B-1)
+- Permanent relics live in `state.relics = [{id, source, day}]`; sellable dig trinkets live in `state.treasureRelics = [{siteId, value, day}]` (old saves migrate automatically).
+- `#debug` relic keys: `Shift+[` (`BracketLeft`) grants all relics (`grantAllRelicsDebug()`); `Shift+]` (`BracketRight`) clears all relics (`clearAllRelics()`).

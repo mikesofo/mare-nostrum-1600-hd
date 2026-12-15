@@ -335,7 +335,7 @@ const CONFIG = {
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 8,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 9,            // bump when the saved game format changes (older saves load with defaults)
 
   // Fleet (Step 7G-1 / 7G-2)
   FLEET_ABS_MAX: 8,
@@ -677,6 +677,8 @@ const CONFIG = {
   SELL_SPREAD: 0.88,          // sell price is 88% of buy price
   PRICE_CAP_BASE_GAP: 0.05,   // minimum same-port buy-sell gap on NORMAL
   PRICE_CAP_SPREAD_SLOPE: 0.07, // extra arbitrage cap gap per +1.0 priceSpread above NORMAL
+  TRADE_MAX_BONUS: 0.15,      // max combined buy-side or sell-side bonus (merchant + relics)
+  TRADE_MIN_SPREAD: 0.06,     // minimum same-port buy-sell gap after ALL modifiers
   PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
   WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
   FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
@@ -1580,11 +1582,12 @@ const CONFIG = {
   NAV_HUD_ERR: 32,
   NAV_HUD_ERR_KM: 10,
 
-  // Navigation instruments (Step 10-3)
+  // Navigation instruments (Step 10-3 + Step 9B-1 Denmark relic)
   NAV_INSTRUMENTS: {
-    astrolabe:  { id: "astrolabe",  errKm: 40, price: 0,   needsWobble: true,  needsGlare: false, cultures: ["all"] },
-    crossstaff: { id: "crossstaff", errKm: 25, price: 150, needsWobble: true,  needsGlare: true,  cultures: ["iberian", "italian", "dutch"] },
-    backstaff:  { id: "backstaff",  errKm: 12, price: 300, needsWobble: false, needsGlare: false, cultures: ["english", "dutch"] }
+    astrolabe:      { id: "astrolabe",      errKm: 40, price: 0,   needsWobble: true,  needsGlare: false, cultures: ["all"] },
+    crossstaff:     { id: "crossstaff",     errKm: 25, price: 150, needsWobble: true,  needsGlare: true,  cultures: ["iberian", "italian", "dutch"] },
+    backstaff:      { id: "backstaff",      errKm: 12, price: 300, needsWobble: false, needsGlare: false, cultures: ["english", "dutch"] },
+    tycho_quadrant: { id: "tycho_quadrant", errKm: 6,  price: 0,   needsWobble: false, needsGlare: false, cultures: [], relicOnly: true, cannotSell: true }
   },
   NAV_INSTRUMENT_ORDER: ["astrolabe", "crossstaff", "backstaff"],
   NAV_INSTRUMENT_SELL_RATIO: 0.5,
@@ -1593,6 +1596,51 @@ const CONFIG = {
   SUN_SIGHT_DURATION_SEC: 6.0,
   SUN_SIGHT_SPEED_BY_DIFF: { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 },
   SUN_SIGHT_MIN_ERR_KM: 0.5,
+
+  // Relics & permanent bonuses (Step 9B-1)
+  RELIC_CAPS: {
+    defaultPct: 0.25,
+    drift: 0.25,
+    duelDamage: 0.25,
+    boarding: 0.25,
+    reload: 0.25,
+    cannonDamage: 0.25,
+    morale: 0.25,
+    hireCost: 0.25,
+    fame: 0.25,
+    sneakDetect: 0.25,
+    speed: 0.25,
+    repairCost: 0.25,
+    loot: 0.25,
+    raidLoot: 0.25,
+    ottomanPorts: 0.25,
+    buyPrice: 0.15,
+    sellPrice: 0.15,
+    northBuyPrice: 0.15,
+    fleetCap: 3,
+    monthlyIncome: 500
+  },
+  RELIC_NORTHERN_REGIONS: ["channel", "british_isles", "low_countries", "north_sea", "baltic", "scandinavia", "rhine_main"],
+  RELIC_MANIOT_SAILOR_MULT: 1.30,
+  RELICS: {
+    venice:          { id: "venice",          nameKey: "RELIC_NAME_VENICE",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "drift",         value: -0.20 }, unique: true },
+    spain:           { id: "spain",           nameKey: "RELIC_NAME_SPAIN",           sourceKey: "RELIC_SRC_STORY", bonus: { stat: "buyPrice",      value: -0.08 }, unique: true },
+    france:          { id: "france",          nameKey: "RELIC_NAME_FRANCE",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "monthlyIncome", value: 50 },    landPortId: "marsiglia", unique: true },
+    england:         { id: "england",         nameKey: "RELIC_NAME_ENGLAND",         sourceKey: "RELIC_SRC_STORY", bonus: { stat: "duelDamage",    value: 0.10 },  unique: true },
+    dutch:           { id: "dutch",           nameKey: "RELIC_NAME_DUTCH",           sourceKey: "RELIC_SRC_STORY", bonus: { stat: "morale",        value: 0.15 },  extraBonuses: [{ stat: "hireCost", value: -0.20 }], unique: true },
+    ottoman:         { id: "ottoman",         nameKey: "RELIC_NAME_OTTOMAN",         sourceKey: "RELIC_SRC_STORY", bonus: { stat: "fame",          value: 0.15 },  unique: true },
+    genoa:           { id: "genoa",           nameKey: "RELIC_NAME_GENOA",           sourceKey: "RELIC_SRC_STORY", bonus: { stat: "sellPrice",     value: 0.08 },  grantsMap: true, unique: true },
+    malta:           { id: "malta",           nameKey: "RELIC_NAME_MALTA",           sourceKey: "RELIC_SRC_STORY", bonus: { stat: "boarding",      value: 0.15 },  unique: true },
+    tuscany:         { id: "tuscany",         nameKey: "RELIC_NAME_TUSCANY",         sourceKey: "RELIC_SRC_STORY", bonus: { stat: "reload",        value: 0.10 },  unique: true },
+    barbary:         { id: "barbary",         nameKey: "RELIC_NAME_BARBARY",         sourceKey: "RELIC_SRC_STORY", bonus: { stat: "sneakDetect",   value: -0.20 }, unique: true },
+    denmark:         { id: "denmark",         nameKey: "RELIC_NAME_DENMARK",         sourceKey: "RELIC_SRC_STORY", bonus: { stat: "instrument",    value: "tycho_quadrant" }, unique: true },
+    sweden:          { id: "sweden",          nameKey: "RELIC_NAME_SWEDEN",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "cannonDamage",  value: 0.10 },  unique: true },
+    hansa:           { id: "hansa",           nameKey: "RELIC_NAME_HANSA",           sourceKey: "RELIC_SRC_STORY", bonus: { stat: "northBuyPrice", value: -0.10 }, unique: true },
+    poland:          { id: "poland",          nameKey: "RELIC_NAME_POLAND",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "fleetCap",      value: 1 },     unique: true },
+    maniots_revenge: { id: "maniots_revenge", nameKey: "RELIC_NAME_MANIOTS_REVENGE", sourceKey: "RELIC_SRC_STORY", bonus: { stat: "boarding",      value: 0.10 },  unique: true },
+    maniots_oath:    { id: "maniots_oath",    nameKey: "RELIC_NAME_MANIOTS_OATH",    sourceKey: "RELIC_SRC_STORY", bonus: { stat: "maniotOath",    value: 1 },     unique: true },
+    uskoks:          { id: "uskoks",          nameKey: "RELIC_NAME_USKOKS",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "raidLoot",      value: 0.20 },  unique: true }
+  },
 
   // Music engine (Step 8-1 / 8-2 / 8-3)
   MUSIC_VOLUME: 0.5,          // master music gain (separate from sound effects)
@@ -3025,13 +3073,37 @@ const STRINGS = {
     INST_NAMES: {
       astrolabe: "Ναυτικός αστρολάβος",
       crossstaff: "Βακτηρία του Ιακώβ",
-      backstaff: "Τεταρτημόριο Ντέιβις"
+      backstaff: "Τεταρτημόριο Ντέιβις",
+      tycho_quadrant: "Το τεταρτημόριο του Τύχο"
     },
     INST_DESCS: {
       astrolabe: "Βαρύς ορειχάλκινος δακτύλιος· ταλαντεύεται στον κυματισμό (±40 χλμ.).",
       crossstaff: "Ξύλινος κανόνας σκόπευσης· έχει αντηλιά στον χαμηλό ήλιο (±25 χλμ.).",
-      backstaff: "Αγγλικό όργανο του 1594· μετρά τη σκιά με την πλάτη στον ήλιο (±12 χλμ.)."
+      backstaff: "Αγγλικό όργανο του 1594· μετρά τη σκιά με την πλάτη στον ήλιο (±12 χλμ.).",
+      tycho_quadrant: "Αστρονομικό τεταρτημόριο ακριβείας· μοναδικό κειμήλιο, δεν πωλείται (±6 χλμ.)."
     },
+    RELIC_NAME_VENICE: "Η πυξίδα του αδελφού",
+    RELIC_NAME_SPAIN: "Συναλλαγματική της Γένοβας",
+    RELIC_NAME_FRANCE: "Το κτήμα της Προβηγκίας",
+    RELIC_NAME_ENGLAND: "Το ξίφος του πατέρα",
+    RELIC_NAME_DUTCH: "Η σημαία των Γκέζων",
+    RELIC_NAME_OTTOMAN: "Το καφτάνι της τιμής",
+    RELIC_NAME_GENOA: "Το αρχείο της Μαόνας",
+    RELIC_NAME_MALTA: "Ο σταυρός του αδελφού",
+    RELIC_NAME_TUSCANY: "Τα κανόνια του Λιβόρνο",
+    RELIC_NAME_BARBARY: "Το φυλαχτό της μητέρας",
+    RELIC_NAME_DENMARK: "Το τεταρτημόριο του Τύχο",
+    RELIC_NAME_SWEDEN: "Χάλκινα κανόνια του Φάλουν",
+    RELIC_NAME_HANSA: "Το προνόμιο της Χάνσας",
+    RELIC_NAME_POLAND: "Δίπλωμα του βασιλικού στόλου",
+    RELIC_NAME_MANIOTS_REVENGE: "Το καριοφίλι της γενιάς",
+    RELIC_NAME_MANIOTS_OATH: "Ο όρκος της Μάνης",
+    RELIC_NAME_USKOKS: "Η σπάθα της Σένιας",
+    RELIC_SRC_STORY: "Προσωπικός στόχος",
+    RELIC_SRC_PIRATE: "Από τον {pirate}",
+    RELIC_MANIOT_OATH_BONUS: "Δωρεάν επισκευές & +30% ναύτες στη Μάνη",
+    RELIC_GENOA_MAP_BONUS: "+1 χάρτης θησαυρού",
+    RELIC_MONTHLY_INCOME_PAID: "Μηνιαίο εισόδημα κτήματος: +{gold} δουκάτα",
     LOG_INSTRUMENT: "Όργανο: {name} (±{km} χλμ.)",
     NOON_HUD_HINT: "Μεσημέρι: Q για μέτρηση ηλίου",
     SIGHT_TITLE: "ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ ΗΛΙΟΥ",
@@ -4109,13 +4181,37 @@ const STRINGS = {
     INST_NAMES: {
       astrolabe: "Mariner's Astrolabe",
       crossstaff: "Cross-staff (Jacob's Staff)",
-      backstaff: "Backstaff (Davis Quadrant)"
+      backstaff: "Backstaff (Davis Quadrant)",
+      tycho_quadrant: "Tycho's quadrant"
     },
     INST_DESCS: {
       astrolabe: "Heavy brass ring; sways with the ship's roll (±40 km).",
       crossstaff: "Sliding sight rod; suffers glare near the horizon (±25 km).",
-      backstaff: "1594 shadow quadrant; no glare, reads with back to the sun (±12 km)."
+      backstaff: "1594 shadow quadrant; no glare, reads with back to the sun (±12 km).",
+      tycho_quadrant: "Precision astronomical quadrant; unique treasure, cannot be sold (±6 km)."
     },
+    RELIC_NAME_VENICE: "Your brother's compass",
+    RELIC_NAME_SPAIN: "Genoese bill of exchange",
+    RELIC_NAME_FRANCE: "The estate in Provence",
+    RELIC_NAME_ENGLAND: "Your father's sword",
+    RELIC_NAME_DUTCH: "The Sea Beggars' flag",
+    RELIC_NAME_OTTOMAN: "The robe of honour",
+    RELIC_NAME_GENOA: "The archive of the Maona",
+    RELIC_NAME_MALTA: "Your brother's cross",
+    RELIC_NAME_TUSCANY: "The Livorno guns",
+    RELIC_NAME_BARBARY: "Your mother's amulet",
+    RELIC_NAME_DENMARK: "Tycho's quadrant",
+    RELIC_NAME_SWEDEN: "Falun bronze guns",
+    RELIC_NAME_HANSA: "The Hanseatic privilege",
+    RELIC_NAME_POLAND: "Royal fleet patent",
+    RELIC_NAME_MANIOTS_REVENGE: "The clan's musket",
+    RELIC_NAME_MANIOTS_OATH: "The oath of Mani",
+    RELIC_NAME_USKOKS: "The sabre of Senj",
+    RELIC_SRC_STORY: "Personal goal",
+    RELIC_SRC_PIRATE: "From {pirate}",
+    RELIC_MANIOT_OATH_BONUS: "Free repairs & +30% sailors in Maniot ports",
+    RELIC_GENOA_MAP_BONUS: "+1 treasure map",
+    RELIC_MONTHLY_INCOME_PAID: "Monthly estate income: +{gold} gold",
     LOG_INSTRUMENT: "Instrument: {name} (±{km} km)",
     NOON_HUD_HINT: "Noon: press Q to take a sun sight",
     SIGHT_TITLE: "NOON SUN SIGHT",
@@ -5479,7 +5575,207 @@ function getSoundTollGold(baseGold = CONFIG.SOUND_TOLL_GOLD) {
 // crew" perk is exposed here for later steps, like the Sound Toll hook.
 function getMoraleGain(baseGain) {
   const gain = Math.max(0, Math.round(Number(baseGain) || 0));
-  return hasPerk("fencing_1_morale") ? Math.round(gain * CONFIG.MANIOT_MORALE_GAIN_MULT) : gain;
+  const relicMult = 1 + Math.max(0, getRelicStat("morale"));
+  const base = hasPerk("fencing_1_morale") ? Math.round(gain * CONFIG.MANIOT_MORALE_GAIN_MULT) : gain;
+  return Math.round(base * relicMult);
+}
+
+// Permanent relics & bonuses (Step 9B-1)
+function isNorthernPort(port) {
+  const p = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
+  if (!p) return false;
+  const regId = p.region || (typeof getPortEffectiveRegionId === "function" ? getPortEffectiveRegionId(p) : "");
+  const northRegs = CONFIG.RELIC_NORTHERN_REGIONS || ["channel", "british_isles", "low_countries", "north_sea", "baltic", "scandinavia", "rhine_main"];
+  if (regId && northRegs.includes(regId)) return true;
+  return getPortCulture(p) === "northern";
+}
+
+function getRelicDef(idOrEntry) {
+  if (!idOrEntry) return null;
+  if (typeof idOrEntry === "string") {
+    return (CONFIG.RELICS && CONFIG.RELICS[idOrEntry]) || null;
+  }
+  if (idOrEntry.id && CONFIG.RELICS && CONFIG.RELICS[idOrEntry.id]) {
+    return CONFIG.RELICS[idOrEntry.id];
+  }
+  if (idOrEntry.pirateType && CONFIG.PIRATE_RELIC_TYPES && CONFIG.PIRATE_RELIC_TYPES[idOrEntry.pirateType]) {
+    const pt = CONFIG.PIRATE_RELIC_TYPES[idOrEntry.pirateType];
+    return {
+      id: idOrEntry.id,
+      pirateType: idOrEntry.pirateType,
+      pirateId: idOrEntry.pirateId || null,
+      bonus: pt.bonus ? { stat: pt.bonus.stat, value: pt.bonus.value } : null,
+      unique: true
+    };
+  }
+  return null;
+}
+
+function getRelicBonusList(defOrEntry) {
+  const def = getRelicDef(defOrEntry);
+  if (!def) return [];
+  const out = [];
+  if (def.bonus && def.bonus.stat) out.push(def.bonus);
+  if (Array.isArray(def.extraBonuses)) {
+    for (let i = 0; i < def.extraBonuses.length; i++) {
+      if (def.extraBonuses[i] && def.extraBonuses[i].stat) out.push(def.extraBonuses[i]);
+    }
+  }
+  return out;
+}
+
+function hasRelic(id) {
+  if (!id || !state || !Array.isArray(state.relics)) return false;
+  for (let i = 0; i < state.relics.length; i++) {
+    if (state.relics[i] && state.relics[i].id === id) return true;
+  }
+  return false;
+}
+
+function getRelicStatCap(stat) {
+  const caps = CONFIG.RELIC_CAPS || {};
+  if (Number.isFinite(Number(caps[stat]))) return Math.abs(Number(caps[stat]));
+  return Number.isFinite(Number(caps.defaultPct)) ? Math.abs(Number(caps.defaultPct)) : 0.25;
+}
+
+function getRelicRawStat(stat) {
+  if (!stat || !state || !Array.isArray(state.relics)) return 0;
+  let sum = 0;
+  for (let i = 0; i < state.relics.length; i++) {
+    const entry = state.relics[i];
+    if (!entry) continue;
+    const bonuses = getRelicBonusList(entry);
+    for (let j = 0; j < bonuses.length; j++) {
+      const b = bonuses[j];
+      if (b.stat === stat && typeof b.value === "number") {
+        sum += b.value;
+      }
+    }
+  }
+  return sum;
+}
+
+function getRelicStat(stat) {
+  if (!stat) return 0;
+  if (stat === "instrument") {
+    return hasRelic("denmark") ? "tycho_quadrant" : null;
+  }
+  const raw = getRelicRawStat(stat);
+  if (stat === "maniotOath") return raw > 0 ? 1 : 0;
+  const cap = getRelicStatCap(stat);
+  if (raw > cap) return cap;
+  if (raw < -cap) return -cap;
+  return raw;
+}
+
+function addRelicLandEntry(def, dayVal) {
+  if (!def || !def.bonus || def.bonus.stat !== "monthlyIncome") return;
+  if (!Array.isArray(state.land)) state.land = [];
+  if (state.land.some((l) => l && l.relicId === def.id)) return;
+  state.land.push({
+    id: `relic_${def.id}`,
+    relicId: def.id,
+    nameKey: def.nameKey || "",
+    portId: def.landPortId || state.homePortId || "marsiglia",
+    income: Math.max(0, Number(def.bonus.value) || 0),
+    day: Math.max(1, Math.floor(Number(dayVal) || state.day || 1))
+  });
+}
+
+function grantRelic(id, source = "story", opts = {}) {
+  const def = CONFIG.RELICS && CONFIG.RELICS[id];
+  if (!def) return null;
+  if (!Array.isArray(state.relics)) state.relics = [];
+  if (def.unique !== false && hasRelic(id)) return null;
+  const dayVal = Math.max(1, Math.floor(Number(state.day) || 1));
+  const entry = { id, source: String(source || def.sourceKey || "story"), day: dayVal };
+  state.relics.push(entry);
+
+  // One-time grant side effects
+  if (def.bonus && def.bonus.stat === "instrument" && def.bonus.value) {
+    state.navInstrument = def.bonus.value;
+  }
+  if (def.bonus && def.bonus.stat === "monthlyIncome") {
+    addRelicLandEntry(def, dayVal);
+  }
+  if (def.grantsMap && !opts.skipSideEffects && typeof grantTreasureMap === "function") {
+    grantTreasureMap({ fakeChance: 0, source: "relic" });
+  }
+  if (def.id === "maniots_oath" && typeof syncSailorPoolCaps === "function") {
+    syncSailorPoolCaps();
+    if (!opts.skipSideEffects && state.sailorPools) {
+      const mult = Number(CONFIG.RELIC_MANIOT_SAILOR_MULT) || 1.30;
+      for (let i = 0; i < PORTS.length; i++) {
+        const p = PORTS[i];
+        if (getPortFaction(p) === "maniots" && state.sailorPools[p.id]) {
+          state.sailorPools[p.id].count = Math.min(
+            state.sailorPools[p.id].max,
+            Math.round(state.sailorPools[p.id].count * mult)
+          );
+        }
+      }
+    }
+  }
+  if (typeof clearPriceCache === "function") clearPriceCache();
+  return entry;
+}
+
+function clearAllRelics() {
+  state.relics = [];
+  if (Array.isArray(state.land)) {
+    state.land = state.land.filter((l) => l && !l.relicId);
+  }
+  if (state.navInstrument === "tycho_quadrant") {
+    state.navInstrument = "astrolabe";
+  }
+  if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
+  if (typeof clearPriceCache === "function") clearPriceCache();
+}
+
+function grantAllRelicsDebug() {
+  const order = Object.keys(CONFIG.RELICS || {});
+  let added = 0;
+  for (let i = 0; i < order.length; i++) {
+    if (grantRelic(order[i], "RELIC_SRC_STORY", { skipSideEffects: true })) added++;
+  }
+  if (typeof grantTreasureMap === "function" && hasRelic("genoa")) {
+    // Only grant if none from relic yet
+    if (!Array.isArray(state.maps) || !state.maps.some((m) => m && m.source === "relic")) {
+      grantTreasureMap({ fakeChance: 0, source: "relic" });
+    }
+  }
+  return added;
+}
+
+function getMonthlyLandIncome() {
+  if (!Array.isArray(state.land)) return 0;
+  let total = 0;
+  for (let i = 0; i < state.land.length; i++) {
+    total += Math.max(0, Number(state.land[i] && state.land[i].income) || 0);
+  }
+  return total;
+}
+
+function payMonthlyLandIncomeIfDue() {
+  const monthDays = Math.max(1, Number(CONFIG.DAYS_PER_MONTH) || 30);
+  if (!Number.isFinite(Number(state.nextMonthlyLandDay))) {
+    state.nextMonthlyLandDay = state.day + monthDays;
+  }
+  let paid = 0;
+  let guard = 0;
+  while (state.day >= state.nextMonthlyLandDay && guard < 120) {
+    paid += getMonthlyLandIncome();
+    state.nextMonthlyLandDay += monthDays;
+    guard++;
+  }
+  if (paid > 0) {
+    state.gold += paid;
+    state.hudNoticeKey = "RELIC_MONTHLY_INCOME_PAID";
+    state.hudNoticeText = t("RELIC_MONTHLY_INCOME_PAID").replace("{gold}", String(paid));
+    state.hudNoticeUntil = performance.now() + 3400;
+    addGoldFloat(paid, 74, 152);
+    playArcadeSound("sell");
+  }
 }
 
 // Map a player nation to the FACTIONS key used by relations, flags and duels.
@@ -13835,6 +14131,8 @@ function saveGame() {
     shipOffer: state.shipOffer,
     landGrants: state.landGrants,
     nextLandIncomeDay: state.nextLandIncomeDay,
+    land: state.land,
+    nextMonthlyLandDay: state.nextMonthlyLandDay,
     playTime: state.playTime,
     ship: {
       type: state.ship.type,
@@ -13850,7 +14148,7 @@ function saveGame() {
     navInstrument: state.navInstrument || "astrolabe",
     lastSunSightDay: Math.max(0, Math.floor(Number(state.lastSunSightDay) || 0)),
     lastSunSightLog: state.lastSunSightLog ? { ...state.lastSunSightLog } : null,
-    fleet: (state.fleet || []).slice(0, CONFIG.FLEET_ABS_MAX || 8).map((s) => ({
+    fleet: (state.fleet || []).slice(0, (CONFIG.FLEET_ABS_MAX || 8) + ((CONFIG.RELIC_CAPS && CONFIG.RELIC_CAPS.fleetCap) || 3)).map((s) => ({
       uid: s.uid,
       type: s.type,
       name: s.name,
@@ -13928,6 +14226,7 @@ function saveGame() {
     treasureSites: state.treasureSites,
     maps: state.maps,
     mapDug: state.mapDug,
+    treasureRelics: state.treasureRelics,
     relics: state.relics,
     tollRefusals: state.tollRefusals,
     lastTollLog: state.lastTollLog,
@@ -14071,7 +14370,7 @@ function loadGame() {
   state.ship.hull = Math.max(1, Math.min(state.ship.maxHull, Number(sd.hull) || state.ship.maxHull));
   state.nextShipUid = Math.max(1, Math.floor(Number(data.nextShipUid) || 1));
   state.fleet = [];
-  const absMaxFleet = Math.max(1, Number(CONFIG.FLEET_ABS_MAX) || 8);
+  const absMaxFleet = Math.max(1, (Number(CONFIG.FLEET_ABS_MAX) || 8) + ((CONFIG.RELIC_CAPS && CONFIG.RELIC_CAPS.fleetCap) || 3));
   if (Array.isArray(data.fleet) && data.fleet.length > 0) {
     const seenUids = new Set();
     for (let i = 0; i < data.fleet.length && state.fleet.length < absMaxFleet; i++) {
@@ -14405,6 +14704,58 @@ function loadGame() {
   }
 
   restoreTreasureSave(data);
+
+  // Restore permanent relics & monthly land estates (Step 9B-1; old saves load with [])
+  state.relics = [];
+  if (Array.isArray(data.relics)) {
+    const seenRelics = Object.create(null);
+    for (let i = 0; i < data.relics.length; i++) {
+      const raw = data.relics[i];
+      if (!raw || typeof raw !== "object" || typeof raw.id !== "string") continue;
+      if (seenRelics[raw.id]) continue;
+      const isNation = Boolean(CONFIG.RELICS && CONFIG.RELICS[raw.id]);
+      const isPirate = Boolean(raw.pirateType && CONFIG.PIRATE_RELIC_TYPES && CONFIG.PIRATE_RELIC_TYPES[raw.pirateType]);
+      if (!isNation && !isPirate) continue;
+      seenRelics[raw.id] = true;
+      const savedDay = Math.max(1, Math.min(state.day, Math.floor(Number(raw.day) || 1)));
+      const rec = { id: raw.id, source: String(raw.source || "RELIC_SRC_STORY"), day: savedDay };
+      if (isPirate) {
+        rec.pirateType = String(raw.pirateType);
+        if (raw.pirateId) rec.pirateId = String(raw.pirateId);
+        if (raw.nameEl) rec.nameEl = String(raw.nameEl);
+        if (raw.nameEn) rec.nameEn = String(raw.nameEn);
+      }
+      state.relics.push(rec);
+    }
+  }
+  state.land = [];
+  if (Array.isArray(data.land)) {
+    for (let i = 0; i < data.land.length; i++) {
+      const l = data.land[i];
+      if (!l || typeof l !== "object") continue;
+      state.land.push({
+        id: String(l.id || `land_${i}`),
+        relicId: l.relicId ? String(l.relicId) : undefined,
+        nameKey: l.nameKey ? String(l.nameKey) : "",
+        portId: String(l.portId || ""),
+        income: Math.max(0, Number(l.income) || 0),
+        day: Math.max(1, Math.floor(Number(l.day) || 1))
+      });
+    }
+  }
+  for (let i = 0; i < state.relics.length; i++) {
+    const rDef = getRelicDef(state.relics[i]);
+    if (rDef && rDef.bonus && rDef.bonus.stat === "monthlyIncome") {
+      addRelicLandEntry(rDef, state.relics[i].day);
+    }
+  }
+  const monthDaysRelic = Math.max(1, Number(CONFIG.DAYS_PER_MONTH) || 30);
+  state.nextMonthlyLandDay = Number.isFinite(Number(data.nextMonthlyLandDay)) && Number(data.nextMonthlyLandDay) >= 1
+    ? Math.floor(Number(data.nextMonthlyLandDay))
+    : state.day + monthDaysRelic;
+  if (hasRelic("maniots_oath") && typeof syncSailorPoolCaps === "function") {
+    syncSailorPoolCaps();
+  }
 
   state.endedHideouts = Object.create(null);
   if (data.endedHideouts && typeof data.endedHideouts === "object") {
@@ -15152,8 +15503,9 @@ function getFleetMax() {
     tier = Math.max(tier, getEarnedVeniceRank(nation.id));
   }
   const idx = Math.min(caps.length - 1, Math.max(0, tier));
-  const absMax = Math.max(1, Number(CONFIG.FLEET_ABS_MAX) || 8);
-  return Math.min(absMax, Math.max(1, Number(caps[idx]) || 2));
+  const fleetCapBonus = Math.max(0, Math.round(getRelicStat("fleetCap")));
+  const absMax = Math.max(1, Number(CONFIG.FLEET_ABS_MAX) || 8) + ((CONFIG.RELIC_CAPS && CONFIG.RELIC_CAPS.fleetCap) || 3);
+  return Math.min(absMax, Math.max(1, (Number(caps[idx]) || 2) + fleetCapBonus));
 }
 
 function getFleetSpeedFactor() {
@@ -15303,7 +15655,11 @@ function addBounty(factionId, rawAmount, opts = {}) {
   const raw = Math.round(Number(rawAmount) || 0);
   if (raw <= 0) return getBounty(fac);
   const hasEnemyLetter = !opts.skipLetterHalf && Boolean(getMatchingLetterIssuer(fac));
-  const gain = hasEnemyLetter ? Math.max(1, Math.round(raw * 0.5)) : raw;
+  let gain = hasEnemyLetter ? Math.max(1, Math.round(raw * 0.5)) : raw;
+  const ottoRelic = getRelicStat("ottomanPorts");
+  if (ottoRelic < 0 && (fac === "ottoman" || (state.currentPort && getPortFaction(state.currentPort) === "ottoman"))) {
+    gain = Math.max(1, Math.round(gain * Math.max(0.2, 1 + ottoRelic)));
+  }
   const cur = getBounty(fac);
   if (!state.bountyLastOffenceDay) state.bountyLastOffenceDay = Object.create(null);
   state.bountyLastOffenceDay[fac] = Math.floor(Number(state.day) || 1);
@@ -15405,7 +15761,8 @@ function getSneakDetectionMultiplier(sc) {
   const diffDetMult = (CONFIG.SNEAK_DETECT_MULT && CONFIG.SNEAK_DETECT_MULT[getDifficulty()]) || 1.0;
   const alertDetMult = Number(sc.alertDetectMult) || 1.0;
   const bountyDetMult = 1 + getBountySneakDetectBonus(sc.portFac);
-  return diffDetMult * alertDetMult * bountyDetMult;
+  const relicSneakMult = Math.max(0.25, 1 + getRelicStat("sneakDetect"));
+  return diffDetMult * alertDetMult * bountyDetMult * relicSneakMult;
 }
 
 function getFamousTargetBounty(defOrStrength) {
@@ -16781,8 +17138,9 @@ function getPromotionCeremony(nationId, rank) {
 
 // Fame (Step 5F-2) is the pirate-clan rank currency; crowns still use reputation and deeds.
 function addFame(amount) {
-  const gain = Math.max(0, Math.floor(Number(amount) || 0));
-  if (!gain) return 0;
+  const raw = Math.max(0, Math.floor(Number(amount) || 0));
+  if (!raw) return 0;
+  const gain = Math.max(1, Math.round(raw * (1 + getRelicStat("fame"))));
   state.fame = Math.max(0, Math.floor(Number(state.fame) || 0) + gain);
   updateVeniceRank();
   return gain;
@@ -17110,6 +17468,8 @@ const state = {
   shipOffer: null,          // { type, price, portId, expiresDay } from a promotion
   landGrants: [],           // [{ portId, income, day }] paid every game year
   nextLandIncomeDay: CONFIG.LAND_INCOME_FIRST_DAY,
+  land: [],                 // [{ id, relicId, nameKey, portId, income, day }] paid monthly
+  nextMonthlyLandDay: (Number(CONFIG.DAYS_PER_MONTH) || 30) + 1,
 
   // Player ship starting at Candia harbor entrance
   ship: {
@@ -17256,7 +17616,8 @@ const state = {
   treasureSites: [],           // saved: { id, lon, lat, seaLon, seaLat }
   maps: [],                    // saved: owned charts
   mapDug: Object.create(null), // saved: siteId -> day it was dug
-  relics: [],                  // saved: [{ siteId, value, day }]
+  treasureRelics: [],          // saved: [{ siteId, value, day }] sellable dig trinkets
+  relics: [],                  // saved: [{ id, source, day }] permanent unique relics
   encounterShip: null,
   encounterBtnIndex: 0,
   encounterNoticeKey: "",
@@ -19064,13 +19425,16 @@ function recoverMarketsDaily() {
 // Population-tracked ports scale with sqrt(pop); a plague halves the pool.
 function getPortSailorPoolMax(port) {
   if (!port) return CONFIG.TAVERN_POOL_BASE;
+  const maniotMult = (getRelicStat("maniotOath") > 0 && getPortFaction(port) === "maniots")
+    ? (Number(CONFIG.RELIC_MANIOT_SAILOR_MULT) || 1.30)
+    : 1;
   if (isPopTrackedPort(port)) {
     const pop = getPortPop(port);
     let max = CONFIG.TAVERN_POOL_BASE + Math.round(CONFIG.TAVERN_POOL_PER_SQRT_POP * Math.sqrt(pop));
     if (isPortPlagued(port)) max = Math.max(1, Math.round(max * 0.5));
-    return max;
+    return Math.round(max * maniotMult);
   }
-  return CONFIG.TAVERN_POOL_BASE + (port.size || 1) * CONFIG.TAVERN_POOL_PER_SIZE;
+  return Math.round((CONFIG.TAVERN_POOL_BASE + (port.size || 1) * CONFIG.TAVERN_POOL_PER_SIZE) * maniotMult);
 }
 
 // Clamp the visible pools to the current caps (plague start/end, population change).
@@ -20296,8 +20660,9 @@ function getSiteById(id) {
 
 function getRelicTotalValue() {
   let total = 0;
-  for (let i = 0; i < state.relics.length; i++) {
-    total += Math.max(0, Math.round(Number(state.relics[i].value) || 0));
+  const list = state.treasureRelics || [];
+  for (let i = 0; i < list.length; i++) {
+    total += Math.max(0, Math.round(Number(list[i].value) || 0));
   }
   return total;
 }
@@ -20366,8 +20731,8 @@ function claimTreasure(site) {
   if (Math.random() < CONFIG.DIG_RELIC_CHANCE) {
     const relicSpan = Math.max(0, CONFIG.DIG_RELIC_MAX - CONFIG.DIG_RELIC_MIN);
     relicValue = CONFIG.DIG_RELIC_MIN + Math.floor(Math.random() * (relicSpan + 1));
-    if (state.relics.length < CONFIG.TREASURE_RELIC_MAX) {
-      state.relics.push({ siteId: site.id, value: relicValue, day: state.day });
+    if (state.treasureRelics.length < CONFIG.TREASURE_RELIC_MAX) {
+      state.treasureRelics.push({ siteId: site.id, value: relicValue, day: state.day });
       relicStored = true;
     } else {
       gold += relicValue; // relic rack full: the appraiser pays in coin
@@ -20918,16 +21283,19 @@ function restoreTreasureSave(data) {
     }
   }
 
-  state.relics = [];
-  if (Array.isArray(data.relics)) {
-    for (let i = 0; i < data.relics.length && state.relics.length < CONFIG.TREASURE_RELIC_MAX; i++) {
-      const raw = data.relics[i];
+  state.treasureRelics = [];
+  const rawTrinkets = Array.isArray(data.treasureRelics)
+    ? data.treasureRelics
+    : (Array.isArray(data.relics) ? data.relics : []);
+  if (Array.isArray(rawTrinkets)) {
+    for (let i = 0; i < rawTrinkets.length && state.treasureRelics.length < CONFIG.TREASURE_RELIC_MAX; i++) {
+      const raw = rawTrinkets[i];
       if (!raw || typeof raw !== "object") continue;
       const siteId = String(raw.siteId || "");
       if (!siteIds[siteId]) continue;
       const value = Math.max(0, Math.round(Number(raw.value) || 0));
       const day = Math.max(1, Math.min(state.day, Math.floor(Number(raw.day) || 1)));
-      state.relics.push({ siteId, value, day });
+      state.treasureRelics.push({ siteId, value, day });
     }
   }
 }
@@ -22965,6 +23333,7 @@ function getSackEstimatedGold(port) {
   if (size <= 1 && popK < villageMax && !(Array.isArray(CONFIG.TRADE_HUBS) && p && CONFIG.TRADE_HUBS.includes(p.id))) {
     gold = Math.max(minGold, Math.round(gold * (Number(CONFIG.SACK_VILLAGE_GOLD_MULT) || 0.5)));
   }
+  gold = Math.round(gold * (1 + getRelicStat("raidLoot")));
   return Math.round(gold);
 }
 
@@ -23189,7 +23558,8 @@ function executeVillageRaid(port, confirmData) {
   // 1. Gold (40-120) & market stock (10-20%)
   const minG = Number(CONFIG.RAID_GOLD_MIN) || 40;
   const maxG = Number(CONFIG.RAID_GOLD_MAX) || 120;
-  const gold = minG + Math.floor(Math.random() * (Math.max(0, maxG - minG) + 1));
+  const rawGold = minG + Math.floor(Math.random() * (Math.max(0, maxG - minG) + 1));
+  const gold = Math.round(rawGold * (1 + getRelicStat("raidLoot")));
   state.gold = (Number(state.gold) || 0) + gold;
   addGoldFloat(gold, 160, 80);
 
@@ -23569,7 +23939,7 @@ function startAssaultBombardment(port, chosenShipUid = null) {
       sailFill: 0.70,
       speed: 0,
       reloadTimer: 0,
-      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER
+      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER / Math.max(0.5, 1 + getRelicStat("reload"))
     },
     enemy: null,
     fort: {
@@ -23656,7 +24026,7 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
       sailFill: 0.70,
       speed: 0,
       reloadTimer: 0,
-      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER
+      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER / Math.max(0.5, 1 + getRelicStat("reload"))
     },
     enemy: {
       ref: target,
@@ -24058,7 +24428,8 @@ function resolveSeaBattle(outcome) {
 
   if (outcome === "WIN") {
     finalizeBattleShipReturn();
-    const lootGold = Math.max(18, Math.round(((ref && ref.gold) || 60) * CONFIG.BATTLE_LOOT_GOLD * getRansomLootMultiplier()));
+    const lootRelicMult = 1 + getRelicStat("loot");
+    const lootGold = Math.max(18, Math.round(((ref && ref.gold) || 60) * CONFIG.BATTLE_LOOT_GOLD * getRansomLootMultiplier() * lootRelicMult));
     const freeSpace = getFreeCargoSpace();
     const rawCargo = Math.max(2, Math.round(((ref && ref.cargoQty) || 10) * CONFIG.BATTLE_LOOT_CARGO));
     const lootQty = Math.min(freeSpace, rawCargo);
@@ -24580,13 +24951,18 @@ function startDuel(enemyRef) {
   if (isGuard || isBountyHunter) {
     enemyCrew = playerCrew;
   }
-  const totalCrew = playerCrew + enemyCrew;
-  const crewShare = totalCrew > 0 ? playerCrew / totalCrew : 0.5;
+  const boardingBonus = (!practice && !isGuard && !isBountyHunter) ? Math.max(0, getRelicStat("boarding")) : 0;
+  const effPlayerCrew = playerCrew * (1 + boardingBonus);
+  const totalCrew = effPlayerCrew + enemyCrew;
+  const crewShare = totalCrew > 0 ? effPlayerCrew / totalCrew : 0.5;
   let enemyMax = 100;
   if (!isGuard && !isBountyHunter && crewShare > CONFIG.DUEL_CREW_EDGE) {
     const edgeSpan = Math.max(0.001, 1 - CONFIG.DUEL_CREW_EDGE);
     const excess = Math.min(1, (crewShare - CONFIG.DUEL_CREW_EDGE) / edgeSpan);
     enemyMax = 100 * (1 - (1 - CONFIG.DUEL_CREW_STAMINA_PENALTY) * excess);
+  }
+  if (boardingBonus > 0) {
+    enemyMax = Math.max(35, enemyMax * (1 - boardingBonus * 0.4));
   }
   const guardMod = isGuard ? (isSergeant ? 1.0 : (Number(CONFIG.GUARD_DUEL_MOD) || 0.7)) : 1.0;
   if (isGuard) enemyMax = Math.round(100 * guardMod);
@@ -25049,7 +25425,8 @@ function resolveDuelStrike(who, height) {
   }
   const riposte = !!(attacker.attack && attacker.attack.riposte);
   if (riposte) attacker.riposteUntil = 0;
-  const hitStamina = CONFIG.DUEL_HIT_STAMINA + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_STAMINA : 0);
+  const duelDmgMult = who === "PLAYER" ? (1 + getRelicStat("duelDamage")) : 1;
+  const hitStamina = (CONFIG.DUEL_HIT_STAMINA + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_STAMINA : 0)) * duelDmgMult;
   const push = CONFIG.DUEL_PUSH_HIT + (riposte ? CONFIG.DUEL_RIPOSTE_BONUS_PUSH : 0);
   defender.flash = CONFIG.DUEL_HIT_FLASH;
   defender.stamina = Math.max(0, defender.stamina - hitStamina);
@@ -26551,7 +26928,8 @@ function fireBroadside(isPlayer, side) {
     cbObj.vy = Math.sin(fireAngle + spread) * ballSpeed;
     cbObj.traveled = 0;
     cbObj.maxRange = isFortTarget ? 140 : 108;
-    cbObj.hullDmg = Math.max(1, Math.round(Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)) * gunneryFactor));
+    const cannonMult = isPlayer ? (1 + getRelicStat("cannonDamage")) : 1;
+    cbObj.hullDmg = Math.max(1, Math.round(Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)) * gunneryFactor * cannonMult));
     cbObj.crewDmg = 1;
     b.cannonballs.push(cbObj);
 
@@ -27495,19 +27873,24 @@ function getBuyPrice(port, good) {
   const p = typeof port === "string" ? PORTS.find((x) => x.id === port) : port;
   const base = getPrice(port, good);
   const bargain = getCaptainSkillFactor("trading");
+  const perkBuyMult = hasPerk("buy_10") ? CONFIG.PERK_BUY_MULT : 1;
+  let relicBuyShift = getRelicStat("buyPrice");
+  if (p && isNorthernPort(p)) relicBuyShift += getRelicStat("northBuyPrice");
+  if (p && getPortFaction(p) === "ottoman") relicBuyShift += getRelicStat("ottomanPorts");
+  const maxBuyBonus = Number(CONFIG.TRADE_MAX_BONUS) || 0.15;
+  const buyBonusMult = Math.max(1 - maxBuyBonus, (perkBuyMult * Math.max(0.5, 1 + relicBuyShift)) / bargain);
   let price;
   if (p && isHideoutPort(p)) {
     const mod = (state.screen === "MARKET" && state.marketFence) ? CONFIG.FENCE_BUY_MOD : 1;
-    price = base * mod / bargain;
+    price = base * mod * buyBonusMult;
   } else if (p && isHostilePort(p)) {
-    price = base * CONFIG.HOSTILE_PRICE_SURCHARGE / bargain;
+    price = base * CONFIG.HOSTILE_PRICE_SURCHARGE * buyBonusMult;
   } else {
-    price = base / bargain;
+    price = base * buyBonusMult;
   }
   const mid = (1 + CONFIG.SELL_SPREAD) * 0.5;
   const halfGap = (1 - CONFIG.SELL_SPREAD) * 0.5;
   price *= mid + halfGap * diffMult("priceSpread");
-  if (hasPerk("buy_10")) price *= CONFIG.PERK_BUY_MULT;
   return Math.max(1, Math.round(price));
 }
 
@@ -27528,19 +27911,25 @@ function getSellPrice(port, good) {
   const mid = (1 + CONFIG.SELL_SPREAD) * 0.5;
   const halfGap = (1 - CONFIG.SELL_SPREAD) * 0.5;
   const sellSpread = Math.max(0.5, mid - halfGap * diffMult("priceSpread"));
-  let price = getPrice(port, good) * sellSpread * getCaptainSkillFactor("trading");
+  const bargain = getCaptainSkillFactor("trading");
+  const relicSellShift = Math.max(0, getRelicStat("sellPrice"));
+  const maxSellBonus = Number(CONFIG.TRADE_MAX_BONUS) || 0.15;
+  const sellBonusMult = Math.min(1 + maxSellBonus, bargain * (1 + relicSellShift));
+  let price = getPrice(port, good) * sellSpread * sellBonusMult;
   if (p) price *= getNationGoodSellMultiplier(p, gId);
   if (p && !isPortGoodStocked(p, gId) && !isPortGoodWanted(p, gId)) {
     price *= Number(CONFIG.MARKET_UNSTOCKED_SELL_MULT) || 0.80;
   }
   // Preserve the spread at low prices instead of rounding it away.
   let sell = Math.max(1, Math.floor(price));
-  // After every modifier, never let a same-port sell beat the buy price (no buy+sell free gold).
+  // After every modifier, never let a same-port sell beat buy * (1 - TRADE_MIN_SPREAD).
   const buy = getBuyPrice(port, good);
   const spreadMult = diffMult("priceSpread");
   const capFrac = (Number(CONFIG.PRICE_CAP_BASE_GAP) || 0.05) + Math.max(0, spreadMult - 1) * (Number(CONFIG.PRICE_CAP_SPREAD_SLOPE) || 0.07);
-  const cap = buy - Math.max(1, Math.round(buy * capFrac));
-  if (sell > cap) sell = Math.max(1, cap);
+  const minSpread = Math.max(capFrac, Number(CONFIG.TRADE_MIN_SPREAD) || 0.06);
+  const cap = Math.floor(buy * (1 - minSpread) - 1e-6);
+  if (buy <= 1) sell = 0;
+  else if (sell > cap) sell = Math.max(1, cap);
   return sell;
 }
 
@@ -27553,6 +27942,7 @@ function assertMarketNoArbitrage() {
   let fails = 0;
   const spreadMult = diffMult("priceSpread");
   const capFrac = (Number(CONFIG.PRICE_CAP_BASE_GAP) || 0.05) + Math.max(0, spreadMult - 1) * (Number(CONFIG.PRICE_CAP_SPREAD_SLOPE) || 0.07);
+  const minSpread = Math.max(capFrac, Number(CONFIG.TRADE_MIN_SPREAD) || 0.06);
   for (let si = 0; si < specIds.length; si++) {
     state.captain = createCaptain(specIds[si]);
     for (let pi = 0; pi < PORTS.length; pi++) {
@@ -27561,8 +27951,8 @@ function assertMarketNoArbitrage() {
         const gId = goods[gi];
         const buy = getBuyPrice(p, gId);
         const sell = getSellPrice(p, gId);
-        const cap = buy - Math.max(1, Math.round(buy * capFrac));
-        if (sell > cap) {
+        const cap = Math.floor(buy * (1 - minSpread) - 1e-6);
+        if (sell > cap || sell >= buy * (1 - (Number(CONFIG.TRADE_MIN_SPREAD) || 0.06))) {
           fails++;
           console.assert(false, `Market arbitrage: ${p.id}/${gId} (${specIds[si]}) sell ${sell} > cap ${cap} (buy ${buy})`);
         }
@@ -27733,19 +28123,21 @@ function repairHullAtShipyard() {
     playBeep(440, 0.05);
     return false;
   }
-  const costPerPoint = 1;
-  if (state.gold < costPerPoint) {
+  const port = state.currentPort || state.nearPort;
+  const freeMani = Boolean(port && getRelicStat("maniotOath") > 0 && getPortFaction(port) === "maniots");
+  const costPerPoint = freeMani ? 0 : Math.max(0.25, 1 + getRelicStat("repairCost"));
+  if (!freeMani && state.gold < costPerPoint) {
     setPortNotice("ERR_NO_GOLD");
     playArcadeSound("warning");
     return false;
   }
-  const points = Math.min(missing, Math.floor(state.gold / costPerPoint));
-  const cost = points * costPerPoint;
+  const points = freeMani ? missing : Math.min(missing, Math.floor(state.gold / costPerPoint));
+  const cost = freeMani ? 0 : Math.max(1, Math.round(points * costPerPoint));
   state.gold -= cost;
   state.ship.hull += points;
   syncShipToFlagship();
   setPortNotice("SHIPYARD_REPAIRED");
-  addGoldFloat(-cost, 195, 152);
+  if (cost > 0) addGoldFloat(-cost, 195, 152);
   addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
   playArcadeSound("buy");
   return true;
@@ -28243,9 +28635,16 @@ function buySelectedInstrument() {
   return true;
 }
 
-function sellCurrentInstrument() {
+function canSellCurrentInstrument() {
   const curId = state.navInstrument || "astrolabe";
   if (curId === "astrolabe") return false;
+  const spec = getNavInstrumentSpec(curId);
+  return !spec.cannotSell;
+}
+
+function sellCurrentInstrument() {
+  if (!canSellCurrentInstrument()) return false;
+  const curId = state.navInstrument || "astrolabe";
   const refund = getNavInstrumentSellPrice(curId);
   state.gold += refund;
   state.navInstrument = "astrolabe";
@@ -28257,8 +28656,7 @@ function sellCurrentInstrument() {
 }
 
 function activateInstrumentsButton(btnIdx) {
-  const curId = state.navInstrument || "astrolabe";
-  const canSell = curId !== "astrolabe";
+  const canSell = canSellCurrentInstrument();
   if (btnIdx === 0) {
     buySelectedInstrument();
   } else if (btnIdx === 1 && canSell) {
@@ -28360,7 +28758,7 @@ function openSunSightGame() {
 function computeSunSightMeasurement(instId, timingErr, wobblePenalty, glarePenalty) {
   const spec = getNavInstrumentSpec(instId);
   let rawPenalty = 0;
-  if (instId === "backstaff") {
+  if (instId === "backstaff" || instId === "tycho_quadrant") {
     rawPenalty = Math.min(1, timingErr * 2.4);
   } else if (instId === "crossstaff") {
     rawPenalty = Math.min(1, timingErr * 2.0 * 0.52 + wobblePenalty * 0.25 + glarePenalty * 0.23);
@@ -28560,7 +28958,7 @@ function recruitHideoutCrew() {
     playBeep(440, 0.05);
     return false;
   }
-  const cost = CONFIG.HIDEOUT_RECRUIT_COST;
+  const cost = Math.max(1, Math.round(CONFIG.HIDEOUT_RECRUIT_COST * Math.max(0.25, 1 + getRelicStat("hireCost"))));
   const affordable = Math.floor(state.gold / cost);
   if (affordable <= 0) {
     setPortNotice("ERR_NO_GOLD");
@@ -28579,7 +28977,8 @@ function recruitHideoutCrew() {
   const spent = toHire * cost;
   state.gold -= spent;
   state.crew += toHire;
-  state.morale = Math.max(0, state.morale - Math.max(1, Math.round(CONFIG.HIDEOUT_RECRUIT_MORALE * diffMult("moraleLoss"))));
+  const moraleResist = Math.max(0.25, 1 - Math.max(0, getRelicStat("morale")));
+  state.morale = Math.max(0, state.morale - Math.max(1, Math.round(CONFIG.HIDEOUT_RECRUIT_MORALE * diffMult("moraleLoss") * moraleResist)));
   setPortNotice("HIDEOUT_RECRUITED");
   addGoldFloat(-spent, 128, 136);
   playArcadeSound("buy");
@@ -28594,13 +28993,14 @@ function repairHullAtHideout() {
     playBeep(440, 0.05);
     return false;
   }
-  if (state.gold <= 0) {
+  const costPerPoint = Math.max(0.25, 1 + getRelicStat("repairCost"));
+  if (state.gold < costPerPoint) {
     setPortNotice("ERR_NO_GOLD");
     playArcadeSound("warning");
     return false;
   }
-  const points = Math.min(missing, Math.floor(state.gold));
-  const cost = points;
+  const points = Math.min(missing, Math.floor(state.gold / costPerPoint));
+  const cost = Math.max(1, Math.round(points * costPerPoint));
   state.gold -= cost;
   state.ship.hull += points;
   syncShipToFlagship();
@@ -28613,7 +29013,8 @@ function repairHullAtHideout() {
 
 function getSailorHireCost(port) {
   const p = port || state.currentPort || state.nearPort || getPlayerHomePort();
-  return Math.max(4, 8 + (p.size || 1) * 4);
+  const base = Math.max(4, 8 + (p.size || 1) * 4);
+  return Math.max(2, Math.round(base * Math.max(0.25, 1 + getRelicStat("hireCost"))));
 }
 
 function hireSailors() {
@@ -29017,7 +29418,7 @@ function getTavernItems() {
   }
   if (state.tavernMapOffer) {
     items.push({ id: "BUY_MAP", label: t("BTN_BUY_MAP") });
-  } else if (state.relics.length > 0) {
+  } else if (state.treasureRelics.length > 0) {
     items.push({ id: "SELL_RELICS", label: t("BTN_SELL_RELICS") });
   }
   if (isPirateHaven(port)) items.push({ id: "FENCE", label: t("BTN_FENCE") });
@@ -29058,7 +29459,7 @@ function activateTavernButton(idx) {
     const value = getRelicTotalValue();
     if (value <= 0) return;
     state.gold += value;
-    state.relics = [];
+    state.treasureRelics = [];
     state.tavernMsgKey = "";
     setTavernOfferMsg("TREASURE_RELICS_SOLD", { value });
     addGoldFloat(value, 260, 150);
@@ -30490,7 +30891,10 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.treasureSites = generateTreasureSites();
   state.maps = [];
   state.mapDug = Object.create(null);
+  state.treasureRelics = [];
   state.relics = [];
+  state.land = [];
+  state.nextMonthlyLandDay = 1 + (Number(CONFIG.DAYS_PER_MONTH) || 30);
   state.logTab = "CAPTAIN";
   state.mapIndex = 0;
   state.tavernMapOffer = null;
@@ -32482,6 +32886,26 @@ window.addEventListener("keydown", (e) => {
       if (!e.repeat) cycleDebugMusicStyle();
       return;
     }
+    if (code === "BracketLeft") {
+      if (!e.repeat) {
+        const added = grantAllRelicsDebug();
+        state.hudNoticeKey = "";
+        state.hudNoticeText = `DEBUG RELICS: GRANTED ALL (${state.relics.length}, +${added})`;
+        state.hudNoticeUntil = performance.now() + 2600;
+        playBeep(880, 0.06);
+      }
+      return;
+    }
+    if (code === "BracketRight") {
+      if (!e.repeat) {
+        clearAllRelics();
+        state.hudNoticeKey = "";
+        state.hudNoticeText = "DEBUG RELICS: CLEARED";
+        state.hudNoticeUntil = performance.now() + 2600;
+        playBeep(440, 0.06);
+      }
+      return;
+    }
   }
 
   if (G7_GALLERY_STATE.open) {
@@ -32498,7 +32922,7 @@ window.addEventListener("keydown", (e) => {
   if (state.screen === "INSTRUMENTS") {
     const port = state.currentPort || state.nearPort || getPlayerHomePort();
     const list = getPortInstrumentsList(port);
-    const canSell = (state.navInstrument || "astrolabe") !== "astrolabe";
+    const canSell = canSellCurrentInstrument();
     const btnCount = canSell ? 3 : 2;
     if (code === "ArrowUp" || code === "KeyW") {
       state.instrumentsIndex = ((state.instrumentsIndex || 0) + list.length - 1) % list.length;
@@ -33556,7 +33980,7 @@ window.addEventListener("keydown", (e) => {
       state.hudNoticeUntil = performance.now() + 2400;
       playBeep(520 + ((idx + 1) % order.length) * 80, 0.05);
     } else if (code === "Comma" && e.shiftKey && !e.repeat && (state.screen === "MAP" || state.screen === "CHART" || state.screen === "PORT" || state.screen === "INSTRUMENTS")) {
-      const order = CONFIG.NAV_INSTRUMENT_ORDER || ["astrolabe", "crossstaff", "backstaff"];
+      const order = ["astrolabe", "crossstaff", "backstaff", "tycho_quadrant"];
       const idx = Math.max(0, order.indexOf(state.navInstrument || "astrolabe"));
       const nextInst = order[(idx + 1) % order.length];
       state.navInstrument = nextInst;
@@ -33958,6 +34382,7 @@ function getPlayerSpeedPerkFactor(pointOfSailKey, wx, wy) {
   let mult = 1;
   if (hasPerk("closehaul_10") && pointOfSailKey === "POS_CLOSE") mult *= CONFIG.PERK_CLOSEHAUL_MULT;
   mult *= getAdriaticSpeedMultiplier(wx, wy);
+  mult *= (1 + getRelicStat("speed"));
   return mult;
 }
 
@@ -34465,6 +34890,7 @@ function settleDailyUpkeep() {
   refillSailorPoolsDaily();
   updateCaptainDaily();
   payLandIncomeIfDue();
+  payMonthlyLandIncomeIfDue();
   updateWorldPoliticsDaily();
   if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
   if (typeof pruneLastSeenDaily === "function") pruneLastSeenDaily();
@@ -34491,6 +34917,7 @@ function settleDailyUpkeep() {
     }
   }
 
+  const moraleResist = Math.max(0.25, 1 - Math.max(0, getRelicStat("morale")));
   // Deduct crew wages & food upkeep from gold
   const dailyWage = getDailyWageCost();
   state.monthWagesPaid = (Number(state.monthWagesPaid) || 0) + dailyWage;
@@ -34498,7 +34925,7 @@ function settleDailyUpkeep() {
     state.gold -= dailyGoldCost;
   } else {
     state.gold = 0;
-    state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss"))));
+    state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
     state.ship.moraleWarningTimer = 2.8;
     playArcadeSound("warning");
   }
@@ -34517,7 +34944,7 @@ function settleDailyUpkeep() {
         state.gold -= upkeep;
       } else {
         state.gold = 0;
-        state.morale = Math.max(0, state.morale - Math.max(1, Math.round(5 * diffMult("moraleLoss"))));
+        state.morale = Math.max(0, state.morale - Math.max(1, Math.round(5 * diffMult("moraleLoss") * moraleResist)));
         state.ship.moraleWarningTimer = 2.8;
         playArcadeSound("warning");
       }
@@ -47246,6 +47673,35 @@ const G10A_ICON_SPECS = {
       ".oo......",
       "........."
     ]
+  },
+  tycho_quadrant: {
+    fine: [
+      "..............",
+      "..oooooooo....",
+      ".oGGGGGGGGo...",
+      ".oGYooooGGGo..",
+      ".oGYo..oYYGGo.",
+      ".oGYo.oGGYYGo.",
+      ".oGYoooGDYYGo.",
+      ".oGGGGGGDDGGo.",
+      ".oGYoooooDGo..",
+      ".oGGo...ooo...",
+      ".ooo..........",
+      "..............",
+      "..............",
+      ".............."
+    ],
+    retro: [
+      ".ooooooo.",
+      ".oGGGGGG.",
+      ".oGYooGGo",
+      ".oG.oYYGo",
+      ".oGooGYGo",
+      ".oGGGGDGo",
+      ".oGoooo..",
+      ".oo......",
+      "........."
+    ]
   }
 };
 
@@ -49607,7 +50063,8 @@ function updateNavDeadReckoning(dt, riverHere, distKm = 0) {
   const navSpecMult = (state.captain && state.captain.specialty === "navigator") ? (Number(CONFIG.NAV_SPECIALTY_MULT) || 0.5) : 1.0;
   const navSkill = getCaptainSkill("navigation");
   const skillMult = Math.max(Number(CONFIG.NAV_SKILL_MIN_MULT) || 0.25, 1 - (Number(CONFIG.NAV_SKILL_STEP) || 0.05) * navSkill);
-  const driftPct = (Number(CONFIG.NAV_DRIFT_BASE_PCT) || 0.047) * levelMult * windCurrentFactor * stormMult * navSpecMult * skillMult;
+  const relicDriftMult = Math.max(0.25, 1 + getRelicStat("drift"));
+  const driftPct = (Number(CONFIG.NAV_DRIFT_BASE_PCT) || 0.047) * levelMult * windCurrentFactor * stormMult * navSpecMult * skillMult * relicDriftMult;
   const latRatio = Number(CONFIG.NAV_LAT_RATIO) || (1 / 3);
 
   const maxErrKm = (CONFIG.NAV_ERR_MAX_KM && CONFIG.NAV_ERR_MAX_KM[diff] !== undefined)
@@ -58164,7 +58621,7 @@ const INSTRUMENTS_BTN_RECTS_3 = [
   { x: 210, y: 158, w: 82, h: 16 }
 ];
 function getInstrumentsButtonRects() {
-  const canSell = (state.navInstrument || "astrolabe") !== "astrolabe";
+  const canSell = canSellCurrentInstrument();
   return canSell ? INSTRUMENTS_BTN_RECTS_3 : INSTRUMENTS_BTN_RECTS_2;
 }
 
@@ -58176,7 +58633,7 @@ function drawInstrumentsScreen() {
   const selIdx = Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0));
   state.instrumentsIndex = selIdx;
   const refund = getNavInstrumentSellPrice(curId);
-  const canSell = curId !== "astrolabe";
+  const canSell = canSellCurrentInstrument();
 
   drawRoundedPanel(18, 12, 284, 174, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
   drawUiIcon(curId, 27, 21.5, 0.9);
@@ -58402,6 +58859,24 @@ function drawSunSightScreen() {
     ctx.beginPath();
     ctx.moveTo(midX, midY - 12);
     ctx.lineTo(midX, midY + 12);
+    ctx.stroke();
+  } else if (inst === "tycho_quadrant") {
+    // Tycho's quadrant: brass precision quadrant arc with plumb line
+    const qx = cx + 22;
+    const qy = horY - 22;
+    ctx.strokeStyle = PALETTE[150];
+    ctx.lineWidth = Math.max(pxV * 2, 1.6);
+    ctx.beginPath();
+    ctx.moveTo(qx, qy);
+    ctx.lineTo(qx - 22, qy + 2);
+    ctx.arc(qx, qy, 22, Math.PI - 0.08, Math.PI * 0.5, true);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE[153];
+    ctx.lineWidth = Math.max(pxV, 0.9);
+    ctx.beginPath();
+    ctx.moveTo(qx, qy);
+    ctx.lineTo(qx, qy + 24);
     ctx.stroke();
   } else {
     // Backstaff: observer faces away from the sun; shadow vane projects a crisp golden ray to the horizon vane
@@ -59211,9 +59686,9 @@ function drawLogScreen() {
       drawTreasureFragment(116, 32, 184, 104, entries[sel]);
     }
 
-    if (state.relics.length > 0) {
+    if (state.treasureRelics.length > 0) {
       const relicStr = t("LOG_RELICS")
-        .replace("{count}", String(state.relics.length))
+        .replace("{count}", String(state.treasureRelics.length))
         .replace("{value}", String(getRelicTotalValue()));
       let fRelic = 4.4;
       const relicW = measureTextWidth(ctx, relicStr, fRelic);

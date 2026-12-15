@@ -466,6 +466,20 @@ const CONFIG = {
   DAYS_PER_YEAR: 365,         // game days per birthday
   HEALTH_PORT_RECOVERY: 5,    // health regained on entering port before AGEING_START
   HEALTH_PORT_RECOVERY_OLD: 2, // ... and after it
+  // End of career & settlement (Step 9D-1)
+  RETIRE_FORCED_AGE: 72,
+  RUIN_DAYS: 60,
+  FORCED_END_SCORE_MULT: 0.85,
+  RUIN_END_SCORE_MULT: 0.6,
+  DEATH_END_SCORE_MULT: 0.6,
+  RETIRE_HOME_MIN: 20,
+  RETIRE_OTHER_MIN: 50,
+  RETIRE_EXILE_MAX_TIER: 4,
+  TITLE_FOREIGN_CAP: {
+    venice: 8, genoa: 8, hansa: 8, malta: 6, poland: 9,
+    spain: 9, france: 9, england: 9, dutch: 9, denmark: 9,
+    sweden: 9, tuscany: 9, uskoks: 9, maniots: 9, ottoman: 10, barbary: 10
+  },
 
   // Nation perks (Step 5F-6b). Each value is applied once at its computation point.
   PERK_HULL_MULT: 1.15,        // Spain: +15% max hull
@@ -3171,7 +3185,7 @@ const STRINGS = {
     CONDEMNED_TITLE: "ΚΑΤΑΔΙΚΑΣΤΗΚΕΣ",
     CONDEMNED_LOG: "Καταδικάστηκες",
     CONDEMNED_SUB: "Η επικήρυξη ({bounty} χρ.) σφράγισε την τύχη σου. Το τέλος της πορείας σου.",
-    CONDEMNED_BTN: "ΕΠΙΣΤΡΟΦΗ ΣΤΟΝ ΤΙΤΛΟ",
+    CONDEMNED_BTN: "ΣΥΝΕΧΕΙΑ",
     BTN_PAY: "ΠΛΗΡΩΣΕ",
     BTN_REFUSE: "ΑΡΝΗΣΟΥ",
     BTN_ALWAYS_PAY: "ΠΛΗΡΩΝΕ ΠΑΝΤΑ",
@@ -3220,6 +3234,35 @@ const STRINGS = {
     MENU_STYLE_METAL: "METAL",
     MENU_MUSIC_SRC_SYNTH: "ΠΗΓΗ: ΣΥΝΘΕΣΗ",
     MENU_MUSIC_SRC_FILES: "ΠΗΓΗ: ΑΡΧΕΙΑ",
+    MENU_END_CAREER: "ΤΕΛΟΣ ΚΑΡΙΕΡΑΣ",
+    BTN_RETIRE: "ΣΥΝΤΑΞΗ",
+    CAREER_CONFIRM_RETIRE_TITLE: "ΑΠΟΣΥΡΣΗ ΑΠΟ ΤΗ ΘΑΛΑΣΣΑ",
+    CAREER_CONFIRM_STOP_TITLE: "ΤΕΛΟΣ ΚΑΡΙΕΡΑΣ",
+    CAREER_CONFIRM_BODY: "Να κλείσεις οριστικά το ημερολόγιο του ταξιδιού; Δεν θα μπορείς να συνεχίσεις αυτή την πορεία.",
+    CAREER_CONFIRM_YES: "ΝΑΙ, ΤΕΛΟΣ",
+    CAREER_CONFIRM_NO: "ΟΧΙ, ΠΙΣΩ",
+    SETTLE_TITLE: "ΠΟΥ ΘΑ ΕΓΚΑΤΑΣΤΑΘΕΙΣ;",
+    SETTLE_SUB: "Διάλεξε τόπο για τα στερνά σου, {g:καπετάνιε|καπετάνισσα}.",
+    SETTLE_HOME_TAG: "(Πατρίδα)",
+    SETTLE_REL_FMT: "Σχέση: {rel}",
+    SETTLE_FOREIGN_CAP: "Ως ξένος, ως τη βαθμίδα {cap}",
+    SETTLE_FOREIGN_CAP_F: "Ως ξένη, ως τη βαθμίδα {cap}",
+    SETTLE_EXILE_TITLE: "ΕΞΟΡΙΑ",
+    SETTLE_EXILE_BODY: "Κανένα έθνος δεν σε δέχεται (καμία σχέση >= {min}). Δεν έχεις επιλογή: μένεις στην εξορία.",
+    SETTLE_EXILE_CAP: "Ο τίτλος περιορίζεται στη βαθμίδα {cap} της κλίμακας: {nation}.",
+    SETTLE_BTN_CHOOSE: "ΕΓΚΑΤΑΣΤΑΣΗ",
+    SETTLE_BTN_EXILE: "ΑΠΟΔΟΧΗ ΕΞΟΡΙΑΣ",
+    SETTLE_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER:ΕΠΙΒΕΒΑΙΩΣΗ",
+    SAVE_FINISHED: "Αυτό το ταξίδι έχει ολοκληρωθεί. Ξεκίνα νέο.",
+    CAREER_FINAL_RETURN: "ΕΠΙΣΤΡΟΦΗ ΣΤΟΝ ΤΙΤΛΟ",
+    CAREER_END_REASONS: {
+      retire: "Αποσύρθηκε εκουσίως",
+      stop: "Έκλεισε το ημερολόγιο",
+      health: "Υπέκυψε στα τραύματά {g:του|της}",
+      age: "Αποσύρθηκε λόγω γήρατος",
+      ruin: "Καταστράφηκε οικονομικά",
+      death: "Καταδικάστηκε εις θάνατον"
+    },
     MENU_HINT: "ΒΕΛΗ:ΕΠΙΛΟΓΗ  ENTER/◄►:ΑΛΛΑΓΗ  ESC:ΠΙΣΩ",
     BTN_NEW_GAME: "ΝΕΟ ΤΑΞΙΔΙ",
     BTN_LOAD_GAME: "ΣΥΝΕΧΕΙΑ (ΦΟΡΤΩΣΗ)",
@@ -4703,7 +4746,7 @@ const STRINGS = {
     CONDEMNED_TITLE: "YOU ARE CONDEMNED",
     CONDEMNED_LOG: "You are condemned",
     CONDEMNED_SUB: "With a bounty of {bounty}g on your head, your career ends here.",
-    CONDEMNED_BTN: "RETURN TO TITLE",
+    CONDEMNED_BTN: "CONTINUE",
     BTN_PAY: "PAY",
     BTN_REFUSE: "REFUSE",
     BTN_ALWAYS_PAY: "ALWAYS PAY",
@@ -4752,6 +4795,34 @@ const STRINGS = {
     MENU_STYLE_METAL: "METAL",
     MENU_MUSIC_SRC_SYNTH: "SOURCE: SYNTH",
     MENU_MUSIC_SRC_FILES: "SOURCE: FILES",
+    MENU_END_CAREER: "END CAREER",
+    BTN_RETIRE: "RETIRE",
+    CAREER_CONFIRM_RETIRE_TITLE: "RETIRE FROM THE SEA",
+    CAREER_CONFIRM_STOP_TITLE: "END CAREER",
+    CAREER_CONFIRM_BODY: "Close the ship's log for good? You will not be able to continue this voyage.",
+    CAREER_CONFIRM_YES: "YES, END",
+    CAREER_CONFIRM_NO: "NO, BACK",
+    SETTLE_TITLE: "WHERE WILL YOU SETTLE?",
+    SETTLE_SUB: "Choose a land for your remaining years, captain.",
+    SETTLE_HOME_TAG: "(Home)",
+    SETTLE_REL_FMT: "Relation: {rel}",
+    SETTLE_FOREIGN_CAP: "As a foreigner, up to tier {cap}",
+    SETTLE_EXILE_TITLE: "EXILE",
+    SETTLE_EXILE_BODY: "No nation welcomes you (no relation >= {min}). You have no choice: exile.",
+    SETTLE_EXILE_CAP: "Title capped at tier {cap} of {nation}'s ladder.",
+    SETTLE_BTN_CHOOSE: "SETTLE HERE",
+    SETTLE_BTN_EXILE: "ACCEPT EXILE",
+    SETTLE_HINT: "ARROWS:SELECT  ENTER:CONFIRM",
+    SAVE_FINISHED: "This career has ended. Start a new voyage.",
+    CAREER_FINAL_RETURN: "RETURN TO TITLE",
+    CAREER_END_REASONS: {
+      retire: "Retired voluntarily",
+      stop: "Ended the voyage",
+      health: "Succumbed to {g:his|her} wounds",
+      age: "Forced to retire by age",
+      ruin: "Ruined without ship or coin",
+      death: "Sentenced to death"
+    },
     MENU_HINT: "ARROWS:SELECT  ENTER/◄►:CHANGE  ESC:BACK",
     BTN_NEW_GAME: "NEW VOYAGE",
     BTN_LOAD_GAME: "CONTINUE (LOAD)",
@@ -17591,6 +17662,11 @@ function hasSave() {
   }
 }
 
+function hasResumableSave() {
+  const data = readSave();
+  return Boolean(data && !data.finished);
+}
+
 function readSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -17768,7 +17844,10 @@ function saveGame() {
     storyMission: state.storyMission ? { ...state.storyMission } : null,
     story: state.story ? { ...state.story } : null,
     spouse: state.spouse ? { ...state.spouse } : null,
-    portMissionOffers: state.portMissionOffers
+    portMissionOffers: state.portMissionOffers,
+    ruinDays: Math.max(0, Math.floor(Number(state.ruinDays) || 0)),
+    finished: Boolean(state.finished),
+    careerEnd: state.careerEnd ? { ...state.careerEnd } : null
   };
   savePref(SAVE_KEY, JSON.stringify(data));
   return true;
@@ -17779,6 +17858,11 @@ function loadGame() {
   const data = readSave();
   if (!data) {
     state.titleNoticeKey = "SAVE_EMPTY";
+    playArcadeSound("warning");
+    return false;
+  }
+  if (data.finished) {
+    state.titleNoticeKey = "SAVE_FINISHED";
     playArcadeSound("warning");
     return false;
   }
@@ -18871,6 +18955,11 @@ function loadGame() {
     }
   }
   state.governorTab = "MISSION";
+  state.ruinDays = Math.max(0, Math.floor(Number(data.ruinDays) || 0));
+  state.finished = false;
+  state.careerConfirm = null;
+  state.careerSettle = null;
+  state.careerEnd = null;
   state.tollModal = null;
   state.tollBtnIndex = 0;
   state.tollNotice = "";
@@ -20645,6 +20734,237 @@ function handleFleetShipLostOnDefeat() {
   };
 }
 
+// End-of-career helpers (Step 9D-1)
+function getCheapestShipPrice() {
+  const table = CONFIG.SHIP_PRICES || {};
+  let minP = Infinity;
+  for (const k in table) {
+    const p = getShipBuyPrice(k);
+    if (p > 0 && p < minP) minP = p;
+  }
+  return Number.isFinite(minP) ? minP : 280;
+}
+
+function isPlayerRuinedState() {
+  const hasShip = Array.isArray(state.fleet) && state.fleet.length > 0;
+  if (hasShip) return false;
+  return (Number(state.gold) || 0) < getCheapestShipPrice();
+}
+
+function getCareerEndMultiplier(reason) {
+  if (reason === "ruin") return Number(CONFIG.RUIN_END_SCORE_MULT) || 0.6;
+  if (reason === "death") return Number(CONFIG.DEATH_END_SCORE_MULT) || 0.6;
+  if (reason === "health" || reason === "age") return Number(CONFIG.FORCED_END_SCORE_MULT) || 0.85;
+  return 1.0;
+}
+
+function getForeignerTitleCap(nationId) {
+  const caps = CONFIG.TITLE_FOREIGN_CAP || {};
+  const v = Number(caps[nationId]);
+  return Number.isFinite(v) && v >= 1 ? Math.round(v) : 8;
+}
+
+function getSettleOptions() {
+  const homeId = getNation(state.nation) ? state.nation : "venice";
+  const homeMin = Number(CONFIG.RETIRE_HOME_MIN) || 20;
+  const otherMin = Number(CONFIG.RETIRE_OTHER_MIN) || 50;
+  const exileCap = Number(CONFIG.RETIRE_EXILE_MAX_TIER) || 4;
+  const order = Array.isArray(CONFIG.NATION_ORDER) ? CONFIG.NATION_ORDER : Object.keys(CONFIG.NATIONS || {});
+  const all = [];
+  for (let i = 0; i < order.length; i++) {
+    const natId = order[i];
+    const facId = getPlayerFactionId(natId);
+    const rel = Math.round(Number(state.relations && state.relations[facId]) || 0);
+    all.push({ nationId: natId, facId, rel, isHome: natId === homeId, orderIdx: i });
+  }
+  const best = all.slice().sort((a, b) => {
+    if (b.rel !== a.rel) return b.rel - a.rel;
+    if (a.isHome !== b.isHome) return a.isHome ? -1 : 1;
+    return a.orderIdx - b.orderIdx;
+  })[0] || { nationId: homeId, facId: getPlayerFactionId(homeId), rel: 0, isHome: true };
+
+  const options = [];
+  const seen = new Set();
+  const pushOpt = (entry) => {
+    if (!entry || seen.has(entry.nationId)) return;
+    seen.add(entry.nationId);
+    options.push({
+      nationId: entry.nationId,
+      facId: entry.facId,
+      rel: entry.rel,
+      isHome: entry.isHome,
+      cap: entry.isHome ? 10 : getForeignerTitleCap(entry.nationId)
+    });
+  };
+  const homeEntry = all.find((x) => x.isHome);
+  if (homeEntry && homeEntry.rel >= homeMin) pushOpt(homeEntry);
+  if (!best.isHome && best.rel >= homeMin) pushOpt(best);
+  const extras = all.filter((x) => x.rel >= otherMin && !seen.has(x.nationId)).sort((a, b) => b.rel - a.rel || a.orderIdx - b.orderIdx);
+  for (let i = 0; i < extras.length; i++) pushOpt(extras[i]);
+
+  return {
+    exile: options.length === 0,
+    options,
+    bestNationId: best.nationId,
+    bestRel: best.rel,
+    exileCap
+  };
+}
+
+function isFriendlyPortForRetire(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (!p) return false;
+  if (typeof isPortUnderWhiteFlag === "function" && isPortUnderWhiteFlag(p)) return false;
+  if (isHostilePort(p)) return false;
+  if (isHideoutPort(p) && !isPirateNation()) return false;
+  return true;
+}
+
+function openCareerConfirm(mode, returnScreen) {
+  state.careerConfirm = {
+    mode: mode === "RETIRE" ? "RETIRE" : "STOP",
+    returnScreen: returnScreen || state.screen || "MENU",
+    btnIndex: 1
+  };
+  state.screen = "CAREER_CONFIRM";
+  clearHeldKeys();
+  playBeep(480, 0.05);
+  return true;
+}
+
+function closeCareerConfirm(confirmed) {
+  const cc = state.careerConfirm;
+  state.careerConfirm = null;
+  if (!cc) {
+    state.screen = "MAP";
+    clearHeldKeys();
+    return false;
+  }
+  if (!confirmed) {
+    state.screen = cc.returnScreen || "MAP";
+    clearHeldKeys();
+    playBeep(400, 0.04);
+    return false;
+  }
+  return triggerCareerEnd(cc.mode === "RETIRE" ? "retire" : "stop");
+}
+
+function computeCareerScore() {
+  // Provisional score for Step 9D-1; Step 9D-2 replaces this with the full formula.
+  const gold = Math.max(0, Number(state.gold) || 0);
+  const fame = Math.max(0, Number(state.fame) || 0);
+  const rank = Math.max(0, Number(state.rank) || 0);
+  const landCount = (Array.isArray(state.landGrants) ? state.landGrants.length : 0) + (Array.isArray(state.land) ? state.land.length : 0);
+  return Math.round(gold * 0.1 + fame * 5 + rank * 250 + landCount * 200);
+}
+
+function finalizeCareerSettlement(chosenOpt) {
+  const settle = state.careerSettle || getSettleOptions();
+  const ce = state.careerEnd || { reason: "retire", mult: 1.0, day: state.day, age: state.captain ? state.captain.age : 25 };
+  const isExile = Boolean(settle.exile || !chosenOpt);
+  const settleNationId = isExile ? null : chosenOpt.nationId;
+  const ladderNationId = isExile ? (settle.bestNationId || state.nation || "venice") : chosenOpt.nationId;
+  const maxTier = isExile ? (settle.exileCap || 4) : (chosenOpt.isHome ? 10 : getForeignerTitleCap(chosenOpt.nationId));
+  const rawScore = computeCareerScore();
+  const mult = Number(ce.mult) || 1.0;
+  const finalScore = Math.round(rawScore * mult);
+  const daysAtSea = Math.max(1, Math.floor(Number(state.day) || 1));
+  const yearsAtSea = Math.max(0, Math.floor((daysAtSea - 1) / (Number(CONFIG.DAYS_PER_YEAR) || 365)));
+
+  state.finished = true;
+  state.careerSettle = null;
+  state.careerEnd = {
+    reason: ce.reason || "retire",
+    mult,
+    exile: isExile,
+    settleNationId,
+    ladderNationId,
+    maxTier,
+    isForeigner: !isExile && settleNationId !== state.nation,
+    settleRel: isExile ? (settle.bestRel || 0) : chosenOpt.rel,
+    day: daysAtSea,
+    yearsAtSea,
+    age: state.captain ? state.captain.age : (ce.age || 25),
+    rawScore,
+    finalScore,
+    condemnedFaction: ce.condemnedFaction || null,
+    condemnedBounty: ce.condemnedBounty || 0
+  };
+  saveGame();
+  state.screen = "CAREER_FINAL";
+  clearHeldKeys();
+  playBeep(440, 0.08, 330);
+  return true;
+}
+
+function triggerCareerEnd(reason, ctx) {
+  if (state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL") return false;
+  const validReasons = ["retire", "stop", "health", "age", "ruin", "death"];
+  const r = validReasons.includes(reason) ? reason : "retire";
+  const mult = getCareerEndMultiplier(r);
+  state.paused = false;
+  state.careerConfirm = null;
+  state.condemnedModal = null;
+  state.battle = null;
+  state.battleResult = null;
+  state.duel = null;
+  state.sneak = null;
+  state.sneakLanding = null;
+  state.sneakJail = null;
+  state.encounterShip = null;
+  state.pendingBattleChoice = null;
+  state.menuSubpage = null;
+  state.finished = true;
+
+  const settle = getSettleOptions();
+  state.careerEnd = {
+    reason: r,
+    mult,
+    day: Math.max(1, Math.floor(Number(state.day) || 1)),
+    age: state.captain ? state.captain.age : 25,
+    condemnedFaction: (ctx && ctx.faction) || null,
+    condemnedBounty: (ctx && ctx.bounty) || 0
+  };
+  saveGame();
+
+  if (r === "death") {
+    state.careerSettle = settle;
+    const autoOpt = (!settle.exile && settle.options && settle.options.length > 0) ? settle.options[0] : null;
+    finalizeCareerSettlement(autoOpt);
+    return true;
+  }
+
+  state.careerSettle = Object.assign({ selectedIndex: 0 }, settle);
+  state.screen = "CAREER_SETTLE";
+  clearHeldKeys();
+  playBeep(r === "retire" || r === "stop" ? 523 : 330, 0.08);
+  return true;
+}
+
+function exitCareerFinalToTitle() {
+  state.careerEnd = null;
+  state.careerSettle = null;
+  state.careerConfirm = null;
+  resetNewGame();
+  state.screen = "TITLE";
+  state.titleIndex = 0;
+  clearHeldKeys();
+  playBeep(440, 0.06);
+}
+
+function checkForcedCareerEnd() {
+  if (state.finished || state.screen === "TITLE" || state.screen === "NATION" || state.screen === "GENDER" ||
+      state.screen === "DIFFICULTY" || state.screen === "SPECIALTY" || state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL") {
+    return false;
+  }
+  const captain = state.captain;
+  if (!captain) return false;
+  if (captain.health <= 0) return triggerCareerEnd("health");
+  if (captain.age >= (Number(CONFIG.RETIRE_FORCED_AGE) || 72)) return triggerCareerEnd("age");
+  if ((Number(state.ruinDays) || 0) >= (Number(CONFIG.RUIN_DAYS) || 60)) return triggerCareerEnd("ruin");
+  return false;
+}
+
 // Called whenever a game day passes: birthdays and old-age decline.
 function updateCaptainDaily() {
   const captain = state.captain;
@@ -20660,6 +20980,12 @@ function updateCaptainDaily() {
       }
     }
   }
+  if (isPlayerRuinedState()) {
+    state.ruinDays = (Number(state.ruinDays) || 0) + 1;
+  } else {
+    state.ruinDays = 0;
+  }
+  checkForcedCareerEnd();
 }
 
 // Ports are restful: health recovers a little on arrival, slower in old age.
@@ -21072,6 +21398,11 @@ const state = {
   lastSeen: Object.create(null),
   capturedCommander: null,
   condemnedModal: null,
+  finished: false,
+  ruinDays: 0,
+  careerConfirm: null,
+  careerSettle: null,
+  careerEnd: null,
   debugShowPatrols: false,
   promotion: null,          // { rank, portId, reward } while the ceremony is open
   promotionBtnIndex: 0,
@@ -28508,11 +28839,9 @@ function openCondemnedModal(ctxData) {
 }
 
 function closeCondemnedModal() {
+  const cm = state.condemnedModal || { faction: "venice", bounty: 10000 };
   state.condemnedModal = null;
-  resetNewGame();
-  state.screen = "TITLE";
-  clearHeldKeys();
-  playBeep(440, 0.06);
+  triggerCareerEnd("death", cm);
 }
 
 function escapeSeaBattle() {
@@ -29173,8 +29502,17 @@ function finishDuel(winner, reason) {
   duel.healthAfter = after;
 
   if (duel.practice) {
+    if (captain && captain.health <= 0) {
+      captain.health = 1;
+      duel.healthAfter = 1;
+    }
     duel.phase = "DONE";
     playArcadeSound(winner === "PLAYER" ? "goldGain" : "warning");
+    return;
+  }
+  if (captain && captain.health <= 0) {
+    state.duel = null;
+    triggerCareerEnd("health");
     return;
   }
 
@@ -33185,8 +33523,9 @@ function getTavernItems() {
     items.push({ id: "SELL_RELICS", label: t("BTN_SELL_RELICS") });
   }
   if (isPirateHaven(port)) items.push({ id: "FENCE", label: t("BTN_FENCE") });
+  if (isFriendlyPortForRetire(port)) items.push({ id: "RETIRE", label: t("BTN_RETIRE") });
   items.push({ id: "BACK", label: t("BTN_BACK_PORT") });
-  return items.slice(0, 5);
+  return items.slice(0, 6);
 }
 
 function activateTavernButton(idx) {
@@ -33237,6 +33576,8 @@ function activateTavernButton(idx) {
     }
   } else if (id === "FENCE") {
     fenceLoot();
+  } else if (id === "RETIRE") {
+    openCareerConfirm("RETIRE", "TAVERN");
   } else if (id === "BACK") {
     state.screen = "PORT";
     state.tavernMsgKey = "";
@@ -34931,6 +35272,9 @@ function getGovernorActions(port) {
       marriage: marryChk
     });
   }
+  if (isFriendlyPortForRetire(p)) {
+    actions.push({ id: "RETIRE", label: t("BTN_RETIRE") });
+  }
   actions.push({ id: "BACK", label: t("BTN_BACK") });
   return actions.slice(0, 6);
 }
@@ -34982,6 +35326,10 @@ function activateGovernorButton(idx) {
   }
   if (act.id === "PROPOSE_MARRIAGE") {
     proposeMarriage(port);
+    return;
+  }
+  if (act.id === "RETIRE") {
+    openCareerConfirm("RETIRE", "GOVERNOR");
     return;
   }
   if (act.id && act.id.startsWith("STORY_ACT_") && act.opt) {
@@ -35131,6 +35479,11 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.lastSeen = Object.create(null);
   state.capturedCommander = null;
   state.condemnedModal = null;
+  state.finished = false;
+  state.ruinDays = 0;
+  state.careerConfirm = null;
+  state.careerSettle = null;
+  state.careerEnd = null;
   if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
   if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();
   if (typeof venetianGoodsCache !== "undefined") venetianGoodsCache = null;
@@ -37181,6 +37534,11 @@ window.addEventListener("keydown", (e) => {
       }
       return;
     }
+    if (code === "Quote" && state.screen !== "TITLE" && state.screen !== "NATION" && state.screen !== "GENDER" &&
+        state.screen !== "SPECIALTY" && state.screen !== "CAREER_SETTLE" && state.screen !== "CAREER_FINAL") {
+      if (!e.repeat) triggerCareerEnd("retire");
+      return;
+    }
   }
 
   if (G7_GALLERY_STATE.open) {
@@ -37496,6 +37854,13 @@ window.addEventListener("keydown", (e) => {
       state.screen = "PORT";
       state.marketMsgKey = "";
       playBeep(440, 0.05);
+      return;
+    }
+    if (state.screen === "CAREER_CONFIRM") {
+      closeCareerConfirm(false);
+      return;
+    }
+    if (state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL") {
       return;
     }
     if (state.screen === "PORT") {
@@ -37894,6 +38259,48 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  if (state.screen === "CAREER_CONFIRM") {
+    const cc = state.careerConfirm;
+    if (cc) {
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowRight" || code === "KeyD" ||
+          code === "ArrowUp" || code === "KeyW" || code === "ArrowDown" || code === "KeyS") {
+        cc.btnIndex = ((cc.btnIndex || 0) + 1) % 2;
+        playBeep(480, 0.04);
+      } else if (isEnter || code === "Space") {
+        closeCareerConfirm((cc.btnIndex || 0) === 0);
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_SETTLE") {
+    const cs = state.careerSettle;
+    if (cs) {
+      const opts = Array.isArray(cs.options) ? cs.options : [];
+      if (!cs.exile && opts.length > 0) {
+        if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
+          cs.selectedIndex = ((cs.selectedIndex || 0) + opts.length - 1) % opts.length;
+          playBeep(480, 0.04);
+        } else if (code === "ArrowDown" || code === "KeyS" || code === "ArrowRight" || code === "KeyD") {
+          cs.selectedIndex = ((cs.selectedIndex || 0) + 1) % opts.length;
+          playBeep(380, 0.04);
+        } else if (isEnter || code === "Space") {
+          finalizeCareerSettlement(opts[cs.selectedIndex || 0]);
+        }
+      } else if (isEnter || code === "Space") {
+        finalizeCareerSettlement(null);
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_FINAL") {
+    if (isEnter || code === "Space") {
+      exitCareerFinalToTitle();
+    }
+    return;
+  }
+
   if (state.screen === "BATTLE") {
     if (state.battle && (state.battle.ending || state.battle.grappling)) return;
     if (!e.shiftKey && (code === "KeyW" || code === "ArrowUp")) {
@@ -38146,7 +38553,7 @@ window.addEventListener("keydown", (e) => {
       if (state.menuIndex === 7) {
         stepMusicVolume(-10, false);
       } else {
-        const rightMap = { 6: 0, 7: 1, 8: 2, 9: 3, 10: 4, 11: 12 };
+        const rightMap = { 6: 0, 7: 1, 8: 2, 9: 3, 10: 4, 11: 13 };
         state.menuIndex = rightMap[state.menuIndex] !== undefined ? rightMap[state.menuIndex] : 0;
         playBeep(480, 0.04);
       }
@@ -38154,7 +38561,7 @@ window.addEventListener("keydown", (e) => {
       if (state.menuIndex === 7) {
         stepMusicVolume(10, false);
       } else {
-        const leftMap = { 0: 6, 1: 7, 2: 8, 3: 9, 4: 10, 5: 11, 12: 11 };
+        const leftMap = { 0: 6, 1: 7, 2: 8, 3: 9, 4: 10, 5: 11, 12: 11, 13: 11 };
         state.menuIndex = leftMap[state.menuIndex] !== undefined ? leftMap[state.menuIndex] : 6;
         playBeep(380, 0.04);
       }
@@ -39345,6 +39752,7 @@ function updateSimulation(dt) {
     return;
   }
   if (state.screen !== "MAP" && state.screen !== "BATTLE") return;
+  if (state.screen === "MAP" && checkForcedCareerEnd()) return;
 
   state.animTime += dt;
   if (state.screen === "MAP") {
@@ -52330,7 +52738,7 @@ function drawG10aKitSheet() {
   G10A_KIT_STATE.lastFrameMs = performance.now() - tStart;
 }
 
-const MENU_NAV_ORDER = [0, 1, 2, 3, 4, 5, 12, 6, 7, 8, 9, 10, 11];
+const MENU_NAV_ORDER = [0, 1, 2, 3, 4, 5, 12, 13, 6, 7, 8, 9, 10, 11];
 const MENU_RELIC_VIS_ROWS = 3;
 const MENU_RELIC_BACK_RECT = { x: 242, y: 166, w: 48, h: 14 };
 const MENU_RELIC_UP_RECT = { x: 285, y: 43, w: 12, h: 14 };
@@ -52372,6 +52780,8 @@ function activateMenuButton(idx, clickRelX = null) {
     state.menuSubpage = "RELICS";
     state.relicMenuScroll = 0;
     playBeep(620, 0.05);
+  } else if (idx === 13) {
+    openCareerConfirm("STOP", "MENU");
   }
 }
 
@@ -56066,24 +56476,25 @@ function drawPauseOverlay() {
 }
 
 const MENU_BTN_RECTS = [
-  { x: 28,  y: 44,    w: 126, h: 13.5 },
-  { x: 28,  y: 60,    w: 126, h: 13.5 },
-  { x: 28,  y: 76,    w: 126, h: 13.5 },
-  { x: 28,  y: 92,    w: 126, h: 13.5 },
-  { x: 28,  y: 108,   w: 126, h: 13.5 },
-  { x: 28,  y: 124,   w: 126, h: 13.5 },
+  { x: 28,  y: 42.5,  w: 126, h: 12.5 },
+  { x: 28,  y: 57.5,  w: 126, h: 12.5 },
+  { x: 28,  y: 72.5,  w: 126, h: 12.5 },
+  { x: 28,  y: 87.5,  w: 126, h: 12.5 },
+  { x: 28,  y: 102.5, w: 126, h: 12.5 },
+  { x: 28,  y: 117.5, w: 126, h: 12.5 },
   { x: 166, y: 49,    w: 126, h: 15 },
   { x: 166, y: 67,    w: 126, h: 15 },
   { x: 166, y: 94,    w: 126, h: 12 },
   { x: 166, y: 108,   w: 126, h: 12 },
   { x: 166, y: 122,   w: 126, h: 12 },
   { x: 166, y: 139,   w: 126, h: 15 },
-  { x: 28,  y: 140,   w: 126, h: 14 }
+  { x: 28,  y: 132.5, w: 126, h: 12.5 },
+  { x: 28,  y: 147.5, w: 126, h: 12.5 }
 ];
 
 function getTitleItems() {
   const items = [{ id: "NEW", label: t("BTN_NEW_GAME") }];
-  if (hasSave()) items.push({ id: "CONTINUE", label: t("BTN_LOAD_GAME") });
+  if (hasResumableSave()) items.push({ id: "CONTINUE", label: t("BTN_LOAD_GAME") });
   items.push({ id: "LANG", label: `${t("LANG_LABEL")}: ${t("LANG_NAME")}` });
   items.push({ id: "SOUND", label: state.muted ? t("SOUND_OFF") : t("SOUND_ON") });
   return items;
@@ -57452,7 +57863,8 @@ function drawMenuModal() {
     { label: `${settings.musicStyle === "epic" ? "• " : ""}${t("MENU_STYLE_EPIC")}`, disabled: false, fs: 5.0 },
     { label: `${settings.musicStyle === "metal" ? "• " : ""}${t("MENU_STYLE_METAL")}`, disabled: false, fs: 5.0 },
     { label: settings.musicSource === "files" ? t("MENU_MUSIC_SRC_FILES") : t("MENU_MUSIC_SRC_SYNTH"), disabled: false, fs: 5.3 },
-    { label: relicCount > 0 ? `${t("MENU_RELICS")} (${relicCount})` : t("MENU_RELICS"), disabled: false, fs: 5.2 }
+    { label: relicCount > 0 ? `${t("MENU_RELICS")} (${relicCount})` : t("MENU_RELICS"), disabled: false, fs: 5.2 },
+    { label: t("MENU_END_CAREER"), disabled: false, fs: 5.2 }
   ];
 
   for (let i = 0; i < items.length; i++) {
@@ -57569,6 +57981,13 @@ const TAVERN_BTN_RECTS_5 = [
 
 let tavernBtnRowY = 148;
 function getTavernButtonRect(i, count) {
+  if (count >= 6) {
+    const gap = 4;
+    const totalW = 276;
+    const w = Math.floor((totalW - gap * (count - 1)) / count);
+    const startX = Math.round(22 + (totalW - (w * count + gap * (count - 1))) * 0.5);
+    return i >= 0 && i < count ? { x: startX + i * (w + gap), y: tavernBtnRowY, w, h: 16 } : null;
+  }
   const rects = count >= 5 ? TAVERN_BTN_RECTS_5
     : (count >= 4 ? TAVERN_BTN_RECTS_4 : TAVERN_BTN_RECTS);
   const r = rects[i];
@@ -57848,6 +58267,33 @@ canvas.addEventListener("mousemove", (e) => {
       const b = MENU_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.menuIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_CONFIRM" && state.careerConfirm) {
+    for (let i = 0; i < CAREER_CONFIRM_BTN_RECTS.length; i++) {
+      const b = CAREER_CONFIRM_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.careerConfirm.btnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_SETTLE" && state.careerSettle && !state.careerSettle.exile) {
+    const opts = state.careerSettle.options || [];
+    const visCount = Math.min(opts.length, 5);
+    const selIdx = Math.max(0, Math.min(opts.length - 1, Number(state.careerSettle.selectedIndex) || 0));
+    const scrollStart = opts.length > visCount ? Math.max(0, Math.min(opts.length - visCount, selIdx - Math.floor(visCount / 2))) : 0;
+    const rects = getCareerSettleCardRects(visCount);
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.careerSettle.selectedIndex = scrollStart + i;
         return;
       }
     }
@@ -58207,6 +58653,49 @@ canvas.addEventListener("click", (e) => {
     const b = CONDEMNED_BTN_RECT;
     if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
       closeCondemnedModal();
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_CONFIRM") {
+    for (let i = 0; i < CAREER_CONFIRM_BTN_RECTS.length; i++) {
+      const b = CAREER_CONFIRM_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        closeCareerConfirm(i === 0);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_SETTLE" && state.careerSettle) {
+    const cs = state.careerSettle;
+    const opts = Array.isArray(cs.options) ? cs.options : [];
+    if (!cs.exile && opts.length > 0) {
+      const visCount = Math.min(opts.length, 5);
+      const selIdx = Math.max(0, Math.min(opts.length - 1, Number(cs.selectedIndex) || 0));
+      const scrollStart = opts.length > visCount ? Math.max(0, Math.min(opts.length - visCount, selIdx - Math.floor(visCount / 2))) : 0;
+      const rects = getCareerSettleCardRects(visCount);
+      for (let i = 0; i < rects.length; i++) {
+        const b = rects[i];
+        if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+          cs.selectedIndex = scrollStart + i;
+          playBeep(480, 0.04);
+          return;
+        }
+      }
+    }
+    const cb = CAREER_SETTLE_CONFIRM_RECT;
+    if (vx >= cb.x && vx <= cb.x + cb.w && vy >= cb.y && vy <= cb.y + cb.h) {
+      finalizeCareerSettlement(!cs.exile && opts.length > 0 ? opts[cs.selectedIndex || 0] : null);
+    }
+    return;
+  }
+
+  if (state.screen === "CAREER_FINAL") {
+    const b = CAREER_FINAL_BTN_RECT;
+    if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+      exitCareerFinalToTitle();
     }
     return;
   }
@@ -75327,6 +75816,168 @@ function drawCondemnedModal() {
   drawUiButton(b.x, b.y, b.w, b.h, t("CONDEMNED_BTN"), true, 5.6);
 }
 
+const CAREER_CONFIRM_BTN_RECTS = [
+  { x: 64,  y: 124, w: 88, h: 16 },
+  { x: 168, y: 124, w: 88, h: 16 }
+];
+const CAREER_SETTLE_CONFIRM_RECT = { x: 176, y: 164, w: 116, h: 15 };
+const CAREER_FINAL_BTN_RECT = { x: 100, y: 164, w: 120, h: 15 };
+
+function getCareerSettleCardRects(count) {
+  const rx = 95, rw = 202, topY = 44, maxH = 112;
+  const n = Math.max(0, count);
+  if (n <= 0) return [];
+  const gap = n > 4 ? 2.5 : 4.0;
+  const cardH = Math.min(24, Math.floor((maxH - gap * (n - 1)) / n));
+  const rects = [];
+  for (let i = 0; i < n; i++) {
+    rects.push({ x: rx, y: topY + i * (cardH + gap), w: rw, h: cardH });
+  }
+  return rects;
+}
+
+function drawCareerConfirmModal() {
+  const cc = state.careerConfirm || { mode: "STOP", btnIndex: 1 };
+  const px = 50, py = 50, pw = 220, ph = 100;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const titleStr = cc.mode === "RETIRE" ? t("CAREER_CONFIRM_RETIRE_TITLE") : t("CAREER_CONFIRM_STOP_TITLE");
+  const titleW = measureTextWidth(ctx, titleStr, 7.6, true);
+  drawText(ctx, titleStr, px + (pw - titleW) * 0.5, py + 8.5, CPC.FADED_RED, null, 7.6, true);
+  drawHeadingRule(px + 12, py + 20.5, pw - 24, CPC.SEPIA);
+  drawWrappedText(ctx, t("CAREER_CONFIRM_BODY"), px + 14, py + 28, pw - 28, 7.0, CPC.INK_BROWN, null, 5.4, true);
+
+  const labels = [t("CAREER_CONFIRM_YES"), t("CAREER_CONFIRM_NO")];
+  const sel = Number.isInteger(cc.btnIndex) ? cc.btnIndex : 1;
+  for (let i = 0; i < CAREER_CONFIRM_BTN_RECTS.length; i++) {
+    const b = CAREER_CONFIRM_BTN_RECTS[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], sel === i, 5.4, 3.6);
+  }
+}
+
+function drawCareerBookShell(fine) {
+  const s = gfxScale();
+  const vs = VIEW_SCALE * s;
+  const pxV = 1 / vs;
+  const bgScene = g10bGetTitleScene(fine);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bgScene.frames[0], 0, 0);
+  ctx.restore();
+
+  drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(14, 12, 292, 176, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const gx0 = Math.round(15.5 * vs) / vs;
+  const gy0 = Math.round(13.5 * vs) / vs;
+  const gw0 = Math.round(4.0 * vs) * pxV;
+  const gh0 = Math.round(173 * vs) * pxV;
+  ctx.fillStyle = PALETTE[70];
+  ctx.fillRect(gx0, gy0, gw0, gh0);
+  ctx.fillStyle = PALETTE[163];
+  ctx.fillRect(Math.round(21.5 * vs) / vs, Math.round(14 * vs) / vs, pxV, Math.round(172 * vs) * pxV);
+}
+
+function drawCareerSettleScreen() {
+  const s = gfxScale();
+  const fine = s >= 1;
+  drawCareerBookShell(fine);
+
+  const cs = state.careerSettle || getSettleOptions();
+  const opts = Array.isArray(cs.options) ? cs.options : [];
+  const capAge = state.captain ? state.captain.age : 25;
+  const capName = getPlayerCaptainName(state.nation, getCaptainGender(), state.lang);
+  const natLabel = getNationName(state.nation) || String(state.nation || "");
+
+  // Left page column: home flag, player portrait, name, age & days at sea
+  drawRoundedPanel(26, 20, 62, 142, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+  const fW = 48 / VIEW_SCALE;
+  const fH = 32 / VIEW_SCALE;
+  drawGoldFlagFrame(26 + (62 - fW) * 0.5, 25, fW, fH);
+  drawPeriodFlag(26 + (62 - fW) * 0.5, 25, { nationId: state.nation, w: 48, h: 32, border: false });
+  drawScreenPortrait(
+    "player",
+    { nation: state.nation, specialty: state.captain ? state.captain.specialty : "merchant", gender: getCaptainGender(), age: capAge, saveSeed: state.saveSeed },
+    26 + (62 - 44) * 0.5,
+    42,
+    `SETTLE|${state.nation}|${getCaptainGender()}|${capAge}`
+  );
+  drawWrappedText(ctx, capName, 29, 98, 56, 6.0, CPC.INK_BROWN, null, 5.0, true);
+  drawText(ctx, fitTextEllipsis(ctx, natLabel, 56, 4.5, true), 29, 123, CPC.FADED_RED, null, 4.5, true);
+  drawText(ctx, `${t("CAPTAIN_AGE")}: ${capAge}`, 29, 134, CPC.SEPIA, null, 4.6, true);
+  drawText(ctx, `${t("LOG_DAYS_AT_SEA")}: ${formatNumber(state.day)}`, 29, 143, CPC.SEPIA, null, 4.4);
+
+  // Right page column
+  const rx = 95, rw = 202;
+  drawText(ctx, fitTextEllipsis(ctx, t("SETTLE_TITLE"), rw, 8.8, true), rx, 19.5, CPC.FADED_RED, null, 8.8, true);
+  drawHeadingRule(rx, 31.5, rw, CPC.SEPIA);
+
+  if (cs.exile || opts.length === 0) {
+    drawText(ctx, t("SETTLE_EXILE_TITLE"), rx, 36.0, CPC.FADED_RED, null, 7.2, true);
+    drawRoundedPanel(rx, 48, rw, 54, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+    const body = t("SETTLE_EXILE_BODY").replace("{min}", String(CONFIG.RETIRE_HOME_MIN || 20));
+    drawWrappedText(ctx, body, rx + 7, 54, rw - 14, 7.0, CPC.INK_BROWN, null, 5.4);
+
+    drawRoundedPanel(rx, 108, rw, 40, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+    const bestNatName = getNationName(cs.bestNationId || state.nation);
+    const capTxt = t("SETTLE_EXILE_CAP")
+      .replace("{cap}", String(cs.exileCap || 4))
+      .replace("{nation}", bestNatName);
+    drawWrappedText(ctx, capTxt, rx + 7, 114, rw - 14, 6.6, CPC.FADED_RED, null, 5.1, true);
+    const relStr = t("SETTLE_REL_FMT").replace("{rel}", (cs.bestRel >= 0 ? "+" : "") + String(cs.bestRel || 0));
+    drawText(ctx, `${bestNatName} · ${relStr}`, rx + 7, 136, CPC.SEPIA, null, 4.7);
+
+    drawUiButton(CAREER_SETTLE_CONFIRM_RECT.x, CAREER_SETTLE_CONFIRM_RECT.y, CAREER_SETTLE_CONFIRM_RECT.w, CAREER_SETTLE_CONFIRM_RECT.h, t("SETTLE_BTN_EXILE"), true, 5.0, 3.4);
+    return;
+  }
+
+  drawText(ctx, fitTextEllipsis(ctx, t("SETTLE_SUB"), rw, 4.9), rx, 34.5, CPC.INK_BROWN, null, 4.9);
+  const visCount = Math.min(opts.length, 5);
+  const selIdx = Math.max(0, Math.min(opts.length - 1, Number(cs.selectedIndex) || 0));
+  cs.selectedIndex = selIdx;
+  const scrollStart = opts.length > visCount ? Math.max(0, Math.min(opts.length - visCount, selIdx - Math.floor(visCount / 2))) : 0;
+  const rects = getCareerSettleCardRects(visCount);
+
+  for (let i = 0; i < visCount; i++) {
+    const opt = opts[scrollStart + i];
+    const r = rects[i];
+    const isSel = (scrollStart + i) === selIdx;
+    drawRoundedPanel(r.x, r.y, r.w, r.h, 3, isSel ? CPC.PARCHMENT : CPC.AGED_PAPER, isSel ? CPC.AGED_PAPER : CPC.PARCHMENT, isSel ? CPC.MUTED_GOLD : CPC.SEPIA, isSel ? 0.95 : 0.72, isSel);
+    const flagW = 24 / VIEW_SCALE;
+    const flagH = 16 / VIEW_SCALE;
+    drawPeriodFlag(r.x + 5, r.y + (opt.isHome ? (r.h - flagH) * 0.5 : 4.0), { nationId: opt.nationId, w: 24, h: 16, border: true });
+
+    const nameX = r.x + 5 + flagW + 4;
+    const relTxt = t("SETTLE_REL_FMT").replace("{rel}", (opt.rel >= 0 ? "+" : "") + String(opt.rel));
+    const relW = measureTextWidth(ctx, relTxt, 4.7, true);
+    const homeTag = opt.isHome ? ` ${t("SETTLE_HOME_TAG")}` : "";
+    const natStr = fitTextEllipsis(ctx, `${getNationName(opt.nationId)}${homeTag}`, r.w - (nameX - r.x) - relW - 10, 5.1, true);
+    drawText(ctx, natStr, nameX, r.y + (opt.isHome ? (r.h - 5.2) * 0.5 : 3.2), isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 5.1, true);
+    drawText(ctx, relTxt, r.x + r.w - relW - 5, r.y + (opt.isHome ? (r.h - 5.0) * 0.5 : 3.4), opt.rel >= 50 ? PALETTE[84] : CPC.INK_BROWN, null, 4.7, true);
+
+    if (!opt.isHome) {
+      const capStr = t("SETTLE_FOREIGN_CAP").replace("{cap}", String(opt.cap));
+      drawText(ctx, fitTextEllipsis(ctx, capStr, r.w - (nameX - r.x) - 8, 4.4), nameX, r.y + Math.min(r.h - 6.8, 12.2), CPC.SEPIA, null, 4.4);
+    }
+  }
+
+  drawText(ctx, fitTextEllipsis(ctx, t("SETTLE_HINT"), 78, 4.2), rx, 168.5, CPC.INK_BROWN, null, 4.2);
+  drawUiButton(CAREER_SETTLE_CONFIRM_RECT.x, CAREER_SETTLE_CONFIRM_RECT.y, CAREER_SETTLE_CONFIRM_RECT.w, CAREER_SETTLE_CONFIRM_RECT.h, t("SETTLE_BTN_CHOOSE"), true, 5.1, 3.4);
+}
+
+function drawCareerFinalScreen() {
+  const s = gfxScale();
+  drawCareerBookShell(s >= 1);
+  const ce = state.careerEnd || { reason: "retire", mult: 1.0, exile: true, day: state.day, yearsAtSea: 0, age: 25, rawScore: 0, finalScore: 0 };
+  const reasons = t("CAREER_END_REASONS") || {};
+  const reasonStr = reasons[ce.reason] || ce.reason;
+  const whereStr = ce.exile ? t("SETTLE_EXILE_TITLE") : getNationName(ce.settleNationId || state.nation);
+  drawText(ctx, getPlayerCaptainName(), 30, 26, CPC.FADED_RED, null, 8.8, true);
+  drawHeadingRule(30, 40, 260, CPC.SEPIA);
+  drawText(ctx, `${whereStr} · ${reasonStr}`, 30, 50, CPC.INK_BROWN, null, 5.8, true);
+  drawText(ctx, `${ce.finalScore} (×${formatNumber(ce.mult, 2)})`, 30, 68, CPC.SEPIA, null, 5.6);
+  drawUiButton(CAREER_FINAL_BTN_RECT.x, CAREER_FINAL_BTN_RECT.y, CAREER_FINAL_BTN_RECT.w, CAREER_FINAL_BTN_RECT.h, t("CAREER_FINAL_RETURN"), true, 5.2, 3.4);
+}
+
 function setupMenuShakeKeyListener() {
   window.addEventListener("keydown", (e) => {
     if (state.paused) return;
@@ -84667,7 +85318,7 @@ function isModalScreen() {
     (state.screen === "DIFFICULTY" && state.difficultyMode === "PORT") ||
     state.screen === "ENCOUNTER" || state.screen === "BATTLE_SHIP_SELECT" ||
     state.screen === "BATTLE_RESULT" ||
-    state.screen === "CAPTURED_CMD" || state.screen === "CONDEMNED" ||
+    state.screen === "CAPTURED_CMD" || state.screen === "CONDEMNED" || state.screen === "CAREER_CONFIRM" ||
     state.screen === "LOG" || state.screen === "PROMOTION" || state.screen === "WEDDING" || state.screen === "SPOUSE_MSG" ||
     state.screen === "NEWS" || state.screen === "TOLL" ||
     state.screen === "PORT_REFUSAL" || state.screen === "JAIL" ||
@@ -85329,6 +85980,8 @@ function drawModalContent() {
     drawCapturedCommanderModal();
   } else if (state.screen === "CONDEMNED") {
     drawCondemnedModal();
+  } else if (state.screen === "CAREER_CONFIRM") {
+    drawCareerConfirmModal();
   } else if (state.screen === "LOG") {
     drawLogScreen();
   } else if (state.screen === "PROMOTION") {
@@ -85399,7 +86052,7 @@ function renderScene() {
     return;
   }
 
-  if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "GENDER" || state.screen === "STORY" || state.screen === "SNEAK_LANDING" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT")) {
+  if (state.screen === "TITLE" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "GENDER" || state.screen === "STORY" || state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL" || state.screen === "SNEAK_LANDING" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT")) {
     ctx.save();
     ctx.fillStyle = PALETTE[state.screen === "SNEAK_LANDING" ? 216 : 18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
@@ -85410,6 +86063,10 @@ function renderScene() {
       drawFeedbackEffects();
     } else if (state.screen === "STORY") {
       drawStoryScreen();
+    } else if (state.screen === "CAREER_SETTLE") {
+      drawCareerSettleScreen();
+    } else if (state.screen === "CAREER_FINAL") {
+      drawCareerFinalScreen();
     } else if (state.screen === "SPECIALTY") {
       drawSpecialtyScreen();
     } else if (state.screen === "GENDER") {

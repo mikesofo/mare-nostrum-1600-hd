@@ -489,7 +489,47 @@ const CONFIG = {
       { minRel: 50, cap: 7 }
     ]
   },
-  TITLE_THRESHOLDS: [0, 300, 800, 1500, 2600, 4200, 6500, 9500, 13500, 19000],
+  TITLE_THRESHOLDS: [0, 300, 750, 1150, 1800, 2400, 3400, 4600, 6200, 8200],
+  SCORE: {
+    DIFF_MULT: { EASY: 0.5, NORMAL: 1.0, HARD: 1.5, HARDEST: 2.0 },
+    LAND_SIZE_POINTS: [0, 140, 210, 300],
+    LAND_REGION_MULT: {
+      italy: 1.25, low_countries: 1.25, atlantic_iberia: 1.20, levant_egypt: 1.20,
+      channel: 1.15, france_atlantic: 1.15, british_isles: 1.15,
+      aegean: 1.10, malta: 1.10, rhine_main: 1.10,
+      baltic: 1.05, north_sea: 1.05, central_rivers: 1.05,
+      danube: 1.00, black_sea: 1.00, barbary: 1.00, scandinavia: 1.00
+    },
+    LAND_SETTLE_MULT: 1.0,
+    LAND_FRIENDLY_MULT: 0.5,
+    LAND_FRIENDLY_REL: 20,
+    LAND_FAMILY_MIN: 3,
+    LAND_FAMILY_BONUS: 300,
+    WEALTH_KNEE: 12000,
+    WEALTH_RATE: 0.05,
+    WEALTH_ABOVE_MAX: 1400,
+    WEALTH_ABOVE_HALF: 40000,
+    RANK_LEVEL_POINTS: [0, 180, 420, 720, 1100],
+    RANK_OTHER_MULT: 0.25,
+    FAME_RATE: 1.0,
+    FAME_CAP: 800,
+    DEED_POINT_MULT: 3.0,
+    DEED_CAP: 900,
+    FAMOUS_CAPTAIN_POINTS: 120,
+    TOWN_CAPTURED_POINTS: 140,
+    TOWN_SACKED_POINTS: 90,
+    RELATION_MULT: 3.0,
+    STORY_BONUS: 450,
+    RELIC_POINTS: 120,
+    PIRATE_RELIC_POINTS: 160,
+    SPOUSE_BONUS: 200,
+    HEALTH_MIN: 50,
+    HEALTH_MAX_BONUS: 100,
+    AGE_YOUNG_MAX: 60,
+    AGE_YOUNG_BONUS: 80,
+    YEARS_CAP: 30,
+    POINTS_PER_YEAR: 25
+  },
   TITLE_LADDER: {
     common: [
       { el: "Ζητιάνος", elF: "Ζητιάνα", en: "Beggar" },
@@ -3384,9 +3424,30 @@ const STRINGS = {
     CAREER_FINAL_END_LBL: "ΤΕΡΜΑΤΙΣΜΟΣ",
     CAREER_FINAL_TIER_FMT: "Βαθμίδα {tier}/10",
     CAREER_FINAL_CAP_FMT: "Όριο: βαθμίδα {cap}",
-    CAREER_FINAL_SCORE_LBL: "ΠΡΟΣΩΡΙΝΗ ΒΑΘΜΟΛΟΓΙΑ",
-    CAREER_FINAL_MULT_FMT: "{raw} × {mult} = {final}",
-    CAREER_FINAL_HINT: "ENTER: ΤΙΤΛΟΣ, L: ΓΛΩΣΣΑ",
+    CAREER_FINAL_SCORE_LBL: "ΒΑΘΜΟΛΟΓΙΑ",
+    CAREER_FINAL_MULT_FMT: "{raw} × {end} × {diff} = {final}",
+    CAREER_FINAL_HINT: "◄►: ΣΕΛΙΔΑ, ENTER: ΕΠΟΜΕΝΟ, L: ΓΛΩΣΣΑ",
+    CAREER_FINAL_HINT_LAST: "◄►: ΣΕΛΙΔΑ, ENTER: ΤΙΤΛΟΣ, L: ΓΛΩΣΣΑ",
+    CAREER_FINAL_NEXT: "ΕΠΟΜΕΝΟ",
+    CAREER_FINAL_BREAKDOWN_HDR: "ΑΝΑΛΥΣΗ ΒΑΘΜΟΛΟΓΙΑΣ",
+    CAREER_FINAL_HOF_HDR: "ΠΙΝΑΚΑΣ ΤΙΜΗΣ",
+    CAREER_SCORE_PARTS: {
+      land: "Κτήματα",
+      wealth: "Πλούτος (χρυσός & πλοία)",
+      rank: "Αξιώματα",
+      fame: "Φήμη & ανδραγαθήματα",
+      relation: "Καλύτερη σχέση",
+      story: "Προσωπικός σκοπός",
+      relics: "Κειμήλια",
+      spouse: "Οικογένεια",
+      health_age: "Υγεία & ηλικία",
+      years: "Χρόνια στη θάλασσα"
+    },
+    CAREER_SCORE_BASE_LBL: "Βασική βαθμολογία",
+    CAREER_SCORE_END_LBL: "Τερματισμός",
+    CAREER_SCORE_DIFF_LBL: "Δυσκολία",
+    CAREER_SCORE_AVG_LBL: "μέσος όρος",
+    CAREER_SCORE_FINAL_LBL: "Τελική βαθμολογία",
     CAREER_EPITAPH_OPEN: "«",
     CAREER_EPITAPH_CLOSE: "»",
     CAREER_EPITAPHS: {
@@ -4974,9 +5035,30 @@ const STRINGS = {
     CAREER_FINAL_END_LBL: "HOW IT ENDED",
     CAREER_FINAL_TIER_FMT: "Tier {tier}/10",
     CAREER_FINAL_CAP_FMT: "Cap: tier {cap}",
-    CAREER_FINAL_SCORE_LBL: "PROVISIONAL SCORE",
-    CAREER_FINAL_MULT_FMT: "{raw} × {mult} = {final}",
-    CAREER_FINAL_HINT: "ENTER: TITLE, L: LANGUAGE",
+    CAREER_FINAL_SCORE_LBL: "SCORE",
+    CAREER_FINAL_MULT_FMT: "{raw} × {end} × {diff} = {final}",
+    CAREER_FINAL_HINT: "◄►: PAGE, ENTER: NEXT, L: LANGUAGE",
+    CAREER_FINAL_HINT_LAST: "◄►: PAGE, ENTER: TITLE, L: LANGUAGE",
+    CAREER_FINAL_NEXT: "NEXT",
+    CAREER_FINAL_BREAKDOWN_HDR: "SCORE BREAKDOWN",
+    CAREER_FINAL_HOF_HDR: "HALL OF FAME",
+    CAREER_SCORE_PARTS: {
+      land: "Estates",
+      wealth: "Wealth (gold & ships)",
+      rank: "Ranks & promotions",
+      fame: "Fame & deeds",
+      relation: "Best relation",
+      story: "Personal story",
+      relics: "Relics",
+      spouse: "Spouse",
+      health_age: "Health & age",
+      years: "Years at sea"
+    },
+    CAREER_SCORE_BASE_LBL: "Base score",
+    CAREER_SCORE_END_LBL: "Ending",
+    CAREER_SCORE_DIFF_LBL: "Difficulty",
+    CAREER_SCORE_AVG_LBL: "average",
+    CAREER_SCORE_FINAL_LBL: "Final score",
     CAREER_EPITAPH_OPEN: "“",
     CAREER_EPITAPH_CLOSE: "”",
     CAREER_EPITAPHS: {
@@ -18126,6 +18208,7 @@ function loadGame() {
   state.deeds.enemyShipsTaken = Math.max(0, Math.floor(Number(savedDeeds.enemyShipsTaken) || 0));
   state.deeds.missionsDone = Math.max(0, Math.floor(Number(savedDeeds.missionsDone) || 0));
   state.deeds.townsCaptured = Math.max(0, Math.floor(Number(savedDeeds.townsCaptured) || 0));
+  state.deeds.townsSacked = Math.max(0, Math.floor(Number(savedDeeds.townsSacked) || 0));
   state.nextLandIncomeDay = Math.max(1, Math.floor(Number(data.nextLandIncomeDay) || CONFIG.LAND_INCOME_FIRST_DAY));
   state.landGrants = [];
   if (Array.isArray(data.landGrants)) {
@@ -21067,13 +21150,229 @@ function closeCareerConfirm(confirmed) {
   return triggerCareerEnd(cc.mode === "RETIRE" ? "retire" : "stop");
 }
 
-function computeCareerScore() {
-  // Provisional score for Step 9D-1; Step 9D-2 replaces this with the full formula.
-  const gold = Math.max(0, Number(state.gold) || 0);
-  const fame = Math.max(0, Number(state.fame) || 0);
-  const rank = Math.max(0, Number(state.rank) || 0);
-  const landCount = (Array.isArray(state.landGrants) ? state.landGrants.length : 0) + (Array.isArray(state.land) ? state.land.length : 0);
-  return Math.round(gold * 0.1 + fame * 5 + rank * 250 + landCount * 200);
+function getCareerStateDeedPoints(st = state) {
+  const d = (st && st.deeds) || {};
+  const w = CONFIG.DEED_POINTS || { corsair: 4, captive: 1, prize: 3, mission: 4 };
+  return (Number(d.corsairsDefeated) || 0) * w.corsair
+    + (Number(d.captivesFreed) || 0) * w.captive
+    + (Number(d.enemyShipsTaken) || 0) * w.prize
+    + (Number(d.missionsDone) || 0) * (w.mission || w.corsair || 4)
+    + (Number(d.townsCaptured) || 0) * (Number(CONFIG.CAPTURE_RANK_POINTS) || 12);
+}
+
+function getCareerLadderRankForState(st, natId) {
+  const s = st || state;
+  const nation = getNation(natId);
+  if (!nation) return 0;
+  const facId = getPlayerFactionId(nation.id);
+  const rel = Number(s.relations && s.relations[facId]) || 0;
+  const explicit = (s.ranks && Number.isFinite(Number(s.ranks[nation.id]))) ? Math.max(0, Math.min(4, Math.floor(Number(s.ranks[nation.id])))) : 0;
+  if (nation.id === s.nation) {
+    let r = Math.max(explicit, Math.max(0, Math.min(4, Math.floor(Number(s.rank) || 0))));
+    if (nation.type === "pirate") {
+      const fame = Math.max(0, Number(s.fame) || 0);
+      for (let i = 1; i < CONFIG.FAME_THRESHOLDS.length; i++) {
+        if (fame >= CONFIG.FAME_THRESHOLDS[i]) r = Math.max(r, i);
+      }
+    }
+    return r;
+  }
+  if (nation.type === "pirate") {
+    const fame = Math.max(0, Number(s.fame) || 0);
+    let earned = 0;
+    for (let i = 1; i < CONFIG.FAME_THRESHOLDS.length && i < CONFIG.RANK_REP_THRESHOLDS.length; i++) {
+      if (fame >= CONFIG.FAME_THRESHOLDS[i] && rel >= CONFIG.RANK_REP_THRESHOLDS[i]) earned = i;
+      else break;
+    }
+    return Math.max(explicit, earned);
+  }
+  const deedPts = getCareerStateDeedPoints(s);
+  let earned = 0;
+  for (let i = 1; i < VENICE_RANKS.length; i++) {
+    if (rel >= CONFIG.RANK_REP_THRESHOLDS[i] && deedPts >= CONFIG.RANK_DEED_THRESHOLDS[i]) earned = i;
+    else break;
+  }
+  return Math.max(explicit, earned);
+}
+
+function computeCareerScore(st = state, settleOpt = null) {
+  const s = st || state;
+  const sc = CONFIG.SCORE || {};
+  const ce = s.careerEnd || null;
+  let opt = settleOpt;
+  if (!opt) {
+    if (ce && (ce.exile || ce.settleNationId)) {
+      opt = { exile: Boolean(ce.exile), nationId: ce.settleNationId || null };
+    } else if (s.careerSettle && Array.isArray(s.careerSettle.options)) {
+      opt = s.careerSettle.exile ? { exile: true, nationId: null } : (s.careerSettle.options[s.careerSettle.selectedIndex || 0] || { exile: true, nationId: null });
+    } else {
+      opt = { exile: false, nationId: s.nation || "venice" };
+    }
+  }
+  const isExile = Boolean(opt.exile || !opt.nationId);
+  const settleNationId = isExile ? null : opt.nationId;
+  const settleFac = settleNationId ? getPlayerFactionId(settleNationId) : null;
+
+  // 1. Land / Estates
+  const estates = [];
+  if (Array.isArray(s.landGrants)) for (let i = 0; i < s.landGrants.length; i++) if (s.landGrants[i]) estates.push(s.landGrants[i]);
+  if (Array.isArray(s.land)) for (let i = 0; i < s.land.length; i++) if (s.land[i]) estates.push(s.land[i]);
+  const sizePtsTbl = Array.isArray(sc.LAND_SIZE_POINTS) ? sc.LAND_SIZE_POINTS : [0, 140, 210, 300];
+  const regMultTbl = sc.LAND_REGION_MULT || {};
+  const settleLandMult = Number.isFinite(Number(sc.LAND_SETTLE_MULT)) ? Number(sc.LAND_SETTLE_MULT) : 1.0;
+  const friendlyLandMult = Number.isFinite(Number(sc.LAND_FRIENDLY_MULT)) ? Number(sc.LAND_FRIENDLY_MULT) : 0.5;
+  const friendlyRelMin = Number.isFinite(Number(sc.LAND_FRIENDLY_REL)) ? Number(sc.LAND_FRIENDLY_REL) : 20;
+  let landRaw = 0;
+  let fullEstatesCount = 0;
+  let countedEstatesCount = 0;
+  for (let i = 0; i < estates.length; i++) {
+    const e = estates[i];
+    const p = e.portId ? resolvePortById(e.portId) : null;
+    const sz = p ? Math.max(1, Math.min(3, Math.floor(Number(p.size) || getPortImportance(p) || 1))) : Math.max(1, Math.min(3, Math.floor(Number(e.size) || 1)));
+    const sizePts = Number(sizePtsTbl[sz]) || 140;
+    const regId = p ? (typeof getPortEffectiveRegionId === "function" ? getPortEffectiveRegionId(p) : (p.region || "")) : (e.region || "");
+    const regMult = Number(regMultTbl[regId]) || 1.0;
+    const facId = p ? ((s.portOwners && s.portOwners[p.id]) ? s.portOwners[p.id] : getOriginalPortFaction(p)) : getPlayerFactionId(s.nation);
+    const rel = Number(s.relations && s.relations[facId]) || 0;
+    let mult = 0;
+    if (settleFac && facId === settleFac) {
+      mult = settleLandMult;
+      fullEstatesCount++;
+      countedEstatesCount++;
+    } else if (rel >= friendlyRelMin) {
+      mult = friendlyLandMult;
+      countedEstatesCount++;
+    }
+    landRaw += sizePts * regMult * mult;
+  }
+  if (countedEstatesCount >= (Number(sc.LAND_FAMILY_MIN) || 3)) {
+    landRaw += Number(sc.LAND_FAMILY_BONUS) || 300;
+  }
+  const landPts = Math.round(landRaw);
+
+  // 2. Wealth (gold + ship resale, diminishing above knee)
+  const netGold = Math.max(0, (Number(s.gold) || 0) - (Number(s.debt) || 0));
+  const ships = (Array.isArray(s.fleet) && s.fleet.length > 0) ? s.fleet : (s.ship ? [s.ship] : []);
+  let fleetVal = 0;
+  for (let i = 0; i < ships.length; i++) {
+    if (ships[i]) fleetVal += getShipSellPrice(ships[i]);
+  }
+  const totalWealth = netGold + fleetVal;
+  const knee = Number(sc.WEALTH_KNEE) || 12000;
+  const wRate = Number(sc.WEALTH_RATE) || 0.05;
+  const wAboveMax = Number(sc.WEALTH_ABOVE_MAX) || 1400;
+  const wAboveHalf = Number(sc.WEALTH_ABOVE_HALF) || 40000;
+  const excessW = Math.max(0, totalWealth - knee);
+  const wealthPts = Math.round(Math.min(totalWealth, knee) * wRate + (excessW > 0 ? wAboveMax * (excessW / (excessW + wAboveHalf)) : 0));
+
+  // 3. Rank & promotions in all nations (best x1, others x0.25)
+  const rankTbl = Array.isArray(sc.RANK_LEVEL_POINTS) ? sc.RANK_LEVEL_POINTS : [0, 180, 420, 720, 1100];
+  const otherRankMult = Number.isFinite(Number(sc.RANK_OTHER_MULT)) ? Number(sc.RANK_OTHER_MULT) : 0.25;
+  const natOrder = Array.isArray(CONFIG.NATION_ORDER) ? CONFIG.NATION_ORDER : Object.keys(CONFIG.NATIONS || {});
+  let bestRankPts = 0;
+  let sumRankPts = 0;
+  for (let i = 0; i < natOrder.length; i++) {
+    const r = getCareerLadderRankForState(s, natOrder[i]);
+    const pts = Number(rankTbl[Math.max(0, Math.min(rankTbl.length - 1, r))]) || 0;
+    sumRankPts += pts;
+    if (pts > bestRankPts) bestRankPts = pts;
+  }
+  const rankPts = Math.round(bestRankPts + Math.max(0, sumRankPts - bestRankPts) * otherRankMult);
+
+  // 4. Fame, deeds, famous captains beaten, towns captured/sacked
+  const fameVal = Math.max(0, Number(s.fame) || 0);
+  const fameRate = Number(sc.FAME_RATE) || 1.0;
+  const fameCap = Number(sc.FAME_CAP) || 800;
+  const deedPtsRaw = getCareerStateDeedPoints(s) * (Number(sc.DEED_POINT_MULT) || 3.0);
+  const deedCap = Number(sc.DEED_CAP) || 900;
+  let famBeat = 0;
+  if (s.famousDefeated && typeof s.famousDefeated === "object") {
+    for (const k in s.famousDefeated) if (s.famousDefeated[k]) famBeat++;
+  }
+  if (Array.isArray(s.trophies)) famBeat = Math.max(famBeat, s.trophies.length);
+  const d = s.deeds || {};
+  const famPts = Math.round(
+    Math.min(fameCap, fameVal * fameRate) +
+    Math.min(deedCap, deedPtsRaw) +
+    famBeat * (Number(sc.FAMOUS_CAPTAIN_POINTS) || 120) +
+    (Number(d.townsCaptured) || 0) * (Number(sc.TOWN_CAPTURED_POINTS) || 140) +
+    (Number(d.townsSacked) || 0) * (Number(sc.TOWN_SACKED_POINTS) || 90)
+  );
+
+  // 5. Best relation
+  let bestRel = 0;
+  if (s.relations && typeof s.relations === "object") {
+    for (const k in s.relations) {
+      const rv = Number(s.relations[k]) || 0;
+      if (rv > bestRel) bestRel = rv;
+    }
+  }
+  const relPts = Math.round(bestRel * (Number(sc.RELATION_MULT) || 3.0));
+
+  // 6. Personal story goal (9B)
+  const storyDone = Boolean(s.story && s.story.stage === "COMPLETE");
+  const storyPts = storyDone ? (Number(sc.STORY_BONUS) || 450) : 0;
+
+  // 7. Relics owned (pirate relics a bit more)
+  let relicPts = 0;
+  if (Array.isArray(s.relics)) {
+    const nPts = Number(sc.RELIC_POINTS) || 120;
+    const pPts = Number(sc.PIRATE_RELIC_POINTS) || 160;
+    for (let i = 0; i < s.relics.length; i++) {
+      const r = s.relics[i];
+      if (!r) continue;
+      relicPts += r.pirateType ? pPts : nPts;
+    }
+  }
+  relicPts = Math.round(relicPts);
+
+  // 8. Spouse (only if married and NOT homeLost)
+  const spouseOk = Boolean(s.spouse && !s.spouse.homeLost && s.spouse.status !== "lost");
+  const spouseBonusVal = Number.isFinite(Number(sc.SPOUSE_BONUS)) ? Number(sc.SPOUSE_BONUS) : (Number(CONFIG.SPOUSE_SCORE_BONUS) || 200);
+  const spousePts = spouseOk ? spouseBonusVal : 0;
+
+  // 9. Health & age at the end
+  const cap = s.captain || {};
+  const health = Math.max(0, Math.min(100, Number(cap.health) ?? 100));
+  const age = Math.max(18, Number(cap.age) || 25);
+  const hMin = Number(sc.HEALTH_MIN) || 50;
+  const hBonus = health > hMin ? ((health - hMin) / Math.max(1, 100 - hMin)) * (Number(sc.HEALTH_MAX_BONUS) || 100) : 0;
+  const aBonus = age < (Number(sc.AGE_YOUNG_MAX) || 60) ? (Number(sc.AGE_YOUNG_BONUS) || 80) : 0;
+  const healthAgePts = Math.round(hBonus + aBonus);
+
+  // 10. Years at sea (per year, capped)
+  const daysAtSea = Math.max(1, Math.floor(Number(s.day) || 1));
+  const yearsAtSea = Math.max(0, Math.floor((daysAtSea - 1) / (Number(CONFIG.DAYS_PER_YEAR) || 365)));
+  const yearsCap = Number(sc.YEARS_CAP) || 30;
+  const yearsPts = Math.round(Math.min(yearsCap, yearsAtSea) * (Number(sc.POINTS_PER_YEAR) || 25));
+
+  const parts = [
+    { key: "land", points: landPts },
+    { key: "wealth", points: wealthPts },
+    { key: "rank", points: rankPts },
+    { key: "fame", points: famPts },
+    { key: "relation", points: relPts },
+    { key: "story", points: storyPts },
+    { key: "relics", points: relicPts },
+    { key: "spouse", points: spousePts },
+    { key: "health_age", points: healthAgePts },
+    { key: "years", points: yearsPts }
+  ];
+  let base = 0;
+  for (let i = 0; i < parts.length; i++) base += parts[i].points;
+
+  const endReason = (ce && ce.reason) || "retire";
+  const endMult = getCareerEndMultiplier(endReason);
+  const diffMult = getDifficultyScoreMult(s);
+  const final = Math.round(base * endMult * diffMult);
+  const dd = s.difficultyDays || {};
+  const diffDays = {
+    EASY: Math.max(0, Number(dd.EASY) || 0),
+    NORMAL: Math.max(0, Number(dd.NORMAL) || 0),
+    HARD: Math.max(0, Number(dd.HARD) || 0),
+    HARDEST: Math.max(0, Number(dd.HARDEST) || 0)
+  };
+  return { parts, base, endMult, diffMult, final, fullEstatesCount, countedEstatesCount, diffDays };
 }
 
 function getTitleTierForScore(score, maxTier = 10) {
@@ -21151,10 +21450,13 @@ function finalizeCareerSettlement(chosenOpt) {
   const ladderNationId = isExile ? (settle.bestNationId || state.nation || "venice") : chosenOpt.nationId;
   const cfgSettle = CONFIG.SETTLE || {};
   const maxTier = isExile ? (Number(settle.exileCap) || Number(cfgSettle.EXILE_CAP) || 4) : getSettleCap(Boolean(chosenOpt.isHome), chosenOpt.rel);
-  const rawScore = computeCareerScore();
-  const mult = Number(ce.mult) || 1.0;
-  const finalScore = Math.round(rawScore * mult);
-  const tierInfo = getTitleTierForScore(finalScore, maxTier);
+  const optForScore = isExile ? { exile: true, nationId: null } : chosenOpt;
+  const scoreObj = computeCareerScore(state, optForScore);
+  const baseScore = scoreObj.base;
+  const endMult = scoreObj.endMult;
+  const diffMult = scoreObj.diffMult;
+  const finalScore = scoreObj.final;
+  const tierInfo = getTitleTierForScore(baseScore, maxTier);
   const daysAtSea = Math.max(1, Math.floor(Number(state.day) || 1));
   const yearsAtSea = Math.max(0, Math.floor((daysAtSea - 1) / (Number(CONFIG.DAYS_PER_YEAR) || 365)));
 
@@ -21162,7 +21464,11 @@ function finalizeCareerSettlement(chosenOpt) {
   state.careerSettle = null;
   state.careerEnd = {
     reason: ce.reason || "retire",
-    mult,
+    mult: endMult,
+    endMult,
+    diffMult,
+    diffDays: scoreObj.diffDays,
+    scoreParts: scoreObj.parts,
     exile: isExile,
     settleNationId,
     ladderNationId,
@@ -21174,8 +21480,10 @@ function finalizeCareerSettlement(chosenOpt) {
     day: daysAtSea,
     yearsAtSea,
     age: state.captain ? state.captain.age : (ce.age || 25),
-    rawScore,
+    baseScore,
+    rawScore: baseScore,
     finalScore,
+    page: 0,
     condemnedFaction: ce.condemnedFaction || null,
     condemnedBounty: ce.condemnedBounty || 0
   };
@@ -21676,7 +21984,7 @@ const state = {
   rank: 0,
   pendingRank: -1,
   disgrace: 0,
-  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0, missionsDone: 0, townsCaptured: 0 },
+  deeds: { corsairsDefeated: 0, captivesFreed: 0, enemyShipsTaken: 0, missionsDone: 0, townsCaptured: 0, townsSacked: 0 },
   bounty: Object.create(null),
   bountyLastOffenceDay: Object.create(null),
   bountyLastAnnounced: Object.create(null),
@@ -27723,6 +28031,7 @@ function executeTownSack() {
   }
 
   // 4. 5-year port ban
+  state.deeds.townsSacked = (Number(state.deeds.townsSacked) || 0) + 1;
   if (!state.portBans) state.portBans = Object.create(null);
   state.portBans[p.id] = Math.floor(state.day) + Math.round((Number(CONFIG.SACK_BAN_YEARS) || 5) * CONFIG.DAYS_PER_YEAR);
 
@@ -31628,19 +31937,23 @@ function recordDifficultyDays(days = 1) {
   state.difficultyDays[cur] = (Number(state.difficultyDays[cur]) || 0) + n;
 }
 
-function getDifficultyScoreMult() {
-  const daysMap = (state && state.difficultyDays) || {};
+function getDifficultyScoreMult(st = state) {
+  const daysMap = (st && st.difficultyDays) || {};
   const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+  const scoreTable = (CONFIG.SCORE && CONFIG.SCORE.DIFF_MULT) || null;
   let totalDays = 0;
   let weighted = 0;
   for (let i = 0; i < order.length; i++) {
     const k = order[i];
     const d = Math.max(0, Number(daysMap[k]) || 0);
-    const m = (CONFIG.DIFFICULTY_LEVELS[k] && CONFIG.DIFFICULTY_LEVELS[k].scoreMult) || 1.0;
+    const m = (scoreTable && Number(scoreTable[k])) || (CONFIG.DIFFICULTY_LEVELS[k] && CONFIG.DIFFICULTY_LEVELS[k].scoreMult) || 1.0;
     totalDays += d;
     weighted += d * m;
   }
-  if (totalDays <= 0) return getDifficultySpec().scoreMult;
+  if (totalDays <= 0) {
+    const curK = normalizeDifficulty(st && st.difficulty);
+    return (scoreTable && Number(scoreTable[curK])) || getDifficultySpec(curK).scoreMult;
+  }
   return Math.round((weighted / totalDays) * 100) / 100;
 }
 
@@ -35818,6 +36131,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.deeds.enemyShipsTaken = 0;
   state.deeds.missionsDone = 0;
   state.deeds.townsCaptured = 0;
+  state.deeds.townsSacked = 0;
   state.governorTab = "MISSION";
   state.governorMsgKey = "";
   state.governorMsgGold = 0;
@@ -76358,14 +76672,18 @@ function drawCareerFinalScreen() {
   drawRoundedPanel(rx, 94.5, rw, 31, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.78, false);
   drawWrappedText(ctx, `${t("CAREER_EPITAPH_OPEN")}${epitaph}${t("CAREER_EPITAPH_CLOSE")}`, rx + 6, 99.5, rw - 12, 6.3, CPC.INK_BROWN, null, 4.9, true);
 
-  // Provisional score + multiplier line + crimson wax seal
+  // Score + multipliers line + crimson wax seal
   drawRoundedPanel(rx, 129, rw, 29, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
   drawText(ctx, t("CAREER_FINAL_SCORE_LBL"), rx + 6, 132.5, CPC.FADED_RED, null, 4.8, true);
+  const baseSc = ce.baseScore !== undefined ? ce.baseScore : (ce.rawScore || 0);
+  const endM = ce.endMult !== undefined ? ce.endMult : (ce.mult || 1);
+  const diffM = ce.diffMult !== undefined ? ce.diffMult : 1;
   const multLine = t("CAREER_FINAL_MULT_FMT")
-    .replace("{raw}", formatNumber(ce.rawScore || 0))
-    .replace("{mult}", formatNumber(ce.mult || 1, 2))
+    .replace("{raw}", formatNumber(baseSc))
+    .replace("{end}", formatNumber(endM, 2))
+    .replace("{diff}", formatNumber(diffM, 2))
     .replace("{final}", formatNumber(ce.finalScore || 0));
-  drawText(ctx, fitTextEllipsis(ctx, multLine, rw - 38, 5.4, true), rx + 6, 141.5, CPC.INK_BROWN, null, 5.4, true);
+  drawText(ctx, fitTextEllipsis(ctx, multLine, rw - 38, 5.1, true), rx + 6, 141.5, CPC.INK_BROWN, null, 5.1, true);
 
   const sealSpr = g10bGetWaxSealSprite(fine);
   const sealW = (sealSpr.width / vs) * 1.05;

@@ -1654,18 +1654,95 @@ const CONFIG = {
     whistle: { id: "whistle", bonus: { stat: "speed",       value: 0.03 } },
     chart:   { id: "chart",   bonus: { stat: "chart",       value: 1 }, grantsMap: true }
   },
+  STORY_FAME: 25,
   STORY_VENICE_RANSOM: 1500,
   STORIES: {
     venice: {
       pages: ["STORY_VENICE_P1", "STORY_VENICE_P2", "STORY_VENICE_P3"],
       goalKey: "STORY_VENICE_GOAL",
       closingKey: "STORY_VENICE_CLOSING",
+      rewardKey: "STORY_VENICE_REWARD_LINE",
       relic: "venice",
       fameReward: 25,
       chain: [
-        { id: "M1_BROKER",  titleKey: "STORY_VENICE_M1_TITLE", descKey: "STORY_VENICE_M1_DESC", portId: "ragusa" },
-        { id: "M2_RANSOM",  titleKey: "STORY_VENICE_M2_TITLE", descKey: "STORY_VENICE_M2_DESC", portId: "ragusa" },
-        { id: "M3_RETURN",  titleKey: "STORY_VENICE_M3_TITLE", descKey: "STORY_VENICE_M3_DESC", portId: "algeri", returnPortId: "candia" }
+        {
+          id: "M1_BROKER",
+          type: "VISIT",
+          port: "ragusa",
+          place: "tavern",
+          titleKey: "STORY_VENICE_M1_TITLE",
+          descKey: "STORY_VENICE_M1_DESC",
+          dialogKey: "STORY_VENICE_BROKER_MSG"
+        },
+        {
+          id: "M2_RANSOM",
+          type: "CHOICE",
+          titleKey: "STORY_VENICE_M2_TITLE",
+          descKey: "STORY_VENICE_M2_DESC",
+          dialogKey: "STORY_VENICE_BROKER_MSG",
+          options: [
+            {
+              id: "PAY",
+              type: "PAY",
+              port: "ragusa",
+              place: "tavern",
+              gold: 1500,
+              titleKey: "STORY_VENICE_M2_TITLE",
+              descKey: "STORY_VENICE_M2_DESC",
+              btnKey: "STORY_VENICE_BTN_PAY",
+              doneMsgKey: "STORY_VENICE_PAID_MSG",
+              grantsWhiteFlag: "algeri"
+            },
+            {
+              id: "FIGHT",
+              type: "DEFEAT",
+              enemyId: "hasan_corsican",
+              name: { el: "Χασάν Ρέις ο Κορσικανός", en: "Hasan Reis the Corsican" },
+              faction: "barbary",
+              shipType: "galiot",
+              spawnBetween: ["cagliari", "algeri"],
+              titleKey: "STORY_VENICE_M2_TITLE",
+              descKey: "STORY_VENICE_M2_DESC",
+              doneMsgKey: "STORY_VENICE_HASAN_DEFEATED",
+              pirateRelicId: "hasan_corsican"
+            }
+          ]
+        },
+        {
+          id: "M3_RETURN",
+          titleKey: "STORY_VENICE_M3_TITLE",
+          descKey: "STORY_VENICE_M3_DESC",
+          byPath: {
+            PAY: {
+              id: "M3_ALGIERS",
+              type: "WHITEFLAG",
+              port: "algeri",
+              titleKey: "STORY_VENICE_M3_TITLE",
+              descKey: "STORY_VENICE_M3_DESC",
+              doneMsgKey: "STORY_VENICE_ALGIERS_WHITEFLAG",
+              setsZuaneFreed: true
+            },
+            FIGHT: {
+              id: "M3_ALGIERS",
+              type: "SNEAK",
+              port: "algeri",
+              place: "governor",
+              titleKey: "STORY_VENICE_M3_TITLE",
+              descKey: "STORY_VENICE_M3_DESC",
+              refuseKey: "STORY_VENICE_ALGIERS_SNEAK_REFUSE",
+              doneMsgKey: "STORY_VENICE_ALGIERS_FREED_SNEAK",
+              setsZuaneFreed: true
+            }
+          },
+          then: {
+            id: "M3_RETURN",
+            type: "VISIT",
+            port: "candia",
+            place: "port",
+            titleKey: "STORY_VENICE_M3_TITLE",
+            descKey: "STORY_VENICE_M3_RETURN_DESC"
+          }
+        }
       ]
     }
   },
@@ -3219,6 +3296,23 @@ const STRINGS = {
     STORY_VENICE_ALGIERS_FREED_SNEAK: "Ελευθέρωσες τον Ζουάνε από τα μπάνια! Γύρνα στο καράβι και πλεύσε για την Κάντια.",
     STORY_VENICE_CLOSING: "Ο Ζουάνε φιλά το χώμα της Κάντιας. Σου δίνει την πυξίδα του πατέρα: «Εσύ τη χρειάζεσαι πια περισσότερο.»",
     STORY_VENICE_REWARD_LINE: "Ανταμοιβή: Η πυξίδα του αδελφού (Απόκλιση −20%) · Φήμη +{fame}",
+    STORY_REWARD_FMT: "Ανταμοιβή: {relic} ({bonus}) · Φήμη +{fame}",
+    STORY_BTN_PAY: "ΠΛΗΡΩΜΗ ({gold})",
+    STORY_BTN_DELIVER: "ΠΑΡΑΔΟΣΗ ({qty} {good})",
+    STORY_BTN_SNEAK: "ΝΥΧΤΕΡΙΝΗ ΕΙΣΟΔΟΣ",
+    STORY_BTN_RANK: "ΒΑΘΜΟΣ ({rank})",
+    STORY_BTN_REL: "ΦΙΛΙΑ ({min})",
+    STORY_OPT_PAY: "ΠΛΗΡΩΜΗ {gold}",
+    STORY_OPT_FIGHT: "ΜΑΧΗ",
+    STORY_OPT_SNEAK: "ΚΡΥΦΑ",
+    STORY_OPT_RANK: "ΒΑΘΜΟΣ {min}",
+    STORY_OPT_REL: "ΣΧΕΣΗ {min}",
+    STORY_ERR_NO_CARGO: "Χρειάζεσαι {qty} {good} στο αμπάρι.",
+    STORY_ERR_NEED_RANK: "Απαιτείται βαθμός {rank}.",
+    STORY_ERR_NEED_REL: "Απαιτείται σχέση {min} με {faction}.",
+    STORY_SNEAK_REFUSE_DEFAULT: "Η πόλη σού κλείνει το λιμάνι! Μπες κρυφά τη νύχτα για την αποστολή σου.",
+    STORY_DUEL_LOST: "Σε νίκησε στη μονομαχία! Ανασυντάξου και χτύπα ξανά το καράβι του.",
+    STORY_CHOICE_HDR: "ΕΠΙΛΟΓΗ ΔΡΟΜΟΥ:",
     STORY_LOG_READ_HINT: "W/S ή Βέλη: σελίδα · ◀/▶: καρτέλα",
     LOG_INSTRUMENT: "Όργανο: {name} (±{km} χλμ.)",
     NOON_HUD_HINT: "Μεσημέρι: Q για μέτρηση ηλίου",
@@ -4415,6 +4509,23 @@ const STRINGS = {
     STORY_VENICE_ALGIERS_FREED_SNEAK: "You freed Zuane from the bagnios! Return to your ship and sail for Candia.",
     STORY_VENICE_CLOSING: "Zuane kisses the soil of Candia. He gives you your father's compass: 'You need it more than I do now.'",
     STORY_VENICE_REWARD_LINE: "Reward: Your brother's compass (Drift −20%) · Fame +{fame}",
+    STORY_REWARD_FMT: "Reward: {relic} ({bonus}) · Fame +{fame}",
+    STORY_BTN_PAY: "PAY ({gold})",
+    STORY_BTN_DELIVER: "DELIVER ({qty} {good})",
+    STORY_BTN_SNEAK: "SNEAK AT NIGHT",
+    STORY_BTN_RANK: "RANK ({rank})",
+    STORY_BTN_REL: "STANDING ({min})",
+    STORY_OPT_PAY: "PAY {gold}",
+    STORY_OPT_FIGHT: "FIGHT",
+    STORY_OPT_SNEAK: "SNEAK",
+    STORY_OPT_RANK: "RANK {min}",
+    STORY_OPT_REL: "REL {min}",
+    STORY_ERR_NO_CARGO: "You need {qty} {good} in your hold.",
+    STORY_ERR_NEED_RANK: "Requires rank {rank}.",
+    STORY_ERR_NEED_REL: "Requires {min} standing with {faction}.",
+    STORY_SNEAK_REFUSE_DEFAULT: "The port bars you! Sneak in by night to complete your task.",
+    STORY_DUEL_LOST: "He bested you in the duel! Regroup and hunt his ship again.",
+    STORY_CHOICE_HDR: "CHOOSE PATH:",
     STORY_LOG_READ_HINT: "W/S or Up/Down: page · ◀/▶: tab",
     LOG_INSTRUMENT: "Instrument: {name} (±{km} km)",
     NOON_HUD_HINT: "Noon: press Q to take a sun sight",
@@ -6179,61 +6290,119 @@ function getRelicTotalsSummary(lang = state.lang) {
   return out;
 }
 
-// === STORY ENGINE & VENICE STORY (Step 9B-1) ===
+// === STORY ENGINE (Step 9B-1 / 9B-2) ===
+function getStoryDef(nationId = state.nation) {
+  return (CONFIG.STORIES && CONFIG.STORIES[nationId]) || null;
+}
+
 function initStoryForNation(nationId = state.nation) {
-  const def = CONFIG.STORIES && CONFIG.STORIES[nationId];
-  if (!def) {
-    state.story = { nation: nationId, stage: "NONE", path: null, hasanDefeated: false, zuaneFreed: false, completedDay: 0 };
+  const def = getStoryDef(nationId);
+  if (!def || !Array.isArray(def.chain) || !def.chain.length) {
+    state.story = {
+      nation: nationId, stepIdx: 0, subIdx: 0, stage: "NONE", path: null,
+      chosenOption: null, defeated: {}, hasanDefeated: false, zuaneFreed: false, completedDay: 0
+    };
     state.storyMission = null;
     return state.story;
   }
-  const firstStage = (def.chain && def.chain[0] && def.chain[0].id) || "M1_BROKER";
+  const firstStage = (def.chain[0] && def.chain[0].id) || "STEP_0";
   state.story = {
     nation: nationId,
+    stepIdx: 0,
+    subIdx: 0,
     stage: firstStage,
     path: null,
+    chosenOption: null,
+    defeated: {},
     hasanDefeated: false,
     zuaneFreed: false,
     completedDay: 0
   };
+  ensureStoryEnemyShips();
   syncStoryMission();
   return state.story;
+}
+
+function resolveStoryStepVariant(entry, st) {
+  if (!entry) return null;
+  if (st && st.subIdx > 0 && entry.then) return entry.then;
+  if (entry.byPath) {
+    const pk = (st && st.path && entry.byPath[st.path]) ? st.path : Object.keys(entry.byPath)[0];
+    return entry.byPath[pk] || entry;
+  }
+  return entry;
+}
+
+function getActiveStoryChainEntry() {
+  const st = state.story;
+  const def = st && getStoryDef(st.nation);
+  if (!def || !st || st.stage === "NONE" || st.stage === "COMPLETE") return null;
+  const idx = Math.max(0, Math.floor(Number(st.stepIdx) || 0));
+  return (def.chain && def.chain[idx]) || null;
+}
+
+function getActiveStoryStep() {
+  const entry = getActiveStoryChainEntry();
+  return entry ? resolveStoryStepVariant(entry, state.story) : null;
+}
+
+function getActiveStoryOptions() {
+  const step = getActiveStoryStep();
+  if (!step) return [];
+  if (step.type === "CHOICE" && Array.isArray(step.options)) return step.options;
+  return [step];
+}
+
+function getActiveStoryFocusedStep() {
+  const step = getActiveStoryStep();
+  if (!step) return null;
+  if (step.type === "CHOICE" && Array.isArray(step.options)) {
+    const ci = state.story && state.story.chosenOption;
+    if (ci === 0 || ci === 1) return step.options[ci] || step.options[0];
+    return step.options[0] || step;
+  }
+  return step;
 }
 
 function getStoryTargetPortId() {
   const st = state.story;
   if (!st || st.stage === "NONE" || st.stage === "COMPLETE") return null;
-  if (st.nation === "venice") {
-    if (st.stage === "M1_BROKER" || st.stage === "M2_RANSOM") return "ragusa";
-    if (st.stage === "M3_ALGIERS") return "algeri";
-    if (st.stage === "M3_RETURN") return "candia";
+  const focused = getActiveStoryFocusedStep();
+  if (!focused) return null;
+  if (focused.port) {
+    const p = resolvePortById(focused.port);
+    return p ? p.id : null;
+  }
+  if (focused.type === "DEFEAT" && Array.isArray(focused.spawnBetween) && focused.spawnBetween[0]) {
+    const p = resolvePortById(focused.spawnBetween[0]);
+    return p ? p.id : null;
+  }
+  if (focused.type === "RANK") {
+    const h = getPlayerHomePort();
+    return h ? h.id : null;
   }
   return null;
 }
 
 function syncStoryMission() {
   const st = state.story;
-  if (!st || st.stage === "NONE" || st.stage === "COMPLETE" || !(CONFIG.STORIES && CONFIG.STORIES[st.nation])) {
+  const def = st && getStoryDef(st.nation);
+  if (!st || !def || st.stage === "NONE" || st.stage === "COMPLETE") {
     state.storyMission = null;
     return;
   }
+  const entry = getActiveStoryChainEntry();
+  const resolved = getActiveStoryStep();
+  const focused = getActiveStoryFocusedStep();
   const toPort = getStoryTargetPortId();
-  if (!toPort) {
+  const targetEnemyId = (focused && focused.type === "DEFEAT" && focused.enemyId) ? focused.enemyId : null;
+  const activeDefeat = getActiveStoryOptions().find((o) => o && o.type === "DEFEAT" && o.enemyId) || null;
+  if (!toPort && !activeDefeat) {
     state.storyMission = null;
     return;
   }
-  let titleKey = "STORY_VENICE_M1_TITLE";
-  let descKey = "STORY_VENICE_M1_DESC";
-  if (st.stage === "M2_RANSOM") {
-    titleKey = "STORY_VENICE_M2_TITLE";
-    descKey = "STORY_VENICE_M2_DESC";
-  } else if (st.stage === "M3_ALGIERS") {
-    titleKey = "STORY_VENICE_M3_TITLE";
-    descKey = "STORY_VENICE_M3_DESC";
-  } else if (st.stage === "M3_RETURN") {
-    titleKey = "STORY_VENICE_M3_TITLE";
-    descKey = "STORY_VENICE_M3_RETURN_DESC";
-  }
+  const titleKey = (focused && focused.titleKey) || (resolved && resolved.titleKey) || (entry && entry.titleKey) || "LOG_STORY_MISSION_TITLE";
+  const descKey = (focused && focused.descKey) || (resolved && resolved.descKey) || (entry && entry.descKey) || "";
   const prevStart = state.storyMission && Number.isFinite(Number(state.storyMission.startDay))
     ? Math.max(1, Math.floor(Number(state.storyMission.startDay)))
     : state.day;
@@ -6243,7 +6412,8 @@ function syncStoryMission() {
     isStory: true,
     issuer: getPlayerFactionId(st.nation),
     fromPort: state.homePortId || "candia",
-    toPort,
+    toPort: toPort || (state.homePortId || "candia"),
+    targetEnemyId: targetEnemyId || (activeDefeat ? activeDefeat.enemyId : null),
     startDay: prevStart,
     deadlineDay: 999999,
     reward: { gold: 0, rep: 0 },
@@ -6254,28 +6424,42 @@ function syncStoryMission() {
   };
 }
 
-function findStoryHasanShip() {
-  return (state.aiShips || []).find((ai) => ai && ai.storyPirateId === "hasan_corsican") || null;
+function findStoryEnemyShip(enemyId = null) {
+  const ships = state.aiShips || [];
+  if (enemyId) {
+    return ships.find((ai) => ai && (ai.storyEnemyId === enemyId || ai.storyPirateId === enemyId)) || null;
+  }
+  return ships.find((ai) => ai && (ai.storyEnemyId || ai.storyPirateId)) || null;
 }
 
-function ensureStoryHasanShip() {
-  const st = state.story;
-  if (!st || st.nation !== "venice" || st.stage !== "M2_RANSOM" || st.hasanDefeated) return null;
-  const existing = findStoryHasanShip();
-  if (existing) return existing;
-  const cag = PORTS.find((p) => p.id === "cagliari") || PORTS[0];
-  const alg = PORTS.find((p) => p.id === "algeri") || PORTS[0];
-  let sx = (cag.seaX + alg.seaX) * 0.5;
-  let sy = (cag.seaY + alg.seaY) * 0.5;
+function findStoryHasanShip() {
+  return findStoryEnemyShip("hasan_corsican");
+}
+
+function findStoryWaterSpawn(portAId, portBId) {
+  const a = resolvePortById(portAId) || getPlayerHomePort() || PORTS[0];
+  const b = resolvePortById(portBId) || a;
+  const ax = Number.isFinite(a.seaX) ? a.seaX : a.x;
+  const ay = Number.isFinite(a.seaY) ? a.seaY : a.y;
+  const bx = Number.isFinite(b.seaX) ? b.seaX : b.x;
+  const by = Number.isFinite(b.seaY) ? b.seaY : b.y;
+  let sx = (ax + bx) * 0.5;
+  let sy = (ay + by) * 0.5;
+  const isWaterOk = (tx, ty) => {
+    if (tx < 8 || tx > WORLD.WIDTH - 8 || ty < 8 || ty > WORLD.HEIGHT - 8) return false;
+    if (typeof getRiverAt === "function" && getRiverAt(tx, ty)) return false;
+    if (typeof isHullOnLand === "function" && landCollisionReady && isHullOnLand(tx, ty, 0)) return false;
+    if (typeof isPointOnLandPrecise === "function" && landCollisionReady && isPointOnLandPrecise(tx, ty)) return false;
+    return true;
+  };
   if (typeof isHullOnLand === "function" && landCollisionReady) {
     let found = false;
-    for (let r = 0; r <= 40 && !found; r += 4) {
-      for (let a = 0; a < 16; a++) {
-        const ang = (a / 16) * Math.PI * 2;
+    for (let r = 0; r <= 96 && !found; r += 3) {
+      for (let aIdx = 0; aIdx < 16; aIdx++) {
+        const ang = (aIdx / 16) * Math.PI * 2;
         const tx = sx + Math.cos(ang) * r;
         const ty = sy + Math.sin(ang) * r;
-        if (tx < 8 || tx > WORLD.WIDTH - 8 || ty < 8 || ty > WORLD.HEIGHT - 8) continue;
-        if (!isHullOnLand(tx, ty, 0) && (!isPointOnLandPrecise || !isPointOnLandPrecise(tx, ty))) {
+        if (isWaterOk(tx, ty)) {
           sx = tx;
           sy = ty;
           found = true;
@@ -6283,30 +6467,71 @@ function ensureStoryHasanShip() {
         }
       }
     }
+    if (!found && typeof findOpenSeaSpawnNearPort === "function") {
+      const fb = findOpenSeaSpawnNearPort(a, 14, 60);
+      if (fb) { sx = fb.x; sy = fb.y; }
+    }
   }
-  const spec = SHIPS.galiot || { maxHull: 95, maxCrew: 48, maxSpeed: 30 };
+  return { x: sx, y: sy, angle: Math.atan2(by - ay, bx - ax) || 0, targetPortId: b.id };
+}
+
+function ensureStoryEnemyShips() {
+  const st = state.story;
+  if (!Array.isArray(state.aiShips)) state.aiShips = [];
+  const step = getActiveStoryStep();
+  const wanted = [];
+  if (st && st.stage !== "NONE" && st.stage !== "COMPLETE" && step) {
+    const opts = getActiveStoryOptions();
+    const ci = st.chosenOption;
+    for (let i = 0; i < opts.length; i++) {
+      const o = opts[i];
+      if (!o || o.type !== "DEFEAT" || !o.enemyId) continue;
+      if (st.defeated && st.defeated[o.enemyId]) continue;
+      if (step.type === "CHOICE" && (ci === 0 || ci === 1) && ci !== i) continue;
+      wanted.push(o);
+      break; // one story enemy at a time per nation
+    }
+  }
+  const wantedIds = new Set(wanted.map((o) => o.enemyId));
+  for (let i = state.aiShips.length - 1; i >= 0; i--) {
+    const ai = state.aiShips[i];
+    const eid = ai && (ai.storyEnemyId || ai.storyPirateId);
+    if (eid && !wantedIds.has(eid)) {
+      state.aiShips.splice(i, 1);
+    }
+  }
+  if (!wanted.length) return null;
+  const o = wanted[0];
+  const existing = findStoryEnemyShip(o.enemyId);
+  if (existing) return existing;
+  const between = Array.isArray(o.spawnBetween) ? o.spawnBetween : [state.homePortId || "candia", state.homePortId || "candia"];
+  const pos = findStoryWaterSpawn(between[0], between[1]);
+  const shipType = SHIPS[o.shipType] ? o.shipType : "galiot";
+  const spec = SHIPS[shipType] || { maxHull: 95, maxCrew: 48, maxSpeed: 30 };
   const ai = {
     id: nextAiShipId++,
-    faction: "barbary",
-    type: "galiot",
+    faction: FACTIONS[o.faction] ? o.faction : "corsairs",
+    type: shipType,
     isMerchant: false,
-    storyPirateId: "hasan_corsican",
-    captainName: { el: "Χασάν Ρέις ο Κορσικανός", en: "Hasan Reis the Corsican" },
-    x: sx,
-    y: sy,
-    patrolCenterX: sx,
-    patrolCenterY: sy,
-    angle: Math.atan2(alg.seaY - cag.seaY, alg.seaX - cag.seaX) || 0,
+    storyEnemyId: o.enemyId,
+    storyPirateId: o.enemyId,
+    storyNation: st.nation,
+    captainName: o.name || { el: o.enemyId, en: o.enemyId },
+    x: pos.x,
+    y: pos.y,
+    patrolCenterX: pos.x,
+    patrolCenterY: pos.y,
+    angle: pos.angle,
     speed: spec.maxSpeed * 0.58,
-    hull: Math.round(spec.maxHull * 1.2),
-    maxHull: Math.round(spec.maxHull * 1.2),
-    crew: Math.round(spec.maxCrew * 1.15),
+    hull: Math.round(spec.maxHull * 1.18),
+    maxHull: Math.round(spec.maxHull * 1.18),
+    crew: Math.round(spec.maxCrew * 1.12),
     gold: 240,
     cargoGood: "spices",
     cargoQty: 14,
-    targetPortId: "algeri",
-    targetX: sx,
-    targetY: sy,
+    targetPortId: pos.targetPortId,
+    targetX: pos.x,
+    targetY: pos.y,
     sailLevel: 3,
     cooldown: 0
   };
@@ -6314,25 +6539,132 @@ function ensureStoryHasanShip() {
   return ai;
 }
 
+function ensureStoryHasanShip() {
+  return ensureStoryEnemyShips();
+}
+
+function completeStoryChain(def, opts = {}) {
+  const st = state.story;
+  if (!st || !def) return { completed: false, fameGain: 0 };
+  st.stepIdx = Array.isArray(def.chain) ? def.chain.length : 0;
+  st.subIdx = 0;
+  st.stage = "COMPLETE";
+  st.chosenOption = null;
+  st.completedDay = state.day;
+  ensureStoryEnemyShips();
+  if (def.relic && typeof grantRelic === "function") {
+    grantRelic(def.relic, "RELIC_SRC_STORY");
+  }
+  const fameBase = Number.isFinite(Number(def.fameReward)) ? Number(def.fameReward) : (Number(CONFIG.STORY_FAME) || 25);
+  const fameGain = addFame(fameBase);
+  if (typeof updateVeniceRank === "function") updateVeniceRank();
+  syncStoryMission();
+  if (!opts.skipSave) saveGame();
+  if (opts.deferClosing) {
+    if (opts.summary) {
+      opts.summary.storyCompleted = true;
+      opts.summary.storyFameGain = fameGain;
+    }
+  } else {
+    openStoryBook("CLOSING", opts.returnScreen || state.screen || "PORT", fameGain);
+  }
+  return { completed: true, fameGain };
+}
+
+function advanceStoryStep(opts = {}) {
+  const st = state.story;
+  const def = st && getStoryDef(st.nation);
+  if (!st || !def || !Array.isArray(def.chain) || st.stage === "COMPLETE" || st.stage === "NONE") {
+    return { completed: false, stage: st ? st.stage : "NONE" };
+  }
+  const entry = getActiveStoryChainEntry();
+  if (opts.pathId) st.path = opts.pathId;
+  if (entry && entry.then && st.subIdx === 0 && !opts.skipThen) {
+    st.subIdx = 1;
+    st.stage = entry.then.id || entry.id;
+    st.chosenOption = null;
+    ensureStoryEnemyShips();
+    syncStoryMission();
+    if (!opts.skipSave) saveGame();
+    return { completed: false, stage: st.stage };
+  }
+  if (st.stepIdx + 1 < def.chain.length) {
+    st.stepIdx++;
+    st.subIdx = 0;
+    st.chosenOption = null;
+    const nextEntry = def.chain[st.stepIdx];
+    const nextResolved = resolveStoryStepVariant(nextEntry, st);
+    st.stage = (nextResolved && nextResolved.id) || (nextEntry && nextEntry.id) || `STEP_${st.stepIdx}`;
+    ensureStoryEnemyShips();
+    syncStoryMission();
+    if (!opts.skipSave) saveGame();
+    return { completed: false, stage: st.stage };
+  }
+  return completeStoryChain(def, opts);
+}
+
 function syncStoryOnLoad(data) {
-  const def = CONFIG.STORIES && CONFIG.STORIES[state.nation];
+  const def = getStoryDef(state.nation);
   state.storyOldSaveNotice = false;
   if (data && data.story && typeof data.story === "object") {
     const raw = data.story;
-    const validStages = ["NONE", "M1_BROKER", "M2_RANSOM", "M3_ALGIERS", "M3_RETURN", "COMPLETE"];
-    const stage = validStages.includes(raw.stage) ? raw.stage : (def ? "M1_BROKER" : "NONE");
+    const nation = String(raw.nation || state.nation);
+    const sDef = getStoryDef(nation);
+    const chain = (sDef && Array.isArray(sDef.chain)) ? sDef.chain : [];
+    const defeated = {};
+    if (raw.defeated && typeof raw.defeated === "object") {
+      for (const k in raw.defeated) {
+        if (raw.defeated[k]) defeated[k] = true;
+      }
+    }
+    if (raw.hasanDefeated) defeated.hasan_corsican = true;
+    let stepIdx = Number.isFinite(Number(raw.stepIdx)) ? Math.max(0, Math.min(chain.length, Math.floor(Number(raw.stepIdx)))) : -1;
+    let subIdx = Number.isFinite(Number(raw.subIdx)) ? (Number(raw.subIdx) > 0 ? 1 : 0) : 0;
+    let stage = String(raw.stage || "");
+    if (stepIdx < 0) {
+      // Backwards compat for 9B-1 saves that stored stage strings only
+      if (stage === "COMPLETE") {
+        stepIdx = chain.length;
+      } else if (stage === "M3_ALGIERS" || stage === "M3_RETURN") {
+        stepIdx = Math.min(2, Math.max(0, chain.length - 1));
+        subIdx = stage === "M3_RETURN" ? 1 : 0;
+      } else {
+        const foundIdx = chain.findIndex((c) => c && (c.id === stage || (c.then && c.then.id === stage)));
+        stepIdx = foundIdx >= 0 ? foundIdx : 0;
+      }
+    }
+    if (!sDef) {
+      stage = "NONE";
+      stepIdx = 0;
+      subIdx = 0;
+    } else if (stepIdx >= chain.length || stage === "COMPLETE") {
+      stepIdx = chain.length;
+      subIdx = 0;
+      stage = "COMPLETE";
+    } else {
+      const cEntry = chain[stepIdx];
+      if (subIdx > 0 && cEntry && cEntry.then) stage = cEntry.then.id || cEntry.id;
+      else stage = (cEntry && cEntry.id) || stage || "STEP_0";
+    }
+    const ci = (raw.chosenOption === 0 || raw.chosenOption === 1) ? raw.chosenOption : null;
     state.story = {
-      nation: String(raw.nation || state.nation),
+      nation,
+      stepIdx,
+      subIdx,
       stage,
-      path: raw.path === "PAY" || raw.path === "FIGHT" ? raw.path : null,
-      hasanDefeated: Boolean(raw.hasanDefeated),
+      path: raw.path ? String(raw.path) : null,
+      chosenOption: ci,
+      defeated,
+      hasanDefeated: Boolean(raw.hasanDefeated || defeated.hasan_corsican),
       zuaneFreed: Boolean(raw.zuaneFreed),
       completedDay: Math.max(0, Math.floor(Number(raw.completedDay) || 0))
     };
   } else if (def) {
-    // Old save without story state: activate chain and log a notice
     if (def.relic && hasRelic(def.relic)) {
-      state.story = { nation: state.nation, stage: "COMPLETE", path: "PAY", hasanDefeated: false, zuaneFreed: true, completedDay: state.day };
+      state.story = {
+        nation: state.nation, stepIdx: def.chain.length, subIdx: 0, stage: "COMPLETE",
+        path: "PAY", chosenOption: null, defeated: {}, hasanDefeated: false, zuaneFreed: true, completedDay: state.day
+      };
     } else {
       initStoryForNation(state.nation);
       state.storyOldSaveNotice = true;
@@ -6341,23 +6673,42 @@ function syncStoryOnLoad(data) {
       state.hudNoticeUntil = performance.now() + 4500;
     }
   } else {
-    state.story = { nation: state.nation, stage: "NONE", path: null, hasanDefeated: false, zuaneFreed: false, completedDay: 0 };
+    state.story = {
+      nation: state.nation, stepIdx: 0, subIdx: 0, stage: "NONE", path: null,
+      chosenOption: null, defeated: {}, hasanDefeated: false, zuaneFreed: false, completedDay: 0
+    };
   }
+  ensureStoryEnemyShips();
   syncStoryMission();
-  if (state.story && state.story.nation === "venice" && state.story.stage === "M2_RANSOM" && !state.story.hasanDefeated) {
-    ensureStoryHasanShip();
-  }
 }
 
 function formatStoryText(key, lang = state.lang) {
   const table = STRINGS[lang] || STRINGS.el;
-  let s = (table && table[key]) || t(key) || "";
+  const isFemale = getCaptainGender() === "f";
+  const useKey = (isFemale && table && table[key + "_F"] !== undefined) ? (key + "_F") : key;
+  let s = (table && table[useKey]) || t(key) || "";
+  s = resolveGenderedText(String(s), isFemale);
   const sur = getPlayerCaptainSurname(state.nation, getCaptainGender(), lang);
-  return String(s).replace(/\{surname\}/g, sur);
+  return s.replace(/\{surname\}/g, sur);
+}
+
+function getStoryRewardText(def, fameGain) {
+  const fameVal = Math.max(0, Math.round(Number(fameGain) || Number(def && def.fameReward) || Number(CONFIG.STORY_FAME) || 25));
+  if (def && def.rewardKey) {
+    return t(def.rewardKey).replace("{fame}", String(fameVal));
+  }
+  const relicId = def && def.relic;
+  const relicDef = relicId ? getRelicDef(relicId) : null;
+  const relicName = relicDef ? getRelicName(relicDef) : "";
+  const bonus = relicDef ? getRelicBonusText(relicDef) : "";
+  return t("STORY_REWARD_FMT")
+    .replace("{relic}", relicName)
+    .replace("{bonus}", bonus)
+    .replace("{fame}", String(fameVal));
 }
 
 function getStoryScreenPages(mode = "INTRO", lang = state.lang) {
-  const def = CONFIG.STORIES && CONFIG.STORIES[state.nation];
+  const def = getStoryDef(state.nation);
   if (!def) {
     return [formatStoryText("STORY_WRITING_PAGE", lang)];
   }
@@ -6407,35 +6758,183 @@ function advanceStoryBookPage(skip = false) {
   }
 }
 
-function payVeniceStoryRansom() {
+function storyStepMatchesPlace(step, placeName) {
+  if (!step) return false;
+  const pl = step.place || "both";
+  if (pl === "both" || pl === "any") return placeName === "governor" || placeName === "tavern";
+  return pl === placeName;
+}
+
+function getStoryActionLabel(step) {
+  if (!step) return "";
+  if (step.btnKey) return t(step.btnKey);
+  if (step.type === "PAY") return t("STORY_BTN_PAY").replace("{gold}", formatNumber(step.gold || 0));
+  if (step.type === "DELIVER") return t("STORY_BTN_DELIVER").replace("{qty}", String(step.qty || 1)).replace("{good}", getGoodName(step.good));
+  if (step.type === "SNEAK") return t("STORY_BTN_SNEAK");
+  if (step.type === "RANK") return t("STORY_BTN_RANK").replace("{rank}", getRankTitle(state.nation, (step.min || 0) + 1));
+  if (step.type === "RELATION") return t("STORY_BTN_REL").replace("{min}", String(step.min || 0));
+  return t(step.titleKey || "STORY_BTN_NEXT");
+}
+
+function getStoryChoiceShortLabel(opt) {
+  if (!opt) return "";
+  if (opt.optKey) return t(opt.optKey);
+  if (opt.type === "PAY") return t("STORY_OPT_PAY").replace("{gold}", formatNumber(opt.gold || 0));
+  if (opt.type === "DEFEAT") return t("STORY_OPT_FIGHT");
+  if (opt.type === "SNEAK") return t("STORY_OPT_SNEAK");
+  if (opt.type === "RANK") return t("STORY_OPT_RANK").replace("{min}", getRankTitle(state.nation, (opt.min || 0) + 1));
+  if (opt.type === "RELATION") return t("STORY_OPT_REL").replace("{min}", String(opt.min || 0));
+  return t(opt.titleKey || "STORY_BTN_NEXT");
+}
+
+function executeStoryStepAction(opt, placeName, returnScreen) {
   const st = state.story;
-  if (!st || st.nation !== "venice" || st.stage !== "M2_RANSOM") return false;
-  const ransom = Math.max(1, Number(CONFIG.STORY_VENICE_RANSOM) || 1500);
-  if (state.gold < ransom) {
-    state.tavernMsgKey = "ERR_NO_GOLD";
-    playArcadeSound("warning");
-    return false;
+  if (!opt || !st) return { ok: false, msgKey: "", msgText: "" };
+  if (opt.type === "PAY") {
+    const cost = Math.max(1, Math.round(Number(opt.gold) || 0));
+    if (state.gold < cost) {
+      playArcadeSound("warning");
+      return { ok: false, msgKey: "ERR_NO_GOLD", msgText: t("ERR_NO_GOLD") };
+    }
+    state.gold -= cost;
+    addGoldFloat(-cost, placeName === "governor" ? 160 : 260, 150);
+    playArcadeSound("buy");
+    const msgKey = opt.doneMsgKey || "";
+    const msgText = msgKey ? formatStoryText(msgKey) : "";
+    const adv = advanceStoryStep({ pathId: opt.id || "PAY", returnScreen });
+    return { ok: true, completed: adv.completed, msgKey, msgText };
   }
-  state.gold -= ransom;
-  st.path = "PAY";
-  st.stage = "M3_ALGIERS";
-  for (let i = state.aiShips.length - 1; i >= 0; i--) {
-    if (state.aiShips[i] && state.aiShips[i].storyPirateId === "hasan_corsican") {
-      state.aiShips.splice(i, 1);
+  if (opt.type === "DELIVER") {
+    const gId = opt.good;
+    const qty = Math.max(1, Math.floor(Number(opt.qty) || 1));
+    const held = Math.floor(Number(state.cargo && state.cargo[gId]) || 0);
+    if (held < qty) {
+      const errTxt = t("STORY_ERR_NO_CARGO").replace("{qty}", String(qty)).replace("{good}", getGoodName(gId));
+      playArcadeSound("warning");
+      return { ok: false, msgKey: "STORY_ERR_NO_CARGO", msgText: errTxt };
+    }
+    state.cargo[gId] = held - qty;
+    playArcadeSound("sell");
+    const msgKey = opt.doneMsgKey || "";
+    const msgText = msgKey ? formatStoryText(msgKey) : "";
+    const adv = advanceStoryStep({ pathId: opt.id || null, returnScreen });
+    return { ok: true, completed: adv.completed, msgKey, msgText };
+  }
+  if (opt.type === "RANK") {
+    const minRank = Math.max(0, Math.floor(Number(opt.min) || 0));
+    if ((Number(state.rank) || 0) < minRank) {
+      const errTxt = t("STORY_ERR_NEED_RANK").replace("{rank}", getRankTitle(state.nation, minRank + 1));
+      playArcadeSound("warning");
+      return { ok: false, msgKey: "STORY_ERR_NEED_RANK", msgText: errTxt };
+    }
+    playArcadeSound("sell");
+    const msgKey = opt.doneMsgKey || "";
+    const msgText = msgKey ? formatStoryText(msgKey) : "";
+    const adv = advanceStoryStep({ pathId: opt.id || "RANK", returnScreen });
+    return { ok: true, completed: adv.completed, msgKey, msgText };
+  }
+  if (opt.type === "RELATION") {
+    const minRel = Number(opt.min) || 0;
+    const fac = opt.faction || getPlayerFactionId();
+    if (getRelation(fac) < minRel) {
+      const fName = (t("FACTIONS") && t("FACTIONS")[fac]) || fac;
+      const errTxt = t("STORY_ERR_NEED_REL").replace("{min}", String(minRel)).replace("{faction}", fName);
+      playArcadeSound("warning");
+      return { ok: false, msgKey: "STORY_ERR_NEED_REL", msgText: errTxt };
+    }
+    playArcadeSound("sell");
+    const msgKey = opt.doneMsgKey || "";
+    const msgText = msgKey ? formatStoryText(msgKey) : "";
+    const adv = advanceStoryStep({ pathId: opt.id || "REL", returnScreen });
+    return { ok: true, completed: adv.completed, msgKey, msgText };
+  }
+  if (opt.type === "SNEAK") {
+    const p = resolvePortById(opt.port) || state.currentPort || state.nearPort;
+    if (p) {
+      startSneakLanding(p);
+      return { ok: true, startedSneak: true, msgKey: "", msgText: "" };
     }
   }
+  return { ok: false, msgKey: "", msgText: "" };
+}
+
+function getStoryPlaceActions(port, placeName) {
+  const p = resolvePortById(port);
+  const st = state.story;
+  if (!p || !st || st.stage === "NONE" || st.stage === "COMPLETE") return [];
+  const opts = getActiveStoryOptions();
+  const out = [];
+  for (let i = 0; i < opts.length; i++) {
+    const o = opts[i];
+    if (!o) continue;
+    if (o.type === "PAY" || o.type === "DELIVER") {
+      const tp = resolvePortById(o.port);
+      if (tp && tp.id === p.id && storyStepMatchesPlace(o, placeName)) {
+        out.push({ id: `STORY_ACT_${i}`, opt: o, optIdx: i, label: getStoryActionLabel(o) });
+      }
+    } else if (o.type === "RANK") {
+      const tp = o.port ? resolvePortById(o.port) : getPlayerHomePort();
+      if (tp && tp.id === p.id && storyStepMatchesPlace(o, placeName)) {
+        out.push({ id: `STORY_ACT_${i}`, opt: o, optIdx: i, label: getStoryActionLabel(o) });
+      }
+    } else if (o.type === "RELATION") {
+      const tp = o.port ? resolvePortById(o.port) : getPlayerHomePort();
+      if (tp && tp.id === p.id && storyStepMatchesPlace(o, placeName)) {
+        out.push({ id: `STORY_ACT_${i}`, opt: o, optIdx: i, label: getStoryActionLabel(o) });
+      }
+    } else if (o.type === "SNEAK") {
+      const tp = resolvePortById(o.port);
+      if (tp && tp.id === p.id && (placeName === "governor" || placeName === "tavern")) {
+        out.push({ id: `STORY_ACT_${i}`, opt: o, optIdx: i, label: getStoryActionLabel(o) });
+      }
+    }
+  }
+  return out;
+}
+
+function selectStoryChoice(optIdx) {
+  const st = state.story;
+  const step = getActiveStoryStep();
+  if (!st || !step || step.type !== "CHOICE" || !Array.isArray(step.options)) return false;
+  const idx = optIdx === 1 ? 1 : 0;
+  const opt = step.options[idx];
+  if (!opt) return false;
+  st.chosenOption = idx;
+  ensureStoryEnemyShips();
   syncStoryMission();
-  state.tavernMsgKey = "STORY_VENICE_PAID_MSG";
-  addGoldFloat(-ransom, 260, 150);
+  if (opt.type === "RANK" && (Number(state.rank) || 0) >= (Number(opt.min) || 0)) {
+    const res = executeStoryStepAction(opt, "governor", state.screen === "LOG" ? (state.logReturnScreen || "MAP") : state.screen);
+    if (res.ok && res.completed && state.screen === "STORY") return true;
+  } else if (opt.type === "RELATION") {
+    const fac = opt.faction || getPlayerFactionId();
+    if (getRelation(fac) >= (Number(opt.min) || 0)) {
+      const res = executeStoryStepAction(opt, "governor", state.screen === "LOG" ? (state.logReturnScreen || "MAP") : state.screen);
+      if (res.ok && res.completed && state.screen === "STORY") return true;
+    }
+  }
   saveGame();
-  playArcadeSound("buy");
+  playBeep(580, 0.05);
   return true;
+}
+
+function payVeniceStoryRansom() {
+  const acts = getStoryPlaceActions(state.currentPort || state.nearPort, "tavern");
+  const payAct = acts.find((a) => a.opt && a.opt.type === "PAY");
+  if (!payAct) return false;
+  const res = executeStoryStepAction(payAct.opt, "tavern", "TAVERN");
+  if (res.msgKey) {
+    state.tavernMsgKey = res.msgKey;
+    state.tavernMsgText = res.msgText;
+  }
+  return res.ok;
 }
 
 function isWhiteFlagPortAllowed(port) {
   const p = resolvePortById(port);
-  const st = state.story;
-  return Boolean(p && p.id === "algeri" && st && st.nation === "venice" && st.stage === "M3_ALGIERS" && st.path === "PAY");
+  const step = getActiveStoryStep();
+  if (!p || !step || step.type !== "WHITEFLAG") return false;
+  const tp = resolvePortById(step.port);
+  return Boolean(tp && tp.id === p.id);
 }
 
 function isPortUnderWhiteFlag(port = state.currentPort) {
@@ -6443,46 +6942,250 @@ function isPortUnderWhiteFlag(port = state.currentPort) {
   return Boolean(p && state.whiteFlagPortId && p.id === state.whiteFlagPortId);
 }
 
-function handleVeniceStoryBattleWin(ref, summary) {
-  if (!ref || ref.storyPirateId !== "hasan_corsican") return false;
+function getStorySneakRefusalInfo(port) {
+  const p = resolvePortById(port);
   const st = state.story;
-  if (st && st.nation === "venice" && st.stage === "M2_RANSOM") {
-    st.hasanDefeated = true;
-    st.path = "FIGHT";
-    st.stage = "M3_ALGIERS";
-    syncStoryMission();
+  if (!p || !st || st.stage === "NONE" || st.stage === "COMPLETE") return null;
+  const step = getActiveStoryStep();
+  if (!step) return null;
+  if (step.type === "SNEAK") {
+    const tp = resolvePortById(step.port);
+    if (tp && tp.id === p.id) {
+      const rk = step.refuseKey || "STORY_SNEAK_REFUSE_DEFAULT";
+      return { key: rk, text: formatStoryText(rk) };
+    }
   }
-  const hasanDef = {
-    id: "hasan_corsican",
-    name: { el: "Χασάν Ρέις ο Κορσικανός", en: "Hasan Reis the Corsican" }
-  };
-  const granted = grantPirateRelic(hasanDef);
-  if (summary) {
-    if (granted) summary.pirateRelic = granted;
-    summary.storyNotice = t("STORY_VENICE_HASAN_DEFEATED");
+  if (step.type === "CHOICE" && Array.isArray(step.options) && (st.chosenOption === 0 || st.chosenOption === 1)) {
+    const chosen = step.options[st.chosenOption];
+    if (chosen && chosen.type === "SNEAK") {
+      const tp = resolvePortById(chosen.port);
+      if (tp && tp.id === p.id) {
+        const rk = chosen.refuseKey || "STORY_SNEAK_REFUSE_DEFAULT";
+        return { key: rk, text: formatStoryText(rk) };
+      }
+    }
   }
-  state.hudNoticeKey = "STORY_VENICE_HASAN_DEFEATED";
-  state.hudNoticeText = t("STORY_VENICE_HASAN_DEFEATED");
+  return null;
+}
+
+function handleStoryPortEnter(port) {
+  const p = resolvePortById(port);
+  const st = state.story;
+  if (!p || !st || st.stage === "NONE" || st.stage === "COMPLETE") return false;
+  const step = getActiveStoryStep();
+  if (!step) return false;
+  const tp = step.port ? resolvePortById(step.port) : null;
+  if (!tp || tp.id !== p.id) return false;
+  if (step.type === "WHITEFLAG") {
+    if (step.setsZuaneFreed) st.zuaneFreed = true;
+    const msgKey = step.doneMsgKey || "";
+    const msgText = msgKey ? formatStoryText(msgKey) : "";
+    const adv = advanceStoryStep({ returnScreen: "PORT" });
+    if (!adv.completed && msgKey) setPortNotice(msgKey, msgText);
+    return true;
+  }
+  if (step.type === "VISIT" && (step.place === "port" || !step.place)) {
+    const msgKey = step.dialogKey || step.doneMsgKey || "";
+    const msgText = msgKey ? formatStoryText(msgKey) : "";
+    const adv = advanceStoryStep({ returnScreen: "PORT" });
+    if (!adv.completed && msgKey) setPortNotice(msgKey, msgText);
+    return true;
+  }
+  return false;
+}
+
+function handleStoryTavernOpen(port) {
+  const p = resolvePortById(port);
+  const st = state.story;
+  if (!p || !st || st.stage === "NONE" || st.stage === "COMPLETE") return "";
+  const step = getActiveStoryStep();
+  if (!step) return "";
+  const tp = step.port ? resolvePortById(step.port) : null;
+  if (step.type === "VISIT" && step.place === "tavern" && tp && tp.id === p.id) {
+    const dlgKey = step.dialogKey || step.doneMsgKey || "";
+    advanceStoryStep({ returnScreen: "TAVERN" });
+    return dlgKey;
+  }
+  if (step.dialogKey) {
+    const opts = getActiveStoryOptions();
+    const matchesHere = opts.some((o) => {
+      if (!o || !o.port) return false;
+      const op = resolvePortById(o.port);
+      return op && op.id === p.id && storyStepMatchesPlace(o, "tavern");
+    });
+    if (matchesHere) return step.dialogKey;
+  }
+  return "";
+}
+
+function handleStoryGovernorOpen(port) {
+  const p = resolvePortById(port);
+  const st = state.story;
+  if (!p || !st || st.stage === "NONE" || st.stage === "COMPLETE") return "";
+  const step = getActiveStoryStep();
+  if (!step) return "";
+  const tp = step.port ? resolvePortById(step.port) : null;
+  if (step.type === "VISIT" && step.place === "governor" && tp && tp.id === p.id) {
+    const dlgKey = step.dialogKey || step.doneMsgKey || "";
+    const adv = advanceStoryStep({ returnScreen: "GOVERNOR" });
+    if (!adv.completed && dlgKey) {
+      state.governorMsgKey = dlgKey;
+      state.governorMsgText = formatStoryText(dlgKey);
+    }
+    return dlgKey;
+  }
+  if (step.dialogKey) {
+    const opts = getActiveStoryOptions();
+    const matchesHere = opts.some((o) => {
+      if (!o || !o.port) return false;
+      const op = resolvePortById(o.port);
+      return op && op.id === p.id && storyStepMatchesPlace(o, "governor");
+    });
+    if (matchesHere) {
+      state.governorMsgKey = step.dialogKey;
+      state.governorMsgText = formatStoryText(step.dialogKey);
+      return step.dialogKey;
+    }
+  }
+  return "";
+}
+
+function handleStorySneakDoor(sc, port, role) {
+  const p = resolvePortById(port || (sc && sc.portId));
+  const st = state.story;
+  if (!p || !st || st.stage === "NONE" || st.stage === "COMPLETE") return null;
+  const opts = getActiveStoryOptions();
+  for (let i = 0; i < opts.length; i++) {
+    const o = opts[i];
+    if (!o) continue;
+    const tp = o.port ? resolvePortById(o.port) : null;
+    if (!tp || tp.id !== p.id) continue;
+    if (o.type === "SNEAK") {
+      const targetRole = o.place || "governor";
+      if (targetRole === "any" || targetRole === role) {
+        if (o.setsZuaneFreed) st.zuaneFreed = true;
+        const title = t(o.titleKey || "LOG_STORY_MISSION_TITLE");
+        const msg = formatStoryText(o.doneMsgKey || o.dialogKey || "STORY_STATUS_DONE");
+        advanceStoryStep({ pathId: o.id || "SNEAK", skipSave: false, returnScreen: "SNEAK" });
+        return { ok: true, title, msg };
+      }
+    }
+    if (o.type === "VISIT" && (o.place === role || o.sneakPlace === role)) {
+      const title = t(o.titleKey || "LOG_STORY_MISSION_TITLE");
+      const msg = formatStoryText(o.dialogKey || o.doneMsgKey || "STORY_STATUS_DONE");
+      advanceStoryStep({ pathId: o.id || "VISIT", skipSave: false, returnScreen: "SNEAK" });
+      return { ok: true, title, msg };
+    }
+  }
+  return null;
+}
+
+function completeStoryDefeatStep(opt, summary, fromDuel = false) {
+  const st = state.story;
+  if (!st || !opt) return false;
+  if (!st.defeated || typeof st.defeated !== "object") st.defeated = {};
+  if (opt.enemyId) st.defeated[opt.enemyId] = true;
+  if (opt.enemyId === "hasan_corsican") st.hasanDefeated = true;
+  if (opt.pirateRelicId && typeof grantPirateRelic === "function") {
+    const relicDef = { id: opt.pirateRelicId, name: opt.name };
+    const granted = grantPirateRelic(relicDef);
+    if (summary && granted) summary.pirateRelic = granted;
+  }
+  const msgKey = opt.doneMsgKey || "";
+  const msgTxt = msgKey ? formatStoryText(msgKey) : "";
+  if (summary && msgTxt) summary.storyNotice = msgTxt;
+  if (msgTxt) {
+    state.hudNoticeKey = msgKey;
+    state.hudNoticeText = msgTxt;
+    state.hudNoticeUntil = performance.now() + 4500;
+  }
+  advanceStoryStep({
+    pathId: opt.id || "FIGHT",
+    deferClosing: !fromDuel,
+    summary,
+    returnScreen: "MAP"
+  });
+  return true;
+}
+
+function handleStoryBattleWin(ref, summary) {
+  const eid = ref && (ref.storyEnemyId || ref.storyPirateId);
+  if (!eid) return false;
+  const st = state.story;
+  if (!st || st.stage === "NONE" || st.stage === "COMPLETE") return false;
+  const opts = getActiveStoryOptions();
+  const opt = opts.find((o) => o && o.type === "DEFEAT" && o.enemyId === eid);
+  if (!opt) return false;
+  if (opt.postDuel) {
+    if (summary) {
+      summary.storyDuel = {
+        isCommander: true,
+        isStoryDuel: true,
+        storyEnemyId: opt.enemyId,
+        faction: ref.faction,
+        crew: Math.max(10, Number(ref.crew) || 35),
+        name: (ref.captainName && (ref.captainName[state.lang] || ref.captainName.en)) || "",
+        portraitSeed: `story|${opt.enemyId}`,
+        shipType: ref.type
+      };
+    }
+    return true;
+  }
+  return completeStoryDefeatStep(opt, summary, false);
+}
+
+function handleVeniceStoryBattleWin(ref, summary) {
+  return handleStoryBattleWin(ref, summary);
+}
+
+function handleStoryDuelResult(won, storyDuelCtx) {
+  if (!storyDuelCtx || !storyDuelCtx.isStoryDuel) return false;
+  const st = state.story;
+  if (won) {
+    const opts = getActiveStoryOptions();
+    const opt = opts.find((o) => o && o.type === "DEFEAT" && o.enemyId === storyDuelCtx.storyEnemyId);
+    if (opt) completeStoryDefeatStep(opt, null, true);
+    if (state.screen !== "STORY") {
+      state.screen = "MAP";
+      clearHeldKeys();
+      saveGame();
+    }
+    return true;
+  }
+  if (st && st.stage !== "NONE" && st.stage !== "COMPLETE") {
+    ensureStoryEnemyShips();
+  }
+  state.hudNoticeKey = "STORY_DUEL_LOST";
+  state.hudNoticeText = t("STORY_DUEL_LOST");
   state.hudNoticeUntil = performance.now() + 4500;
+  state.screen = "MAP";
+  clearHeldKeys();
+  saveGame();
   return true;
 }
 
 function getStoryChainRows(lang = state.lang) {
   const st = state.story;
-  const def = st && CONFIG.STORIES && CONFIG.STORIES[st.nation];
+  const def = st && getStoryDef(st.nation);
   if (!def || !st || st.stage === "NONE") return [];
-  const stageOrder = { M1_BROKER: 0, M2_RANSOM: 1, M3_ALGIERS: 2, M3_RETURN: 2, COMPLETE: 3 };
-  const curIdx = stageOrder[st.stage] !== undefined ? stageOrder[st.stage] : 0;
-  return (def.chain || []).map((c, idx) => {
+  const chain = def.chain || [];
+  const curIdx = st.stage === "COMPLETE" ? chain.length : Math.max(0, Math.floor(Number(st.stepIdx) || 0));
+  const isFemale = getCaptainGender() === "f";
+  return chain.map((c, idx) => {
     const status = idx < curIdx ? "DONE" : (idx === curIdx ? "ACTIVE" : "PENDING");
     let descKey = c.descKey;
-    if (c.id === "M3_RETURN" && st.stage === "M3_RETURN") {
-      descKey = "STORY_VENICE_M3_RETURN_DESC";
+    if (idx === curIdx) {
+      const resolved = resolveStoryStepVariant(c, st);
+      if (resolved && resolved.descKey) descKey = resolved.descKey;
     }
+    const rawTitle = (STRINGS[lang] && STRINGS[lang][c.titleKey]) || t(c.titleKey) || "";
+    const rawDesc = (STRINGS[lang] && STRINGS[lang][descKey]) || t(descKey) || "";
     return {
       id: c.id,
-      title: (STRINGS[lang] && STRINGS[lang][c.titleKey]) || t(c.titleKey),
-      desc: (STRINGS[lang] && STRINGS[lang][descKey]) || t(descKey),
+      type: c.type,
+      options: c.type === "CHOICE" ? c.options : null,
+      title: resolveGenderedText(rawTitle, isFemale),
+      desc: resolveGenderedText(rawDesc, isFemale),
       status
     };
   });
@@ -25312,9 +26015,9 @@ function resolveSeaBattle(outcome) {
       }
       const famousIdx = state.aiShips.indexOf(ref);
       if (famousIdx >= 0) state.aiShips.splice(famousIdx, 1);
-    } else if (ref && ref.storyPirateId === "hasan_corsican") {
-      if (typeof handleVeniceStoryBattleWin === "function") {
-        handleVeniceStoryBattleWin(ref, summary);
+    } else if (ref && (ref.storyEnemyId || ref.storyPirateId)) {
+      if (typeof handleStoryBattleWin === "function") {
+        handleStoryBattleWin(ref, summary);
       }
       const hIdx = state.aiShips.indexOf(ref);
       if (hIdx >= 0) state.aiShips.splice(hIdx, 1);
@@ -25552,6 +26255,15 @@ function closeBattleResultModal() {
   const res = state.battleResult;
   state.battleResult = null;
   state.battleResultBtnIndex = 0;
+  if (res && res.storyDuel) {
+    startDuel(res.storyDuel);
+    playBeep(587, 0.05, 784);
+    return;
+  }
+  if (res && res.storyCompleted) {
+    openStoryBook("CLOSING", "MAP", res.storyFameGain || CONFIG.STORY_FAME || 25);
+    return;
+  }
   if (res && res.capturedCommander) {
     openCapturedCommanderModal(res.capturedCommander);
     playBeep(587, 0.05, 784);
@@ -25775,6 +26487,10 @@ function startDuel(enemyRef) {
     isGuard,
     isSergeant,
     isBountyHunter,
+    storyDuelCtx: (!practice && enemyRef && enemyRef.isStoryDuel) ? {
+      isStoryDuel: true,
+      storyEnemyId: enemyRef.storyEnemyId
+    } : null,
     bountyHunterCtx: isBountyHunter ? {
       portId: enemyRef.portId,
       faction: enemyFaction,
@@ -26295,6 +27011,7 @@ function finishDuel(winner, reason) {
   const wasCommander = Boolean(duel.isCommander);
   const wasGuard = Boolean(duel.isGuard);
   const wasBountyHunter = Boolean(duel.isBountyHunter);
+  const storyDuelCtx = duel.storyDuelCtx || null;
   const bhCtx = wasBountyHunter ? duel.bountyHunterCtx : null;
   const guardCtx = wasGuard ? {
     portId: duel.guardPortId,
@@ -26303,6 +27020,10 @@ function finishDuel(winner, reason) {
     isSergeant: Boolean(duel.isSergeant)
   } : null;
   state.duel = null;
+  if (storyDuelCtx && typeof handleStoryDuelResult === "function") {
+    handleStoryDuelResult(won, storyDuelCtx);
+    return;
+  }
   if (wasCommander) {
     resolveCommanderDuel(won);
     return;
@@ -27904,13 +28625,22 @@ function t(key) {
 
 const PORT_ID_ALIASES = {
   rodo: "rodi",
+  rhodes: "rodi",
   napoli_di_romania: "napoli",
   dubrovnik: "ragusa",
   alger: "algeri",
   algiers: "algeri",
   budapest: "buda",
   valletta: "malta",
-  la_valletta: "malta"
+  la_valletta: "malta",
+  genoa: "genova",
+  marseille: "marsiglia",
+  barcelona: "barcellona",
+  london: "londra",
+  dunkirk: "dunkerque",
+  vlissingen: "flessinga",
+  istanbul: "constantinople",
+  chios: "scio"
 };
 
 function resolvePortById(portId) {
@@ -28374,14 +29104,11 @@ function openPortScreen(port) {
   const warShift = isAtWar(getPlayerFactionId(), portFac) ? (Number(CONFIG.WORLD_WAR_REFUSE_SHIFT) || 20) : 0;
   const refuseThreshold = CONFIG.HOSTILE_REFUSE_AT + warShift;
   const whiteFlagOk = isWhiteFlagPortAllowed(port);
-  const sneakStoryAlgiers = Boolean(
-    !hideout && port.id === "algeri" && state.story && state.story.nation === "venice" &&
-    state.story.stage === "M3_ALGIERS" && state.story.path === "FIGHT"
-  );
-  if (sneakStoryAlgiers) {
+  const storySneakRef = !hideout && typeof getStorySneakRefusalInfo === "function" ? getStorySneakRefusalInfo(port) : null;
+  if (storySneakRef) {
     if (state.sneakBlock && state.sneakBlock[port.id]) delete state.sneakBlock[port.id];
     state.nearPort = port;
-    return openPortRefusalModal(port, "STORY_VENICE_ALGIERS_SNEAK_REFUSE", t("STORY_VENICE_ALGIERS_SNEAK_REFUSE"));
+    return openPortRefusalModal(port, storySneakRef.key, storySneakRef.text);
   }
   const cossackOttomanRefusal = !hideout && !whiteFlagOk && portFac === "ottoman" && hasLetterOfMarque("cossacks");
   const hostileRefusal = !hideout && !whiteFlagOk && !pirateHaven && state.relations[portFac] <= refuseThreshold;
@@ -28521,25 +29248,10 @@ function openPortScreen(port) {
   }
   saveGame(); // autosave on entering any port
   checkMissionOnPortEnter(port);
-  // Venice story port triggers (Step 9B-1)
   let openedClosingStory = false;
-  if (state.story && state.story.nation === "venice") {
-    if (port.id === "algeri" && state.story.stage === "M3_ALGIERS" && state.story.path === "PAY") {
-      state.story.zuaneFreed = true;
-      state.story.stage = "M3_RETURN";
-      syncStoryMission();
-      setPortNotice("STORY_VENICE_ALGIERS_WHITEFLAG", t("STORY_VENICE_ALGIERS_WHITEFLAG"));
-      saveGame();
-    } else if (port.id === "candia" && state.story.stage === "M3_RETURN") {
-      state.story.stage = "COMPLETE";
-      state.story.completedDay = state.day;
-      grantRelic("venice", "RELIC_SRC_STORY");
-      const fameGain = addFame(25);
-      syncStoryMission();
-      saveGame();
-      openStoryBook("CLOSING", "PORT", fameGain);
-      openedClosingStory = true;
-    }
+  if (typeof handleStoryPortEnter === "function") {
+    handleStoryPortEnter(port);
+    if (state.screen === "STORY") openedClosingStory = true;
   }
   playArcadeSound("portArrive");
   if (!hideout && portFac) {
@@ -30217,6 +30929,7 @@ function openTavernScreen() {
   state.screen = "TAVERN";
   state.tavernBtnIndex = 0;
   state.tavernMsgKey = "";
+  state.tavernMsgText = "";
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
   if (p && !isHideoutPort(p) && Math.random() < 0.45 && typeof reportSightingToFactionAndAllies === "function") {
     reportSightingToFactionAndAllies(p, Number.isFinite(p.seaX) ? p.seaX : p.x, Number.isFinite(p.seaY) ? p.seaY : p.y, "tavern");
@@ -30224,15 +30937,11 @@ function openTavernScreen() {
   state.tavernRumours = generateTavernRumours(p);
   rollTavernMapEvent(p);
   state.tavernBountyHunter = maybeTriggerTavernBountyHunter(p);
-  if (p && p.id === "ragusa" && state.story && state.story.nation === "venice") {
-    if (state.story.stage === "M1_BROKER") {
-      state.story.stage = "M2_RANSOM";
-      ensureStoryHasanShip();
-      syncStoryMission();
-      state.tavernMsgKey = "STORY_VENICE_BROKER_MSG";
-    } else if (state.story.stage === "M2_RANSOM") {
-      ensureStoryHasanShip();
-      state.tavernMsgKey = "STORY_VENICE_BROKER_MSG";
+  if (typeof handleStoryTavernOpen === "function") {
+    const dlgKey = handleStoryTavernOpen(p);
+    if (dlgKey) {
+      state.tavernMsgKey = dlgKey;
+      state.tavernMsgText = formatStoryText(dlgKey);
     }
   }
   saveGame(); // keep newly heard-of ports and a gifted chart in the save
@@ -30249,8 +30958,9 @@ function getTavernItems() {
   if (!hideout && state.debt > 0 && state.gold > 0) {
     items.push({ id: "REPAY", label: t("BTN_REPAY_DEBT") });
   }
-  if (port && port.id === "ragusa" && state.story && state.story.nation === "venice" && state.story.stage === "M2_RANSOM") {
-    items.push({ id: "STORY_PAY_RANSOM", label: t("STORY_VENICE_BTN_PAY") });
+  const storyActs = !hideout && typeof getStoryPlaceActions === "function" ? getStoryPlaceActions(port, "tavern") : [];
+  for (let i = 0; i < storyActs.length; i++) {
+    items.push(storyActs[i]);
   }
   if (state.tavernMapOffer) {
     items.push({ id: "BUY_MAP", label: t("BTN_BUY_MAP") });
@@ -30301,13 +31011,19 @@ function activateTavernButton(idx) {
     addGoldFloat(value, 260, 150);
     saveGame();
     playArcadeSound("sell");
-  } else if (id === "STORY_PAY_RANSOM") {
-    payVeniceStoryRansom();
+  } else if (id && id.startsWith("STORY_ACT_")) {
+    const item = items[idx];
+    const res = item && item.opt ? executeStoryStepAction(item.opt, "tavern", "TAVERN") : { ok: false };
+    if (res.msgKey) {
+      state.tavernMsgKey = res.msgKey;
+      state.tavernMsgText = res.msgText;
+    }
   } else if (id === "FENCE") {
     fenceLoot();
   } else if (id === "BACK") {
     state.screen = "PORT";
     state.tavernMsgKey = "";
+    state.tavernMsgText = "";
     playBeep(440, 0.05);
   }
 }
@@ -31436,10 +32152,14 @@ function openGovernorScreen() {
   state.governorTab = "MISSION";
   state.governorBtnIndex = 0;
   state.governorMsgKey = "";
+  state.governorMsgText = "";
   state.governorMsgGold = 0;
   state.governorMsgNeed = 0;
   state.governorMsgFree = 0;
   clearHeldKeys();
+  if (typeof handleStoryGovernorOpen === "function") {
+    handleStoryGovernorOpen(port);
+  }
   playBeep(523, 0.06, 659);
   return true;
 }
@@ -31534,8 +32254,12 @@ function getGovernorActions(port) {
     for (let i = 0; i < claimable.length; i++) claimTotal += claimable[i].gold;
     actions.push({ id: "CLAIM_BOUNTY", label: t("BTN_CLAIM_BOUNTY").replace("{gold}", formatGold(claimTotal)), claimable, total: claimTotal });
   }
+  const storyActs = typeof getStoryPlaceActions === "function" ? getStoryPlaceActions(p, "governor") : [];
+  for (let i = 0; i < storyActs.length; i++) {
+    actions.push(storyActs[i]);
+  }
   actions.push({ id: "BACK", label: t("BTN_BACK") });
-  return actions;
+  return actions.slice(0, 5);
 }
 
 function getGovernorDynamicRects(count) {
@@ -31583,8 +32307,17 @@ function activateGovernorButton(idx) {
     claimGovernorBounties(port);
     return;
   }
+  if (act.id && act.id.startsWith("STORY_ACT_") && act.opt) {
+    const res = executeStoryStepAction(act.opt, "governor", "GOVERNOR");
+    if (res.msgKey) {
+      state.governorMsgKey = res.msgKey;
+      state.governorMsgText = res.msgText;
+    }
+    return;
+  }
   state.screen = "PORT";
   state.governorMsgKey = "";
+  state.governorMsgText = "";
   playBeep(440, 0.05);
 }
 
@@ -33219,6 +33952,9 @@ function buildLandCollisionGrid() {
   stampRiversIntoTerrainGrid(cells, cols, rows);
   LAND_GRID.cells = cells;
   landCollisionReady = true;
+  if (typeof ensureStoryEnemyShips === "function" && typeof state !== "undefined" && state && state.story) {
+    ensureStoryEnemyShips();
+  }
 
   // Ensure every port's sea anchor has hull clearance in water, keeping raw anchor/town for shore placement
   for (let i = 0; i < PORTS.length; i++) {
@@ -34354,6 +35090,8 @@ window.addEventListener("keydown", (e) => {
       } else if (code === "ArrowDown" || code === "KeyS") {
         state.storyLogPage = Math.min(Math.max(0, pages.length - 1), (state.storyLogPage || 0) + 1);
         playBeep(420, 0.03);
+      } else if (code === "Digit1" || code === "Digit2") {
+        selectStoryChoice(code === "Digit2" ? 1 : 0);
       }
     } else if (state.logTab === "MAPS") {
       if (code === "ArrowUp") {
@@ -47141,11 +47879,11 @@ function drawAiShips() {
         ctx.fillRect(dotCx, dotCy, pxV, pxV);
         drawText(ctx, label, lx + padX + 4, ly + 1.5, CPC.INK_BROWN, CPC.PARCHMENT, fontSize, true);
       }
-    } else if (ai.huntMissionId && ai.captainName) {
+    } else if ((ai.huntMissionId || ai.storyEnemyId) && ai.captainName) {
       const label = ai.captainName[state.lang] || ai.captainName.en || "";
       if (label) {
         const labelW = measureTextWidth(ctx, label, CONFIG.FAMOUS_LABEL_FONT);
-        drawText(ctx, label, s.x - labelW * 0.5, s.y - 14.5, CPC.BRIGHT_YELLOW, CPC.BLACK, CONFIG.FAMOUS_LABEL_FONT);
+        drawText(ctx, label, s.x - labelW * 0.5, s.y - 14.5, ai.storyEnemyId ? PALETTE[185] : CPC.BRIGHT_YELLOW, CPC.BLACK, CONFIG.FAMOUS_LABEL_FONT);
       }
     }
   }
@@ -51482,10 +52220,10 @@ function drawMinimap() {
         drawMissionTargetStar(sms.x + (samePort ? pxUnit * (s >= 1 ? 5 : 3) : 0), sms.y, pxUnit, s >= 1 ? 4 : 2, PALETTE[185], PALETTE[188]);
       }
     }
-    if (state.story && state.story.nation === "venice" && state.story.stage === "M2_RANSOM") {
-      const hasan = findStoryHasanShip();
-      if (hasan) {
-        const hs = minimapWorldToScreen(hasan.x, hasan.y, mx, my, mw, mh);
+    if (state.storyMission.targetEnemyId) {
+      const enemy = findStoryEnemyShip(state.storyMission.targetEnemyId);
+      if (enemy) {
+        const hs = minimapWorldToScreen(enemy.x, enemy.y, mx, my, mw, mh);
         if (hs.x >= mx - 4 && hs.x <= mx + mw + 4 && hs.y >= my - 4 && hs.y <= my + mh + 4) {
           drawMissionTargetStar(hs.x, hs.y, pxUnit, s >= 1 ? 4 : 2, PALETTE[185], PALETTE[188]);
         }
@@ -51955,10 +52693,10 @@ function drawChartScreen() {
         drawMissionTargetStar(sms.x + (samePort ? pxUnit * (s >= 1 ? 6 : 4) : 0), sms.y - pxUnit * (s >= 1 ? 4 : 2), pxUnit, s >= 1 ? 5 : 3, PALETTE[185], PALETTE[188]);
       }
     }
-    if (state.story && state.story.nation === "venice" && state.story.stage === "M2_RANSOM") {
-      const hasan = findStoryHasanShip();
-      if (hasan) {
-        const hs = chartWorldToScreen(hasan.x, hasan.y);
+    if (state.storyMission.targetEnemyId) {
+      const enemy = findStoryEnemyShip(state.storyMission.targetEnemyId);
+      if (enemy) {
+        const hs = chartWorldToScreen(enemy.x, enemy.y);
         if (hs.x >= 4 && hs.x <= VIEW.W - 4 && hs.y >= 12 && hs.y <= VIEW.H - 12) {
           drawMissionTargetStar(hs.x, hs.y, pxUnit, s >= 1 ? 5 : 3, PALETTE[185], PALETTE[188]);
         }
@@ -53395,7 +54133,7 @@ function drawStoryScreen() {
 
   if (ss.mode === "CLOSING") {
     drawRoundedPanel(rx, 135, rw, 23, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
-    const rewTxt = t("STORY_VENICE_REWARD_LINE").replace("{fame}", String(ss.fameGain || 25));
+    const rewTxt = getStoryRewardText(storyDef, ss.fameGain);
     drawWrappedText(ctx, rewTxt, rx + 5, 140, rw - 10, 6.5, CPC.FADED_RED, null, 5.1, true);
   } else if (storyDef && storyDef.goalKey && (pageIdx === pages.length - 1 || pages.length === 1)) {
     drawRoundedPanel(rx, 135, rw, 23, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
@@ -54144,6 +54882,10 @@ const LOG_TAB_RECTS = {
 };
 const LOG_STORY_PREV_RECT = { x: 26, y: 148, w: 44, h: 13 };
 const LOG_STORY_NEXT_RECT = { x: 74, y: 148, w: 44, h: 13 };
+const LOG_STORY_CHOICE_RECTS = [
+  { x: 181, y: 148, w: 54, h: 11 },
+  { x: 239, y: 148, w: 54, h: 11 }
+];
 const NEWS_BTN_RECT = { x: 120, y: 142, w: 80, h: 14 };
 
 const ENCOUNTER_BTN_RECTS = [
@@ -54921,6 +55663,16 @@ canvas.addEventListener("click", (e) => {
       const pages = def ? getStoryScreenPages("INTRO") : [formatStoryText("STORY_WRITING_PAGE")];
       if (def && state.story && state.story.stage === "COMPLETE" && def.closingKey) {
         pages.push(formatStoryText(def.closingKey));
+      }
+      const activeStep = getActiveStoryStep();
+      if (activeStep && activeStep.type === "CHOICE" && Array.isArray(activeStep.options) && activeStep.options.length >= 2) {
+        for (let oi = 0; oi < 2; oi++) {
+          const rb = LOG_STORY_CHOICE_RECTS[oi];
+          if (vx >= rb.x && vx <= rb.x + rb.w && vy >= rb.y && vy <= rb.y + rb.h) {
+            selectStoryChoice(oi);
+            return;
+          }
+        }
       }
       if (pages.length > 1) {
         if (vx >= LOG_STORY_PREV_RECT.x && vx <= LOG_STORY_PREV_RECT.x + LOG_STORY_PREV_RECT.w &&
@@ -60417,6 +61169,10 @@ function drawGovernorScreen() {
   } else if (state.governorMsgKey === "GOV_CLAIM_DONE") {
     const cMsg = t("GOV_CLAIM_DONE").replace("{gold}", formatGold(state.governorMsgGold || 0));
     drawText(ctx, fitTextEllipsis(ctx, cMsg, 252, 5.0, true), 34, 141.5, PALETTE[84], null, 5.0, true);
+  } else if (state.governorMsgKey && (state.governorMsgText || state.governorMsgKey.startsWith("STORY_"))) {
+    const sMsg = state.governorMsgText || formatStoryText(state.governorMsgKey);
+    const sCol = (state.governorMsgKey.includes("ERR_") || state.governorMsgKey === "ERR_NO_GOLD") ? CPC.FADED_RED : PALETTE[84];
+    drawWrappedText(ctx, sMsg, 34, 138.0, 252, 5.2, sCol, null, 4.5, true);
   } else if (amnestyOffer && activeTab === "MARQUE" && offer.state === "OFFER") {
     const bStr = t("GOV_BOUNTY_LINE").replace("{bounty}", formatGold(amnestyOffer.bounty)).replace("{cost}", formatGold(amnestyOffer.cost));
     drawText(ctx, fitTextEllipsis(ctx, bStr, 252, 4.7, true), 34, 131.0, CPC.FADED_RED, null, 4.7, true);
@@ -60972,16 +61728,32 @@ function drawLogScreen() {
       drawText(ctx, t("STORY_CHAIN_HDR"), 179, 60.0, CPC.FADED_RED, null, 4.9, true);
       drawHeadingRule(179, 67.5, 115, CPC.SEPIA);
       const rows = getStoryChainRows();
-      let cy = 70.5;
-      for (let i = 0; i < rows.length; i++) {
+      const activeStep = getActiveStoryStep();
+      const hasChoice = Boolean(activeStep && activeStep.type === "CHOICE" && Array.isArray(activeStep.options) && activeStep.options.length >= 2);
+      const compact = rows.length >= 4 || hasChoice;
+      const titleFs = compact ? 4.2 : 4.5;
+      const descFs = compact ? 3.7 : 4.0;
+      const descLh = compact ? 4.4 : 5.2;
+      const rowGap = compact ? 1.5 : 2.4;
+      const maxChainY = hasChoice ? 144 : 159;
+      let cy = 69.8;
+      for (let i = 0; i < rows.length && cy < maxChainY; i++) {
         const r = rows[i];
         const stKey = r.status === "DONE" ? "STORY_STATUS_DONE" : (r.status === "ACTIVE" ? "STORY_STATUS_ACTIVE" : "STORY_STATUS_PENDING");
         const stCol = r.status === "DONE" ? PALETTE[84] : (r.status === "ACTIVE" ? CPC.FADED_RED : CPC.SEPIA);
         const stLbl = t(stKey);
-        const stW = measureTextWidth(ctx, stLbl, 3.9, true);
-        drawText(ctx, fitTextEllipsis(ctx, `${i + 1}. ${r.title}`, 114 - stW - 3, 4.5, true), 179, cy, CPC.INK_BROWN, null, 4.5, true);
-        drawText(ctx, stLbl, 294 - stW, cy + 0.3, stCol, null, 3.9, true);
-        cy = drawWrappedText(ctx, r.desc, 181, cy + 6.4, 113, 5.2, r.status === "ACTIVE" ? CPC.INK_BROWN : CPC.SEPIA, null, 4.0) + 2.4;
+        const stW = measureTextWidth(ctx, stLbl, 3.7, true);
+        drawText(ctx, fitTextEllipsis(ctx, `${i + 1}. ${r.title}`, 114 - stW - 3, titleFs, true), 179, cy, CPC.INK_BROWN, null, titleFs, true);
+        drawText(ctx, stLbl, 294 - stW, cy + 0.2, stCol, null, 3.7, true);
+        cy = drawWrappedText(ctx, r.desc, 181, cy + (compact ? 5.3 : 6.4), 113, descLh, r.status === "ACTIVE" ? CPC.INK_BROWN : CPC.SEPIA, null, descFs) + rowGap;
+      }
+      if (hasChoice) {
+        const ci = state.story ? state.story.chosenOption : null;
+        for (let oi = 0; oi < 2; oi++) {
+          const rb = LOG_STORY_CHOICE_RECTS[oi];
+          const lbl = getStoryChoiceShortLabel(activeStep.options[oi]);
+          drawUiButton(rb.x, rb.y, rb.w, rb.h, lbl, ci === oi, 4.0, 2.8);
+        }
       }
     }
     drawText(ctx, fitTextEllipsis(ctx, t("STORY_LOG_READ_HINT"), 92, 4.2), 25, 173.5, CPC.INK_BROWN, null, 4.2);
@@ -61200,9 +61972,9 @@ function drawTavernScreen() {
   const offerY = state.tavernOfferMsg ? curY : 0;
   if (state.tavernOfferMsg) curY += 7.8;
   const msgY = state.tavernMsgKey ? curY : 0;
-  if (state.tavernMsgKey) {
-    const msgTxt = t(state.tavernMsgKey);
-    const msgLines = Math.max(1, Math.ceil(measureTextWidth(ctx, msgTxt, fSmall) / 266));
+  if (state.tavernMsgKey || state.tavernMsgText) {
+    const tMsg = state.tavernMsgText || t(state.tavernMsgKey);
+    const msgLines = Math.max(1, Math.ceil(measureTextWidth(ctx, tMsg, fSmall) / 266));
     curY += 7.8 + (msgLines - 1) * 5.8;
   }
   const footerRuleY = curY + 1.2;
@@ -61271,8 +62043,8 @@ function drawTavernScreen() {
     const offerText = fitTextEllipsis(ctx, state.tavernOfferMsg, 268, fOffer);
     drawText(ctx, offerText, 26, offerY, CPC.SEPIA, null, fOffer, true);
   }
-  if (state.tavernMsgKey) {
-    drawWrappedText(ctx, t(state.tavernMsgKey), 26, msgY, 268, 6.0, CPC.FADED_RED, null, fSmall);
+  if (state.tavernMsgKey || state.tavernMsgText) {
+    drawWrappedText(ctx, state.tavernMsgText || t(state.tavernMsgKey), 26, msgY, 268, 6.0, CPC.FADED_RED, null, fSmall);
   }
   drawHeadingRule(26, footerRuleY, 268, CPC.SEPIA);
   const tavHint = fitTextEllipsis(ctx, t("TAVERN_HINT"), 268, fSmall);
@@ -79937,10 +80709,12 @@ function openSneakDoorModal(sc, port, role) {
     const frac = Math.max(0, Math.min(1, (Number.isFinite(baseFrac) ? baseFrac : 0.5) + bonusFrac));
     const hireCap = Math.floor(poolCount * frac);
     const rumours = generateTavernRumours(p);
+    const storyTavRes = typeof handleStorySneakDoor === "function" ? handleStorySneakDoor(sc, p, "tavern") : null;
     sc.modal = {
       kind: "door",
       role: "tavern",
       rumours,
+      missionRes: storyTavRes,
       poolCount,
       hireCap,
       hired: 0,
@@ -79966,15 +80740,7 @@ function openSneakDoorModal(sc, port, role) {
     return;
   }
   if (role === "governor") {
-    let missionRes = null;
-    if (p && p.id === "algeri" && state.story && state.story.nation === "venice" &&
-        state.story.stage === "M3_ALGIERS" && state.story.path === "FIGHT") {
-      state.story.zuaneFreed = true;
-      state.story.stage = "M3_RETURN";
-      syncStoryMission();
-      saveGame();
-      missionRes = { ok: true, title: t("STORY_VENICE_M3_TITLE"), msg: t("STORY_VENICE_ALGIERS_FREED_SNEAK") };
-    }
+    let missionRes = typeof handleStorySneakDoor === "function" ? handleStorySneakDoor(sc, p, "governor") : null;
     const m = state.mission;
     if (!missionRes && p && m && m.status === "ACTIVE" && m.toPort === p.id && m.type !== "hunt" && m.type !== "blockade" && !m.isStory) {
       const mTitle = getMissionTitleText(m);
@@ -80086,6 +80852,13 @@ function paySneakAmnesty() {
 
 function getSneakGovernorButtons(modal) {
   const btns = [];
+  const p = state.sneak && state.sneak.portId ? resolvePortById(state.sneak.portId) : null;
+  const storyActs = p && typeof getStoryPlaceActions === "function"
+    ? getStoryPlaceActions(p, "governor").filter((a) => a.opt && (a.opt.type === "PAY" || a.opt.type === "DELIVER"))
+    : [];
+  for (let i = 0; i < storyActs.length && btns.length < 1; i++) {
+    btns.push({ id: storyActs[i].id, label: storyActs[i].label, opt: storyActs[i].opt });
+  }
   const b = modal && modal.bribe;
   if (b && !b.paid && b.cost > 0) {
     btns.push({ id: "BRIBE", label: t("SNEAK_GOV_BTN_BRIBE").replace("{cost}", formatNumber(b.cost)) });
@@ -80094,7 +80867,7 @@ function getSneakGovernorButtons(modal) {
     btns.push({ id: "AMNESTY", label: t("SNEAK_GOV_BTN_AMNESTY").replace("{cost}", formatNumber(b.amnestyCost)) });
   }
   btns.push({ id: "OK", label: t("SNEAK_BTN_OK") });
-  return btns;
+  return btns.slice(0, 3);
 }
 
 function getSneakGovernorBtnRects(modal) {
@@ -80355,7 +81128,13 @@ function handleSneakModalKey(e, code, isEnter) {
     } else if (isEnter || code === "Space") {
       const btns = getSneakGovernorButtons(m);
       const act = btns[m.btnIdx || 0] || btns[btns.length - 1];
-      if (act && act.id === "BRIBE") paySneakBribe();
+      if (act && act.id && act.id.startsWith("STORY_ACT_") && act.opt) {
+        const res = executeStoryStepAction(act.opt, "governor", "SNEAK");
+        if (res.msgKey) {
+          m.msgKey = res.msgKey;
+          m.msgText = res.msgText;
+        }
+      } else if (act && act.id === "BRIBE") paySneakBribe();
       else if (act && act.id === "AMNESTY") paySneakAmnesty();
       else closeSneakModal();
     }
@@ -80425,7 +81204,13 @@ function handleSneakModalClick(vx, vy, e) {
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         m.btnIdx = i;
         const act = btns[i];
-        if (act && act.id === "BRIBE") paySneakBribe();
+        if (act && act.id && act.id.startsWith("STORY_ACT_") && act.opt) {
+          const res = executeStoryStepAction(act.opt, "governor", "SNEAK");
+          if (res.msgKey) {
+            m.msgKey = res.msgKey;
+            m.msgText = res.msgText;
+          }
+        } else if (act && act.id === "BRIBE") paySneakBribe();
         else if (act && act.id === "AMNESTY") paySneakAmnesty();
         else closeSneakModal();
         return;
@@ -80501,6 +81286,9 @@ function drawSneakTavernModal(sc, modal) {
   drawText(ctx, t("RUMOURS_TITLE"), colX, rumRuleY + 2.2, CPC.FADED_RED, null, getHudFontSize(11.0, hs), true);
 
   let ry = rumRuleY + 9.4;
+  if (modal.missionRes && modal.missionRes.msg) {
+    ry = drawWrappedText(ctx, modal.missionRes.msg, colX, ry, colW - 4, 6.4, PALETTE[84], null, fSmall, true) + 2.2;
+  }
   const rumours = modal.rumours || [];
   for (let i = 0; i < rumours.length && ry < 126; i++) {
     drawUiIcon("fleuronR", colX + 2.0, ry + 2.5, 0.74);

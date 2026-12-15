@@ -532,7 +532,12 @@ const CONFIG = {
     AGE_YOUNG_MAX: 60,
     AGE_YOUNG_BONUS: 80,
     YEARS_CAP: 30,
-    POINTS_PER_YEAR: 25
+    POINTS_PER_YEAR: 25,
+    RUIN: {
+      BAD_HEALTH: 40,
+      OLD_AGE: 55,
+      DOCK_CAP: 2
+    }
   },
   TITLE_LADDER: {
     common: [
@@ -3512,7 +3517,8 @@ const STRINGS = {
       relics: "Κειμήλια",
       spouse: "Οικογένεια",
       health_age: "Υγεία & ηλικία",
-      years: "Χρόνια στη θάλασσα"
+      years: "Χρόνια στη θάλασσα",
+      debts: "Χρέη"
     },
     CAREER_SCORE_BASE_LBL: "Βασική βαθμολογία",
     CAREER_SCORE_END_LBL: "Τερματισμός",
@@ -5186,7 +5192,8 @@ const STRINGS = {
       relics: "Relics",
       spouse: "Spouse",
       health_age: "Health & age",
-      years: "Years at sea"
+      years: "Years at sea",
+      debts: "Debts"
     },
     CAREER_SCORE_BASE_LBL: "Base score",
     CAREER_SCORE_END_LBL: "Ending",
@@ -21437,20 +21444,23 @@ function computeCareerScore(st = state, settleOpt = null) {
   }
   const landPts = Math.round(landRaw);
 
-  // 2. Wealth (gold + ship resale, diminishing above knee)
-  const netGold = Math.max(0, (Number(s.gold) || 0) - (Number(s.debt) || 0));
+  // 2. Wealth (gold + ship resale, diminishing above knee; remaining debt subtracted)
+  const grossGold = Math.max(0, Number(s.gold) || 0);
+  const totalDebt = Math.max(0, (Number(s.debt) || 0) + (typeof getTotalActiveLoanDebt === "function" ? getTotalActiveLoanDebt(s) : 0));
   const ships = (Array.isArray(s.fleet) && s.fleet.length > 0) ? s.fleet : (s.ship ? [s.ship] : []);
   let fleetVal = 0;
   for (let i = 0; i < ships.length; i++) {
     if (ships[i]) fleetVal += getShipSellPrice(ships[i]);
   }
-  const totalWealth = netGold + fleetVal;
+  const grossWealth = grossGold + fleetVal;
   const knee = Number(sc.WEALTH_KNEE) || 12000;
   const wRate = Number(sc.WEALTH_RATE) || 0.05;
   const wAboveMax = Number(sc.WEALTH_ABOVE_MAX) || 1400;
   const wAboveHalf = Number(sc.WEALTH_ABOVE_HALF) || 40000;
-  const excessW = Math.max(0, totalWealth - knee);
-  const wealthPts = Math.round(Math.min(totalWealth, knee) * wRate + (excessW > 0 ? wAboveMax * (excessW / (excessW + wAboveHalf)) : 0));
+  const excessW = Math.max(0, grossWealth - knee);
+  const grossWealthPts = Math.round(Math.min(grossWealth, knee) * wRate + (excessW > 0 ? wAboveMax * (excessW / (excessW + wAboveHalf)) : 0));
+  const debtPenaltyPts = totalDebt > 0 ? Math.round(totalDebt * wRate) : 0;
+  const wealthPts = grossWealthPts - debtPenaltyPts;
 
   // 3. Rank & promotions in all nations (best x1, others x0.25)
   const rankTbl = Array.isArray(sc.RANK_LEVEL_POINTS) ? sc.RANK_LEVEL_POINTS : [0, 180, 420, 720, 1100];
@@ -21545,8 +21555,14 @@ function computeCareerScore(st = state, settleOpt = null) {
     { key: "health_age", points: healthAgePts },
     { key: "years", points: yearsPts }
   ];
+  if (debtPenaltyPts > 0) {
+    parts.push({ key: "debts", points: -debtPenaltyPts, infoOnly: true });
+  }
   let base = 0;
-  for (let i = 0; i < parts.length; i++) base += parts[i].points;
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i].infoOnly) base += parts[i].points;
+  }
+  base = Math.max(0, base);
 
   const endReason = (ce && ce.reason) || "retire";
   const endMult = getCareerEndMultiplier(endReason);
@@ -21590,6 +21606,21 @@ function getGatedTitleTier(st, settleOpt, scoreObj, maxTier = 10) {
     if (ok) break;
     gatedTier--;
   }
+  const endReason = st && st.careerEnd && st.careerEnd.reason;
+  if (endReason === "ruin") {
+    const ruinCfg = (CONFIG.SCORE && CONFIG.SCORE.RUIN) || {};
+    const badHealth = Number.isFinite(Number(ruinCfg.BAD_HEALTH)) ? Number(ruinCfg.BAD_HEALTH) : 40;
+    const oldAge = Number.isFinite(Number(ruinCfg.OLD_AGE)) ? Number(ruinCfg.OLD_AGE) : 55;
+    const dockCap = Math.max(1, Math.min(2, Math.floor(Number(ruinCfg.DOCK_CAP) || 2)));
+    const totalDebt = Math.max(0, (Number(st && st.debt) || 0) + (typeof getTotalActiveLoanDebt === "function" ? getTotalActiveLoanDebt(st) : 0));
+    const capHealth = (st && st.captain && Number.isFinite(Number(st.captain.health))) ? Number(st.captain.health) : 100;
+    const capAge = (st && st.captain && Number.isFinite(Number(st.captain.age))) ? Number(st.captain.age) : 25;
+    if (totalDebt > 0 || capHealth < badHealth || capAge >= oldAge) {
+      gatedTier = 1;
+    } else {
+      gatedTier = dockCap;
+    }
+  }
   const cap = Math.max(1, Math.min(10, Math.floor(Number(maxTier) || 10)));
   return {
     scoreTier: rawScoreTier,
@@ -21611,7 +21642,8 @@ function simulateCareers() {
       difficultyDays: over.difficultyDays || null,
       day: over.day || 365 * 3 + 1,
       gold: over.gold != null ? over.gold : 300,
-      debt: 0,
+      debt: over.debt || 0,
+      loans: over.loans || null,
       fame: over.fame || 0,
       rank: over.rank || 0,
       ranks: over.ranks || null,
@@ -21717,6 +21749,18 @@ function simulateCareers() {
       story: { stage: "COMPLETE" },
       relics: [{ id: "venice", day: 3000 }, { id: "pir_1", pirateType: "sword", day: 4000 }],
       spouse: { name: "Elena", port: "candia", homeLost: false, status: "ok" }
+    }),
+    baseTemplate("R1", "ruin healthy young no debt", "2", {
+      day: 365 * 6 + 1, gold: 0, debt: 0, age: 30, health: 90, rank: 1, fame: 100,
+      fleet: [], reason: "ruin"
+    }),
+    baseTemplate("R2", "ruin with debt", "1", {
+      day: 365 * 6 + 1, gold: 0, debt: 0, loans: { moneylender: { remaining: 1500 } }, age: 30, health: 90, rank: 1, fame: 100,
+      fleet: [], reason: "ruin"
+    }),
+    baseTemplate("R3", "ruin age 60", "1", {
+      day: 365 * 10 + 1, gold: 0, debt: 0, age: 60, health: 90, rank: 1, fame: 100,
+      fleet: [], reason: "ruin"
     })
   ];
   return { thresholds: CONFIG.TITLE_THRESHOLDS.slice(), gates: CONFIG.TITLE_GATES, runs };
@@ -78309,14 +78353,16 @@ function drawCareerFinalScreen() {
       : computeCareerScore(state, { exile: isExileFinal, nationId: settleNationId }).parts;
     const partNames = t("CAREER_SCORE_PARTS") || {};
     drawRoundedPanel(rx, 33, rw, 74, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.82, false);
+    const pStep = parts.length > 10 ? 6.2 : 6.9;
+    const pStartY = parts.length > 10 ? 35.0 : 35.4;
     for (let i = 0; i < parts.length; i++) {
       const prt = parts[i];
-      const py = 35.4 + i * 6.9;
+      const py = pStartY + i * pStep;
       const valStr = formatNumber(prt.points || 0);
-      const valW = measureTextWidth(ctx, valStr, 4.6, true);
+      const valW = measureTextWidth(ctx, valStr, 4.5, true);
       const lbl = partNames[prt.key] || prt.key;
-      drawText(ctx, fitTextEllipsis(ctx, lbl, rw - valW - 16, 4.6), rx + 6, py, CPC.INK_BROWN, null, 4.6);
-      drawText(ctx, valStr, rx + rw - 6 - valW, py, (prt.points || 0) > 0 ? CPC.FADED_RED : CPC.SEPIA, null, 4.6, true);
+      drawText(ctx, fitTextEllipsis(ctx, lbl, rw - valW - 16, 4.5), rx + 6, py, CPC.INK_BROWN, null, 4.5);
+      drawText(ctx, valStr, rx + rw - 6 - valW, py, (prt.points || 0) !== 0 ? CPC.FADED_RED : CPC.SEPIA, null, 4.5, true);
     }
 
     drawRoundedPanel(rx, 109, rw, 50, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.88, false);

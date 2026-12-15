@@ -79488,10 +79488,15 @@ function buildG7PortraitRecipe(params) {
   const skin = Number.isInteger(p.skinOverride) ? Math.max(0, Math.min(4, p.skinOverride)) : pickF(skinPools[culture] || skinPools.venetian);
   const face = Math.floor(faceRng() * 4);
   const nose = Math.floor(faceRng() * 4);
-  // Female portraits get 6 distinct personality expression variants per seed (without advancing male roleRng!)
-  const mood = gender === "f"
-    ? pick(["confident", "friendly", "stern", "sly", "wary", "fierce"])
-    : resolveG7RoleMood(role);
+  // Female portraits get calm/poised personality variants (avoid angry fierce scowls on Ottoman/spouse women)
+  let mood;
+  if (gender === "f") {
+    if (role === "spouse") mood = pick(["friendly", "confident", "friendly", "wary"]);
+    else if (culture === "ottoman") mood = pick(["confident", "friendly", "wary"]);
+    else mood = pick(["confident", "friendly", "stern", "wary"]);
+  } else {
+    mood = resolveG7RoleMood(role);
+  }
   const exprVar = gender === "f" ? Math.floor(roleRng() * 6) : 0;
 
   // Body build (0=slim, 1=average, 2=broad) & slight 3/4 turn (-1, 0, +1 for ~half the seeds)
@@ -79545,17 +79550,17 @@ function buildG7PortraitRecipe(params) {
   let hair;
   if (gender === "f") {
     if (role === "spouse") {
-      hair = (culture === "venetian" || culture === "iberian") ? 6 : pickF([5, 6, 7]);
+      hair = (culture === "venetian" && sub !== "genoa") ? 6 : (culture === "cossack" ? 8 : 7);
     } else if (sub === "poland" || culture === "cossack") {
       hair = 8;
-    } else if (sub === "venice" || sub === "england" || sub === "ireland" || sub === "denmark" || sub === "sweden" || culture === "uskok" || culture === "barbary") {
+    } else if (sub === "venice" || sub === "genoa" || sub === "england" || sub === "ireland" || sub === "denmark" || sub === "sweden" || culture === "uskok" || culture === "barbary") {
       hair = 7;
     } else if (culture === "venetian") {
-      hair = sub === "genoa" ? 5 : 6;
+      hair = 6;
     } else if (culture === "greek") {
       hair = pickF([5, 7]);
     } else {
-      hair = 5;
+      hair = 7;
     }
   } else {
     hair = age === 2 && faceRng() < 0.45 ? 4 : pickF([0, 1, 1, 2]);
@@ -79573,7 +79578,7 @@ function buildG7PortraitRecipe(params) {
     else if (culture === "northern") beard = pickF([2, 1, 5, 0, 3]);
     if (role === "spouse") {
       // Younger aristocratic/merchant groom: clean-shaven or neat young moustache/pointed beard, never patriarchal bush
-      beard = culture === "cossack" ? 4 : pickF([0, 0, 2, 5]);
+      beard = (culture === "cossack" || culture === "uskok") ? 4 : pickF([0, 2, 5]);
     } else if (age === 0 && faceRng() < 0.35 && culture !== "cossack" && culture !== "ottoman") {
       beard = pickF([0, 2, 4, 5]);
     }
@@ -79615,9 +79620,13 @@ function finishG7CostumeAndProps(rec, rng, pick) {
         hat = "zendado_dark";
         coat = "doublet_collar";
         earring = "pearl";
+      } else if (subNation === "genoa") {
+        hat = "genoa_mezzaro";
+        coat = "fem_jerkin";
+        earring = "pearl";
       } else {
-        hat = subNation === "genoa" ? "cappello_dark" : "hair_net";
-        coat = subNation === "genoa" ? "fem_jerkin" : "doublet_collar";
+        hat = "hair_net";
+        coat = "doublet_collar";
         cloak = 1;
       }
       mainCol = specAcc.mainCol;
@@ -79691,7 +79700,7 @@ function finishG7CostumeAndProps(rec, rng, pick) {
         cloak = 1;
       }
     } else if (culture === "maltese") {
-      hat = rng() < 0.5 ? "cappello_dark" : "bare";
+      hat = "malta_mantle";
       coat = "malta_habit";
       mainCol = "black";
       secCol = "linen";
@@ -79723,16 +79732,17 @@ function finishG7CostumeAndProps(rec, rng, pick) {
       prop = rng() < 0.5 ? "flower" : (rng() < 0.6 ? "gloves" : "none");
       earring = (culture === "venetian" || culture === "iberian" || culture === "northern" || culture === "maltese") ? "pearl" : "gold";
       if (culture === "venetian") {
-        hat = rng() < 0.55 ? "zendado_veil" : "bare"; // raised horn-coiffure + sheer veil (zendado)
+        hat = subNation === "genoa" ? "genoa_mezzaro" : (rng() < 0.55 ? "zendado_veil" : "bare");
         coat = "venetian_gown"; // square-bodice gown with sheer partlet & string of pearls
         mainCol = pick(["crimson", "gold", "teal", "plum"]);
         secCol = "linen";
         chestDecor = "pearls";
       } else if (culture === "ottoman") {
-        hat = "ferace_veil"; // Ottoman hotoz headdress + white yashmak/veil framing eyes
+        hat = "ferace_veil"; // Ottoman hotoz headdress + white yashmak/veil framing hair & face
         coat = "ottoman_ferace"; // formal ferace coat over silk entari
         mainCol = pick(["crimson", "teal", "green", "plum"]);
         secCol = "gold";
+        chestDecor = "gold_coins";
       } else if (culture === "barbary") {
         hat = "head_scarf_east";
         coat = "fem_entari";
@@ -80546,34 +80556,40 @@ function drawG7BustCostume(S, rec) {
     S.drawLine160(cxB - 17, 144, cxB + 17, 144, 1.6, goldR[0], 3, goldR[4]);
     S.fillPoly160([[cxB - 15, 144], [cxB + 15, 144], [cxB + 9, 186], [cxB - 9, 186]], secR, 3, -0.04);
   } else if (coat === "ottoman_ferace") {
-    // Ottoman c.1600 formal ferace coat over brocaded silk entari & gold clasp loops
-    S.fillPoly160([[cxB - 15, 114], [cxB + 15, 114], [cxB + 12, 186], [cxB - 12, 186]], G7_CLOTH_RAMPS.cream, 2, -0.06);
-    S.drawLine160(cxB - 15, 116, cxB - 12, 186, 1.6, goldR[0], 3, goldR[4]);
-    S.drawLine160(cxB + 15, 116, cxB + 12, 186, 1.6, goldR[0], 3, goldR[4]);
-    for (let y = 128; y <= 172; y += 10) {
-      S.drawLine160(cxB - 13, y, cxB + 13, y, 1.1, goldR[1], 3, goldR[4]);
-      S.fillEllipse160(cxB, y, 2.2, 2.0, goldR, 3, -0.08);
+    // Ottoman c.1600 formal ferace coat with curved feminine V-neckline over silk chemise & gold trim
+    S.fillPoly160([[cxB - 18, 114], [cxB + 18, 114], [cxB + 5, 144], [cxB - 5, 144]], G7_CLOTH_RAMPS.cream, 2, -0.08);
+    S.drawLine160(cxB - 18, 115, cxB - 3, 144, 1.5, goldR[0], 3, goldR[4]);
+    S.drawLine160(cxB + 18, 115, cxB + 3, 144, 1.5, goldR[0], 3, goldR[4]);
+    S.drawLine160(cxB, 144, cxB, 186, 1.3, goldR[1], 3, goldR[4]);
+    for (let y = 150; y <= 178; y += 9) {
+      S.drawLine160(cxB - 10, y, cxB + 10, y, 1.0, goldR[1], 3, goldR[4]);
+      S.fillEllipse160(cxB, y, 2.0, 1.8, goldR, 3, -0.08);
     }
   } else if (coat === "greek_festive_dress") {
-    // Greek island festive dress: embroidered gold stomacher, wide white chemise sleeves & velvet over-bodice
+    // Greek island festive dress: curved open neckline, embroidered stomacher, wide white chemise sleeves & velvet over-bodice
     S.fillPoly160([[shL - 6, 130], [cxB - 30, 118], [cxB - 34, 186], [shL - 10, 186]], linenR, 2, -0.08);
     S.fillPoly160([[cxB + 30, 118], [shR + 6, 130], [shR + 10, 186], [cxB + 34, 186]], linenR, 2, 0.08);
-    S.fillPoly160([[cxB - 18, 114], [cxB + 18, 114], [cxB + 15, 150], [cxB - 15, 150]], G7_CLOTH_RAMPS.cream, 2, -0.06);
-    S.fillPoly160([[cxB - 16, 130], [cxB + 16, 130], [cxB + 13, 168], [cxB - 13, 168]], goldR, 3, -0.04);
-    S.drawLine160(cxB - 18, 118, cxB - 14, 174, 1.5, goldR[0], 3, goldR[4]);
-    S.drawLine160(cxB + 18, 118, cxB + 14, 174, 1.5, goldR[0], 3, goldR[4]);
+    S.fillPoly160([[cxB - 18, 114], [cxB + 18, 114], [cxB + 12, 142], [cxB - 12, 142]], G7_CLOTH_RAMPS.cream, 2, -0.06);
+    S.fillPoly160([[cxB - 15, 136], [cxB + 15, 136], [cxB + 11, 168], [cxB - 11, 168]], goldR, 3, -0.04);
+    S.drawLine160(cxB - 18, 118, cxB - 13, 174, 1.5, goldR[0], 3, goldR[4]);
+    S.drawLine160(cxB + 18, 118, cxB + 13, 174, 1.5, goldR[0], 3, goldR[4]);
   } else if (coat === "iberian_gown") {
-    // Spanish c.1600 court saya: cone-shaped jeweled bodice, shoulder rolls & central gold/pearl girdle (+ high lace ruff below)
-    S.fillEllipse160(shL + 12, shYL - 6, 12, 6, goldR, 3, -0.08);
-    S.fillEllipse160(shR - 12, shYR - 6, 12, 6, goldR, 3, 0.08);
-    S.drawLine160(cxB, 122, cxB, 186, 2.0, goldR[0], 3, goldR[4]);
-    for (let y = 130; y <= 178; y += 9) S.fillEllipse160(cxB, y, 2.6, 2.2, G7_CLOTH_RAMPS.linen, 3, -0.1);
+    // Spanish c.1600 court saya: open standing lace fan-collar, sweetheart bodice, shoulder rolls & pearl girdle
+    S.fillPoly160([[cxB - 28, 104], [cxB - 16, 118], [cxB + 16, 118], [cxB + 28, 104], [cxB + 31, 120], [cxB - 31, 120]], linenR, 3, -0.10);
+    S.fillPoly160([[cxB - 17, 115], [cxB + 17, 115], [cxB + 11, 140], [cxB - 11, 140]], G7_CLOTH_RAMPS.cream, 2, -0.08);
+    S.fillEllipse160(shL + 12, shYL - 6, 11, 5.5, goldR, 3, -0.08);
+    S.fillEllipse160(shR - 12, shYR - 6, 11, 5.5, goldR, 3, 0.08);
+    S.drawLine160(cxB - 17, 117, cxB, 141, 1.4, goldR[0], 3, goldR[4]);
+    S.drawLine160(cxB + 17, 117, cxB, 141, 1.4, goldR[0], 3, goldR[4]);
+    for (let y = 148; y <= 178; y += 9) S.fillEllipse160(cxB, y, 2.2, 2.0, G7_CLOTH_RAMPS.linen, 3, -0.1);
   } else if (coat === "northern_bodice") {
-    // Northern European c.1600 structured bodice with pale embroidered stomacher (+ cartwheel ruff below)
-    S.fillPoly160([[cxB - 17, 120], [cxB + 17, 120], [cxB + 9, 186], [cxB - 9, 186]], G7_CLOTH_RAMPS.cream, 3, -0.06);
-    S.drawLine160(cxB - 17, 120, cxB - 9, 186, 1.4, goldR[1], 3, goldR[4]);
-    S.drawLine160(cxB + 17, 120, cxB + 9, 186, 1.4, goldR[1], 3, goldR[4]);
-    for (let y = 132; y <= 172; y += 9) S.drawLine160(cxB - 11, y, cxB + 11, y, 1.0, goldR[1], 3, goldR[4]);
+    // Northern European c.1600 gown: open lace Medici collar, feminine curved neckline & embroidered stomacher
+    S.fillPoly160([[cxB - 27, 104], [cxB - 15, 117], [cxB + 15, 117], [cxB + 27, 104], [cxB + 30, 120], [cxB - 30, 120]], linenR, 3, -0.10);
+    S.fillPoly160([[cxB - 18, 114], [cxB + 18, 114], [cxB + 13, 140], [cxB - 13, 140]], G7_CLOTH_RAMPS.cream, 2, -0.08);
+    S.fillPoly160([[cxB - 15, 134], [cxB + 15, 134], [cxB + 8, 186], [cxB - 8, 186]], G7_CLOTH_RAMPS.cream, 3, -0.06);
+    S.drawLine160(cxB - 18, 116, cxB - 12, 140, 1.4, goldR[1], 3, goldR[4]);
+    S.drawLine160(cxB + 18, 116, cxB + 12, 140, 1.4, goldR[1], 3, goldR[4]);
+    for (let y = 144; y <= 174; y += 9) S.drawLine160(cxB - 10, y, cxB + 10, y, 1.0, goldR[1], 3, goldR[4]);
   } else if (coat === "malta_habit") {
     S.fillEllipse160(cxB, 120 + ny, 18, 6, linenR, 3, -0.1);
     const cyM = 153;
@@ -80699,8 +80715,8 @@ function drawG7BustCostume(S, rec) {
   }
 
   // Period neckwear: c.1600 Spanish high lace ruff, Northern cartwheel ruff, small neat ruff, or crisp falling linen collar
-  if (coat === "iberian_ruff" || coat === "northern_ruff" || coat === "merchant_fur_ruff" || coat === "iberian_gown" || coat === "northern_bodice" || coat === "fem_iberian_doublet") {
-    const big = coat === "iberian_ruff" || coat === "iberian_gown";
+  if (coat === "iberian_ruff" || coat === "northern_ruff" || coat === "merchant_fur_ruff" || coat === "fem_iberian_doublet") {
+    const big = coat === "iberian_ruff";
     const small = coat === "fem_iberian_doublet";
     const rx = small ? 22 : (big ? 33 : 28);
     const ry = small ? 6.2 : (big ? 9.5 : 8.0);
@@ -80730,7 +80746,7 @@ function drawG7HeadAndFace(S, rec) {
 
   // Back-of-head / shoulder-length or tied hair behind neck & ears (with organic lock bumps breaking silhouette)
   const isFem = rec.gender === "f";
-  if ((rec.hair === 2 || rec.hair === 5 || rec.hair === 7 || rec.hair === 8) && rec.hat !== "hood" && rec.hat !== "burnous_hood" && rec.hat !== "ferace_veil" && rec.hat !== "mantilla" && rec.hat !== "malta_mantle") {
+  if ((rec.hair === 2 || rec.hair === 5 || rec.hair === 6 || rec.hair === 7 || rec.hair === 8) && rec.hat !== "hood" && rec.hat !== "burnous_hood") {
     if (rec.hair === 5) {
       if (isFem) {
         // Neat low bun tucked behind nape/ear (compact silhouette, distinct from loose shoulder hair)
@@ -80742,20 +80758,27 @@ function drawG7HeadAndFace(S, rec) {
         S.fillEllipse160(fx + 24, 94, 7.5, 14, hairR, 5, 0.14);
         S.fillEllipse160(fx + 22, 112, 6.5, 10, hairR, 5, 0.16);
       }
+    } else if (rec.hair === 6 && isFem) {
+      // Soft shoulder-framing back curls beneath raised Venetian coiffure
+      for (let lk = 0; lk < 3; lk++) {
+        const lyL = 88 + lk * 9.0;
+        S.fillEllipse160(fx - 23.5, lyL, 6.4 - lk * 0.4, 7.4, hairR, 5, -0.06);
+        S.fillEllipse160(fx + 23.5, lyL, 6.4 - lk * 0.4, 7.4, hairR, 5, 0.14);
+      }
     } else if (rec.hair === 7) {
-      // Long wavy locks / Grace O'Malley / Greek / Venetian loose back locks with 2-4 px lock bumps
+      // Long wavy locks / Grace O'Malley / Greek / Venetian / Mezzaro loose back locks with 2-4 px lock bumps
       for (let lk = 0; lk < 4; lk++) {
         const lyL = 85 + lk * 9.5;
         const wob = (lk & 1) ? 2.6 : -1.0;
-        const outGap = (isFem && lk === 0) ? 2.2 : 0;
-        S.fillEllipse160(fx - 26 - outGap + wob, lyL, 8.0 - lk * 0.5, 8.5, hairR, 5, -0.06);
-        S.fillEllipse160(fx + 26 + outGap - wob, lyL, 8.0 - lk * 0.5, 8.5, hairR, 5, 0.16);
+        const outGap = (isFem && lk === 0) ? 1.8 : 0;
+        S.fillEllipse160(fx - 25.5 - outGap + wob, lyL, 7.8 - lk * 0.5, 8.5, hairR, 5, -0.06);
+        S.fillEllipse160(fx + 25.5 + outGap - wob, lyL, 7.8 - lk * 0.5, 8.5, hairR, 5, 0.16);
       }
     } else if (rec.hair === 8) {
       // Back nape framing behind ears before shoulder braid drapes forward
       S.fillEllipse160(fx - 22, 92, 5.0, 9.0, hairR, 5, -0.06);
       S.fillEllipse160(fx + 21, 92, 4.5, 8.0, hairR, 5, 0.14);
-    } else {
+    } else if (rec.hair === 2) {
       for (let lk = 0; lk < 3; lk++) {
         const lyL = 86 + lk * 9.5;
         const wob = (lk === 1) ? 2.8 : -1.0;
@@ -80766,7 +80789,7 @@ function drawG7HeadAndFace(S, rec) {
   }
 
   // Neck column with cast shadow under jaw (shortened & slimmer on women + collarbone shade line above open necklines)
-  const hasHighRuff = rec.coat === "iberian_ruff" || rec.coat === "northern_ruff" || rec.coat === "merchant_fur_ruff" || rec.coat === "iberian_gown" || rec.coat === "northern_bodice";
+  const hasHighRuff = rec.coat === "iberian_ruff" || rec.coat === "northern_ruff" || rec.coat === "merchant_fur_ruff";
   const hasMedRuff = rec.coat === "fem_iberian_doublet";
   const neckBot = hasHighRuff ? (isFem ? 114 : 117) : (hasMedRuff ? 115 : (isFem ? 118.5 : 123));
   const neckWTop = isFem ? 9.4 : 13, neckWBot = isFem ? 11.4 : 16;
@@ -80816,12 +80839,12 @@ function drawG7HeadAndFace(S, rec) {
   // Talking jaw drop: chin & lower jaw drop 1 px (Fine = 1.6 in 160-space -> 1-2 px; Retro = 2.0*0.5 = 1 px)
   const talkJawDrop = rec.expr === 1 ? (fine ? 1.6 : 2.0) : 0;
 
-  // 4 distinct face shapes (male vs female softer jaw & rounded chin)
+  // 4 distinct face shapes (female: softer oval/tapered jaw & rounded chin, no heavy jawline)
   const fDefs = isFem ? [
-    { topW: 23.2, cheekW: 24.4, jawW: 15.2, chinW: 6.8, yTop: 53, yBot: 109.5 + chinUp + talkJawDrop },
-    { topW: 24.0, cheekW: 25.5, jawW: 16.4, chinW: 7.4, yTop: 54, yBot: 109.5 + chinUp + talkJawDrop },
-    { topW: 22.4, cheekW: 23.2, jawW: 14.2, chinW: 6.4, yTop: 52, yBot: 110.2 + chinUp + talkJawDrop },
-    { topW: 23.6, cheekW: 24.8, jawW: 15.8, chinW: 7.0, yTop: 53, yBot: 109.5 + chinUp + talkJawDrop }
+    { topW: 22.4, cheekW: 23.0, jawW: 13.6, chinW: 5.8, yTop: 53, yBot: 108.5 + chinUp + talkJawDrop },
+    { topW: 23.0, cheekW: 23.8, jawW: 14.4, chinW: 6.2, yTop: 54, yBot: 108.5 + chinUp + talkJawDrop },
+    { topW: 21.8, cheekW: 22.4, jawW: 13.0, chinW: 5.4, yTop: 52, yBot: 109.2 + chinUp + talkJawDrop },
+    { topW: 22.8, cheekW: 23.4, jawW: 13.8, chinW: 6.0, yTop: 53, yBot: 108.5 + chinUp + talkJawDrop }
   ] : [
     { topW: 25, cheekW: 26, jawW: 18, chinW: 8,  yTop: 52, yBot: 112 + chinUp + talkJawDrop },
     { topW: 26, cheekW: 29, jawW: 23, chinW: 11, yTop: 54, yBot: 112 + chinUp + talkJawDrop },
@@ -80838,12 +80861,12 @@ function drawG7HeadAndFace(S, rec) {
       if (v < 0.36) {
         const u = v / 0.36;
         hw = fd.topW * Math.sqrt(Math.max(0.15, 1 - Math.pow(1 - u, 2) * 0.72));
-      } else if (v < 0.72) {
-        const u = (v - 0.36) / 0.36;
-        hw = fd.topW + (fd.cheekW - fd.topW) * Math.sin(u * Math.PI * 0.5) - u * (fd.cheekW - fd.jawW) * 0.52;
+      } else if (v < 0.66) {
+        const u = (v - 0.36) / 0.30;
+        hw = fd.topW + (fd.cheekW - fd.topW) * Math.sin(u * Math.PI * 0.5) - u * (fd.cheekW - fd.jawW) * 0.60;
       } else {
-        const u = (v - 0.72) / 0.28;
-        hw = fd.jawW * Math.sqrt(Math.max(0, 1 - u * u * 0.88));
+        const u = (v - 0.66) / 0.34;
+        hw = fd.jawW * Math.sqrt(Math.max(0, 1 - u * u * 0.92));
       }
     } else if (v < 0.36) {
       const u = v / 0.36;
@@ -80864,17 +80887,16 @@ function drawG7HeadAndFace(S, rec) {
       const nx = dx < 0 ? dx / Math.max(1, hwL) : dx / Math.max(1, hwR);
       if (Math.abs(nx) > 1.0) continue;
 
-      // 4-shade NW cylindrical lighting + cheekbone hollow + eye-socket recess + 1 px SE shadow rim
-      let shade = 0.38 + nx * 0.34 + (v - 0.36) * 0.24 + nx * nx * 0.14;
-      // Eye-socket recess (1 shade darker around upper-inner orbital area)
+      // Smooth NW cylindrical lighting; avoid lower-cheek beard-shadow dither on female faces
+      let shade = isFem
+        ? (0.32 + nx * 0.24 + (v - 0.38) * 0.14 + nx * nx * 0.08)
+        : (0.38 + nx * 0.34 + (v - 0.36) * 0.24 + nx * nx * 0.14);
       const dEyeL = Math.hypot((lx - (fx - 10.5)) / 7.2, (ly - (79 + chinUp * 0.4)) / 4.2);
       const dEyeR = Math.hypot((lx - (fx + 10.5)) / 7.2, (ly - (79 + chinUp * 0.4)) / 4.2);
-      if (dEyeL < 1.0 || dEyeR < 1.0) shade += (1.0 - Math.min(dEyeL, dEyeR)) * 0.24;
-      // Cheekbone under-contour shadow
-      if (v > 0.56 && v < 0.78 && Math.abs(nx) > 0.46 && Math.abs(nx) < 0.88) shade += 0.16;
-      // Friendly / confident lifted cheek highlight on NW-lit cheek
+      if (dEyeL < 1.0 || dEyeR < 1.0) shade += (1.0 - Math.min(dEyeL, dEyeR)) * (isFem ? 0.14 : 0.24);
+      if (!isFem && v > 0.56 && v < 0.78 && Math.abs(nx) > 0.46 && Math.abs(nx) < 0.88) shade += 0.16;
       if ((mood === "friendly" || mood === "confident") && v > 0.44 && v < 0.58 && Math.abs(nx) > 0.32 && Math.abs(nx) < 0.68) {
-        shade -= nx < 0 ? 0.22 : 0.12;
+        shade -= nx < 0 ? 0.20 : 0.12;
       }
 
       // Fence hood cast shadow: upper half of face in solid deep shadow, Bayer ONLY along the narrow shadow edge!
@@ -80894,9 +80916,13 @@ function drawG7HeadAndFace(S, rec) {
         }
       }
 
-      // 1 px deep-shadow rim on the SE jaw/temple edge (softer on female chin)
-      if (nx > (isFem ? 0.88 : 0.84) && v > 0.35 && (!isFem || v < 0.86)) {
+      // Softer SE jaw rim on women (never harsh beard-shadow outline)
+      if (!isFem && nx > 0.84 && v > 0.35) {
         S.putPx(px, py, s5[3], 4, s5[4]);
+        continue;
+      }
+      if (isFem && nx > 0.90 && v > 0.35 && v < 0.78) {
+        S.putPx(px, py, s5[2], 4, s5[4]);
         continue;
       }
       S.putPx(px, py, S.bayerShade(px, py, s5, shade), 4, s5[4]);
@@ -80910,7 +80936,7 @@ function drawG7HeadAndFace(S, rec) {
     S.drawLine160(fx - 21, 79, fx - 17, 81, 0.55, s5[2], 4, s5[4]);
     S.drawLine160(fx + 21, 79, fx + 17, 81, 0.55, s5[2], 4, s5[4]);
   }
-  if (rec.age >= 1 && fine) {
+  if (rec.age >= 1 && fine && (!isFem || rec.age >= 2)) {
     S.drawLine160(fx - 8, 92, fx - 12, 99, 0.55, s5[2], 4, s5[4]);
     S.drawLine160(fx + 8, 92, fx + 12, 99, 0.55, s5[2], 4, s5[4]);
   }
@@ -81007,9 +81033,10 @@ function drawG7EyesAndNose(S, rec, s5, hairR, fx, chinUp) {
   } else {
     // Fine (160x192): crisp sclera + dark iris/pupil + catchlight + role/personality brows & eyelid heights
     const isF = rec.gender === "f";
-    const lidShift = isF ? [0.0, 0.35, -0.25, 0.45, 0.15, 0.30][ev % 6] : 0;
-    const browDy = isF ? [0.0, -0.5, 0.35, -0.25, 0.45, -0.35][ev % 6] : 0;
-    const browTilt = isF ? [0.0, 0.35, -0.45, 0.55, -0.30, 0.20][ev % 6] : 0;
+    const calmFem = isF && (rec.culture === "ottoman" || rec.role === "spouse");
+    const lidShift = isF ? [0.0, 0.28, -0.20, 0.35, 0.15, 0.22][ev % 6] : 0;
+    const browDy = isF ? (calmFem ? [0.0, -0.35, 0.15, -0.25, 0.10, -0.30][ev % 6] : [0.0, -0.5, 0.35, -0.25, 0.45, -0.35][ev % 6]) : 0;
+    const browTilt = isF ? (calmFem ? [0.0, 0.15, -0.10, 0.25, 0.05, 0.15][ev % 6] : [0.0, 0.25, -0.20, 0.40, -0.15, 0.20][ev % 6]) : 0;
     for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
       const sgn = sideIdx === 0 ? -1 : 1;
       const ex = fx + sgn * 10.5;
@@ -81058,20 +81085,20 @@ function drawG7EyesAndNose(S, rec, s5, hairR, fx, chinUp) {
           inY = ey - 4.0; midY = ey - 5.4; outY = ey - 6.8; bThick = 1.35;
         }
       } else if (mood === "friendly") {
-        inY = ey - 6.8 + browDy; midY = ey - 7.8 + browDy; outY = ey - 6.0 + browDy; bThick = 0.92;
+        inY = ey - 6.8 + browDy; midY = ey - 7.8 + browDy; outY = ey - 6.0 + browDy; bThick = 0.88;
       } else if (mood === "stern") {
-        inY = ey - 5.5 + browDy; midY = ey - 5.9 + browDy; outY = ey - 5.8 - browTilt; bThick = 1.05;
+        inY = ey - (calmFem ? 6.0 : 5.6) + browDy; midY = ey - (calmFem ? 6.7 : 6.0) + browDy; outY = ey - 5.9 - browTilt * 0.5; bThick = calmFem ? 0.92 : 1.02;
       } else if (mood === "sly") {
         if (sideIdx === 1) { inY = ey - 6.8 + browDy; midY = ey - 8.2 + browDy; outY = ey - 6.6; }
-        else               { inY = ey - 4.9 + browDy; midY = ey - 5.3 + browDy; outY = ey - 5.7; }
+        else               { inY = ey - 5.2 + browDy; midY = ey - 5.6 + browDy; outY = ey - 5.7; }
       } else if (mood === "confident") {
-        const asym = sideIdx === 1 ? -0.55 : 0;
-        inY = ey - 5.8 + browDy; midY = ey - 6.7 + browDy + asym; outY = ey - 5.8 + browTilt * 0.5;
+        const asym = sideIdx === 1 ? -0.45 : 0;
+        inY = ey - 6.0 + browDy; midY = ey - 6.9 + browDy + asym; outY = ey - 5.9 + browTilt * 0.4; bThick = 0.90;
       } else if (mood === "wary") {
-        inY = ey - 5.4 + browDy + browTilt * 0.4; midY = ey - 5.7 + browDy; outY = ey - 5.2 - browTilt * 0.4;
+        inY = ey - 5.8 + browDy; midY = ey - 6.3 + browDy; outY = ey - 5.5 - browTilt * 0.3; bThick = 0.90;
       } else {
-        // fierce: lowered V-brows
-        inY = ey - 4.3 + browDy * 0.5; midY = ey - 5.6 + browDy * 0.5; outY = ey - 6.9; bThick = 1.12;
+        // fierce (clamped calm if Ottoman/spouse)
+        inY = ey - (calmFem ? 6.0 : 4.8) + browDy * 0.5; midY = ey - (calmFem ? 6.7 : 5.8) + browDy * 0.5; outY = ey - 6.6; bThick = calmFem ? 0.92 : 1.08;
       }
       S.drawLine160(ex - sgn * 5.0, inY, ex, midY, bThick, hairR[2], 5, hairR[4]);
       S.drawLine160(ex, midY, ex + sgn * 5.2, outY, bThick * 0.9, hairR[1], 5, hairR[4]);
@@ -81106,10 +81133,10 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
   const mood = rec.mood || "wary";
   const ev = rec.gender === "f" ? (rec.exprVar || 0) : 0;
   const isFemM = rec.gender === "f";
-  const my = (isFemM ? 98.5 : 99.5) + chinUp * 0.7;
-  const lipUp = isFemM ? 133 : 132, lipLo = isFemM ? 164 : 135; // subtle rose-red lip tint for women
+  const my = (isFemM ? 97.5 : 99.5) + chinUp * 0.7;
+  const lipUp = isFemM ? 134 : 132, lipLo = isFemM ? 135 : 135; // soft natural rose-coral lip shading
   const darkOpen = 216;
-  const lineClosed = isFemM ? 161 : darkOpen;
+  const lineClosed = isFemM ? 162 : (rec.beard > 0 ? 216 : 114);
   const tM = rec.beard > 0 ? 5 : 4; // match underlying beard/skin tag so selective outline never eats the lips!
   const showTeeth = mood === "friendly" || mood === "fierce";
 
@@ -81118,7 +81145,6 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
     const mx = Math.round(fx * sc);
     const pyM = Math.round(my * sc);
     if (rec.expr === 1) {
-      // Talking: open 3 px tall (pyM..pyM+2) x 5-6 px wide (dx = -2..3 or -3..2) dark inside, 1 px upper teeth for friendly/fierce, lower lip dropped 1 px
       for (let dx = -3; dx <= 3; dx++) {
         S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
       }
@@ -81132,58 +81158,39 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
       S.putPx(mx - 3, pyM + 1, darkOpen, tM, s5[4]); S.putPx(mx + 3, pyM + 1, darkOpen, tM, s5[4]);
       if (mood === "friendly") { S.putPx(mx - 4, pyM - 1, lipUp, tM, s5[4]); S.putPx(mx + 4, pyM - 1, lipUp, tM, s5[4]); }
       else if (mood === "sly") { S.putPx(mx + 4, pyM - 1, lipUp, tM, s5[4]); }
-    } else if (mood === "friendly") {
-      // Upturned smile: 1 px dark opening + upper/lower lip shades
+    } else if (mood === "friendly" || mood === "confident") {
+      // Closed gentle smile: 1 px closed seam + soft adjacent upper/lower lip shade
       for (let dx = -2; dx <= 2; dx++) {
-        if (!isFemM || Math.abs(dx) <= 1) S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
-        S.putPx(mx + dx, pyM,     lineClosed, tM, s5[4]);
-        if (!isFemM || Math.abs(dx) <= 1) S.putPx(mx + dx, pyM + 1, lipLo, tM, s5[4]);
+        if (Math.abs(dx) <= 1) S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
+        S.putPx(mx + dx, pyM, lineClosed, tM, s5[4]);
+        if (Math.abs(dx) <= 1) S.putPx(mx + dx, pyM + 1, lipLo, tM, s5[4]);
       }
-      if (!isFemM) {
-        S.putPx(mx - 3, pyM - 1, lineClosed, tM, s5[4]); S.putPx(mx - 3, pyM - 2, lipUp, tM, s5[4]);
-        S.putPx(mx + 3, pyM - 1, lineClosed, tM, s5[4]); S.putPx(mx + 3, pyM - 2, lipUp, tM, s5[4]);
-      }
-    } else if (mood === "sly") {
-      // Asymmetric smirk pulled up on right
-      for (let dx = -2; dx <= 2; dx++) {
-        if (!isFemM || Math.abs(dx) <= 1) S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
-        S.putPx(mx + dx, pyM,     lineClosed, tM, s5[4]);
-        if (!isFemM || Math.abs(dx) <= 1) S.putPx(mx + dx, pyM + 1, lipLo, tM, s5[4]);
-      }
-      if (!isFemM) {
-        S.putPx(mx - 3, pyM, lineClosed, tM, s5[4]);
-        S.putPx(mx + 3, pyM - 1, lineClosed, tM, s5[4]); S.putPx(mx + 4, pyM - 2, lipUp, tM, s5[4]);
+      if (!isFemM && mood === "friendly") {
+        S.putPx(mx - 3, pyM - 1, lineClosed, tM, s5[4]);
+        S.putPx(mx + 3, pyM - 1, lineClosed, tM, s5[4]);
       }
     } else {
-      const cOff = mood === "fierce" ? 1 : (mood === "confident" ? -1 : (mood === "stern" && ev >= 3 ? 1 : 0));
       for (let dx = -2; dx <= 2; dx++) {
-        if (!isFemM || Math.abs(dx) <= 1) S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
-        S.putPx(mx + dx, pyM,     lineClosed, tM, s5[4]);
-        if (!isFemM || Math.abs(dx) <= 1) S.putPx(mx + dx, pyM + 1, lipLo, tM, s5[4]);
-      }
-      if (!isFemM) {
-        S.putPx(mx - 3, pyM + cOff, lineClosed, tM, s5[4]);
-        S.putPx(mx + 3, pyM + cOff, lineClosed, tM, s5[4]);
+        if (Math.abs(dx) <= 1) S.putPx(mx + dx, pyM - 1, lipUp, tM, s5[4]);
+        S.putPx(mx + dx, pyM, lineClosed, tM, s5[4]);
+        if (Math.abs(dx) <= 1) S.putPx(mx + dx, pyM + 1, lipLo, tM, s5[4]);
       }
     }
     return;
   }
 
-  // Fine (160x192): Neutral = lips over beard. Talking = unmistakably open dark mouth cavity (7-8 px tall x 11 px wide in 160-space),
-  // 1 px upper teeth line for friendly/fierce roles, lower lip dropped cleanly with the jaw!
-  const cBias = rec.gender === "f" ? [0.0, -0.45, 0.35, -0.60, 0.50, -0.25][ev % 6] : 0;
+  // Fine (160x192): Default closed neutral / slight-smile mouth (NO open shouting gap unless expr===1!)
+  const cBias = rec.gender === "f" ? [0.0, -0.25, 0.15, -0.35, 0.20, -0.15][ev % 6] : 0;
   if (rec.expr === 1) {
     const mx = Math.round(fx);
     const pyTop = Math.round(my - 0.5);
-    const openH = mood === "fierce" ? 7 : 6; // 6-7 px tall dark interior inside upper/lower lips -> crystal clear at 1:1!
-    // Fill crisp dark mouth interior
+    const openH = mood === "fierce" ? 7 : 6;
     for (let dy = 0; dy < openH; dy++) {
-      const halfW = (dy === 0 || dy === openH - 1) ? 4 : 5; // 9-11 px wide in 160x192 (4.5-5.5 px in 80-equiv)
+      const halfW = (dy === 0 || dy === openH - 1) ? 4 : 5;
       for (let dx = -halfW; dx <= halfW; dx++) {
         S.putPx(mx + dx, pyTop + dy, darkOpen, tM, s5[4]);
       }
     }
-    // 1 px upper teeth line for friendly / fierce roles
     if (showTeeth) {
       for (let dx = -4; dx <= 4; dx++) {
         S.putPx(mx + dx, pyTop, Math.abs(dx) === 4 ? 74 : 75, tM, s5[4]);
@@ -81192,51 +81199,33 @@ function drawG7MouthOverBeard(S, rec, s5, fx, chinUp) {
         for (let dx = -3; dx <= 3; dx++) S.putPx(mx + dx, pyTop + openH - 1, 74, tM, s5[4]);
       }
     }
-    // Upper lip arch + dropped lower lip
     const cUp = mood === "friendly" ? -1.4 : (mood === "confident" ? -0.7 : 0);
     S.drawLine160(fx - 6.2, pyTop - 0.3 + cUp, fx, pyTop - 1.5, 0.9, lipUp, tM, s5[4]);
     S.drawLine160(fx, pyTop - 1.5, fx + 6.2, pyTop - 0.3 + (mood === "sly" ? -1.5 : cUp), 0.9, lipUp, tM, s5[4]);
     S.drawLine160(fx - 4.8, pyTop + openH + 0.6, fx + 4.8, pyTop + openH + 0.6, 1.0, lipLo, tM, s5[4]);
-  } else if (mood === "friendly") {
-    // Warm smile: upper lip, 1 px dark opening curving up, warm lower lip
-    S.drawLine160(fx - 5.6, my - 2.3 + cBias * 0.4, fx, my - 0.5, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx, my - 0.5, fx + 5.6, my - 2.3 + cBias * 0.4, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx - 4.2, my + 1.5, fx + 4.2, my + 1.5, 0.9, lipLo, tM, s5[4]);
-    S.drawLine160(fx - 5.8, my - 1.5 + cBias * 0.4, fx, my + 0.5, 0.58, lineClosed, tM, s5[4]);
-    S.drawLine160(fx, my + 0.5, fx + 5.8, my - 1.5 + cBias * 0.4, 0.58, lineClosed, tM, s5[4]);
+  } else if (mood === "friendly" || mood === "confident") {
+    // Closed gentle smile: soft lips pressed cleanly together along a single curved 1 px seam
+    const lift = mood === "friendly" ? -1.1 : -0.6;
+    const hw = isFemM ? 4.4 : 5.2;
+    S.drawLine160(fx - hw * 0.75, my - 0.6 + lift * 0.4, fx, my - 0.4, 0.85, lipUp, tM, s5[4]);
+    S.drawLine160(fx, my - 0.4, fx + hw * 0.75, my - 0.6 + lift * 0.4, 0.85, lipUp, tM, s5[4]);
+    S.drawLine160(fx - hw * 0.65, my + 0.8, fx + hw * 0.65, my + 0.8, 0.85, lipLo, tM, s5[4]);
+    S.drawLine160(fx - hw, my + lift, fx, my + 0.2, 0.55, lineClosed, tM, s5[4]);
+    S.drawLine160(fx, my + 0.2, fx + hw, my + lift, 0.55, lineClosed, tM, s5[4]);
   } else if (mood === "sly") {
-    // Asymmetric smirk pulled up on right corner
-    S.drawLine160(fx - 5.0, my - 0.6, fx + 1.0, my - 0.8, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx + 1.0, my - 0.8, fx + 6.0, my - 2.8 + cBias * 0.3, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx - 4.0, my + 1.4, fx + 4.0, my + 0.8, 0.85, lipLo, tM, s5[4]);
-    S.drawLine160(fx - 5.2, my + 0.4, fx + 1.0, my + 0.2, 0.58, lineClosed, tM, s5[4]);
-    S.drawLine160(fx + 1.0, my + 0.2, fx + 6.0, my - 1.8 + cBias * 0.3, 0.58, lineClosed, tM, s5[4]);
-  } else if (mood === "confident") {
-    S.drawLine160(fx - 5.2, my - 1.5 + cBias * 0.4, fx, my - 0.6, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx, my - 0.6, fx + 5.2, my - 1.5 + cBias * 0.4, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx - 4.0, my + 1.4, fx + 4.0, my + 1.4, 0.85, lipLo, tM, s5[4]);
-    S.drawLine160(fx - 5.4, my - 0.6 + cBias * 0.4, fx, my + 0.4, 0.58, lineClosed, tM, s5[4]);
-    S.drawLine160(fx, my + 0.4, fx + 5.4, my - 0.6 + cBias * 0.4, 0.58, lineClosed, tM, s5[4]);
-  } else if (mood === "stern") {
-    if (rec.gender === "f") {
-      const fwn = Math.max(0.2, 0.55 + cBias * 0.6);
-      S.drawLine160(fx - 5.4, my - 0.9 + fwn, fx, my - 1.0, 0.85, lipUp, tM, s5[4]);
-      S.drawLine160(fx, my - 1.0, fx + 5.4, my - 0.9 + fwn, 0.85, lipUp, tM, s5[4]);
-      S.drawLine160(fx - 4.2, my + 1.3, fx + 4.2, my + 1.3, 0.85, lipLo, tM, s5[4]);
-      S.drawLine160(fx - 5.6, my + 0.2 + fwn, fx, my + 0.1, 0.58, lineClosed, tM, s5[4]);
-      S.drawLine160(fx, my + 0.1, fx + 5.6, my + 0.2 + fwn, 0.58, lineClosed, tM, s5[4]);
-    } else {
-      S.drawLine160(fx - 5.4, my - 0.9, fx + 5.4, my - 0.9, 0.85, lipUp, tM, s5[4]);
-      S.drawLine160(fx - 4.2, my + 1.3, fx + 4.2, my + 1.3, 0.85, lipLo, tM, s5[4]);
-      S.drawLine160(fx - 5.6, my + 0.2, fx + 5.6, my + 0.2, 0.58, darkOpen, tM, s5[4]);
-    }
+    const hw = isFemM ? 4.2 : 5.0;
+    S.drawLine160(fx - hw * 0.7, my - 0.5, fx + hw * 0.7, my - 0.9, 0.80, lipUp, tM, s5[4]);
+    S.drawLine160(fx - hw * 0.6, my + 0.7, fx + hw * 0.6, my + 0.5, 0.80, lipLo, tM, s5[4]);
+    S.drawLine160(fx - hw, my + 0.2, fx + 0.5, my + 0.1, 0.55, lineClosed, tM, s5[4]);
+    S.drawLine160(fx + 0.5, my + 0.1, fx + hw, my - 1.1, 0.55, lineClosed, tM, s5[4]);
   } else {
-    const dn = (mood === "fierce" ? 1.3 : 0.4) + cBias * 0.5;
-    S.drawLine160(fx - 5.4, my - 0.9 + dn, fx, my - 1.1, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx, my - 1.1, fx + 5.4, my - 0.9 + dn, 0.85, lipUp, tM, s5[4]);
-    S.drawLine160(fx - 4.0, my + 1.2, fx + 4.0, my + 1.2, 0.85, lipLo, tM, s5[4]);
-    S.drawLine160(fx - 5.6, my + dn, fx, my - 0.1, 0.58, lineClosed, tM, s5[4]);
-    S.drawLine160(fx, my - 0.1, fx + 5.6, my + dn, 0.58, lineClosed, tM, s5[4]);
+    // Neutral / stern / wary / fierce (closed mouth: firm pressed line, never an open gap!)
+    const hw = isFemM ? 4.2 : 5.2;
+    const dn = (mood === "fierce" && !isFemM ? 0.8 : (isFemM ? 0.1 : 0.25)) + cBias * 0.35;
+    S.drawLine160(fx - hw * 0.7, my - 0.6, fx + hw * 0.7, my - 0.6, 0.80, lipUp, tM, s5[4]);
+    S.drawLine160(fx - hw * 0.6, my + 0.7, fx + hw * 0.6, my + 0.7, 0.80, lipLo, tM, s5[4]);
+    S.drawLine160(fx - hw, my + dn, fx, my + 0.05, 0.55, lineClosed, tM, s5[4]);
+    S.drawLine160(fx, my + 0.05, fx + hw, my + dn, 0.55, lineClosed, tM, s5[4]);
   }
 }
 
@@ -81343,9 +81332,16 @@ function drawG7HairBeardAndPatch(S, rec, hairR, fx, chinUp) {
   const jawDrop = (rec.expr === 1 ? (S.fine ? 1.8 : 2.0) : 0) + chinUp * 0.7;
 
   // Crown, temple & female/male hair silhouettes with 2-4 px organic lock bumps (never straight block edges!)
-  const hideCrown = rec.hat === "hood" || rec.hat === "burnous_hood" || rec.hat === "ferace_veil" || rec.hat === "malta_mantle";
+  const hideCrown = rec.hat === "hood" || rec.hat === "burnous_hood";
+  const veiledFem = isFem && (rec.hat === "ferace_veil" || rec.hat === "mantilla" || rec.hat === "malta_mantle");
   if (!hideCrown) {
-    if (rec.hair === 3) {
+    if (veiledFem) {
+      // Soft parted forehead waves & temple locks visible inside veil framing
+      S.fillEllipse160(fx - 12, 55.5, 11, 5.5, hairR, 5, -0.06);
+      S.fillEllipse160(fx + 12, 55.5, 11, 5.5, hairR, 5, 0.06);
+      S.fillEllipse160(fx - 20.5, 65, 4.2, 8.0, hairR, 5, -0.08);
+      S.fillEllipse160(fx + 20.5, 65, 4.2, 8.0, hairR, 5, 0.12);
+    } else if (rec.hair === 3) {
       // Cossack oseledets (chub): shaved pate with a sweeping forelock curl over the left brow/ear
       S.fillPoly160([
         [fx - 5, 48], [fx + 7, 48], [fx + 2, 56], [fx - 12, 63],
@@ -81753,14 +81749,50 @@ function drawG7Headwear(S, rec) {
     S.fillPoly160([[fx + 22, 54], [fx + 31, 50], [fx + 32, 80], [fx + 23, 86]], linen, 6, 0.08);
     S.drawLine160(fx - 23, 54, fx, 48, 1.2, gold[0], 6, linen[4]);
     S.drawLine160(fx, 48, fx + 23, 54, 1.2, gold[0], 6, linen[4]);
-  } else if (h === "malta_mantle") {
-    // Traditional Maltese black silk mantle (għonnella/faldetta precursor) arched stiffly over the head
+  } else if (h === "genoa_mezzaro") {
+    // Genoese light silk mezzaro veil: soft cream/linen floral-trimmed shawl draped cleanly over hair and shoulders
     S.fillPoly160([
-      [fx, 21], [fx + 36, 38], [fx + 42, 86], [fx + 36, 126], [fx + 21, 120],
-      [fx + 23, 60], [fx, 50], [fx - 23, 60], [fx - 21, 120], [fx - 36, 126], [fx - 42, 86], [fx - 36, 38]
+      [fx, 36], [fx + 27, 42], [fx + 35, 68], [fx + 38, 128], [fx + 25, 128],
+      [fx + 22, 62], [fx + 14, 49], [fx, 46], [fx - 14, 49], [fx - 22, 62],
+      [fx - 25, 128], [fx - 38, 128], [fx - 35, 68], [fx - 27, 42]
+    ], cream, 6, -0.04);
+    S.drawFold160(fx - 28, 62, fx - 33, 120, cream, 6);
+    S.drawFold160(fx + 28, 62, fx + 33, 120, cream, 6);
+    S.drawLine160(fx - 22, 54, fx, 46, 1.0, gold[1], 6, cream[4]);
+    S.drawLine160(fx, 46, fx + 22, 54, 1.0, gold[1], 6, cream[4]);
+    if (S.fine) {
+      for (let fx0 = -28; fx0 <= 28; fx0 += 56) {
+        S.fillEllipse160(fx + fx0, 102, 2.0, 2.0, G7_CLOTH_RAMPS.crimson, 6, -0.08);
+        S.fillEllipse160(fx + fx0, 114, 2.0, 2.0, G7_CLOTH_RAMPS.teal, 6, 0.08);
+      }
+    }
+    if (rec.earring === "pearl") {
+      const txE = (rec.turn || 0) * 3.2;
+      const fxE = 80 + txE;
+      const earLX = fxE - 23.0 - (rec.turn > 0 ? 1.2 : 0);
+      const earRX = fxE + 23.0 - (rec.turn < 0 ? -1.2 : 0);
+      const earEY = 90.6;
+      S.fillEllipse160(earLX - 0.3, earEY, 2.5, 2.9, linen, 7, -0.14);
+      S.fillEllipse160(earRX + 0.3, earEY, 2.5, 2.9, linen, 7, 0.02);
+    }
+  } else if (h === "malta_mantle") {
+    // Traditional Maltese dark hooded faldetta/cloak arched over the crown and framing the shoulders
+    S.fillPoly160([
+      [fx - 4, 22], [fx + 28, 34], [fx + 39, 76], [fx + 40, 132], [fx + 22, 126],
+      [fx + 23, 62], [fx, 52], [fx - 23, 62], [fx - 22, 126], [fx - 40, 132], [fx - 39, 76], [fx - 28, 34]
     ], blk, 6, 0.02);
-    S.drawFold160(fx - 30, 46, fx - 34, 112, blk, 6);
-    S.drawFold160(fx + 30, 46, fx + 34, 112, blk, 6);
+    S.drawFold160(fx - 28, 48, fx - 33, 118, blk, 6);
+    S.drawFold160(fx + 28, 48, fx + 33, 118, blk, 6);
+    S.drawLine160(fx - 23, 62, fx, 52, 1.0, blk[0], 6, blk[4]);
+    S.drawLine160(fx, 52, fx + 23, 62, 1.0, blk[0], 6, blk[4]);
+    if (rec.earring === "pearl") {
+      const txE = (rec.turn || 0) * 3.2;
+      const fxE = 80 + txE;
+      const earLX = fxE - 21.5 - (rec.turn > 0 ? 1.0 : 0);
+      const earRX = fxE + 21.5 - (rec.turn < 0 ? -1.0 : 0);
+      S.fillEllipse160(earLX, 90.6, 2.2, 2.6, linen, 7, -0.14);
+      S.fillEllipse160(earRX, 90.6, 2.2, 2.6, linen, 7, 0.02);
+    }
   } else if (h === "slavic_crown") {
     // Festive embroidered Slavic/Cossack coronal band with ribbons
     S.fillPoly160([[fx - 26, 36], [fx, 30], [fx + 26, 36], [fx + 25, 55], [fx - 25, 55]], red, 6, -0.06);
@@ -82043,7 +82075,8 @@ function getG7TalkExpr(sig) {
 
 // Draw cached portrait 1:1 at integer canvas pixels (160x192 Fine, 80x96 Retro — never scaled!)
 function drawScreenPortrait(kind, ctxObj, vx, vy, talkSig) {
-  const expr = talkSig === 1 || talkSig === "talking" ? 1 : (talkSig === 0 ? 0 : getG7TalkExpr(talkSig));
+  const allowOpen = kind === "tavern_keeper" || talkSig === 1 || talkSig === "talking";
+  const expr = (talkSig === 1 || talkSig === "talking") ? 1 : (allowOpen && talkSig !== 0 ? getG7TalkExpr(talkSig) : 0);
   const spr = getPortraitFor(kind, ctxObj, expr);
   if (!spr) return;
   const s = gfxScale();

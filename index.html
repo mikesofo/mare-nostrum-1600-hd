@@ -12377,63 +12377,70 @@ function shiftHueTowardDeg(h, targetDeg, frac) {
     dawnMap[i] = daIdx;
     dawnU32[i] = GFX_PALETTE_U32[daIdx];
 
-    // Dusk: lightness x0.80, up to 12% warm tint (mild on blue/turquoise sea so water stays Aegean blue; land stays green/ochre)
-    const duMix = isSeaBlue ? 0.05 : 0.12;
-    const duHsl = rgbToHsl01(r * (1 - duMix) + 246 * duMix, g * (1 - duMix) + 152 * duMix, b * (1 - duMix) + 84 * duMix);
-    let duIdx = nearestPaletteIndexHsl(duHsl[0], duHsl[1] * 0.98, Math.max(0, Math.min(1, l * 0.79)));
+    // Dusk: darker twilight sea (slate-indigo) + warmer golden-amber low-sun land/coasts
+    const duMix = isSeaBlue ? 0.24 : 0.30;
+    const tgtR = isSeaBlue ? 64 : 246, tgtG = isSeaBlue ? 58 : 154, tgtB = isSeaBlue ? 104 : 82;
+    const duHsl = rgbToHsl01(r * (1 - duMix) + tgtR * duMix, g * (1 - duMix) + tgtG * duMix, b * (1 - duMix) + tgtB * duMix);
+    const duSat = isSeaBlue ? Math.min(0.62, duHsl[1] * 0.72) : Math.min(1, duHsl[1] * 0.96);
+    const duLum = Math.max(0, Math.min(1, l * (isSeaBlue ? 0.62 : 0.70)));
+    let duIdx = nearestPaletteIndexHsl(duHsl[0], duSat, duLum);
     if (duIdx === i && l > 0.14 && l < 0.96) {
-      duIdx = nearestPaletteIndexHsl(duHsl[0], duHsl[1] * 0.98, Math.max(0, Math.min(1, l * 0.73)));
+      duIdx = nearestPaletteIndexHsl(duHsl[0], duSat, Math.max(0, Math.min(1, l * 0.62)));
     }
     if (duIdx === daIdx && l > 0.18 && l < 0.92) {
-      const altDu = nearestPaletteIndexHsl(duHsl[0], Math.min(1, duHsl[1] * 1.04), Math.max(0, Math.min(1, l * 0.75)));
+      const altDu = nearestPaletteIndexHsl(duHsl[0], Math.min(1, duSat * 1.05), Math.max(0, Math.min(1, l * 0.65)));
       if (altDu !== daIdx) duIdx = altDu;
     }
     duskMap[i] = duIdx;
     duskU32[i] = GFX_PALETTE_U32[duIdx];
 
-    // Night: dark moonlit look keeping hues intact — reds stay dark red (never purple/magenta)!
+    // Night: dark moonlit look clearly darker than dusk, keeping hues intact
     let nh = h;
     let ns = s;
-    let nl = Math.max(0.02, Math.min(1, l * 0.37 + 0.015));
+    let nl = Math.max(0.02, Math.min(1, l * 0.32 + 0.01));
     const dRed = Math.min(hueDiffDeg(h, 0), hueDiffDeg(h, 18));
-    if (l > 0.74 && chroma < 0.40) {
-      // Whitewash, sails (including shaded sail cream), pale sand & light stucco -> cool moonlit slate-blue
+    if (l > 0.72 && chroma < 0.40) {
       nh = 220;
-      ns = 0.25;
-      nl = Math.max(0.24, Math.min(0.45, l * 0.42));
+      ns = 0.28;
+      nl = Math.max(0.18, Math.min(0.36, l * 0.34));
     } else if (chroma < 0.11) {
-      // Neutrals / greys -> dark moonlit slate-blue
       nh = 220;
-      ns = Math.min(0.36, 0.22 + chroma * 0.5);
+      ns = Math.min(0.38, 0.24 + chroma * 0.5);
     } else if (dRed < 45) {
-      // Reds, crimsons, terracotta & warm ship timbers: keep exact hue -> dark red / dark wood!
       nh = h;
-      ns = Math.min(1, s * 0.92);
-      nl = Math.max(l > 0.16 ? 0.11 : 0.06, Math.min(1, l * 0.43 + 0.02));
+      ns = Math.min(1, s * 0.88);
+      nl = Math.max(l > 0.16 ? 0.09 : 0.05, Math.min(1, l * 0.35 + 0.015));
     } else if (hueDiffDeg(h, 52) < 22 && chroma > 0.35) {
-      // Bright yellow / gold -> antique dark gold
       nh = shiftHueTowardDeg(h, 41, 0.78);
-      ns = Math.min(1, s * 0.95);
-      nl = Math.max(0.16, Math.min(1, l * 0.38));
+      ns = Math.min(1, s * 0.92);
+      nl = Math.max(0.14, Math.min(1, l * 0.33));
     } else if (hueDiffDeg(h, 208) < 52) {
-      // Sea blues & cyans -> deep night navy-indigo
-      nh = shiftHueTowardDeg(h, 218, 0.24);
-      ns = Math.max(0.58, Math.min(1, s * 1.08));
-      nl = Math.max(0.09, Math.min(0.32, l * 0.45 + 0.015));
+      nh = shiftHueTowardDeg(h, 220, 0.28);
+      ns = Math.max(0.60, Math.min(1, s * 1.08));
+      nl = Math.max(0.07, Math.min(0.26, l * 0.36 + 0.01));
     } else {
-      // Greens, olives, ochres -> dark moonlit green/ochre with slight cool shift
-      nh = shiftHueTowardDeg(h, 215, 0.08);
-      ns = Math.min(1, s * 0.65);
+      nh = shiftHueTowardDeg(h, 215, 0.12);
+      ns = Math.min(1, s * 0.62);
     }
     const niIdx = nearestPaletteIndexHsl(nh, ns, nl);
     nightMap[i] = niIdx;
     nightU32[i] = GFX_PALETTE_U32[niIdx];
   }
 
-  // Hand-curate sparse lowland/coastal slots so Dawn (L x0.88 + faint pink-cool tint) and
-  // Dusk (L x0.80 + <=12% warm tint) are both clearly distinct from Day and from each other while land stays green/ochre:
   const curatedDawn = [[26, 51], [28, 31], [30, 31], [31, 32], [32, 85], [48, 30], [50, 27], [69, 68], [68, 67]];
-  const curatedDusk = [[17, 16], [24, 21], [26, 24], [28, 39], [30, 100], [31, 45], [32, 43], [48, 101], [50, 255], [69, 76], [68, 66]];
+  const curatedDusk = [
+    [16, 202], [17, 254], [21, 224], [22, 225], [24, 226], [26, 228],
+    [42, 199], [46, 214],
+    [27, 255], [28, 99], [30, 98], [31, 98], [32, 97], [33, 65], [34, 54],
+    [39, 99], [40, 100], [45, 99], [48, 101], [49, 54], [50, 122], [51, 65], [52, 64], [53, 55],
+    [76, 121], [77, 55], [70, 68], [66, 65], [67, 66], [68, 67], [69, 68]
+  ];
+  const curatedNight = [
+    [16, 217], [17, 18], [21, 19], [22, 20], [24, 203], [26, 204],
+    [27, 254], [28, 81], [30, 81], [31, 81], [32, 80], [33, 220], [34, 221],
+    [39, 81], [40, 82], [45, 81], [48, 82], [49, 222], [50, 222], [51, 220], [52, 219], [53, 223],
+    [76, 222], [77, 223], [70, 224], [66, 220], [67, 221], [68, 222], [69, 223]
+  ];
   for (let k = 0; k < curatedDawn.length; k++) {
     const [src, dst] = curatedDawn[k];
     dawnMap[src] = dst;
@@ -12443,6 +12450,11 @@ function shiftHueTowardDeg(h, targetDeg, frac) {
     const [src, dst] = curatedDusk[k];
     duskMap[src] = dst;
     duskU32[src] = GFX_PALETTE_U32[dst];
+  }
+  for (let k = 0; k < curatedNight.length; k++) {
+    const [src, dst] = curatedNight[k];
+    nightMap[src] = dst;
+    nightU32[src] = GFX_PALETTE_U32[dst];
   }
 
   GFX_PHASE_REMAP.day = dayMap;
@@ -62302,34 +62314,34 @@ function ensureG6HarbourLuts() {
     const isWater = (i >= 16 && i <= 26) || i === 33 || i === 42 || i === 46;
     let br, bg, bb;
     if (isWater) {
-      // Harbour sea reflects warm sunset sky (deep violet-plum depths -> warm rose-amber shimmer)
+      // Harbour sea reflects dusk sky (deep indigo-plum foreground -> warm amber-rose horizon glow)
       if (i === 42 || i === 46 || i === 26) {
-        br = Math.round(r * 0.24 + 246 * 0.76);
-        bg = Math.round(g * 0.28 + 150 * 0.72);
-        bb = Math.round(b * 0.34 + 124 * 0.66);
+        br = Math.round(r * 0.20 + 250 * 0.80);
+        bg = Math.round(g * 0.24 + 148 * 0.76);
+        bb = Math.round(b * 0.28 + 92 * 0.72);
       } else {
-        const w = Math.max(0, Math.min(1, (lum - 0.14) * 2.4));
-        br = Math.round(r * 0.26 + (98 + w * 108) * 0.74);
-        bg = Math.round(g * 0.28 + (42 + w * 54) * 0.72);
-        bb = Math.round(b * 0.44 + (108 + w * 32) * 0.56);
+        const w = Math.max(0, Math.min(1, (lum - 0.14) * 2.2));
+        br = Math.round(r * 0.20 + (48 + w * 78) * 0.80);
+        bg = Math.round(g * 0.20 + (34 + w * 40) * 0.80);
+        bb = Math.round(b * 0.34 + (76 + w * 32) * 0.66);
       }
     } else if (i >= 225 && i <= 235) {
-      // Far atmospheric hills / hazed silhouettes -> dusty sunset plum-violet
-      br = Math.round(r * 0.56 + 150 * 0.44);
-      bg = Math.round(g * 0.48 + 86 * 0.52);
-      bb = Math.round(b * 0.56 + 136 * 0.44);
+      // Far atmospheric hills / hazed silhouettes -> deep sunset plum-slate
+      br = Math.round(r * 0.42 + 124 * 0.58);
+      bg = Math.round(g * 0.36 + 68 * 0.64);
+      bb = Math.round(b * 0.44 + 108 * 0.56);
     } else if (lum > 0.72) {
-      // Lit walls / pale stone (outside west rim): warm sunset rose-apricot glow
-      br = Math.round(r * 0.64 + 244 * 0.36);
-      bg = Math.round(g * 0.54 + 152 * 0.46);
-      bb = Math.round(b * 0.50 + 132 * 0.50);
+      // Lit walls / pale stone (outside west rim): dusky warm terracotta-plum
+      br = Math.round(r * 0.52 + 196 * 0.48);
+      bg = Math.round(g * 0.44 + 114 * 0.56);
+      bb = Math.round(b * 0.40 + 96 * 0.60);
     } else {
-      // East-facing shaded walls, roofs, quays & near hills: muted twilight violet shadow (soft, low-saturation)
+      // East-facing shaded walls, roofs, quays & near hills: deep twilight plum-sepia shadow
       const isGreyish = Math.max(r, g, b) - Math.min(r, g, b) < 34;
-      const vMix = isGreyish ? 0.38 : (lum < 0.22 ? 0.28 : 0.40);
-      br = Math.round(r * (1 - vMix) + (104 + lum * 60) * vMix) * 0.87;
-      bg = Math.round(g * (1 - vMix) + (72 + lum * 46) * vMix) * 0.85;
-      bb = Math.round(b * (1 - vMix) + (118 + lum * 50) * vMix) * 0.90;
+      const vMix = isGreyish ? 0.46 : (lum < 0.22 ? 0.34 : 0.44);
+      br = Math.round(r * (1 - vMix) + (78 + lum * 48) * vMix) * 0.70;
+      bg = Math.round(g * (1 - vMix) + (50 + lum * 34) * vMix) * 0.66;
+      bb = Math.round(b * (1 - vMix) + (92 + lum * 38) * vMix) * 0.74;
     }
     const baseIdx = nearestPaletteIndex(
       Math.max(0, Math.min(255, Math.round(br))),
@@ -62338,37 +62350,37 @@ function ensureG6HarbourLuts() {
     );
     G6_DUSK_BASE_LUT[i] = GFX_PALETTE_U32[baseIdx];
 
-    // Warm golden-amber sunset light for west-facing walls in dusk
-    const dr = Math.min(255, Math.round(r * 0.52 + 255 * 0.48));
-    const dg = Math.min(255, Math.round(g * 0.48 + 168 * 0.52));
-    const db = Math.min(255, Math.round(b * 0.38 + 86 * 0.62));
+    // Strong warm golden-orange long light for west-facing walls in dusk
+    const dr = Math.min(255, Math.round(r * 0.46 + 255 * 0.54));
+    const dg = Math.min(255, Math.round(g * 0.42 + 158 * 0.58));
+    const db = Math.min(255, Math.round(b * 0.30 + 62 * 0.70));
     let rimIdx = nearestPaletteIndex(dr, dg, db);
     if (rimIdx === baseIdx) {
-      rimIdx = nearestPaletteIndex(Math.min(255, dr + 20), Math.min(255, dg + 12), Math.max(0, db - 10));
+      rimIdx = nearestPaletteIndex(Math.min(255, dr + 28), Math.min(255, dg + 16), Math.max(0, db - 12));
     }
     G6_DUSK_RIM_LUT[i] = GFX_PALETTE_U32[rimIdx];
   }
 }
 
-// Dusk sea: reflect the soft sunset sky (warm peach/rose near horizon -> muted blue-violet
-// in the foreground) with a warm sun-glitter column and pale-peach wave highlights.
+// Dusk sea: reflect deep dusk sky (warm amber-coral near horizon -> darker twilight indigo-slate
+// in the foreground) with a long golden sun-glitter column.
 function g6DuskSeaColor(idx, t, px, py, sunPx, sc) {
   if (idx === 42 || idx === 46 || idx === 26) {
-    return t < 0.5 ? 214 : 199; // pale peach sparkle on crests
+    return t < 0.42 ? 199 : 197; // warm amber-gold wave crest highlights
   }
   const dx = Math.abs(px - sunPx);
-  const colHalf = (2.5 + t * 12) * sc;
+  const colHalf = (3.5 + t * 14) * sc;
   if (dx < colHalf) {
-    const dens = Math.max(0, 13 - Math.round(dx / Math.max(1, sc * 1.5)));
-    if (BAYER_4X4[((py & 3) << 2) | (px & 3)] < dens) return t < 0.30 ? 214 : 199;
+    const dens = Math.max(0, 14 - Math.round(dx / Math.max(1, sc * 1.4)));
+    if (BAYER_4X4[((py & 3) << 2) | (px & 3)] < dens) return t < 0.35 ? 154 : (t < 0.70 ? 199 : 197);
   }
   let depth;
-  if (idx === 16 || idx === 17 || idx === 18 || idx === 19 || idx === 20) depth = 0.9;
-  else if (idx === 21) depth = 0.55;
-  else if (idx === 22) depth = 0.28;
-  else depth = 0.12;
-  const tt = Math.max(0, Math.min(1, t * 0.74 + depth * 0.26));
-  const ramp = [214, 199, 142, 140, 226, 205, 204];
+  if (idx === 16 || idx === 17 || idx === 18 || idx === 19 || idx === 20) depth = 0.92;
+  else if (idx === 21) depth = 0.62;
+  else if (idx === 22) depth = 0.34;
+  else depth = 0.14;
+  const tt = Math.max(0, Math.min(1, t * 0.76 + depth * 0.24));
+  const ramp = [199, 197, 139, 226, 224, 203, 202];
   const p = tt * (ramp.length - 1);
   const i0 = Math.min(ramp.length - 2, Math.floor(p));
   const frac = p - i0;
@@ -63115,29 +63127,28 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   const skyH = waterTopPx;
   const ditherH = Math.max(3, sc * 3);
   if (phase === "dusk") {
-    // Soft "old book" sunset: pale peach horizon -> warm amber -> dusty rose ->
-    // muted mauve -> soft slate-violet at the zenith. Low saturation, gentle Bayer blends.
-    const s1 = Math.round(skyH * 0.20);
-    const s2 = Math.round(skyH * 0.37);
-    const s3 = Math.round(skyH * 0.54);
-    const s4 = Math.round(skyH * 0.70);
-    const s5 = Math.round(skyH * 0.85);
+    // Rich sunset sky: deep twilight navy zenith -> dusk violet-plum -> warm rose-coral -> golden-amber horizon
+    const s1 = Math.round(skyH * 0.22);
+    const s2 = Math.round(skyH * 0.42);
+    const s3 = Math.round(skyH * 0.60);
+    const s4 = Math.round(skyH * 0.76);
+    const s5 = Math.round(skyH * 0.89);
     const tH = ditherH * 2;
-    ops.fillRectPx(0, 0, pw, skyH, 214);            // pale peach at horizon (#FFE3CC)
-    ops.fillRectPx(0, 0, pw, s5, 199);              // warm amber (#FFD08A)
-    ops.fillRectPx(0, 0, pw, s4, 140);              // dusty rose (#FFAA85)
-    ops.fillRectPx(0, 0, pw, s3, 226);              // muted mauve / slate (#5E6987)
-    ops.fillRectPx(0, 0, pw, s2, 205);              // soft slate-violet (#415794)
-    ops.fillRectPx(0, 0, pw, s1, 203);              // deeper slate-violet zenith (#25335C)
-    ops.fillBayerRectPx(0, s1 - (tH >> 1), pw, tH, 203, 205, 8);
-    ops.fillBayerRectPx(0, s2 - (tH >> 1), pw, tH, 205, 226, 8);
-    ops.fillBayerRectPx(0, s3 - (tH >> 1), pw, tH, 226, 140, 8);
-    ops.fillBayerRectPx(0, s4 - (tH >> 1), pw, tH, 140, 199, 8);
-    ops.fillBayerRectPx(0, s5 - (tH >> 1), pw, tH, 199, 214, 8);
-    // Low western sun: small dithered warm glow just above the horizon
+    ops.fillRectPx(0, 0, pw, skyH, 199);            // warm amber horizon (#FFD08A)
+    ops.fillRectPx(0, 0, pw, s5, 197);              // warm sunset orange (#FFA752)
+    ops.fillRectPx(0, 0, pw, s4, 139);              // warm coral-rose (#FF966D)
+    ops.fillRectPx(0, 0, pw, s3, 224);              // twilight slate-plum (#47506A)
+    ops.fillRectPx(0, 0, pw, s2, 203);              // deep dusk indigo (#25335C)
+    ops.fillRectPx(0, 0, pw, s1, 202);              // darkest twilight zenith (#1A2442)
+    ops.fillBayerRectPx(0, s1 - (tH >> 1), pw, tH, 202, 203, 8);
+    ops.fillBayerRectPx(0, s2 - (tH >> 1), pw, tH, 203, 224, 8);
+    ops.fillBayerRectPx(0, s3 - (tH >> 1), pw, tH, 224, 139, 8);
+    ops.fillBayerRectPx(0, s4 - (tH >> 1), pw, tH, 139, 197, 8);
+    ops.fillBayerRectPx(0, s5 - (tH >> 1), pw, tH, 197, 199, 8);
+    // Low western sun: dithered golden glow just above the horizon
     const sunUX = unitW * 0.30;
-    const cxp = Math.round(sunUX * sc), cyp = Math.round(waterTopPx - 6.5 * sc);
-    const rr = Math.max(2, Math.round(6 * sc));
+    const cxp = Math.round(sunUX * sc), cyp = Math.round(waterTopPx - 5.5 * sc);
+    const rr = Math.max(2, Math.round(6.5 * sc));
     for (let oy = -rr; oy <= rr; oy++) {
       const py = cyp + oy;
       if (py < 0 || py >= waterTopPx) continue;
@@ -63145,9 +63156,9 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
         const d2 = ox * ox + oy * oy;
         if (d2 > rr * rr) continue;
         const dist = Math.sqrt(d2) / rr;
-        let c = 214;
-        if (dist < 0.52) c = 199;
-        else if (dist < 0.82 && BAYER_4X4[((py & 3) << 2) | ((cxp + ox) & 3)] < 8) c = 199;
+        let c = 199;
+        if (dist < 0.48) c = 154;
+        else if (dist < 0.80 && BAYER_4X4[((py & 3) << 2) | ((cxp + ox) & 3)] < 8) c = 154;
         ops.setPx(cxp + ox, py, c);
       }
     }
@@ -65138,6 +65149,13 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       }
     } else if (phase === "dusk") {
       applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, dayScene.hillMask, pw, ph, waterTopPx, unitW, sc);
+      const wins = dayScene.nightWindows;
+      for (let i = 0; i < wins.length; i += 2) {
+        const w = wins[i];
+        fOps.fillRectPx(w.x, w.y, 2, 1, (i % 4 === 0) ? 198 : 197);
+      }
+      const fl = dayScene.fortLantern;
+      if (fl) fOps.fillRectPx(fl.x, fl.y, 2, 1, 198);
     } else {
       let lastIn = -1, lastOut = 0;
       for (let i = 0; i < srcU32.length; i++) {
@@ -69766,29 +69784,55 @@ function g8c1DrawSacredBuilding(ops, st, culture, cx, cy, szPx, fine, winOut, dm
   ops.fillRectPx(x0 + shOff, y0 + shOff, w, h, 64);
 
   if (culture === "ottoman") {
-    // Ottoman Mosque: whitewashed prayer hall, lead-grey main dome + side half-domes + one slender minaret
+    // Ottoman Mosque: whitewashed prayer hall, lead-grey main dome + flanking domes + clearly visible tall minaret
     g8c1DrawWallStrip(ops, st, culture, x0, y0, w, h, isTop, fine, 4);
     ops.fillRectPx(x0, y0, w, h - (fine && isTop ? 2 : 0), dmg >= 3 ? 67 : st.houseLit);
     ops.strokeRect1Px(x0, y0, w, h, st.wallOut);
-    const domeR = Math.max(2.6, Math.min(w, h) * 0.36);
+    const domeR = Math.max(3.0, Math.min(w, h) * 0.37);
     if (dmg < 3) {
-      ops.drawDiscPx(cx, cy, domeR, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
-      if (fine && w >= 12) {
-        ops.drawDiscPx(cx - domeR * 0.9, cy, domeR * 0.48, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+      if (fine) {
+        if (w >= h) {
+          ops.drawDiscPx(cx - domeR * 0.85, cy, domeR * 0.48, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+          ops.drawDiscPx(cx + domeR * 0.85, cy, domeR * 0.48, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+        } else {
+          ops.drawDiscPx(cx, cy - domeR * 0.85, domeR * 0.48, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+          ops.drawDiscPx(cx, cy + domeR * 0.85, domeR * 0.48, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+        }
       }
+      ops.drawDiscPx(cx, cy, domeR, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
       ops.setPx(Math.round(cx), Math.round(cy), 151);
+      if (fine) ops.setPx(Math.round(cx), Math.round(cy - 1), 153);
     } else {
       ops.drawDiscPx(cx, cy, domeR, 65, 240, 237, 237, false);
       g8c1DrawCharredRoof(ops, x0 + 1, y0 + 1, w - 2, h - 2, fine, 5);
     }
-    // Slender minaret on corner
-    const minX = x0 + w - (fine ? 1 : 0);
-    const minY = y0 - (fine ? 2 : 1);
-    const minR = fine ? 2.1 : 1.4;
-    ops.drawDiscPx(minX + 1, minY + 2, minR, 64, 64, 64, -1, false);
-    ops.fillRectPx(minX - 1, minY, fine ? 3 : 2, fine ? 5 : 3, st.houseLit);
-    ops.drawDiscPx(minX, minY, minR, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
-    if (dmg < 3) ops.setPx(Math.round(minX), Math.round(minY - 1), 151);
+    // Tall slender minaret with balcony ring, pointed lead cap & long shadow
+    const minW = fine ? 4 : 2;
+    const minH = fine ? 10 : 5;
+    const minX = isTop ? (x0 + w - (fine ? 2 : 1)) : (x0 - (fine ? 3 : 2));
+    const minY = y0 + Math.round(h * 0.42) - minH;
+    const minCx = minX + minW * 0.5;
+    // Long SE cast shadow from minaret tower
+    for (let k = 1; k <= (fine ? 7 : 4); k++) {
+      ops.fillRectPx(minX + k, minY + minH - 2 + k, minW, fine ? 2 : 1, 64);
+    }
+    // Whitewashed cylindrical shaft + shaded right edge
+    ops.fillRectPx(minX, minY + (fine ? 3 : 2), minW, minH - (fine ? 3 : 2), st.houseLit);
+    ops.fillRectPx(minX + minW - 1, minY + (fine ? 3 : 2), 1, minH - (fine ? 3 : 2), st.wallShd);
+    ops.strokeRect1Px(minX, minY + (fine ? 3 : 2), minW, minH - (fine ? 3 : 2), st.wallOut);
+    // Projecting gallery/balcony (serefe)
+    ops.fillRectPx(minX - 1, minY + (fine ? 4 : 2), minW + 2, fine ? 2 : 1, st.wallTop);
+    ops.strokeRect1Px(minX - 1, minY + (fine ? 4 : 2), minW + 2, fine ? 2 : 1, st.wallOut);
+    // Pointed conical lead-grey spire + gold crescent finial
+    const capR = fine ? 2.4 : 1.5;
+    ops.drawDiscPx(minCx, minY + (fine ? 2 : 1), capR, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+    if (fine) {
+      ops.fillRectPx(Math.round(minCx) - 1, minY - 1, 2, 2, st.domeLit);
+      ops.setPx(Math.round(minCx), minY - 2, 151);
+      ops.setPx(Math.round(minCx), minY - 3, 153);
+    } else if (dmg < 3) {
+      ops.setPx(Math.round(minCx), minY - 1, 151);
+    }
   } else if (culture === "barbary") {
     // Barbary Mosque: bright whitewashed hall + white central dome + square Maghrebi minaret
     ops.fillRectPx(x0, y0, w, h, dmg >= 3 ? 67 : st.houseLit);
@@ -70391,15 +70435,16 @@ function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf
     ops.fillRectPx(gpP[0] - 4, gpP[1] + 1, 2, 2, 117); // barrel
   }
 
-  const rowRearD = courtStartD + courtSpanD * 0.25;
-  const rowFrontD = courtStartD + courtSpanD * 0.74;
-  const keepU = -Math.max(sqHalfU * 1.1 + 2.4, halfSpan * 0.23);
+  const rowRearD = courtStartD + courtSpanD * 0.23;
+  const rowFrontD = courtStartD + courtSpanD * 0.72;
+  const rowSeaD = courtEndD - Math.max(1.8, courtSpanD * 0.12);
+  const keepU = -Math.max(sqHalfU * 1.1 + 2.4, halfSpan * 0.24);
   const keepD = rowRearD;
-  const powU = -halfSpan * 0.56;
-  const sacU = Math.max(sqHalfU * 1.1 + 2.4, halfSpan * 0.23);
-  const barU = halfSpan * 0.56;
+  const powU = -halfSpan * 0.58;
+  const sacU = culture === "ottoman" && sz === 1 ? Math.max(sqHalfU * 1.05 + 1.8, halfSpan * 0.34) : Math.max(sqHalfU * 1.1 + 2.4, halfSpan * 0.25);
+  const barU = culture === "ottoman" && sz === 1 ? -halfSpan * 0.52 : halfSpan * 0.60;
 
-  // Dense touching house rows along the front rampart lane + outer wings
+  // Dense touching house rows along the front rampart lane, sea-side casemates & outer wings
   const houseBlocks = [];
   const packRow = (uStart, uEnd, dBase, stepMin, stepMax, dDepth, seedOff) => {
     const dir = uEnd >= uStart ? 1 : -1;
@@ -70421,13 +70466,22 @@ function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf
       idx++;
     }
   };
-  const hStepMin = (isTop ? 2.1 : 1.9), hStepMax = (isTop ? 4.4 : 3.2);
-  const hDepth = Math.min(4.4, Math.max(2.4, courtSpanD * 0.27));
+  const hStepMin = (isTop ? 2.1 : 1.8), hStepMax = (isTop ? 4.4 : 3.0);
+  const hDepth = Math.min(4.4, Math.max(2.2, courtSpanD * 0.26));
   packRow(-maxCourtyardU * 0.94, -sqHalfU * 0.52, rowFrontD, hStepMin, hStepMax, hDepth, 1);
   packRow(sqHalfU * 0.52, maxCourtyardU * 0.94, rowFrontD, hStepMin, hStepMax, hDepth, 7);
-  if (courtSpanD >= 13.0) {
-    packRow(-maxCourtyardU * 0.90, -halfSpan * 0.62, rowRearD + courtSpanD * 0.14, hStepMin, hStepMax * 0.9, hDepth * 0.88, 13);
-    packRow(halfSpan * 0.62, maxCourtyardU * 0.90, rowRearD + courtSpanD * 0.14, hStepMin, hStepMax * 0.9, hDepth * 0.88, 19);
+  // Lower sea-side casemates / harbour magazines filling the sea-facing courtyard half
+  if (courtSpanD >= 10.0) {
+    const seaDepth = Math.min(3.4, Math.max(2.0, courtSpanD * 0.20));
+    packRow(-maxCourtyardU * 0.92, -sqHalfU * 0.65, rowSeaD, hStepMin, hStepMax * 0.92, seaDepth, 31);
+    packRow(sqHalfU * 0.65, maxCourtyardU * 0.92, rowSeaD, hStepMin, hStepMax * 0.92, seaDepth, 37);
+    if (isTop && culture !== "barbary" && culture !== "ottoman" && culture !== "greek") {
+      // Bastion-wing magazines inside the left and right seaward bastions
+      packRow(-halfSpan * 0.86, -halfSpan * 0.50, curtD - 0.6, hStepMin * 0.95, hStepMax * 0.82, 2.4, 41);
+      packRow(halfSpan * 0.50, halfSpan * 0.86, curtD - 0.6, hStepMin * 0.95, hStepMax * 0.82, 2.4, 43);
+    }
+    packRow(-maxCourtyardU * 0.90, -halfSpan * 0.60, rowRearD + courtSpanD * 0.14, hStepMin, hStepMax * 0.9, hDepth * 0.88, 13);
+    packRow(halfSpan * 0.60, maxCourtyardU * 0.90, rowRearD + courtSpanD * 0.14, hStepMin, hStepMax * 0.9, hDepth * 0.88, 19);
     if (isTop) {
       packRow(-maxCourtyardU * 0.88, -sqHalfU * 0.86, crossD - courtSpanD * 0.11, hStepMin, hStepMax * 0.85, hDepth * 0.78, 23);
       packRow(sqHalfU * 0.86, maxCourtyardU * 0.88, crossD - courtSpanD * 0.11, hStepMin, hStepMax * 0.85, hDepth * 0.78, 29);
@@ -70439,20 +70493,26 @@ function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf
     g8c1DrawTopHouse(ops, st, culture, hb.px, hb.py, hb.w, hb.h, fine, hb.seed, nightWins, ruined, isTop);
   }
 
-  // Powder store / Ottoman Hamam (left rear wing)
-  const powP = toP(powU, rowRearD);
-  if (Math.abs(powU) < maxCourtyardU && fitsInCourt(powP[0], powP[1], 5.6 * uScale * vs, 4.6 * vs)) {
+  // Powder store / Ottoman Hamam (left rear wing, or front-left for small Ottoman right fort)
+  const powD = (culture === "ottoman" && sz === 1) ? rowFrontD : rowRearD;
+  const powP = toP(powU, powD);
+  if (Math.abs(powU) < maxCourtyardU && fitsInCourt(powP[0], powP[1], 5.2 * uScale * vs, 4.2 * vs)) {
     g8c1DrawPowderStore(ops, st, culture, powP[0], powP[1], (sz >= 2 ? 6.0 : 5.0) * uScale * vs, fine, dmg);
   }
 
-  // Sacred building (Church / Mosque, right-center rear wing)
-  const sacP = toP(sacU, rowRearD);
-  g8c1DrawSacredBuilding(ops, st, culture, sacP[0], sacP[1], (sz >= 2 ? 6.0 : 5.0) * uScale * vs, fine, nightWins, dmg, isTop);
+  // Sacred building (Church / Mosque, prominent in courtyard)
+  const sacD = (culture === "ottoman" && sz === 1) ? (rowRearD + courtSpanD * 0.16) : rowRearD;
+  const sacP = toP(sacU, sacD);
+  const sacSz = culture === "ottoman"
+    ? (sz >= 2 ? 6.6 : 6.0) * (isTop ? 1.0 : 0.86) * vs
+    : (sz >= 2 ? 6.0 : 5.0) * uScale * vs;
+  g8c1DrawSacredBuilding(ops, st, culture, sacP[0], sacP[1], sacSz, fine, nightWins, dmg, isTop);
 
-  // Garrison barracks (right rear wing)
-  const barP = toP(barU, rowRearD + 0.3);
-  const bw = (isTop ? (sz >= 2 ? 10.2 : 8.0) * uScale : 4.6) * vs;
-  const bh = (isTop ? 4.6 : (sz >= 2 ? 10.2 : 8.0) * uScale) * vs;
+  // Garrison barracks (right rear wing, or lower-right for small Ottoman fort so it never crowds the mosque)
+  const barD = (culture === "ottoman" && sz === 1) ? rowFrontD : (rowRearD + 0.3);
+  const barP = toP(barU, barD);
+  const bw = (isTop ? (sz >= 2 ? 10.2 : 8.0) * uScale : 4.4) * vs;
+  const bh = (isTop ? 4.6 : (sz >= 2 ? 10.2 : 7.8) * uScale) * vs;
   if (Math.abs(barU) < maxCourtyardU && fitsInCourt(barP[0], barP[1], bw, bh)) {
     g8c1DrawBarracks(ops, st, culture, barP[0], barP[1], bw, bh, fine, nightWins, dmg, isTop);
   }
@@ -70480,37 +70540,46 @@ function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf
   // Keep / Citadel (biggest building in courtyard, flagpole mounted on top)
   const keepP = toP(keepU, keepD);
   const keepV = toV(keepU, keepD);
-  g8c1DrawKeep(ops, st, culture, keepP[0], keepP[1], (sz >= 2 ? 7.2 : 6.0) * (isTop ? 1.0 : 0.78) * vs, fine, nightWins, dmg, isTop);
+  g8c1DrawKeep(ops, st, culture, keepP[0], keepP[1], (sz >= 2 ? 7.2 : 5.6) * (isTop ? 1.0 : 0.76) * vs, fine, nightWins, dmg, isTop);
 
-  // Courtyard props (cannonball stacks, barrels, cart) & culture trees/palms
-  const propUs = [-halfSpan * 0.48, -halfSpan * 0.14, halfSpan * 0.14, halfSpan * 0.48];
+  // Sea-side courtyard yard detail: cobbled battery apron, timber gun platforms, shot stacks, crates & courtyard trees
+  const seaPlazaP = [
+    toP(-sqHalfU * 0.58, rowFrontD + courtSpanD * 0.08),
+    toP(sqHalfU * 0.58, rowFrontD + courtSpanD * 0.08),
+    toP(sqHalfU * 0.58, courtEndD - 0.6),
+    toP(-sqHalfU * 0.58, courtEndD - 0.6)
+  ];
+  ops.fillPolyPx(seaPlazaP, st.courtShd, 65, (x, y) => (((x + y) & 3) === 0 ? st.courtLit : st.courtShd));
+  const propUs = [-halfSpan * 0.52, -halfSpan * 0.24, 0, halfSpan * 0.24, halfSpan * 0.52];
   for (let pi = 0; pi < propUs.length; pi++) {
     if (Math.abs(propUs[pi]) > maxCourtyardU) continue;
-    const pr = toP(propUs[pi], courtEndD - 0.55);
+    const pr = toP(propUs[pi], courtEndD - 0.75);
+    if (!isPtInPoly(pr[0], pr[1], courtPts)) continue;
     if (pi % 3 === 0) {
-      // Cannonball pyramid
+      // Timber battery deck + stacked shot
+      ops.fillRectPx(pr[0] - (fine ? 3 : 2), pr[1] - 1, fine ? 6 : 3, fine ? 3 : 2, 115);
       ops.fillRectPx(pr[0] - 1, pr[1] - 1, fine ? 3 : 2, fine ? 2 : 1, 221);
       if (fine) ops.setPx(pr[0], pr[1] - 1, 229);
     } else if (pi % 3 === 1) {
-      // Oak barrels
-      ops.fillRectPx(pr[0] - 1, pr[1] - 1, fine ? 2 : 1, fine ? 2 : 1, 116);
-      if (fine) ops.fillRectPx(pr[0] + 1, pr[1], 2, 2, 118);
+      // Oak barrels & supply crates
+      ops.fillRectPx(pr[0] - 2, pr[1] - 1, fine ? 3 : 2, fine ? 2 : 1, 116);
+      if (fine) ops.fillRectPx(pr[0] + 1, pr[1] - 1, 2, 2, 118);
     } else if (fine) {
-      // Tiny supply cart
-      ops.fillRectPx(pr[0] - 2, pr[1] - 1, 4, 2, 117);
+      // Supply cart / timber stack
+      ops.fillRectPx(pr[0] - 2, pr[1] - 1, 5, 2, 117);
       ops.setPx(pr[0] - 2, pr[1] + 1, 113);
-      ops.setPx(pr[0] + 1, pr[1] + 1, 113);
+      ops.setPx(pr[0] + 2, pr[1] + 1, 113);
     }
   }
   const treeCoords = culture === "barbary"
-    ? [[-sqHalfU * 0.85, crossD - 0.5], [sqHalfU * 0.82, crossD + 0.6], [-halfSpan * 0.42, crossD + 0.4]]
+    ? [[-sqHalfU * 0.85, crossD - 0.5], [sqHalfU * 0.82, crossD + 0.6], [-halfSpan * 0.42, crossD + 0.4], [sqHalfU * 0.45, rowSeaD]]
     : (culture === "northern"
-      ? [[-sqHalfU * 0.88, crossD - 0.5]]
-      : [[-sqHalfU * 0.86, crossD - 0.4], [sqHalfU * 0.84, crossD + 0.5]]);
+      ? [[-sqHalfU * 0.88, crossD - 0.5], [sqHalfU * 0.42, rowSeaD]]
+      : [[-sqHalfU * 0.86, crossD - 0.4], [sqHalfU * 0.84, crossD + 0.5], [-sqHalfU * 0.45, rowSeaD], [sqHalfU * 0.45, rowSeaD]]);
   for (let ti = 0; ti < treeCoords.length; ti++) {
     const tp = toP(treeCoords[ti][0], treeCoords[ti][1]);
     if (isPtInPoly(tp[0], tp[1], courtPts)) {
-      g8c1DrawPropTree(ops, st, culture, tp[0], tp[1], fine, culture === "barbary" || (culture === "ottoman" && ti === 0));
+      g8c1DrawPropTree(ops, st, culture, tp[0], tp[1], fine, culture === "barbary" || (culture === "ottoman" && ti % 2 === 0));
     }
   }
 
@@ -82549,6 +82618,14 @@ function buildG8c2TownLayout(port, attemptIdx) {
     else if (wave > 0 && x >= wallW - 1 && x <= wallE + 1) setTile(x, seaY, G8C2_T_BEACH);
   }
 
+  const seaSeed = g7HashStr("seawall_v1|" + portId);
+  const seaRng = g7MakeRng(seaSeed);
+  const seaGateZone = seaSeed % 3; // 0: left, 1: center, 2: right
+  const seaStyle = (seaSeed >>> 3) % 4; // 0: stepped/angled curtain, 1: bastioned front, 2: sea battery spur, 3: recessed bay wings
+  const hasMole = layoutType !== "RING" && ((seaSeed >>> 6) % 3 !== 0);
+  const moleTwin = hasMole && tierInfo.tier === "city" && ((seaSeed >>> 8) & 1) === 1;
+  const moleSide = (seaSeed >>> 9) & 1; // 0: left of gate, 1: right of gate
+
   const gateX = layoutType === "GRID"
     ? Math.round(tw * 0.5 - 2)
     : Math.max(inX0 + 8, Math.min(inX1 - 12, Math.round(tw * (0.38 + rng() * 0.24))));
@@ -82556,10 +82633,117 @@ function buildG8c2TownLayout(port, attemptIdx) {
   fillTiles(gateX, wallN + 1, 4, 2, G8C2_T_GATE);
   fillTiles(gateX, 0, 4, wallN + 1, G8C2_T_OUT);
 
-  const seaGateX = layoutType === "GRID"
-    ? Math.round(tw * 0.5 - 1)
-    : Math.max(inX0 + 8, Math.min(inX1 - 11, Math.round(tw * (0.42 + rng() * 0.22))));
+  let seaGateFrac = 0.48;
+  if (layoutType !== "GRID" && layoutType !== "RING") {
+    seaGateFrac = seaGateZone === 0 ? (0.24 + seaRng() * 0.08)
+      : (seaGateZone === 2 ? (0.68 + seaRng() * 0.08) : (0.45 + seaRng() * 0.10));
+  } else if (layoutType === "GRID" && portId !== "livorno" && portId !== "amsterdam") {
+    seaGateFrac = seaGateZone === 0 ? 0.32 : (seaGateZone === 2 ? 0.68 : 0.50);
+  }
+  const seaGateX = Math.max(inX0 + 8, Math.min(inX1 - 11, Math.round(tw * seaGateFrac - 1)));
   const seaGate = { x: seaGateX, y: seaWallY, w: 3, h: 2 };
+
+  const seaWallSegments = [];
+  const seaBastions = [];
+  const seaMoles = [];
+  if (layoutType !== "RING" && portId !== "livorno") {
+    // Vary sea wall shape per town (stepped/angled wings, sea bastions, battery spur, harbour moles)
+    const addSeaStep = (x0, x1, yRow) => {
+      if (x1 <= x0) return;
+      fillTiles(x0, quayY, x1 - x0 + 1, yRow - quayY, G8C2_T_QUAY);
+      fillTiles(x0, yRow, x1 - x0 + 1, 2, G8C2_T_WALL);
+      seaWallSegments.push({ x0, x1, y: yRow });
+    };
+    const leftEnd = seaGateX - 1;
+    const rightStart = seaGateX + 3;
+    const fwdY = seaWallY + 2;
+    if (seaStyle === 0) {
+      // Stepped & angled curtain: flank farther from gate juts forward by 2 tiles
+      const stepLeft = (seaGateX - wallW) >= (wallE - seaGateX);
+      if (stepLeft) {
+        const splitX = Math.max(wallW + 10, seaGateX - 10);
+        addSeaStep(wallW, splitX, fwdY);
+        fillTiles(splitX, seaWallY, 4, 4, G8C2_T_WALL); // angled shoulder
+        addSeaStep(splitX + 3, leftEnd, seaWallY);
+        addSeaStep(rightStart, wallE, seaWallY);
+        seaBastions.push({ tx: splitX + 1, ty: fwdY + 1, kind: "angled", dir: "SE" });
+      } else {
+        const splitX = Math.min(wallE - 10, seaGateX + 12);
+        addSeaStep(wallW, leftEnd, seaWallY);
+        addSeaStep(rightStart, splitX - 3, seaWallY);
+        fillTiles(splitX - 3, seaWallY, 4, 4, G8C2_T_WALL);
+        addSeaStep(splitX, wallE, fwdY);
+        seaBastions.push({ tx: splitX - 1, ty: fwdY + 1, kind: "angled", dir: "SW" });
+      }
+    } else if (seaStyle === 1) {
+      // Bastioned sea front: 2-3 triangular coastal bastions projecting seaward
+      addSeaStep(wallW, leftEnd, seaWallY);
+      addSeaStep(rightStart, wallE, seaWallY);
+      const bXs = [
+        Math.round(wallW + (seaGateX - wallW) * 0.48),
+        Math.round(rightStart + (wallE - rightStart) * 0.52)
+      ];
+      if (tierInfo.tier === "city") bXs.push(seaGateX > tw * 0.5 ? wallW + 8 : wallE - 8);
+      for (const bx of bXs) {
+        if (Math.abs(bx - (seaGateX + 1)) < 7) continue;
+        fillTiles(bx - 2, seaWallY + 1, 5, 2, G8C2_T_WALL);
+        fillTiles(bx - 1, seaWallY + 3, 3, 1, G8C2_T_WALL);
+        seaBastions.push({ tx: bx, ty: seaWallY + 2, kind: "pointed", dir: "S" });
+      }
+    } else if (seaStyle === 2) {
+      // Projecting sea battery / coastal spur opposite the gate
+      const spurOnLeft = (seaGateX - wallW) > (wallE - seaGateX);
+      const spurW = Math.min(20, Math.max(11, Math.round(tw * 0.11)));
+      const sx0 = spurOnLeft ? Math.max(wallW + 4, seaGateX - spurW - 8) : Math.min(wallE - spurW - 4, seaGateX + 10);
+      const sx1 = sx0 + spurW;
+      addSeaStep(wallW, leftEnd, seaWallY);
+      addSeaStep(rightStart, wallE, seaWallY);
+      fillTiles(sx0, quayY, spurW + 1, fwdY - quayY, G8C2_T_QUAY);
+      fillTiles(sx0, seaWallY, spurW + 1, 4, G8C2_T_WALL);
+      seaBastions.push({ tx: sx0, ty: fwdY + 1, kind: "battery", x0: sx0, x1: sx1, y: fwdY });
+    } else {
+      // Recessed harbour bay: both outer wings step forward toward the sea
+      const wingW = Math.max(10, Math.round((wallE - wallW) * 0.22));
+      const lw1 = Math.min(leftEnd - 5, wallW + wingW);
+      const rw0 = Math.max(rightStart + 5, wallE - wingW);
+      if (lw1 > wallW + 4) {
+        addSeaStep(wallW, lw1, fwdY);
+        addSeaStep(lw1 + 1, leftEnd, seaWallY);
+        seaBastions.push({ tx: lw1, ty: fwdY + 1, kind: "pointed", dir: "S" });
+      } else {
+        addSeaStep(wallW, leftEnd, seaWallY);
+      }
+      if (rw0 < wallE - 4) {
+        addSeaStep(rightStart, rw0 - 1, seaWallY);
+        addSeaStep(rw0, wallE, fwdY);
+        seaBastions.push({ tx: rw0, ty: fwdY + 1, kind: "pointed", dir: "S" });
+      } else {
+        addSeaStep(rightStart, wallE, seaWallY);
+      }
+    }
+    // Harbour mole / breakwater pier extending into the sea
+    if (hasMole) {
+      const addMole = (mx) => {
+        const clampedX = Math.max(wallW + 4, Math.min(wallE - 6, mx));
+        if (Math.abs(clampedX - seaGateX) < 6) return;
+        const mLen = 6 + (seaRng() > 0.5 ? 2 : 1);
+        fillTiles(clampedX, seaWallY + 2, 2, mLen, G8C2_T_QUAY);
+        fillTiles(clampedX, seaWallY + 2, 1, Math.max(3, mLen - 2), G8C2_T_WALL);
+        seaMoles.push({ x: clampedX, y0: seaWallY + 2, len: mLen });
+      };
+      if (moleTwin) {
+        addMole(seaGateX - 10);
+        addMole(seaGateX + 11);
+      } else {
+        const mx = moleSide === 0 ? (seaGateX - 9) : (seaGateX + 10);
+        addMole(mx);
+      }
+    }
+  } else {
+    seaWallSegments.push({ x0: wallW, x1: seaGateX - 1, y: seaWallY });
+    seaWallSegments.push({ x0: seaGateX + 3, x1: wallE, y: seaWallY });
+  }
+
   fillTiles(seaGateX - 2, seaWallY - 1, 2, 3, G8C2_T_WALL);
   fillTiles(seaGateX + 3, seaWallY - 1, 2, 3, G8C2_T_WALL);
   fillTiles(seaGateX, seaWallY, 3, 2, G8C2_T_QUAY);
@@ -82809,13 +82993,14 @@ function buildG8c2TownLayout(port, attemptIdx) {
       }
     }
   } else if (hasCanals) {
-    // ORGANIC with canals (Venice, Chioggia, lagoon/canal towns): S-shaped Grand Canal, 4-8 rii, bridges, fondamenta & house-wall canals, campi with wells
+    // ORGANIC with canals (Venice, Chioggia, lagoon/canal towns): crisp S-shaped Grand Canal, continuous 4-connected rii, bridges, campi with wells
     const isVenice = portId === "venezia";
     const sqSize = isVenice ? [9, 8] : [8, 7];
-    carveSquare(seaGateX + (isVenice ? 12 : 1), Math.max(inY0 + 8, quayY - 11), sqSize[0], sqSize[1], "well", true);
-    if (tierInfo.squares >= 2 || isVenice || portId === "chioggia") carveSquare(inX0 + intW * 0.20, inY0 + intH * 0.36, 8, 7, "well", true);
-    if (tierInfo.squares >= 3 || isVenice) carveSquare(inX0 + intW * 0.80, inY0 + intH * 0.33, 8, 7, "well", true);
-    if (isVenice) carveSquare(inX0 + intW * 0.79, inY0 + intH * 0.68, 8, 6, "well", true);
+    const sq0X = isVenice ? Math.min(inX1 - 12, seaGateX + 14) : (seaGateX + 1);
+    carveSquare(sq0X, Math.max(inY0 + 8, quayY - 10), sqSize[0], sqSize[1], "well", true);
+    if (tierInfo.squares >= 2 || isVenice || portId === "chioggia") carveSquare(inX0 + intW * 0.19, inY0 + intH * 0.34, 8, 7, "well", true);
+    if (tierInfo.squares >= 3 || isVenice) carveSquare(inX0 + intW * 0.81, inY0 + intH * 0.31, 8, 7, "well", true);
+    if (isVenice) carveSquare(inX0 + intW * 0.80, inY0 + intH * 0.68, 8, 6, "well", true);
 
     const stampCanalDot = (cx, cy, rad, tileT, skipSet) => {
       const r2 = rad * rad + 0.12;
@@ -82828,6 +83013,24 @@ function buildG8c2TownLayout(port, attemptIdx) {
           if (skipSet && skipSet.has(cur)) continue;
           grid[idx] = tileT;
         }
+      }
+    };
+    const stampCanal4Conn = (pts, rad) => {
+      let prevTx = -1, prevTy = -1;
+      for (let s = 0; s < pts.length; s++) {
+        const px = pts[s].x, py = pts[s].y;
+        stampCanalDot(px, py, rad, G8C2_T_CANAL, null);
+        const tx = Math.max(inX0, Math.min(inX1 - 1, Math.round(px)));
+        const ty = Math.max(inY0, Math.min(quayY - 1, Math.round(py)));
+        if (prevTx >= 0 && tx !== prevTx && ty !== prevTy) {
+          // Ensure orthogonal 4-connection across any diagonal step
+          const idxH = ty * tw + prevTx;
+          const cH = grid[idxH];
+          if (cH !== G8C2_T_SQUARE && cH !== G8C2_T_WELL && cH !== G8C2_T_BRIDGE) {
+            grid[idxH] = G8C2_T_CANAL;
+          }
+        }
+        prevTx = tx; prevTy = ty;
       }
     };
     const stampBridgeSpan = (cx, cy, tx, ty, halfLen, halfW) => {
@@ -82847,39 +83050,36 @@ function buildG8c2TownLayout(port, attemptIdx) {
       }
     };
 
-    // Main S-shaped Grand Canal
+    // Main S-shaped Grand Canal: sleek continuous S-curve (not a wide lake)
     const grandPts = [];
-    const gSteps = 180;
-    const amp = isVenice ? 0.20 : 0.10;
-    const mainRad = isVenice ? 2.45 : 1.50;
+    const gSteps = 220;
+    const amp = isVenice ? 0.16 : 0.10;
+    const mainRad = isVenice ? 1.65 : 1.35;
     for (let i = 0; i <= gSteps; i++) {
       const t = i / gSteps;
       const gy = (quayY - 1) - t * Math.max(8, intH - 2);
-      const gx = inX0 + intW * (0.48 + amp * Math.sin(t * Math.PI * 2.0 - 1.05));
+      const gx = inX0 + intW * (0.48 + amp * Math.sin(t * Math.PI * 2.0 - 0.95));
       grandPts.push({ x: gx, y: gy });
     }
     const skipCanal = new Set([G8C2_T_CANAL]);
     for (let i = 0; i < grandPts.length; i++) {
-      // Alternating stretches have fondamenta walkways; other stretches drop straight to house walls
-      if (Math.floor(i / 28) % 2 === 0) stampCanalDot(grandPts[i].x, grandPts[i].y, mainRad + 1.15, G8C2_T_QUAY, skipCanal);
+      if (Math.floor(i / 32) % 2 === 0) stampCanalDot(grandPts[i].x, grandPts[i].y, mainRad + 1.10, G8C2_T_QUAY, skipCanal);
     }
-    for (let i = 0; i < grandPts.length; i++) {
-      stampCanalDot(grandPts[i].x, grandPts[i].y, mainRad, G8C2_T_CANAL, null);
-    }
+    stampCanal4Conn(grandPts, mainRad);
 
-    // 4-8 smaller rii branching off the main canal
+    // 4-8 smaller rii branching cleanly off the Grand Canal (continuous 4-connected ribbons)
     const nRii = tierInfo.tier === "city" ? 8 : (tierInfo.tier === "town" ? 6 : 4);
     const riiList = [];
     for (let ri = 0; ri < nRii; ri++) {
-      const gIdx = Math.max(2, Math.min(grandPts.length - 3, Math.round((0.12 + 0.76 * (ri / Math.max(1, nRii - 1))) * (grandPts.length - 1))));
+      const gIdx = Math.max(4, Math.min(grandPts.length - 5, Math.round((0.13 + 0.74 * (ri / Math.max(1, nRii - 1))) * (grandPts.length - 1))));
       const base = grandPts[gIdx];
       const side = (ri % 2 === 0) ? -1 : 1;
-      const endX = side < 0 ? (inX0 + 3 + rng() * 8) : (inX1 - 4 - rng() * 8);
-      const endY = Math.max(inY0 + 3, Math.min(quayY - 3, base.y + (rng() - 0.5) * intH * 0.35));
+      const endX = side < 0 ? (inX0 + 3 + rng() * 7) : (inX1 - 4 - rng() * 7);
+      const endY = Math.max(inY0 + 3, Math.min(quayY - 4, base.y + (rng() - 0.5) * intH * 0.16));
       const midX = (base.x + endX) * 0.5;
-      const midY = (base.y + endY) * 0.5 + (rng() - 0.5) * 8;
+      const midY = (base.y + endY) * 0.5 + (rng() - 0.5) * 4.5;
       const pts = [];
-      const rSteps = 48;
+      const rSteps = 64;
       for (let s = 0; s <= rSteps; s++) {
         const u = s / rSteps, iu = 1 - u;
         pts.push({
@@ -82889,25 +83089,42 @@ function buildG8c2TownLayout(port, attemptIdx) {
       }
       const hasFond = (ri % 2 === 0);
       if (hasFond) {
-        for (let s = 1; s < pts.length; s++) stampCanalDot(pts[s].x, pts[s].y, 1.75, G8C2_T_QUAY, skipCanal);
+        for (let s = 1; s < pts.length; s++) stampCanalDot(pts[s].x, pts[s].y, 1.85, G8C2_T_QUAY, skipCanal);
       }
-      for (let s = 0; s < pts.length; s++) stampCanalDot(pts[s].x, pts[s].y, 0.78, G8C2_T_CANAL, null);
+      stampCanal4Conn(pts, 0.92);
       riiList.push(pts);
     }
 
-    // Bridges across the Grand Canal (including wider central Rialto bridge) and 2 small bridges per rio
+    // Remove any remaining diagonal-only canal pinches so all canals read continuously
+    for (let y = inY0 + 1; y < quayY - 1; y++) {
+      for (let x = inX0 + 1; x < inX1 - 1; x++) {
+        if (grid[y * tw + x] !== G8C2_T_CANAL) continue;
+        for (const [dx, dy] of [[1, 1], [-1, 1]]) {
+          if (grid[(y + dy) * tw + (x + dx)] === G8C2_T_CANAL) {
+            const cA = grid[y * tw + (x + dx)];
+            const cB = grid[(y + dy) * tw + x];
+            if (cA !== G8C2_T_CANAL && cA !== G8C2_T_BRIDGE && cB !== G8C2_T_CANAL && cB !== G8C2_T_BRIDGE) {
+              if (cA !== G8C2_T_SQUARE && cA !== G8C2_T_WELL) grid[y * tw + (x + dx)] = G8C2_T_CANAL;
+              else if (cB !== G8C2_T_SQUARE && cB !== G8C2_T_WELL) grid[(y + dy) * tw + x] = G8C2_T_CANAL;
+            }
+          }
+        }
+      }
+    }
+
+    // Bridges across the Grand Canal (including wider central Rialto bridge) and 2 crisp footbridges per rio
     const grandBridgeCenters = [];
-    for (const [frac, hw] of [[0.22, 0.85], [0.50, 1.30], [0.78, 0.85]]) {
+    for (const [frac, hw] of [[0.22, 0.80], [0.50, 1.20], [0.78, 0.80]]) {
       const i = Math.max(1, Math.min(grandPts.length - 2, Math.round(frac * (grandPts.length - 1))));
       const p0 = grandPts[i - 1], p1 = grandPts[i + 1];
-      stampBridgeSpan(grandPts[i].x, grandPts[i].y, p1.x - p0.x, p1.y - p0.y, mainRad + 2.2, hw);
+      stampBridgeSpan(grandPts[i].x, grandPts[i].y, p1.x - p0.x, p1.y - p0.y, mainRad + 1.8, hw);
       grandBridgeCenters.push({ x: grandPts[i].x, y: grandPts[i].y });
     }
     for (let ri = 0; ri < riiList.length; ri++) {
       const pts = riiList[ri];
-      for (const frac of [0.35, 0.72]) {
-        const i = Math.max(1, Math.min(pts.length - 2, Math.round(frac * (pts.length - 1))));
-        stampBridgeSpan(pts[i].x, pts[i].y, pts[i + 1].x - pts[i - 1].x, pts[i + 1].y - pts[i - 1].y, 2.1, 0.68);
+      for (const frac of [0.38, 0.74]) {
+        const i = Math.max(2, Math.min(pts.length - 3, Math.round(frac * (pts.length - 1))));
+        stampBridgeSpan(pts[i].x, pts[i].y, pts[i + 2].x - pts[i - 2].x, pts[i + 2].y - pts[i - 2].y, 1.8, 0.50);
       }
     }
 
@@ -82962,7 +83179,6 @@ function buildG8c2TownLayout(port, attemptIdx) {
         const len = 3.5 + rng() * 5.0;
         const nx = Math.max(inX0 + 1, Math.min(inX1 - 2, ax + Math.cos(ang) * len));
         const ny = Math.max(inY0 + 1, Math.min(inY1 - 2, ay + Math.sin(ang) * len));
-        // Alleys carve only HOUSE tiles (never overwrite canals)
         carveBrushSeg(ax, ay, nx, ny, 0.68, G8C2_T_ALLEY, false);
         ax = nx; ay = ny;
         ang += (rng() < 0.5 ? 1 : -1) * (0.7 + rng() * 0.9);
@@ -83034,8 +83250,16 @@ function buildG8c2TownLayout(port, attemptIdx) {
     const sq = squares[s];
     fillTiles(sq.cx - 1, sq.cy - 1, 2, 2, G8C2_T_WELL);
   }
-  const spawnTileX = Math.max(wallW + 2, Math.min(wallE - 2, seaGateX + (rng() < 0.5 ? -9 : 11)));
+  let spawnTileX = Math.max(wallW + 2, Math.min(wallE - 2, seaGateX + (rng() < 0.5 ? -5 : 7)));
   const spawnTileY = Math.max(seaWallY + 2, Math.min(seaY - 2, beachY + 1));
+  if (seaMoles.some((m) => Math.abs(spawnTileX - m.x) <= 3)) {
+    const altX = spawnTileX <= seaGateX ? (seaGateX + 6) : (seaGateX - 5);
+    if (altX >= wallW + 2 && altX <= wallE - 2 && !seaMoles.some((m) => Math.abs(altX - m.x) <= 3)) {
+      spawnTileX = altX;
+    } else {
+      spawnTileX = Math.max(wallW + 2, Math.min(wallE - 2, seaGateX + 1));
+    }
+  }
   fillTiles(spawnTileX - 1, spawnTileY - 1, 3, 2, G8C2_T_BEACH);
   const spawnX = spawnTileX + 0.5;
   const spawnY = spawnTileY + 0.5;
@@ -83043,6 +83267,7 @@ function buildG8c2TownLayout(port, attemptIdx) {
     portId, attempt, culture, layoutType, hasCanals, bastions, ringCenter, isKastro, ringSpec, isPentagon, gridBlocks,
     tierInfo, tw, th, grid, rng,
     wallN, wallW, wallE, seaWallY, quayY, beachY, seaY, gateX, seaGateX, seaGate,
+    seaWallMeta: { style: seaStyle, segments: seaWallSegments, bastions: seaBastions, moles: seaMoles },
     inX0, inX1, inY0, inY1, squares, streetPts,
     spawnX, spawnY
   };
@@ -83942,8 +84167,8 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
             if (nbN >= G8C2_T_HOUSE || nbN === G8C2_T_BRIDGE) {
               ops.fillRectPx(px0, py0, ts, fine ? 4 : 2, 18);
             }
-            // Crisp lighter stone edge + water-line rim where canal meets quay/street/house
-            const edgeT = fine ? 2 : 1;
+            // Crisp 1px stone edge + water-line rim where canal meets land (keeps narrow canals continuous)
+            const edgeT = 1;
             const rimT = 1;
             if (isLand(nbW)) {
               ops.fillRectPx(px0, py0, edgeT, ts, st.quayLit);
@@ -84481,13 +84706,63 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
     ops.fillRectPx(gx0, gy0, gw0, fine ? 5 : 3, st.wallLit);
     ops.strokeRect1Px(gx0, gy0, gw0, fine ? 5 : 3, st.wallOut);
   } else {
+    const swMeta = lay.seaWallMeta || { segments: [{ x0: wallW, x1: seaGate.x - 1, y: seaWallY }, { x0: seaGate.x + seaGate.w, x1: wallE, y: seaWallY }], bastions: [], moles: [] };
+    const segs = swMeta.segments || [];
+    const leftY = segs.length ? segs[0].y : seaWallY;
+    const rightY = segs.length ? segs[segs.length - 1].y : seaWallY;
     drawWallRect(wallW, wallN, gateX - wallW, 3);
     drawWallRect(gateX + 4, wallN, (wallE + 1) - (gateX + 4), 3);
-    drawWallRect(wallW, wallN, 3, seaWallY + 2 - wallN);
-    drawWallRect(wallE - 2, wallN, 3, seaWallY + 2 - wallN);
-    // South sea wall with open sea gate
-    drawWallRect(wallW, seaWallY, seaGate.x - wallW, 2);
-    drawWallRect(seaGate.x + seaGate.w, seaWallY, (wallE + 1) - (seaGate.x + seaGate.w), 2);
+    drawWallRect(wallW, wallN, 3, leftY + 2 - wallN);
+    drawWallRect(wallE - 2, wallN, 3, rightY + 2 - wallN);
+    // Varied south sea wall segments + angled shoulders
+    for (let si = 0; si < segs.length; si++) {
+      const seg = segs[si];
+      drawWallRect(seg.x0, seg.y, seg.x1 - seg.x0 + 1, 2);
+      if (si > 0) {
+        const prev = segs[si - 1];
+        if (prev.y !== seg.y && Math.abs(seg.x0 - prev.x1) <= 5) {
+          const ax0 = prev.x1 * ts, ay0 = prev.y * ts, ax1 = seg.x0 * ts, ay1 = seg.y * ts;
+          const hPx = 2 * ts;
+          const angPts = [[ax0, ay0], [ax1, ay1], [ax1, ay1 + hPx], [ax0, ay0 + hPx]];
+          ops.fillPolyPx(angPts.map(([px, py]) => [px + shOff, py + shOff]), 217, -1);
+          ops.fillPolyPx(angPts, st.wallMid, st.wallOut);
+        }
+      }
+    }
+    // Sea bastions & projecting coastal batteries
+    const sBast = swMeta.bastions || [];
+    for (let bi = 0; bi < sBast.length; bi++) {
+      const sb = sBast[bi];
+      if (sb.kind === "pointed") {
+        const bx = (sb.tx + 0.5) * ts, by = sb.ty * ts, r = ts * 2.4;
+        const pts = [[bx, by + r * 1.1], [bx - r * 1.15, by - r * 0.45], [bx + r * 1.15, by - r * 0.45]];
+        ops.fillPolyPx(pts.map(([px, py]) => [px + shOff, py + shOff]), 217, -1);
+        ops.fillPolyPx(pts, st.wallMid, st.wallOut);
+        ops.fillPolyPx(pts.map(([px, py]) => [bx + (px - bx) * 0.65, by + (py - by) * 0.65]), st.wallLit, st.wallShd);
+      } else if (sb.kind === "angled") {
+        const bx = sb.tx * ts, by = sb.ty * ts;
+        ops.drawDiscPx(bx, by, ts * 1.65, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+      } else if (sb.kind === "battery") {
+        drawWallRect(sb.x0, sb.y, sb.x1 - sb.x0 + 1, 2);
+        drawWallRect(sb.x0, seaWallY, 2, sb.y - seaWallY + 2);
+        drawWallRect(sb.x1 - 1, seaWallY, 2, sb.y - seaWallY + 2);
+        ops.drawDiscPx((sb.x0 + 1) * ts, (sb.y + 1) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+        ops.drawDiscPx(sb.x1 * ts, (sb.y + 1) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+      }
+    }
+    // Harbour moles / breakwater piers with seaward beacon turret
+    const moles = swMeta.moles || [];
+    for (let mi = 0; mi < moles.length; mi++) {
+      const m = moles[mi];
+      const mx0 = m.x * ts, my0 = m.y0 * ts, mw = 2 * ts, mh = m.len * ts;
+      ops.fillRectPx(mx0 + shOff, my0 + shOff, mw, mh, 16);
+      ops.fillRectPx(mx0, my0, mw, mh, st.quayMid);
+      ops.strokeRect1Px(mx0, my0, mw, mh, st.wallOut);
+      drawWallRect(m.x, m.y0, 1, Math.max(3, m.len - 2));
+      const tipX = (m.x + 1) * ts, tipY = (m.y0 + m.len - 0.6) * ts;
+      ops.drawDiscPx(tipX, tipY, ts * 1.25, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+      ops.drawDiscPx(tipX, tipY, ts * 0.45, 198, 196, 118, 216, false);
+    }
     // Sea gate arch header & flanking bastion towers
     const sgX0 = seaGate.x * ts, sgY0 = seaGate.y * ts, sgW = seaGate.w * ts;
     ops.fillRectPx(sgX0, sgY0, sgW, fine ? 5 : 3, st.wallLit);
@@ -84499,8 +84774,8 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
     const towR = ts * 1.85;
     ops.drawDiscPx((wallW + 1.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
     ops.drawDiscPx((wallE - 0.5) * ts, (wallN + 1.5) * ts, towR, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-    ops.drawDiscPx((wallW + 1.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
-    ops.drawDiscPx((wallE - 0.5) * ts, (seaWallY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((wallW + 1.5) * ts, (leftY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
+    ops.drawDiscPx((wallE - 0.5) * ts, (rightY + 0.5) * ts, towR * 0.85, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
     // Gatehouse twin flanking towers + iron-barred oak gate
     ops.drawDiscPx((gateX - 0.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);
     ops.drawDiscPx((gateX + 4.8) * ts, (wallN + 1.5) * ts, ts * 1.55, st.wallTop, st.wallMid, st.wallShd, st.wallOut, true);

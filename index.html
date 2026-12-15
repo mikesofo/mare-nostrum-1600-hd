@@ -18355,12 +18355,8 @@ function loadGame() {
       HARDEST: Math.max(0, Number(data.difficultyDays.HARDEST) || 0)
     };
   } else {
-    state.difficultyDays = {
-      EASY: 0,
-      NORMAL: Math.max(0, (Number(state.day) || 1) - 1),
-      HARD: 0,
-      HARDEST: 0
-    };
+    state.difficultyDays = { EASY: 0, NORMAL: 0, HARD: 0, HARDEST: 0 };
+    state.difficultyDays[state.difficulty] = Math.max(0, (Number(state.day) || 1) - 1);
   }
   state.battleResultBtnIndex = 0;
   if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
@@ -23633,6 +23629,7 @@ function debugAdvanceWorldDays(days) {
   const n = Math.max(0, Math.floor(Number(days) || 0));
   for (let i = 0; i < n; i++) {
     state.day++;
+    recordDifficultyDays(1);
     updateWorldPoliticsDaily();
     if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
     if (typeof updateMissionsDaily === "function") updateMissionsDaily();
@@ -23646,6 +23643,7 @@ function debugJumpYears(years = 10) {
   const days = Math.max(1, Math.round((Number(years) || 10) * (Number(CONFIG.DAYS_PER_YEAR) || 365)));
   for (let i = 0; i < days; i++) {
     state.day++;
+    recordDifficultyDays(1);
     updateWorldPoliticsDaily();
     if (typeof processBountyDecayDaily === "function") processBountyDecayDaily();
     if (typeof checkSpouseDaily === "function") checkSpouseDaily();
@@ -38898,8 +38896,25 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "CAREER_FINAL") {
-    if (isEnter || code === "Space") {
-      exitCareerFinalToTitle();
+    const ce = state.careerEnd || (state.careerEnd = { page: 0 });
+    const page = Math.max(0, Math.min(2, Math.floor(Number(ce.page) || 0)));
+    if (code === "ArrowLeft" || code === "KeyA") {
+      if (page > 0) {
+        ce.page = page - 1;
+        playBeep(480, 0.04);
+      }
+    } else if (code === "ArrowRight" || code === "KeyD") {
+      if (page < 2) {
+        ce.page = page + 1;
+        playBeep(420, 0.04);
+      }
+    } else if (isEnter || code === "Space") {
+      if (page < 2) {
+        ce.page = page + 1;
+        playBeep(420, 0.04);
+      } else {
+        exitCareerFinalToTitle();
+      }
     }
     return;
   }
@@ -59296,9 +59311,25 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "CAREER_FINAL") {
+    const ce = state.careerEnd || (state.careerEnd = { page: 0 });
+    const page = Math.max(0, Math.min(2, Math.floor(Number(ce.page) || 0)));
     const b = CAREER_FINAL_BTN_RECT;
     if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-      exitCareerFinalToTitle();
+      if (page < 2) {
+        ce.page = page + 1;
+        playBeep(420, 0.04);
+      } else {
+        exitCareerFinalToTitle();
+      }
+      return;
+    }
+    if (typeof CAREER_FINAL_PREV_RECT !== "undefined") {
+      const pb = CAREER_FINAL_PREV_RECT;
+      if (page > 0 && vx >= pb.x && vx <= pb.x + pb.w && vy >= pb.y && vy <= pb.y + pb.h) {
+        ce.page = page - 1;
+        playBeep(480, 0.04);
+        return;
+      }
     }
     return;
   }
@@ -76424,7 +76455,8 @@ const CAREER_CONFIRM_BTN_RECTS = [
   { x: 168, y: 124, w: 88, h: 16 }
 ];
 const CAREER_SETTLE_CONFIRM_RECT = { x: 186, y: 164, w: 109, h: 15 };
-const CAREER_FINAL_BTN_RECT = { x: 100, y: 164, w: 120, h: 15 };
+const CAREER_FINAL_BTN_RECT = { x: 190, y: 164, w: 105, h: 15 };
+const CAREER_FINAL_PREV_RECT = { x: 26, y: 164, w: 54, h: 15 };
 
 function getCareerSettleCardRects(count) {
   const rx = 97, rw = 198, topY = 44, maxH = 112;
@@ -76580,26 +76612,8 @@ function drawCareerSettleScreen() {
   drawUiButton(CAREER_SETTLE_CONFIRM_RECT.x, CAREER_SETTLE_CONFIRM_RECT.y, CAREER_SETTLE_CONFIRM_RECT.w, CAREER_SETTLE_CONFIRM_RECT.h, t("SETTLE_BTN_CHOOSE"), true, 5.1, 3.4);
 }
 
-function drawCareerFinalScreen() {
-  const s = gfxScale();
-  const fine = s >= 1;
-  const vs = VIEW_SCALE * s;
-  drawCareerBookShell(fine);
-
-  const ce = state.careerEnd || {
-    reason: "retire", mult: 1.0, exile: true, ladderNationId: state.nation || "venice",
-    maxTier: 4, tier: 1, rawTier: 1, day: state.day, yearsAtSea: 0, age: 25, rawScore: 0, finalScore: 0
-  };
-  const capAge = Number(ce.age) || (state.captain ? state.captain.age : 25);
-  const gender = getCaptainGender();
-  const capName = getPlayerCaptainName(state.nation, gender, state.lang);
-  const isExileFinal = Boolean(ce.exile);
-  const originNationId = state.nation;
-  const settleNationId = isExileFinal ? null : (ce.settleNationId || state.nation);
-  const showRoute = isExileFinal || settleNationId !== originNationId;
-
-  // Left page column: settle/home flag, aged player portrait, name, settle nation or exile
-  drawRoundedPanel(26, 20, 64, 146, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+function drawCareerFinalLeftColumn(ce, capAge, gender, capName, isExileFinal, originNationId, settleNationId, showRoute, settleStr) {
+  drawRoundedPanel(26, 20, 64, 142, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
   if (showRoute) {
     const fw2 = 40, fh2 = 27;
     const fWv = fw2 / VIEW_SCALE;
@@ -76630,77 +76644,195 @@ function drawCareerFinalScreen() {
     `FINAL|${state.nation}|${gender}|${capAge}|${ce.reason}`
   );
   drawWrappedText(ctx, capName, 29, 98, 58, 6.0, CPC.INK_BROWN, null, 5.1, true);
-  const settleStr = isExileFinal ? t("SETTLE_EXILE_TITLE") : getNationName(settleNationId);
   const settlePanelStr = showRoute ? `${getNationName(originNationId)} → ${settleStr}` : settleStr;
   drawWrappedText(ctx, settlePanelStr, 29, 122, 58, 4.8, CPC.FADED_RED, null, 5.0, true);
   drawText(ctx, `${getCurrentYear()}`, 29, 146, CPC.SEPIA, null, 5.0, true);
+}
 
-  // Right page column: final title, career ledger, epitaph, provisional score & wax seal
-  const rx = 97, rw = 198;
-  drawText(ctx, t("CAREER_FINAL_HDR"), rx, 19.0, CPC.FADED_RED, null, 8.2, true);
-  drawHeadingRule(rx, 30.0, rw, CPC.SEPIA);
+function drawCareerFinalScreen() {
+  const s = gfxScale();
+  const fine = s >= 1;
+  const vs = VIEW_SCALE * s;
+  drawCareerBookShell(fine);
 
-  const titleText = getCareerTitleText(ce.ladderNationId || state.nation, ce.tier || 1, gender, state.lang);
-  drawRoundedPanel(rx, 33, rw, 27, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.9, false);
-  drawWrappedText(ctx, titleText, rx + 6, 36.2, rw - 12, 6.2, CPC.FADED_RED, null, 5.7, true);
-  const tierLine = getCareerTierLine(ce);
-  drawText(ctx, fitTextEllipsis(ctx, tierLine, rw - 12, 4.4), rx + 6, 51.6, CPC.SEPIA, null, 4.4, true);
-
-  // Stats ledger rows
-  const yearsFmt = getCareerYearsText(ce);
+  const ce = state.careerEnd || {
+    reason: "retire", mult: 1.0, endMult: 1.0, diffMult: 1.0, exile: true, ladderNationId: state.nation || "venice",
+    maxTier: 4, tier: 1, rawTier: 1, day: state.day, yearsAtSea: 0, age: 25, baseScore: 0, rawScore: 0, finalScore: 0, page: 0
+  };
+  const page = Math.max(0, Math.min(2, Math.floor(Number(ce.page) || 0)));
+  const capAge = Number(ce.age) || (state.captain ? state.captain.age : 25);
+  const gender = getCaptainGender();
+  const capName = getPlayerCaptainName(state.nation, gender, state.lang);
+  const isExileFinal = Boolean(ce.exile);
+  const originNationId = state.nation;
+  const settleNationId = isExileFinal ? null : (ce.settleNationId || state.nation);
+  const showRoute = isExileFinal || settleNationId !== originNationId;
+  const settleStr = isExileFinal ? t("SETTLE_EXILE_TITLE") : getNationName(settleNationId);
   const reasons = t("CAREER_END_REASONS") || {};
   const reasonStr = reasons[ce.reason] || ce.reason;
-  const settledLabel = (ce.reason === "death" || ce.reason === "health")
-    ? t("CAREER_FINAL_BURIED")
-    : t("CAREER_FINAL_SETTLED");
-  const rows = [
-    [settledLabel, settleStr],
-    [t("CAREER_FINAL_YEARS"), yearsFmt],
-    [t("CAPTAIN_AGE"), String(capAge)],
-    [t("CAREER_FINAL_END_LBL"), reasonStr]
-  ];
-  let rowY = 64.0;
-  for (let i = 0; i < rows.length; i++) {
-    drawText(ctx, `${rows[i][0]}:`, rx + 2, rowY, CPC.SEPIA, null, 4.7, true);
-    const lblW = measureTextWidth(ctx, `${rows[i][0]}: `, 4.7, true);
-    drawText(ctx, fitTextEllipsis(ctx, rows[i][1], rw - lblW - 4, 4.7), rx + 2 + lblW, rowY, CPC.INK_BROWN, null, 4.7);
-    rowY += 7.2;
-  }
-
-  // Epitaph box
-  const epitaph = getCareerEpitaphText(ce, state.lang);
-  drawRoundedPanel(rx, 94.5, rw, 31, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.78, false);
-  drawWrappedText(ctx, `${t("CAREER_EPITAPH_OPEN")}${epitaph}${t("CAREER_EPITAPH_CLOSE")}`, rx + 6, 99.5, rw - 12, 6.3, CPC.INK_BROWN, null, 4.9, true);
-
-  // Score + multipliers line + crimson wax seal
-  drawRoundedPanel(rx, 129, rw, 29, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
-  drawText(ctx, t("CAREER_FINAL_SCORE_LBL"), rx + 6, 132.5, CPC.FADED_RED, null, 4.8, true);
   const baseSc = ce.baseScore !== undefined ? ce.baseScore : (ce.rawScore || 0);
   const endM = ce.endMult !== undefined ? ce.endMult : (ce.mult || 1);
-  const diffM = ce.diffMult !== undefined ? ce.diffMult : 1;
-  const multLine = t("CAREER_FINAL_MULT_FMT")
-    .replace("{raw}", formatNumber(baseSc))
-    .replace("{end}", formatNumber(endM, 2))
-    .replace("{diff}", formatNumber(diffM, 2))
-    .replace("{final}", formatNumber(ce.finalScore || 0));
-  drawText(ctx, fitTextEllipsis(ctx, multLine, rw - 38, 5.1, true), rx + 6, 141.5, CPC.INK_BROWN, null, 5.1, true);
+  const diffM = ce.diffMult !== undefined ? ce.diffMult : getDifficultyScoreMult();
 
-  const sealSpr = g10bGetWaxSealSprite(fine);
-  const sealW = (sealSpr.width / vs) * 1.05;
-  const sealH = (sealSpr.height / vs) * 1.05;
-  const sealX = Math.round((rx + rw - 24) * vs) / vs;
-  const sealY = Math.round(134 * vs) / vs;
-  const prevSm = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(sealSpr, sealX, sealY, sealW, sealH);
-  ctx.imageSmoothingEnabled = prevSm;
+  const rx = 97, rw = 198;
+  const pageTag = `${page + 1}/3`;
 
-  drawText(ctx, fitTextEllipsis(ctx, t("CAREER_FINAL_HINT"), 86, 4.2), rx, 168.5, CPC.INK_BROWN, null, 4.2);
-  CAREER_FINAL_BTN_RECT.x = 186;
+  if (page === 0) {
+    drawCareerFinalLeftColumn(ce, capAge, gender, capName, isExileFinal, originNationId, settleNationId, showRoute, settleStr);
+    drawText(ctx, t("CAREER_FINAL_HDR"), rx, 19.0, CPC.FADED_RED, null, 8.2, true);
+    const ptW = measureTextWidth(ctx, pageTag, 5.2, true);
+    drawText(ctx, pageTag, rx + rw - ptW, 21.2, CPC.SEPIA, null, 5.2, true);
+    drawHeadingRule(rx, 30.0, rw, CPC.SEPIA);
+
+    const titleText = getCareerTitleText(ce.ladderNationId || state.nation, ce.tier || 1, gender, state.lang);
+    drawRoundedPanel(rx, 33, rw, 27, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.9, false);
+    drawWrappedText(ctx, titleText, rx + 6, 36.2, rw - 12, 6.2, CPC.FADED_RED, null, 5.7, true);
+    const tierLine = getCareerTierLine(ce);
+    drawText(ctx, fitTextEllipsis(ctx, tierLine, rw - 12, 4.4), rx + 6, 51.6, CPC.SEPIA, null, 4.4, true);
+
+    const yearsFmt = getCareerYearsText(ce);
+    const settledLabel = (ce.reason === "death" || ce.reason === "health")
+      ? t("CAREER_FINAL_BURIED")
+      : t("CAREER_FINAL_SETTLED");
+    const rows = [
+      [settledLabel, settleStr],
+      [t("CAREER_FINAL_YEARS"), yearsFmt],
+      [t("CAPTAIN_AGE"), String(capAge)],
+      [t("CAREER_FINAL_END_LBL"), reasonStr]
+    ];
+    let rowY = 64.0;
+    for (let i = 0; i < rows.length; i++) {
+      drawText(ctx, `${rows[i][0]}:`, rx + 2, rowY, CPC.SEPIA, null, 4.7, true);
+      const lblW = measureTextWidth(ctx, `${rows[i][0]}: `, 4.7, true);
+      drawText(ctx, fitTextEllipsis(ctx, rows[i][1], rw - lblW - 4, 4.7), rx + 2 + lblW, rowY, CPC.INK_BROWN, null, 4.7);
+      rowY += 7.2;
+    }
+
+    const epitaph = getCareerEpitaphText(ce, state.lang);
+    drawRoundedPanel(rx, 94.5, rw, 31, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.78, false);
+    drawWrappedText(ctx, `${t("CAREER_EPITAPH_OPEN")}${epitaph}${t("CAREER_EPITAPH_CLOSE")}`, rx + 6, 99.5, rw - 12, 6.3, CPC.INK_BROWN, null, 4.9, true);
+
+    drawRoundedPanel(rx, 129, rw, 29, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+    drawText(ctx, t("CAREER_FINAL_SCORE_LBL"), rx + 6, 132.5, CPC.FADED_RED, null, 4.8, true);
+    const multLine = t("CAREER_FINAL_MULT_FMT")
+      .replace("{raw}", formatNumber(baseSc))
+      .replace("{end}", formatNumber(endM, 2))
+      .replace("{diff}", formatNumber(diffM, 2))
+      .replace("{final}", formatNumber(ce.finalScore || 0));
+    drawText(ctx, fitTextEllipsis(ctx, multLine, rw - 38, 5.1, true), rx + 6, 141.5, CPC.INK_BROWN, null, 5.1, true);
+
+    const sealSpr = g10bGetWaxSealSprite(fine);
+    const sealW = (sealSpr.width / vs) * 1.05;
+    const sealH = (sealSpr.height / vs) * 1.05;
+    const sealX = Math.round((rx + rw - 24) * vs) / vs;
+    const sealY = Math.round(134 * vs) / vs;
+    const prevSm = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sealSpr, sealX, sealY, sealW, sealH);
+    ctx.imageSmoothingEnabled = prevSm;
+  } else if (page === 1) {
+    drawCareerFinalLeftColumn(ce, capAge, gender, capName, isExileFinal, originNationId, settleNationId, showRoute, settleStr);
+    drawText(ctx, fitTextEllipsis(ctx, t("CAREER_FINAL_BREAKDOWN_HDR"), rw - 22, 7.6, true), rx, 19.5, CPC.FADED_RED, null, 7.6, true);
+    const ptW = measureTextWidth(ctx, pageTag, 5.2, true);
+    drawText(ctx, pageTag, rx + rw - ptW, 21.2, CPC.SEPIA, null, 5.2, true);
+    drawHeadingRule(rx, 30.0, rw, CPC.SEPIA);
+
+    const parts = Array.isArray(ce.scoreParts) && ce.scoreParts.length
+      ? ce.scoreParts
+      : computeCareerScore(state, { exile: isExileFinal, nationId: settleNationId }).parts;
+    const partNames = t("CAREER_SCORE_PARTS") || {};
+    drawRoundedPanel(rx, 33, rw, 74, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.82, false);
+    for (let i = 0; i < parts.length; i++) {
+      const prt = parts[i];
+      const py = 35.4 + i * 6.9;
+      const valStr = formatNumber(prt.points || 0);
+      const valW = measureTextWidth(ctx, valStr, 4.6, true);
+      const lbl = partNames[prt.key] || prt.key;
+      drawText(ctx, fitTextEllipsis(ctx, lbl, rw - valW - 16, 4.6), rx + 6, py, CPC.INK_BROWN, null, 4.6);
+      drawText(ctx, valStr, rx + rw - 6 - valW, py, (prt.points || 0) > 0 ? CPC.FADED_RED : CPC.SEPIA, null, 4.6, true);
+    }
+
+    drawRoundedPanel(rx, 109, rw, 50, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.88, false);
+    const baseValStr = formatNumber(baseSc);
+    const baseValW = measureTextWidth(ctx, baseValStr, 4.8, true);
+    drawText(ctx, t("CAREER_SCORE_BASE_LBL"), rx + 6, 111.5, CPC.INK_BROWN, null, 4.7, true);
+    drawText(ctx, baseValStr, rx + rw - 6 - baseValW, 111.5, CPC.INK_BROWN, null, 4.8, true);
+
+    const endValStr = `×${formatNumber(endM, 2)}`;
+    const endValW = measureTextWidth(ctx, endValStr, 4.7, true);
+    const endLblStr = `${t("CAREER_SCORE_END_LBL")} (${reasonStr})`;
+    drawText(ctx, fitTextEllipsis(ctx, endLblStr, rw - endValW - 16, 4.5), rx + 6, 118.5, CPC.SEPIA, null, 4.5);
+    drawText(ctx, endValStr, rx + rw - 6 - endValW, 118.5, CPC.INK_BROWN, null, 4.7, true);
+
+    const dd = ce.diffDays || state.difficultyDays || {};
+    const dOrder = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+    const usedDiffs = [];
+    for (let i = 0; i < dOrder.length; i++) {
+      const dk = dOrder[i];
+      const dv = Math.round(Number(dd[dk]) || 0);
+      if (dv > 0) usedDiffs.push({ id: dk, days: dv });
+    }
+    let diffLblStr = "";
+    let diffSubStr = "";
+    if (usedDiffs.length > 1) {
+      diffLblStr = `${t("CAREER_SCORE_DIFF_LBL")} (${t("CAREER_SCORE_AVG_LBL")})`;
+      const dayUnit = state.lang === "el" ? "ημ" : "d";
+      diffSubStr = usedDiffs.map((u) => `${getDifficultyLabel(u.id)} ${formatNumber(u.days)}${dayUnit}`).join(" · ");
+    } else {
+      const singleId = usedDiffs.length === 1 ? usedDiffs[0].id : getDifficulty();
+      diffLblStr = `${t("CAREER_SCORE_DIFF_LBL")} (${getDifficultyLabel(singleId)})`;
+    }
+    const diffValStr = `×${formatNumber(diffM, 2)}`;
+    const diffValW = measureTextWidth(ctx, diffValStr, 4.7, true);
+    drawText(ctx, fitTextEllipsis(ctx, diffLblStr, rw - diffValW - 16, 4.5), rx + 6, 125.5, CPC.SEPIA, null, 4.5);
+    drawText(ctx, diffValStr, rx + rw - 6 - diffValW, 125.5, CPC.INK_BROWN, null, 4.7, true);
+
+    if (diffSubStr) {
+      let fSub = 4.1;
+      const subW = measureTextWidth(ctx, diffSubStr, fSub);
+      if (subW > rw - 14 && subW > 0) fSub = Math.max(3.3, fSub * ((rw - 14) / subW));
+      drawText(ctx, diffSubStr, rx + 8, 132.4, CPC.SEPIA, null, fSub);
+    }
+
+    drawHeadingRule(rx + 6, 141.5, rw - 12, CPC.SEPIA);
+    const finStr = formatNumber(ce.finalScore || 0);
+    const finW = measureTextWidth(ctx, finStr, 6.2, true);
+    drawText(ctx, t("CAREER_SCORE_FINAL_LBL"), rx + 6, 146.0, CPC.FADED_RED, null, 5.4, true);
+    drawText(ctx, finStr, rx + rw - 6 - finW, 145.2, CPC.FADED_RED, null, 6.2, true);
+  } else {
+    const fx = 26, fw = 269;
+    drawText(ctx, t("CAREER_FINAL_HOF_HDR"), fx, 19.0, CPC.FADED_RED, null, 8.2, true);
+    const ptW = measureTextWidth(ctx, pageTag, 5.2, true);
+    drawText(ctx, pageTag, fx + fw - ptW, 21.2, CPC.SEPIA, null, 5.2, true);
+    drawHeadingRule(fx, 30.0, fw, CPC.SEPIA);
+    if (typeof drawHallOfFamePanel === "function") {
+      drawHallOfFamePanel(fx, 33, fw, 127, ce.hofEntryId || null);
+    } else {
+      drawRoundedPanel(fx, 33, fw, 127, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+    }
+  }
+
+  if (page > 0) {
+    CAREER_FINAL_PREV_RECT.x = 26;
+    CAREER_FINAL_PREV_RECT.y = 164;
+    CAREER_FINAL_PREV_RECT.w = 64;
+    CAREER_FINAL_PREV_RECT.h = 15;
+    drawUiButton(CAREER_FINAL_PREV_RECT.x, CAREER_FINAL_PREV_RECT.y, CAREER_FINAL_PREV_RECT.w, CAREER_FINAL_PREV_RECT.h, t("BTN_BACK"), false, 5.0, 3.2);
+  }
+
+  CAREER_FINAL_BTN_RECT.x = 190;
   CAREER_FINAL_BTN_RECT.y = 164;
-  CAREER_FINAL_BTN_RECT.w = 108;
+  CAREER_FINAL_BTN_RECT.w = 105;
   CAREER_FINAL_BTN_RECT.h = 15;
-  drawUiButton(CAREER_FINAL_BTN_RECT.x, CAREER_FINAL_BTN_RECT.y, CAREER_FINAL_BTN_RECT.w, CAREER_FINAL_BTN_RECT.h, t("CAREER_FINAL_RETURN"), true, 5.0, 3.2);
+  const finalHintStr = t(page === 2 ? "CAREER_FINAL_HINT_LAST" : "CAREER_FINAL_HINT");
+  const finalHintMaxW = CAREER_FINAL_BTN_RECT.x - rx - 8;
+  let fFinalHint = 3.8;
+  const finalHintW = measureTextWidth(ctx, finalHintStr, fFinalHint);
+  if (finalHintW > finalHintMaxW && finalHintW > 0) {
+    fFinalHint = Math.max(3.0, fFinalHint * (finalHintMaxW / finalHintW));
+  }
+  drawText(ctx, finalHintStr, rx, 168.8, CPC.INK_BROWN, null, fFinalHint);
+  drawUiButton(CAREER_FINAL_BTN_RECT.x, CAREER_FINAL_BTN_RECT.y, CAREER_FINAL_BTN_RECT.w, CAREER_FINAL_BTN_RECT.h, t(page === 2 ? "CAREER_FINAL_RETURN" : "CAREER_FINAL_NEXT"), true, 5.0, 3.2);
 }
 
 function setupMenuShakeKeyListener() {

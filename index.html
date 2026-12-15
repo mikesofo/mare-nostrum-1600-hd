@@ -3445,7 +3445,7 @@ const STRINGS = {
     HOF_HINT: "▲▼: ΕΠΙΛΟΓΗ, ENTER/ESC: ΠΙΣΩ, L: ΓΛΩΣΣΑ",
     HOF_GENDER_M: "Άνδρας",
     HOF_GENDER_F: "Γυναίκα",
-    HOF_DETAIL_FMT: "{origin} → {settle}  ·  {gender}  ·  {reason}  ·  ×{diff}  ·  {year}  ·  {date}",
+    HOF_DETAIL_FMT: "{route}  ·  {gender}  ·  {reason}  ·  ×{diff}  ·  {year}  ·  {date}",
     CAREER_SCORE_PARTS: {
       land: "Κτήματα",
       wealth: "Πλούτος (χρυσός & πλοία)",
@@ -3466,12 +3466,11 @@ const STRINGS = {
     CAREER_EPITAPH_OPEN: "«",
     CAREER_EPITAPH_CLOSE: "»",
     CAREER_EPITAPHS: {
-      tier1_2: "Η θάλασσα {g:του|της} πήρε τα πάντα, εκτός από τις ιστορίες.",
+      tier1_2: "Άφησε τη θάλασσα με όσα πρόλαβε να μαζέψει, και λίγη αρμύρα στα χέρια {g:του|της}.",
       tier3_4: "{g:Πέθανε ήσυχα|Πέθανε ήσυχα}, με τη μυρωδιά της αρμύρας στο παράθυρο.",
       tier5_6: "Τα καράβια {g:του|της} έπλεαν ακόμη, πολύ μετά από {g:αυτόν|αυτήν}.",
       tier7_8: "Η πόλη έδωσε το όνομά {g:του|της} σε έναν δρόμο κοντά στο λιμάνι.",
       tier9_10: "Οι χρονογράφοι έγραψαν για {g:αυτόν|αυτήν} περισσότερα απ' όσα έγιναν, κανείς δεν τους διόρθωσε.",
-      retire_default: "Άφησε τη θάλασσα με όσα πρόλαβε να μαζέψει, και λίγη αρμύρα στα χέρια {g:του|της}.",
       stop: "Η θάλασσα {g:του|της} πήρε τα πάντα, εκτός από τις ιστορίες.",
       exile: "Πέθανε στην εξορία, {g:ξένος|ξένη} παντού.",
       death: "Κρεμάστηκε στο λιμάνι που κάποτε φοβόταν το όνομά {g:του|της}.",
@@ -5067,7 +5066,7 @@ const STRINGS = {
     HOF_HINT: "▲▼: SELECT, ENTER/ESC: BACK, L: LANGUAGE",
     HOF_GENDER_M: "Man",
     HOF_GENDER_F: "Woman",
-    HOF_DETAIL_FMT: "{origin} → {settle}  ·  {gender}  ·  {reason}  ·  ×{diff}  ·  {year}  ·  {date}",
+    HOF_DETAIL_FMT: "{route}  ·  {gender}  ·  {reason}  ·  ×{diff}  ·  {year}  ·  {date}",
     CAREER_SCORE_PARTS: {
       land: "Estates",
       wealth: "Wealth (gold & ships)",
@@ -5088,12 +5087,11 @@ const STRINGS = {
     CAREER_EPITAPH_OPEN: "“",
     CAREER_EPITAPH_CLOSE: "”",
     CAREER_EPITAPHS: {
-      tier1_2: "The sea took everything from {g:him|her} except the stories.",
+      tier1_2: "{g:He|She} left the sea with what {g:he|she} could carry, and a little salt on {g:his|her} hands.",
       tier3_4: "{g:He|She} died quietly, with the smell of salt at the window.",
       tier5_6: "{g:His|Her} ships still sailed long after {g:him|her}.",
       tier7_8: "The city named a street by the harbour after {g:him|her}.",
       tier9_10: "The chroniclers wrote more about {g:him|her} than ever happened; no one corrected them.",
-      retire_default: "{g:He|She} left the sea with what {g:he|she} could carry, and a little salt on {g:his|her} hands.",
       stop: "The sea took everything from {g:him|her} except the stories.",
       exile: "{g:He|She} died in exile, a stranger everywhere.",
       death: "Hanged in the harbour that once feared {g:his|her} name.",
@@ -21581,7 +21579,7 @@ function getCareerTitleText(nationId, tier, gender = getCaptainGender(), lang = 
 }
 
 function getCareerEpitaphKey(ce) {
-  if (!ce) return "retire_default";
+  if (!ce) return "tier1_2";
   const r = ce.reason || "retire";
   if (r === "death" || r === "ruin" || r === "health" || r === "age") return r;
   if (ce.exile) return "exile";
@@ -21614,8 +21612,9 @@ function getCareerEpitaphText(ce, lang = state.lang) {
   const key = getCareerEpitaphKey(ce);
   const tbl = STRINGS[lang] || STRINGS[state.lang] || STRINGS.el;
   const map = (tbl && tbl.CAREER_EPITAPHS) || {};
-  const raw = map[key] || map.retire_default || "";
-  return typeof applyGenderTokens === "function" ? applyGenderTokens(raw, getCaptainGender() === "f") : raw;
+  const raw = map[key] || map.tier1_2 || map.retire_default || "";
+  const isFem = (ce && ce.gender) ? (ce.gender === "f") : (getCaptainGender() === "f");
+  return typeof applyGenderTokens === "function" ? applyGenderTokens(raw, isFem) : raw;
 }
 
 const HALL_OF_FAME_KEY = "mn1600_halloffame";
@@ -77232,11 +77231,14 @@ function drawHallOfFamePanel(px, py, pw, ph, highlightId = null, selectedIdx = -
     drawHeadingRule(px + 4, footY - 2.0, pw - 8, CPC.SEPIA);
     const origStr = getNationName(det.originNation || "venice");
     const setStr = det.exile || !det.settleNation ? t("SETTLE_EXILE_TITLE") : getNationName(det.settleNation);
+    const sameNat = !det.exile && det.settleNation && (det.originNation || "venice") === det.settleNation;
+    const routeStr = sameNat ? origStr : `${origStr} → ${setStr}`;
     const gStr = t(det.gender === "f" ? "HOF_GENDER_F" : "HOF_GENDER_M");
     const reasons = t("CAREER_END_REASONS") || {};
     const rawReason = reasons[det.endType] || det.endType || "";
     const reasonStr = typeof applyGenderTokens === "function" ? applyGenderTokens(rawReason, det.gender === "f") : rawReason;
     const detLine = t("HOF_DETAIL_FMT")
+      .replace("{route}", routeStr)
       .replace("{origin}", origStr)
       .replace("{settle}", setStr)
       .replace("{gender}", gStr)

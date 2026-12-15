@@ -1761,7 +1761,14 @@ const CONFIG = {
       GRACE_DAYS: 30,
       DEFAULT_REL_DROP: 25,
       FORGIVE_PENALTY_MULT: 0.50,
-      FORGIVE_REL_RESTORE: 15
+      FORGIVE_REL_RESTORE: 15,
+      HUNTER_COOLDOWN_DAYS: 60,
+      FLEET_TIERS: [
+        { maxEffectiveDebt: 1500, ships: 1 },
+        { maxEffectiveDebt: 3000, ships: 2 },
+        { maxEffectiveDebt: 6000, ships: 3 },
+        { maxEffectiveDebt: Infinity, ships: 4 }
+      ]
     },
     NATION_STRENGTH: {
       ottoman: 1.5,
@@ -3903,6 +3910,13 @@ const STRINGS = {
     LOAN_REPAID_PART: "Κατέβαλες {paid} χρ. Υπόλοιπο: {rem} χρ.",
     LOAN_REPAID_FULL: "Το δάνειο εξοφλήθηκε πλήρως!",
     LOAN_FORGIVEN_MSG: "Πλήρωσες {cost} χρ. Ο κυβερνήτης σε συγχώρεσε.",
+    LOAN_GRACE_NOTICE: "Προθεσμία δανείου έληξε! Έχεις 30 ημέρες χάριτος πριν την καταδίωξη.",
+    LOAN_ML_TAVERN_HUNT: "Οι άνθρωποι του τοκογλύφου σε ψάχνουν…",
+    LOAN_ML_GAVE_UP: "Οι κυνηγοί του τοκογλύφου ηττήθηκαν 3 φορές! Το χρέος σβήστηκε (-{fame} φήμη).",
+    LOAN_CONFISCATE_SHIP: "Κατάσχεση χρέους: πήραν το πλοίο {ship} (-{val} χρ. χρέος).",
+    LOAN_CONFISCATE_ASSETS: "Κατάσχεση χρέους: πήραν {gold} χρ. και φορτίο αξίας {cargo} χρ.",
+    LOAN_HUNT_ML_HUD: "Κυνηγοί του τοκογλύφου!",
+    LOAN_HUNT_GOV_HUD: "Στόλος κατάσχεσης {nation}!",
     LOG_DEBTS_TITLE: "ΧΡΕΗ",
     LOG_DEBTS_NONE: "Κανένα ενεργό χρέος.",
     LOG_DEBT_LENDER_ML: "Τοκογλύφος",
@@ -5560,6 +5574,13 @@ const STRINGS = {
     LOAN_REPAID_PART: "Paid {paid} g. Remaining: {rem} g.",
     LOAN_REPAID_FULL: "The loan is fully repaid!",
     LOAN_FORGIVEN_MSG: "Paid {cost} g. The governor granted forgiveness.",
+    LOAN_GRACE_NOTICE: "Loan due date passed! 30-day grace period before default.",
+    LOAN_ML_TAVERN_HUNT: "The moneylender's men are looking for you…",
+    LOAN_ML_GAVE_UP: "Defeated 3 moneylender squads! Debt erased (-{fame} fame).",
+    LOAN_CONFISCATE_SHIP: "Debt seizure: {ship} confiscated (-{val} g debt).",
+    LOAN_CONFISCATE_ASSETS: "Debt seizure: took {gold} g and cargo worth {cargo} g.",
+    LOAN_HUNT_ML_HUD: "Moneylender hunters!",
+    LOAN_HUNT_GOV_HUD: "{nation} debt fleet!",
     LOG_DEBTS_TITLE: "DEBTS",
     LOG_DEBTS_NONE: "No active debts.",
     LOG_DEBT_LENDER_ML: "Moneylender",
@@ -20660,7 +20681,7 @@ function syncNavyPatrols(forceInit = false) {
     let mainFleet = null;
     for (let i = 0; i < state.aiShips.length; i++) {
       const ai = state.aiShips[i];
-      if (!ai || !ai.isPatrol || ai.faction !== fk) continue;
+      if (!ai || !ai.isPatrol || ai.loanHuntKind || ai.faction !== fk) continue;
       if (ai.isMainFleet) mainFleet = ai;
       else regs.push(ai);
     }
@@ -20923,14 +20944,14 @@ function syncSeaHunters(forceInit = false) {
     const existing = [];
     for (let i = 0; i < state.aiShips.length; i++) {
       const ai = state.aiShips[i];
-      if (ai && ai.isSeaHunter && ai.faction === fk) existing.push(ai);
+      if (ai && ai.isSeaHunter && !ai.loanHuntKind && ai.faction === fk) existing.push(ai);
     }
     const hSkill = diffMult("patrolSkill");
     for (let i = 0; i < existing.length; i++) existing[i].aiSkill = hSkill;
     if (existing.length > desired) {
       let removeCount = existing.length - desired;
       for (let i = state.aiShips.length - 1; i >= 0 && removeCount > 0; i--) {
-        if (state.aiShips[i] && state.aiShips[i].isSeaHunter && state.aiShips[i].faction === fk) {
+        if (state.aiShips[i] && state.aiShips[i].isSeaHunter && !state.aiShips[i].loanHuntKind && state.aiShips[i].faction === fk) {
           state.aiShips.splice(i, 1);
           removeCount--;
         }
@@ -27924,6 +27945,9 @@ function applyAttackRelations(target) {
     adjustRelation(target.faction, -6);
     return 0;
   }
+  if (target.loanHuntKind === "moneylender") {
+    return 0;
+  }
   const isStoryTarget = Boolean(target.storyEnemyId || target.storyPirateId);
   if (target.faction === ownFaction) {
     if (isStoryTarget) return 0;
@@ -29563,6 +29587,9 @@ function resolveSeaBattle(outcome) {
       }
       const bIdx = state.aiShips.indexOf(ref);
       if (bIdx >= 0) state.aiShips.splice(bIdx, 1);
+      if (ref.loanHuntKind && typeof onLoanPursuerDefeated === "function") {
+        onLoanPursuerDefeated(ref);
+      }
       if (ref.escortAmbush && state.mission && state.mission.type === "escort" && state.mission.id === ref.escortMissionId) {
         state.mission.ambushWon = (Number(state.mission.ambushWon) || 0) + 1;
         state.hudNoticeKey = "MISSION_ESCORT_AMBUSH_WON";
@@ -32721,6 +32748,27 @@ function openPortScreen(port) {
       setPortNotice("HARBOUR_FEE_BOUNTY", t("HARBOUR_FEE_BOUNTY").replace("{fee}", String(harbourFee)));
       playArcadeSound("warning");
     }
+    const portLoans = ensureLoansState();
+    const graceLoan = (portLoans.moneylender && portLoans.moneylender.status === "grace" && !portLoans.moneylender.graceNotified)
+      ? portLoans.moneylender
+      : ((portLoans.governor && portLoans.governor.status === "grace" && !portLoans.governor.graceNotified) ? portLoans.governor : null);
+    if (graceLoan) {
+      graceLoan.graceNotified = true;
+      setPortNotice("LOAN_GRACE_NOTICE", t("LOAN_GRACE_NOTICE"));
+      playArcadeSound("warning");
+    }
+    if (!hideout && typeof applyGovernorDefaultConfiscation === "function") {
+      const seized = applyGovernorDefaultConfiscation(port);
+      if (seized) {
+        if (seized.seized === "ship") {
+          setPortNotice("LOAN_CONFISCATE_SHIP", t("LOAN_CONFISCATE_SHIP").replace("{ship}", seized.shipName).replace("{val}", formatNumber(seized.deducted)));
+        } else {
+          if (seized.goldSeized > 0) addGoldFloat(-seized.goldSeized, PORT_SAVE_RECT.x - 10, 29);
+          setPortNotice("LOAN_CONFISCATE_ASSETS", t("LOAN_CONFISCATE_ASSETS").replace("{gold}", formatNumber(seized.goldSeized)).replace("{cargo}", formatNumber(seized.cargoSeizedValue)));
+        }
+        playArcadeSound("warning");
+      }
+    }
   }
   if (state.towedPrize && !isHostilePort(port)) {
     const tp = state.towedPrize;
@@ -34488,14 +34536,305 @@ function getTotalActiveLoanDebt(st = state) {
   return Math.max(0, total);
 }
 
+function getMoneylenderSquadSpec(debt) {
+  const mCfg = (CONFIG.LOANS && CONFIG.LOANS.MONEYLENDER) || {};
+  const tiers = Array.isArray(mCfg.SQUAD_TIERS) ? mCfg.SQUAD_TIERS : [
+    { maxDebt: 1000, ships: 1, shipTypes: ["fusta", "galliot_light"] },
+    { maxDebt: 3000, ships: 2, shipTypes: ["brigantine", "galiot"] },
+    { maxDebt: Infinity, ships: 3, leadTypes: ["pinnace", "bertone", "galleon_small"], escortTypes: ["brigantine", "galiot"] }
+  ];
+  const d = Math.max(0, Number(debt) || 0);
+  let tier = tiers[tiers.length - 1];
+  for (let i = 0; i < tiers.length; i++) {
+    if (d < Number(tiers[i].maxDebt)) { tier = tiers[i]; break; }
+  }
+  const ships = Math.max(1, Math.floor(Number(tier.ships) || 1));
+  const leadPool = tier.leadTypes || tier.shipTypes || ["brigantine"];
+  const escPool = tier.escortTypes || tier.shipTypes || ["galiot"];
+  const leadType = leadPool[Math.floor(Math.random() * leadPool.length)] || "brigantine";
+  const escortTypes = [];
+  for (let i = 1; i < ships; i++) {
+    escortTypes.push(escPool[(i - 1) % escPool.length] || "galiot");
+  }
+  return { ships, leadType, escortTypes };
+}
+
+function getGovernorLoanFleetSize(debt, nationId) {
+  const gCfg = (CONFIG.LOANS && CONFIG.LOANS.GOVERNOR) || {};
+  const tiers = Array.isArray(gCfg.FLEET_TIERS) ? gCfg.FLEET_TIERS : [
+    { maxEffectiveDebt: 1500, ships: 1 },
+    { maxEffectiveDebt: 3000, ships: 2 },
+    { maxEffectiveDebt: 6000, ships: 3 },
+    { maxEffectiveDebt: Infinity, ships: 4 }
+  ];
+  const eff = Math.max(0, Number(debt) || 0) * getLoanNationStrength(nationId);
+  for (let i = 0; i < tiers.length; i++) {
+    if (eff < Number(tiers[i].maxEffectiveDebt)) return Math.max(1, Math.floor(Number(tiers[i].ships) || 1));
+  }
+  return 4;
+}
+
+function findLoanPursuerSpawn(factionId) {
+  if (typeof findSeaHunterSpawn === "function" && landCollisionReady) {
+    const sp = findSeaHunterSpawn(factionId);
+    if (sp) return sp;
+  }
+  return {
+    x: Math.max(24, Math.min(WORLD.WIDTH - 24, (state.ship ? state.ship.x : 500) + 150)),
+    y: Math.max(24, Math.min(WORLD.HEIGHT - 24, (state.ship ? state.ship.y : 400) + 40)),
+    angle: Math.PI
+  };
+}
+
+function spawnMoneylenderHunterSquad(loan) {
+  if (!loan || !Array.isArray(state.aiShips)) return null;
+  const specInfo = getMoneylenderSquadSpec(loan.remaining);
+  const sp = findLoanPursuerSpawn("corsairs");
+  const shipSpec = SHIPS[specInfo.leadType] || SHIPS.brigantine;
+  const scale = specInfo.ships >= 3 ? 1.2 : (specInfo.ships === 2 ? 1.08 : 1.0);
+  const id = nextAiShipId++;
+  const nm = typeof pickSeaHunterName === "function" ? pickSeaHunterName("corsairs") : { el: "Κυνηγός", en: "Hunter" };
+  const ai = {
+    id,
+    faction: "corsairs",
+    type: specInfo.leadType,
+    isMerchant: false,
+    isPatrol: false,
+    isSeaHunter: true,
+    isWarship: true,
+    warshipCount: specInfo.ships,
+    escortTypes: specInfo.escortTypes,
+    loanHuntKind: "moneylender",
+    loanId: loan.id,
+    canEnterAnyWaters: true,
+    attackOnSight: true,
+    aiSkill: diffMult("patrolSkill"),
+    duelAiSkill: (CONFIG.DUEL_AI_SKILL && CONFIG.DUEL_AI_SKILL.famous) || 1.25,
+    captainName: nm,
+    portraitSeed: `mlh|${loan.id}|${id}`,
+    x: sp.x,
+    y: sp.y,
+    angle: sp.angle,
+    speed: shipSpec.maxSpeed * 0.65,
+    hull: Math.round(shipSpec.maxHull * scale),
+    maxHull: Math.round(shipSpec.maxHull * scale),
+    crew: Math.round(shipSpec.maxCrew * scale),
+    gold: 80 + specInfo.ships * 60,
+    cargoGood: "weapons",
+    cargoQty: 4 + specInfo.ships * 2,
+    targetPortId: null,
+    targetX: state.ship ? state.ship.x : sp.x,
+    targetY: state.ship ? state.ship.y : sp.y,
+    sailLevel: 3,
+    cooldown: 2.0
+  };
+  state.aiShips.push(ai);
+  loan.lastHuntSpawnDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  loan.status = "hunted";
+  return ai;
+}
+
+function spawnGovernorLoanFleet(loan) {
+  if (!loan || !Array.isArray(state.aiShips)) return null;
+  const fac = loan.factionId || getPlayerFactionId(loan.nationId) || "venice";
+  const ships = getGovernorLoanFleetSize(loan.remaining, loan.nationId);
+  const isMain = ships >= 4;
+  const navKey = (CONFIG.NAVIES && CONFIG.NAVIES[fac]) ? fac : (loan.nationId || "venice");
+  const navSpec = CONFIG.NAVIES && CONFIG.NAVIES[navKey];
+  const basePortId = (navSpec && Array.isArray(navSpec.bases) && navSpec.bases[0]) || loan.portId || "candia";
+  const basePort = resolvePortById(basePortId);
+  const spawn = (basePort && typeof findOpenSeaSpawnNearPort === "function" && landCollisionReady)
+    ? (findOpenSeaSpawnNearPort(basePort, 18, 16, 36, 95) || findLoanPursuerSpawn(fac))
+    : findLoanPursuerSpawn(fac);
+  const leadType = typeof pickPatrolShipType === "function" ? pickPatrolShipType(navKey, basePortId, isMain) : "galley";
+  const escortTypes = [];
+  for (let i = 1; i < ships; i++) {
+    escortTypes.push(typeof pickPatrolShipType === "function" ? pickPatrolShipType(navKey, basePortId, false) : "galiot");
+  }
+  const shipSpec = SHIPS[leadType] || SHIPS.galley;
+  const commander = typeof pickPatrolCommander === "function"
+    ? pickPatrolCommander(navKey, { basePortId, isMain })
+    : { titleEl: "Κυβερνήτης", titleEn: "Captain", nameEl: "Μοίρας", nameEn: "Commander" };
+  const id = nextAiShipId++;
+  const scale = isMain ? 1.15 : 1.0;
+  const ai = {
+    id,
+    faction: fac,
+    type: leadType,
+    isMerchant: false,
+    isPatrol: true,
+    isWarship: true,
+    isMainFleet: isMain,
+    loanHuntKind: "governor",
+    loanId: loan.id,
+    attackOnSight: true,
+    aiSkill: diffMult("patrolSkill"),
+    duelAiSkill: (CONFIG.DUEL_AI_SKILL && (isMain ? CONFIG.DUEL_AI_SKILL.famous : CONFIG.DUEL_AI_SKILL.normal)) || 1.0,
+    warshipCount: ships,
+    escortTypes,
+    basePortId,
+    patrolState: "CHASE",
+    winterRecall: false,
+    searchUntilDay: 0,
+    commander,
+    captainName: { el: `${commander.titleEl} ${commander.nameEl}`, en: `${commander.titleEn} ${commander.nameEn}` },
+    portraitSeed: `govh|${fac}|${loan.id}|${id}`,
+    x: spawn.x,
+    y: spawn.y,
+    angle: spawn.angle,
+    speed: shipSpec.maxSpeed * 0.6,
+    hull: Math.round(shipSpec.maxHull * scale),
+    maxHull: Math.round(shipSpec.maxHull * scale),
+    crew: Math.round(shipSpec.maxCrew * scale),
+    gold: 100 + ships * 50,
+    cargoGood: "weapons",
+    cargoQty: 5 + ships * 2,
+    targetPortId: null,
+    targetX: state.ship ? state.ship.x : spawn.x,
+    targetY: state.ship ? state.ship.y : spawn.y,
+    sailLevel: 3,
+    cooldown: 2.0
+  };
+  state.aiShips.push(ai);
+  loan.lastHuntSpawnDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  loan.status = "hunted";
+  return ai;
+}
+
+function onLoanPursuerDefeated(ref) {
+  if (!ref || !ref.loanHuntKind) return false;
+  const loans = ensureLoansState();
+  if (ref.loanHuntKind === "moneylender") {
+    const loan = loans.moneylender;
+    if (!loan || (ref.loanId && loan.id !== ref.loanId)) return false;
+    loan.squadsDefeated = (Number(loan.squadsDefeated) || 0) + 1;
+    const mCfg = (CONFIG.LOANS && CONFIG.LOANS.MONEYLENDER) || {};
+    const need = Math.max(1, Math.floor(Number(mCfg.HUNTERS_TO_GIVE_UP) || 3));
+    if (loan.squadsDefeated >= need) {
+      loan.remaining = 0;
+      loan.status = "given_up";
+      loans.moneylenderBanned = true;
+      const fDrop = Math.max(0, Number(mCfg.GIVE_UP_FAME_DROP) || 15);
+      state.fame = Math.max(0, (Number(state.fame) || 0) - fDrop);
+      clearLoanPursuers("moneylender", loan);
+      state.hudNoticeText = t("LOAN_ML_GAVE_UP").replace("{fame}", String(fDrop));
+      state.hudNoticeUntil = performance.now() + 4200;
+      saveGame();
+    }
+    return true;
+  }
+  return false;
+}
+
+function applyGovernorDefaultConfiscation(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (!p || isHideoutPort(p)) return null;
+  const loans = ensureLoansState();
+  const loan = loans.governor;
+  if (!loan || loan.remaining <= 0) return null;
+  if (loan.status !== "default" && loan.status !== "hunted") return null;
+  const portFac = getPortFaction(p);
+  const portNat = getNationIdForFaction(portFac) || portFac;
+  if (portFac !== loan.factionId && portNat !== loan.nationId) return null;
+
+  const nonFlagships = Array.isArray(state.fleet)
+    ? state.fleet.filter((s) => s && s.uid !== state.flagshipUid)
+    : [];
+  if (nonFlagships.length > 0) {
+    let victim = nonFlagships[0];
+    let bestVal = getShipSellPrice(victim);
+    for (let i = 1; i < nonFlagships.length; i++) {
+      const v = getShipSellPrice(nonFlagships[i]);
+      if (v > bestVal) { bestVal = v; victim = nonFlagships[i]; }
+    }
+    const idx = state.fleet.indexOf(victim);
+    if (idx >= 0) state.fleet.splice(idx, 1);
+    const deducted = Math.min(loan.remaining, bestVal);
+    loan.remaining = Math.max(0, loan.remaining - deducted);
+    const shipName = victim.name || getShipTypeName(victim.type, victim.culture);
+    if (loan.remaining <= 0) {
+      loan.remaining = 0;
+      clearLoanPursuers("governor", loan);
+      loans.governor = null;
+    }
+    saveGame();
+    return { seized: "ship", shipName, value: bestVal, deducted, remaining: loan.remaining };
+  }
+
+  // Only flagship: seize gold then cargo up to debt (never the flagship)
+  const goldSeized = Math.min(Math.floor(Number(state.gold) || 0), loan.remaining);
+  state.gold = Math.max(0, Math.floor(Number(state.gold) || 0) - goldSeized);
+  loan.remaining = Math.max(0, loan.remaining - goldSeized);
+  let cargoSeizedValue = 0;
+  if (loan.remaining > 0 && state.cargo) {
+    const keys = Object.keys(state.cargo).filter((g) => (Number(state.cargo[g]) || 0) > 0);
+    keys.sort((a, b) => getSellPrice(p, b) - getSellPrice(p, a));
+    for (let i = 0; i < keys.length && loan.remaining > 0; i++) {
+      const gId = keys[i];
+      const qty = Math.floor(Number(state.cargo[gId]) || 0);
+      if (qty <= 0) continue;
+      const unitVal = Math.max(1, getSellPrice(p, gId));
+      const takeQty = Math.min(qty, Math.ceil(loan.remaining / unitVal));
+      const val = takeQty * unitVal;
+      state.cargo[gId] = qty - takeQty;
+      cargoSeizedValue += val;
+      loan.remaining = Math.max(0, loan.remaining - val);
+    }
+  }
+  if (loan.remaining <= 0) {
+    loan.remaining = 0;
+    clearLoanPursuers("governor", loan);
+    loans.governor = null;
+  }
+  saveGame();
+  return { seized: "assets", goldSeized, cargoSeizedValue, remaining: loan.remaining };
+}
+
+function forgiveGovernorLoan(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  const loans = ensureLoansState();
+  const loan = loans.governor;
+  if (!loan || loan.remaining <= 0 || (loan.status !== "default" && loan.status !== "hunted")) {
+    return { ok: false, reason: "NO_DEFAULT" };
+  }
+  if (p) {
+    const fac = getPortFaction(p);
+    const nat = getNationIdForFaction(fac) || fac;
+    if (fac !== loan.factionId && nat !== loan.nationId) return { ok: false, reason: "OTHER_NATION" };
+  }
+  const gCfg = (CONFIG.LOANS && CONFIG.LOANS.GOVERNOR) || {};
+  const cost = Math.round(loan.remaining * (1 + (Number(gCfg.FORGIVE_PENALTY_MULT) || 0.50)));
+  if (Math.floor(Number(state.gold) || 0) < cost) {
+    return { ok: false, reason: "NO_GOLD", cost };
+  }
+  state.gold -= cost;
+  loan.remaining = 0;
+  loan.status = "forgiven";
+  clearLoanPursuers("governor", loan);
+  const relRestore = Number(gCfg.FORGIVE_REL_RESTORE) || 15;
+  if (typeof adjustRelation === "function") {
+    adjustRelation(loan.factionId || loan.nationId, relRestore);
+  }
+  addGoldFloat(-cost, 200, 145);
+  saveGame();
+  playArcadeSound("buy");
+  return { ok: true, cost, relRestore };
+}
+
 function updateLoansDaily() {
   const loans = ensureLoansState();
-  const monthDays = Math.max(1, Number((CONFIG.LOANS && CONFIG.LOANS.MONTH_DAYS) || CONFIG.DAYS_PER_MONTH || 30));
+  const cfg = CONFIG.LOANS || {};
+  const monthDays = Math.max(1, Number(cfg.MONTH_DAYS || CONFIG.DAYS_PER_MONTH || 30));
   const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const mCfg = cfg.MONEYLENDER || {};
+  const gCfg = cfg.GOVERNOR || {};
   const kinds = ["moneylender", "governor"];
+
   for (let i = 0; i < kinds.length; i++) {
-    const loan = loans[kinds[i]];
+    const k = kinds[i];
+    const loan = loans[k];
     if (!loan || loan.remaining <= 0 || loan.status === "forgiven" || loan.status === "given_up") continue;
+
     let guard = 0;
     while (curDay >= loan.nextInterestDay && guard < 120) {
       const interest = Math.max(1, Math.round(loan.remaining * loan.monthlyRate));
@@ -34504,6 +34843,35 @@ function updateLoansDaily() {
       loan.monthsElapsed += 1;
       loan.nextInterestDay += monthDays;
       guard++;
+    }
+
+    if (loan.status === "ok" && curDay > loan.dueDay) {
+      const graceDays = Math.max(1, Number((k === "governor" ? gCfg.GRACE_DAYS : mCfg.GRACE_DAYS) || 30));
+      loan.status = "grace";
+      loan.graceEndDay = loan.dueDay + graceDays;
+      loan.graceNotified = false;
+    }
+
+    if (loan.status === "grace" && curDay > loan.graceEndDay) {
+      loan.status = "default";
+      loan.defaultDay = curDay;
+      loan.defaultNotified = false;
+      if (k === "governor") {
+        const drop = Math.max(0, Number(gCfg.DEFAULT_REL_DROP) || 25);
+        if (drop > 0 && typeof adjustRelation === "function") {
+          adjustRelation(loan.factionId || loan.nationId, -drop);
+        }
+        spawnGovernorLoanFleet(loan);
+      } else {
+        spawnMoneylenderHunterSquad(loan);
+      }
+    } else if (loan.status === "default" || loan.status === "hunted") {
+      const alive = Array.isArray(state.aiShips) && state.aiShips.some((ai) => ai && ai.loanHuntKind === k && ai.loanId === loan.id);
+      const cd = Math.max(1, Number((k === "governor" ? gCfg.HUNTER_COOLDOWN_DAYS : mCfg.HUNTER_COOLDOWN_DAYS) || 60));
+      if (!alive && (loan.lastHuntSpawnDay <= 0 || (curDay - loan.lastHuntSpawnDay) >= cd)) {
+        if (k === "governor") spawnGovernorLoanFleet(loan);
+        else spawnMoneylenderHunterSquad(loan);
+      }
     }
   }
 }
@@ -34857,6 +35225,17 @@ function openTavernScreen() {
     if (dlgKey) {
       state.tavernMsgKey = dlgKey;
       state.tavernMsgText = formatStoryText(dlgKey);
+    }
+  }
+  if (!state.tavernMsgKey) {
+    const ml = ensureLoansState().moneylender;
+    if (ml && ml.remaining > 0 && (ml.status === "default" || ml.status === "hunted")) {
+      state.tavernMsgKey = "LOAN_ML_TAVERN_HUNT";
+      state.tavernMsgText = t("LOAN_ML_TAVERN_HUNT");
+    } else if (ml && ml.status === "grace" && !ml.graceNotified) {
+      ml.graceNotified = true;
+      state.tavernMsgKey = "LOAN_GRACE_NOTICE";
+      state.tavernMsgText = t("LOAN_GRACE_NOTICE");
     }
   }
   saveGame(); // keep newly heard-of ports and a gifted chart in the save
@@ -40295,11 +40674,20 @@ function updateAiShips(dt) {
         pickBlockadePatrolTarget(ai, bPort);
       }
     } else if (ai.isSeaHunter) {
-      const minB = Number(CONFIG.HUNTER_MIN_BOUNTY) || 1000;
-      if (!(typeof isBountyActive === "function" && isBountyActive(ai.faction)) || getBounty(ai.faction) < minB) {
-        state.aiShips.splice(i, 1);
-        i--;
-        continue;
+      if (ai.loanHuntKind === "moneylender") {
+        const ml = state.loans && state.loans.moneylender;
+        if (!ml || ml.remaining <= 0 || (ml.status !== "default" && ml.status !== "hunted")) {
+          state.aiShips.splice(i, 1);
+          i--;
+          continue;
+        }
+      } else {
+        const minB = Number(CONFIG.HUNTER_MIN_BOUNTY) || 1000;
+        if (!(typeof isBountyActive === "function" && isBountyActive(ai.faction)) || getBounty(ai.faction) < minB) {
+          state.aiShips.splice(i, 1);
+          i--;
+          continue;
+        }
       }
       const distPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
       const sightR = ((Number(CONFIG.PATROL_SIGHT_RADIUS) || 105) + 15) * (ai.aiSkill || diffMult("patrolSkill"));
@@ -40340,7 +40728,20 @@ function updateAiShips(dt) {
         }
       }
     } else if (ai.isPatrol) {
-      if (ai.winterRecall) {
+      if (ai.loanHuntKind === "governor") {
+        const gl = state.loans && state.loans.governor;
+        if (!gl || gl.remaining <= 0 || (gl.status !== "default" && gl.status !== "hunted")) {
+          state.aiShips.splice(i, 1);
+          i--;
+          continue;
+        }
+        ai.patrolState = "CHASE";
+        ai.attackOnSight = true;
+        if (!getRiverAt(state.ship.x, state.ship.y)) {
+          ai.targetX = state.ship.x;
+          ai.targetY = state.ship.y;
+        }
+      } else if (ai.winterRecall) {
         const bp = resolvePortById(ai.basePortId);
         if (bp) {
           ai.targetPortId = bp.id;
@@ -40545,7 +40946,12 @@ function updateAiShips(dt) {
       const distToPlayer = Math.hypot(state.ship.x - ai.x, state.ship.y - ai.y);
       if (distToPlayer < CONFIG.ENCOUNTER_RADIUS) {
         if (ai.attackOnSight) {
-          if (ai.isSeaHunter) {
+          if (ai.loanHuntKind === "moneylender") {
+            state.hudNoticeText = t("LOAN_HUNT_ML_HUD");
+          } else if (ai.loanHuntKind === "governor") {
+            const fn = (t("FACTIONS") && t("FACTIONS")[ai.faction]) || ai.faction;
+            state.hudNoticeText = t("LOAN_HUNT_GOV_HUD").replace("{nation}", fn);
+          } else if (ai.isSeaHunter) {
             state.hudNoticeText = t("HUNTER_ATTACK_HUD");
     } else if (ai.storyPirateId && Number.isFinite(ai.patrolCenterX)) {
       const ang = Math.random() * Math.PI * 2;

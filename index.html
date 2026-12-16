@@ -59517,8 +59517,8 @@ function drawTitleScreen() {
   }
 }
 
-const STORY_NEXT_RECT = { x: 186, y: 164, w: 96, h: 15 };
-const STORY_SKIP_RECT = { x: 112, y: 164, w: 68, h: 15 };
+const STORY_NEXT_RECT = { x: 186, y: 158, w: 96, h: 15 };
+const STORY_SKIP_RECT = { x: 112, y: 158, w: 68, h: 15 };
 
 function drawStoryScreen() {
   const s = gfxScale();
@@ -59539,54 +59539,73 @@ function drawStoryScreen() {
   const storyDef = CONFIG.STORIES && CONFIG.STORIES[state.nation];
 
   // Bound old-book double frame with spine shadow & rubric margin rule
-  drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
-  drawRoundedPanel(14, 12, 292, 176, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  drawRoundedPanel(10, 12, 300, 176, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(14, 16, 292, 168, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
   const gx0 = Math.round(15.5 * vs) / vs;
-  const gy0 = Math.round(13.5 * vs) / vs;
+  const gy0 = Math.round(17.5 * vs) / vs;
   const gw0 = Math.round(4.0 * vs) * pxV;
-  const gh0 = Math.round(173 * vs) * pxV;
+  const gh0 = Math.round(165 * vs) * pxV;
   ctx.fillStyle = PALETTE[70];
   ctx.fillRect(gx0, gy0, gw0, gh0);
   ctx.fillStyle = PALETTE[163];
-  ctx.fillRect(Math.round(21.5 * vs) / vs, Math.round(14 * vs) / vs, pxV, Math.round(172 * vs) * pxV);
+  ctx.fillRect(Math.round(21.5 * vs) / vs, Math.round(18 * vs) / vs, pxV, Math.round(164 * vs) * pxV);
 
-  // Left page column: nation flag, player portrait, captain name
-  drawRoundedPanel(26, 20, 62, 134, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+  // Left page column: nation flag, player portrait, captain name, nation, year (tightened)
+  drawRoundedPanel(26, 22, 62, 130, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
   const natLabel = getNationName(state.nation) || String(state.nation || "");
   const fW = 48 / VIEW_SCALE;
   const fH = 32 / VIEW_SCALE;
-  drawGoldFlagFrame(26 + (62 - fW) * 0.5, 25, fW, fH);
-  drawPeriodFlag(26 + (62 - fW) * 0.5, 25, { nationId: state.nation, w: 48, h: 32, border: false });
-  drawScreenPortrait("player", state.nation, 26 + (62 - 44) * 0.5, 42, `STORY|${state.nation}|${getCaptainGender()}|${pageIdx}`);
+  drawGoldFlagFrame(26 + (62 - fW) * 0.5, 27, fW, fH);
+  drawPeriodFlag(26 + (62 - fW) * 0.5, 27, { nationId: state.nation, w: 48, h: 32, border: false });
+  drawScreenPortrait("player", state.nation, 26 + (62 - 44) * 0.5, 44, `STORY|${state.nation}|${getCaptainGender()}|${pageIdx}`);
   const capName = getPlayerCaptainName(state.nation, getCaptainGender(), state.lang);
-  drawWrappedText(ctx, capName, 29, 98, 56, 6.2, CPC.INK_BROWN, null, 5.1, true);
-  drawText(ctx, fitTextEllipsis(ctx, natLabel, 56, 4.6, true), 29, 124, CPC.FADED_RED, null, 4.6, true);
-  drawText(ctx, `${CONFIG.START_YEAR || 1600}`, 29, 134, CPC.SEPIA, null, 5.2, true);
+  let ly = drawWrappedText(ctx, capName, 29, 99, 56, 5.8, CPC.INK_BROWN, null, 5.1, true) + 2.0;
+  drawHeadingRule(30, ly, 54, CPC.SEPIA);
+  ly += 4.5;
+  drawText(ctx, fitTextEllipsis(ctx, natLabel, 56, 4.7, true), 29, ly, CPC.FADED_RED, null, 4.7, true);
+  ly += 7.5;
+  drawText(ctx, `${CONFIG.START_YEAR || 1600}`, 29, ly, CPC.SEPIA, null, 5.2, true);
 
-  // Right page column: story header, page counter, text, goal/reward box
+  // Right page column: story header, page counter, larger auto-fitted text block, goal/reward box
   const rx = 95;
   const rw = 202;
   const hdrTitle = t("STORY_CHAPTER_TITLE");
-  drawText(ctx, hdrTitle, rx, 20.5, CPC.FADED_RED, null, 9.2, true);
+  drawText(ctx, hdrTitle, rx, 22.5, CPC.FADED_RED, null, 9.0, true);
   if (pages.length > 1) {
     const pgStr = t("STORY_PAGE_NUM").replace("{n}", String(pageIdx + 1)).replace("{total}", String(pages.length));
     const pw = measureTextWidth(ctx, pgStr, 5.0, true);
-    drawText(ctx, pgStr, rx + rw - pw, 23.0, CPC.SEPIA, null, 5.0, true);
+    drawText(ctx, pgStr, rx + rw - pw, 25.0, CPC.SEPIA, null, 5.0, true);
   }
-  drawHeadingRule(rx, 33.5, rw, CPC.SEPIA);
+  drawHeadingRule(rx, 35.0, rw, CPC.SEPIA);
 
-  drawRoundedPanel(rx, 37, rw, 94, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.72, false);
-  drawWrappedText(ctx, pages[pageIdx] || "", rx + 6, 43, rw - 12, 7.6, CPC.INK_BROWN, null, 5.6);
+  const pageTxt = pages[pageIdx] || "";
+  const hasGoalBox = ss.mode !== "CLOSING" && Boolean(storyDef && storyDef.goalKey && (pageIdx === pages.length - 1 || pages.length === 1));
+  const hasBottomBox = ss.mode === "CLOSING" || hasGoalBox;
+  const textBoxY = 38.5;
+  const textBoxH = hasBottomBox ? 88 : 96;
+  drawRoundedPanel(rx, textBoxY, rw, textBoxH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.72, false);
+  let fontSz = hasBottomBox ? 7.6 : 8.2;
+  let lineH = fontSz * 1.35;
+  const textMaxW = rw - 14;
+  const availH = textBoxH - 11;
+  let lineCnt = countWrappedLines(ctx, pageTxt, textMaxW, fontSz, false);
+  while (fontSz > 5.0 && lineCnt * lineH > availH) {
+    fontSz = Math.max(5.0, fontSz - 0.25);
+    lineH = fontSz * 1.35;
+    lineCnt = countWrappedLines(ctx, pageTxt, textMaxW, fontSz, false);
+  }
+  const padTop = Math.max(5.5, Math.min(14.0, (textBoxH - lineCnt * lineH) * 0.45));
+  drawWrappedText(ctx, pageTxt, rx + 7, textBoxY + padTop, textMaxW, lineH, CPC.INK_BROWN, null, fontSz);
 
   if (ss.mode === "CLOSING") {
-    drawRoundedPanel(rx, 135, rw, 23, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+    drawRoundedPanel(rx, 130.5, rw, 22, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
     const rewTxt = getStoryRewardText(storyDef, ss.fameGain);
-    drawWrappedText(ctx, rewTxt, rx + 5, 140, rw - 10, 6.5, CPC.FADED_RED, null, 5.1, true);
-  } else if (storyDef && storyDef.goalKey && (pageIdx === pages.length - 1 || pages.length === 1)) {
-    drawRoundedPanel(rx, 135, rw, 23, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
-    drawWrappedText(ctx, t(storyDef.goalKey), rx + 5, 140.5, rw - 10, 6.6, CPC.FADED_RED, null, 5.4, true);
+    drawWrappedText(ctx, rewTxt, rx + 6, 135.2, rw - 12, 6.4, CPC.FADED_RED, null, 5.1, true);
+  } else if (hasGoalBox) {
+    drawRoundedPanel(rx, 130.5, rw, 22, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+    drawWrappedText(ctx, t(storyDef.goalKey), rx + 6, 135.5, rw - 12, 6.4, CPC.FADED_RED, null, 5.3, true);
   } else {
-    drawText(ctx, t("STORY_HINT"), rx, 144, CPC.SEPIA, null, 4.9);
+    drawText(ctx, t("STORY_HINT"), rx, 143.0, CPC.SEPIA, null, 5.0);
   }
 
   const isLast = pageIdx + 1 >= pages.length;
@@ -60639,7 +60658,7 @@ canvas.addEventListener("mousemove", (e) => {
     const ui = state.loanUi;
     const offer = getLoanOffer(ui.kind, ui.portId);
     const btns = getLoanScreenButtons(offer);
-    const rects = getLoanButtonRects(btns.length);
+    const rects = getLoanButtonRects(btns.length, offer, ui);
     for (let i = 0; i < rects.length; i++) {
       const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -60707,7 +60726,8 @@ canvas.addEventListener("mousemove", (e) => {
   }
 
   if (state.screen === "INSTRUMENTS") {
-    const btns = getInstrumentsButtonRects();
+    const port = state.currentPort || state.nearPort || getPlayerHomePort();
+    const btns = getInstrumentsButtonRects(port);
     for (let i = 0; i < btns.length; i++) {
       const b = btns[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -61055,7 +61075,7 @@ canvas.addEventListener("click", (e) => {
         }
       }
     }
-    const cb = CAREER_SETTLE_CONFIRM_RECT;
+    const cb = getCareerSettleConfirmRect(cs);
     if (vx >= cb.x && vx <= cb.x + cb.w && vy >= cb.y && vy <= cb.y + cb.h) {
       finalizeCareerSettlement(!cs.exile && opts.length > 0 ? opts[cs.selectedIndex || 0] : null);
     }
@@ -61348,8 +61368,12 @@ canvas.addEventListener("click", (e) => {
   if (state.screen === "LOAN" && state.loanUi) {
     const ui = state.loanUi;
     const offer = getLoanOffer(ui.kind, ui.portId);
+    const lay = getLoanLayout(offer, ui);
     const stepAmt = (CONFIG.LOANS && CONFIG.LOANS.STEP) || 100;
     if ((offer.mode === "borrow" && offer.ok) || (offer.mode === "repay" && offer.loan)) {
+      const btnAdjY = offer.mode === "borrow" ? (lay.boxY + 17.5) : (lay.boxY + 37.5);
+      LOAN_MINUS_RECT.y = btnAdjY;
+      LOAN_PLUS_RECT.y = btnAdjY;
       if (vx >= LOAN_MINUS_RECT.x && vx <= LOAN_MINUS_RECT.x + LOAN_MINUS_RECT.w &&
           vy >= LOAN_MINUS_RECT.y && vy <= LOAN_MINUS_RECT.y + LOAN_MINUS_RECT.h) {
         adjustLoanUiAmount(-stepAmt);
@@ -61362,7 +61386,7 @@ canvas.addEventListener("click", (e) => {
       }
     }
     const btns = getLoanScreenButtons(offer);
-    const rects = getLoanButtonRects(btns.length);
+    const rects = getLoanButtonRects(btns.length, offer, ui);
     for (let i = 0; i < rects.length; i++) {
       const b = rects[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -61488,8 +61512,9 @@ canvas.addEventListener("click", (e) => {
   if (state.screen === "INSTRUMENTS") {
     const port = state.currentPort || state.nearPort || getPlayerHomePort();
     const list = getPortInstrumentShopList(port);
-    const rowY0 = 60;
-    const rowH = 26;
+    const lay = getInstrumentsLayout(port);
+    const rowY0 = lay.rowY0;
+    const rowH = lay.rowH;
     for (let i = 0; i < list.length; i++) {
       const ry = rowY0 + i * rowH;
       if (vx >= 26 && vx <= 294 && vy >= ry && vy <= ry + rowH - 2) {
@@ -61499,7 +61524,7 @@ canvas.addEventListener("click", (e) => {
         return;
       }
     }
-    const btns = getInstrumentsButtonRects();
+    const btns = getInstrumentsButtonRects(port);
     for (let i = 0; i < btns.length; i++) {
       const b = btns[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -61592,6 +61617,23 @@ canvas.addEventListener("click", (e) => {
     }
   }
 });
+
+function countWrappedLines(ctx, text, maxWidth, fontSize, italic = false) {
+  const words = String(text).split(" ");
+  let line = "";
+  let lines = 0;
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line ? line + " " + words[i] : words[i];
+    if (measureTextWidth(ctx, testLine, fontSize, italic) > maxWidth && line) {
+      lines++;
+      line = words[i];
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) lines++;
+  return Math.max(1, lines);
+}
 
 function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineColor, fontSize, italic = false) {
   const words = String(text).split(" ");
@@ -66252,14 +66294,35 @@ const INSTRUMENTS_BTN_RECTS_3 = [
   { x: 119, y: 158, w: 82, h: 16 },
   { x: 210, y: 158, w: 82, h: 16 }
 ];
-function getInstrumentsButtonRects() {
+function getInstrumentsLayout(port) {
+  const p = port || state.currentPort || state.nearPort || getPlayerHomePort();
+  const list = getPortInstrumentShopList(p);
+  const rowH = 26;
+  const hdrH = 48; // title + rule + owned strip (20) + gap
+  const rowsH = list.length > 0 ? (list.length * rowH) : 26;
+  const msgH = state.instrumentsMsgText ? 12 : 0;
+  const footH = 34; // gap + btn (16) + hint + bottom pad
+  const panelH = Math.min(182, hdrH + rowsH + msgH + footH);
+  const panelY = Math.round((VIEW.H - panelH) * 0.5);
+  const rowY0 = panelY + hdrH;
+  const msgY = rowY0 + rowsH + 2;
+  const btnY = rowY0 + rowsH + msgH + 5;
+  const hintY = btnY + 19.5;
+  return { panelY, panelH, rowY0, rowH, rowsH, msgY, btnY, hintY };
+}
+
+function getInstrumentsButtonRects(port) {
   const canSell = canSellCurrentInstrument();
-  return canSell ? INSTRUMENTS_BTN_RECTS_3 : INSTRUMENTS_BTN_RECTS_2;
+  const lay = getInstrumentsLayout(port);
+  const base = canSell ? INSTRUMENTS_BTN_RECTS_3 : INSTRUMENTS_BTN_RECTS_2;
+  return base.map((b) => ({ x: b.x, y: lay.btnY, w: b.w, h: b.h }));
 }
 
 function drawInstrumentsScreen() {
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
   const list = getPortInstrumentShopList(p);
+  const lay = getInstrumentsLayout(p);
+  const py0 = lay.panelY;
   const curId = state.navInstrument || "astrolabe";
   const curSpec = getNavInstrumentSpec(curId);
   const selIdx = list.length ? Math.max(0, Math.min(list.length - 1, state.instrumentsIndex || 0)) : 0;
@@ -66267,8 +66330,8 @@ function drawInstrumentsScreen() {
   const refund = getNavInstrumentSellPrice(curId);
   const canSell = canSellCurrentInstrument();
 
-  drawRoundedPanel(18, 12, 284, 174, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
-  drawUiIcon(curId, 27, 21.5, 0.9);
+  drawRoundedPanel(18, py0, 284, lay.panelH, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  drawUiIcon(curId, 27, py0 + 9.5, 0.9);
 
   let instGoldDeltaW = 0;
   for (let gi = state.goldFloats.length - 1; gi >= 0; gi--) {
@@ -66281,22 +66344,22 @@ function drawInstrumentsScreen() {
   const hdrGoldPart = `${t("GOLD")}: ${state.gold}   ESC`;
   const goldW = measureTextWidth(ctx, hdrGoldPart, 5.2, true);
   const titleMaxW = Math.max(60, 294 - goldW - instGoldDeltaW - 38);
-  drawText(ctx, fitTextEllipsis(ctx, `${t("INST_TITLE")} — ${getPortDisplayName(p, false)}`, titleMaxW, 7.4, true), 34, 17.4, CPC.FADED_RED, null, 7.4, true);
-  drawText(ctx, hdrGoldPart, 294 - goldW, 19.0, CPC.INK_BROWN, null, 5.2, true);
-  drawHeadingRule(24, 30.5, 272, CPC.SEPIA);
+  drawText(ctx, fitTextEllipsis(ctx, `${t("INST_TITLE")} — ${getPortDisplayName(p, false)}`, titleMaxW, 7.4, true), 34, py0 + 5.4, CPC.FADED_RED, null, 7.4, true);
+  drawText(ctx, hdrGoldPart, 294 - goldW, py0 + 7.0, CPC.INK_BROWN, null, 5.2, true);
+  drawHeadingRule(24, py0 + 18.5, 272, CPC.SEPIA);
 
   // Owned summary strip
-  drawRoundedPanel(26, 34, 268, 20, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
-  drawUiIcon(curId, 35, 44, 0.95);
+  drawRoundedPanel(26, py0 + 22, 268, 20, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+  drawUiIcon(curId, 35, py0 + 32, 0.95);
   const ownedLine = t("INST_OWNED")
     .replace("{name}", getNavInstrumentName(curId))
     .replace("{km}", String(curSpec.errKm));
-  drawText(ctx, fitTextEllipsis(ctx, ownedLine, 240, 5.4, true), 44, 38.0, CPC.FADED_RED, null, 5.4, true);
-  drawText(ctx, fitTextEllipsis(ctx, getNavInstrumentDesc(curId), 240, 4.3), 44, 46.2, CPC.INK_BROWN, null, 4.3);
+  drawText(ctx, fitTextEllipsis(ctx, ownedLine, 240, 5.4, true), 44, py0 + 26.0, CPC.FADED_RED, null, 5.4, true);
+  drawText(ctx, fitTextEllipsis(ctx, getNavInstrumentDesc(curId), 240, 4.3), 44, py0 + 34.2, CPC.INK_BROWN, null, 4.3);
 
   // Instrument stock list for this port's culture
-  const rowY0 = 60;
-  const rowH = 26;
+  const rowY0 = lay.rowY0;
+  const rowH = lay.rowH;
   for (let i = 0; i < list.length; i++) {
     const id = list[i];
     const spec = getNavInstrumentSpec(id);
@@ -66325,21 +66388,21 @@ function drawInstrumentsScreen() {
   }
 
   if (list.length === 0) {
-    drawWrappedText(ctx, t("INST_NONE_EXTRA"), 30, rowY0 + rowH + 6, 260, 7.0, CPC.SEPIA, null, 4.6);
+    drawWrappedText(ctx, t("INST_NONE_EXTRA"), 30, rowY0 + 6, 260, 7.0, CPC.SEPIA, null, 4.6);
   }
 
   // Status / error message
   if (state.instrumentsMsgText) {
     const mCol = state.instrumentsMsgIsErr ? CPC.FADED_RED : PALETTE[84];
     if (measureTextWidth(ctx, state.instrumentsMsgText, 4.8, true) <= 268) {
-      drawText(ctx, state.instrumentsMsgText, 26, 142.5, mCol, null, 4.8, true);
+      drawText(ctx, state.instrumentsMsgText, 26, lay.msgY, mCol, null, 4.8, true);
     } else {
-      drawWrappedText(ctx, state.instrumentsMsgText, 26, 136.5, 268, 5.4, mCol, null, 4.4, true);
+      drawWrappedText(ctx, state.instrumentsMsgText, 26, lay.msgY - 1.5, 268, 5.2, mCol, null, 4.4, true);
     }
   }
 
   // Action buttons
-  const btns = getInstrumentsButtonRects();
+  const btns = getInstrumentsButtonRects(p);
   const selId = list[selIdx] || curId;
   const buyLabel = selId === curId ? t("INST_BTN_OWNED") : t("INST_BTN_BUY");
   const buyDisabled = selId === curId;
@@ -66351,7 +66414,7 @@ function drawInstrumentsScreen() {
     drawUiButton(b.x, b.y, b.w, b.h, labels[i], (state.instrumentsBtnIndex || 0) === i, 4.8, 3.3, i === 0 && buyDisabled);
   }
   const hintStr = fitTextEllipsis(ctx, t("INST_HINT"), 268, 4.0);
-  drawText(ctx, hintStr, (VIEW.W - measureTextWidth(ctx, hintStr, 4.0)) * 0.5, 177.2, CPC.SEPIA, null, 4.0);
+  drawText(ctx, hintStr, (VIEW.W - measureTextWidth(ctx, hintStr, 4.0)) * 0.5, lay.hintY, CPC.SEPIA, null, 4.0);
 }
 
 const SUN_SIGHT_BTN_RECTS_2 = [
@@ -67815,15 +67878,37 @@ function getLoanScreenButtons(offer) {
   return btns;
 }
 
-function getLoanButtonRects(count) {
+function getLoanLayout(offer, ui) {
+  const hasForgive = offer && offer.mode === "repay" && offer.loan && offer.kind === "governor" &&
+    (offer.loan.status === "default" || offer.loan.status === "hunted");
+  let boxH = 74;
+  if (offer && offer.mode === "refused") boxH = 40;
+  else if (offer && offer.mode === "repay") boxH = hasForgive ? 68 : 56;
+  const hasMsg = Boolean(ui && ui.msgText);
+  const msgH = hasMsg ? 9 : 0;
+  const hdrH = 32;
+  const footH = 33; // hint + btn (16) + pad
+  const panelH = Math.min(180, hdrH + boxH + msgH + footH);
+  const panelY = Math.round((VIEW.H - panelH) * 0.5);
+  const boxY = panelY + hdrH;
+  const msgY = boxY + boxH + 3;
+  const hintY = boxY + boxH + msgH + 4;
+  const btnY = hintY + 9;
+  return { panelY, panelH, boxY, boxH, msgY, hintY, btnY, hasForgive };
+}
+
+function getLoanButtonRects(count, offer, ui) {
   const n = Math.max(1, Math.min(4, Math.floor(Number(count) || 1)));
+  const uiObj = ui || state.loanUi;
+  const offObj = offer || (uiObj ? getLoanOffer(uiObj.kind, uiObj.portId) : null);
+  const lay = getLoanLayout(offObj, uiObj);
   const gap = 6;
   const totalW = 216;
   const w = n === 1 ? 90 : Math.min(86, Math.floor((totalW - gap * (n - 1)) / n));
   const startX = Math.round(52 + (totalW - (w * n + gap * (n - 1))) * 0.5);
   const rects = [];
   for (let i = 0; i < n; i++) {
-    rects.push({ x: startX + i * (w + gap), y: 158, w, h: 16 });
+    rects.push({ x: startX + i * (w + gap), y: lay.btnY, w, h: 16 });
   }
   return rects;
 }
@@ -67925,6 +68010,9 @@ function drawLoanScreen() {
   const ui = state.loanUi || { kind: "moneylender", portId: "", amount: 100, btnIndex: 0, msgText: "" };
   const p = resolvePortById(ui.portId || state.currentPort || state.nearPort) || getPlayerHomePort();
   const offer = getLoanOffer(ui.kind, p);
+  const lay = getLoanLayout(offer, ui);
+  const py0 = lay.panelY;
+  const boxY = lay.boxY;
   const hs = getHudScale();
   const fTitle = getHudFontSize(16.0, hs);
   const fSub = getHudFontSize(9.4, hs);
@@ -67932,7 +68020,7 @@ function drawLoanScreen() {
   const fSmall = getHudFontSize(9.0, hs);
   const monthDays = Math.max(1, Number((CONFIG.LOANS && CONFIG.LOANS.MONTH_DAYS) || CONFIG.DAYS_PER_MONTH || 30));
 
-  drawRoundedPanel(42, 18, 236, 164, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  drawRoundedPanel(42, py0, 236, lay.panelH, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
   const titleStr = ui.kind === "governor" ? t("LOAN_TITLE_GOVERNOR") : t("LOAN_TITLE_MONEYLENDER");
   const subStr = ui.kind === "governor"
     ? `${t("LOAN_SUB_GOV")} — ${getLoanNationDisplayName(offer.nationId, offer.factionId)}`
@@ -67940,17 +68028,17 @@ function drawLoanScreen() {
 
   const fW = 36 / VIEW_SCALE, fH = 24 / VIEW_SCALE;
   if (ui.kind === "governor" && p) {
-    drawGoldFlagFrame(268 - fW, 23, fW, fH);
-    drawPeriodFlag(268 - fW, 23, { port: p, w: 36, h: 24, border: false });
+    drawGoldFlagFrame(268 - fW, py0 + 5, fW, fH);
+    drawPeriodFlag(268 - fW, py0 + 5, { port: p, w: 36, h: 24, border: false });
   }
-  drawText(ctx, fitTextEllipsis(ctx, titleStr, 180, fTitle, true), 52, 22, CPC.FADED_RED, null, fTitle, true);
-  drawText(ctx, fitTextEllipsis(ctx, subStr, 180, fSub), 52, 33.5, CPC.SEPIA, null, fSub);
+  drawText(ctx, fitTextEllipsis(ctx, titleStr, 180, fTitle, true), 52, py0 + 4, CPC.FADED_RED, null, fTitle, true);
+  drawText(ctx, fitTextEllipsis(ctx, subStr, 180, fSub), 52, py0 + 15.5, CPC.SEPIA, null, fSub);
 
-  drawUiIcon("coin", 55, 42.2, 0.8);
-  drawText(ctx, `${t("GOLD")}: ${formatNumber(state.gold)}`, 60, 39.6, CPC.INK_BROWN, null, fSmall, true);
-  drawHeadingRule(50, 46.8, 220, CPC.SEPIA);
+  drawUiIcon("coin", 55, py0 + 24.2, 0.8);
+  drawText(ctx, `${t("GOLD")}: ${formatNumber(state.gold)}`, 60, py0 + 21.6, CPC.INK_BROWN, null, fSmall, true);
+  drawHeadingRule(50, py0 + 28.8, 220, CPC.SEPIA);
 
-  drawRoundedPanel(50, 50, 220, 88, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+  drawRoundedPanel(50, boxY, 220, lay.boxH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
 
   if (offer.mode === "refused") {
     let refMsg = t("LOAN_REFUSE_NO_SHIP");
@@ -67959,69 +68047,69 @@ function drawLoanScreen() {
     else if (offer.reason === "WANTED") refMsg = t("LOAN_REFUSE_WANTED");
     else if (offer.reason === "OTHER_NATION") refMsg = t("LOAN_REFUSE_OTHER_NATION").replace("{nation}", getLoanNationDisplayName(offer.loan && offer.loan.nationId, offer.loan && offer.loan.factionId));
     else if (offer.reason === "LOW_MAX") refMsg = t("LOAN_REFUSE_LOW_MAX");
-    drawWrappedText(ctx, refMsg, 58, 66, 204, 7.2, CPC.FADED_RED, null, fBody, true);
+    drawWrappedText(ctx, refMsg, 58, boxY + 9, 204, 7.2, CPC.FADED_RED, null, fBody, true);
   } else if (offer.mode === "borrow") {
     const amt = Math.max(offer.step || 100, Math.min(offer.maxAmount, Math.floor((Number(ui.amount) || 100) / 100) * 100));
     ui.amount = amt;
     const rankStr = (offer.kind === "governor" && offer.rankLevel > 0) ? ` (R${offer.rankLevel})` : "";
-    drawText(ctx, fitTextEllipsis(ctx, t("LOAN_FLEET_VAL").replace("{val}", formatNumber(offer.fleetValue)), 112, fSmall), 58, 54, CPC.SEPIA, null, fSmall);
+    drawText(ctx, fitTextEllipsis(ctx, t("LOAN_FLEET_VAL").replace("{val}", formatNumber(offer.fleetValue)), 112, fSmall), 58, boxY + 4.5, CPC.SEPIA, null, fSmall);
     const maxS = t("LOAN_MAX_FMT").replace("{max}", formatNumber(offer.maxAmount)) + rankStr;
     const maxW = measureTextWidth(ctx, maxS, fSmall, true);
-    drawText(ctx, fitTextEllipsis(ctx, maxS, 108, fSmall, true), Math.max(166, 262 - maxW), 54, CPC.INK_BROWN, null, fSmall, true);
+    drawText(ctx, fitTextEllipsis(ctx, maxS, 108, fSmall, true), Math.max(166, 262 - maxW), boxY + 4.5, CPC.INK_BROWN, null, fSmall, true);
 
-    drawText(ctx, t("LOAN_AMT_LBL") + ":", 58, 70, CPC.INK_BROWN, null, fBody, true);
-    LOAN_MINUS_RECT.y = 68;
-    LOAN_PLUS_RECT.y = 68;
+    drawText(ctx, t("LOAN_AMT_LBL") + ":", 58, boxY + 19.5, CPC.INK_BROWN, null, fBody, true);
+    LOAN_MINUS_RECT.y = boxY + 17.5;
+    LOAN_PLUS_RECT.y = boxY + 17.5;
     drawUiButton(LOAN_MINUS_RECT.x, LOAN_MINUS_RECT.y, LOAN_MINUS_RECT.w, LOAN_MINUS_RECT.h, "◄", false, 4.8, 2.0);
     const amtBoxS = `${formatNumber(amt)} ${t("GOLD")}`;
     const amtW = measureTextWidth(ctx, amtBoxS, fBody, true);
-    drawText(ctx, amtBoxS, 177 + (55 - amtW) * 0.5, 70, CPC.FADED_RED, null, fBody, true);
+    drawText(ctx, amtBoxS, 177 + (55 - amtW) * 0.5, boxY + 19.5, CPC.FADED_RED, null, fBody, true);
     drawUiButton(LOAN_PLUS_RECT.x, LOAN_PLUS_RECT.y, LOAN_PLUS_RECT.w, LOAN_PLUS_RECT.h, "►", false, 4.8, 2.0);
 
-    drawHeadingRule(58, 83.5, 204, CPC.SEPIA);
+    drawHeadingRule(58, boxY + 32.0, 204, CPC.SEPIA);
     const pct = Math.round((offer.rate || 0) * 100);
     const projTotal = projectLoanTotalDue(amt, offer.rate, offer.termMonths);
     const dueStr = formatWorldDayDate(state.day + offer.termMonths * monthDays, true);
-    drawText(ctx, t("LOAN_RATE_FMT").replace("{pct}", String(pct)), 58, 88, CPC.INK_BROWN, null, fSmall);
-    drawText(ctx, t("LOAN_TERM_FMT").replace("{months}", String(offer.termMonths)), 58, 98, CPC.INK_BROWN, null, fSmall);
-    drawText(ctx, t("LOAN_TOTAL_FMT").replace("{total}", formatNumber(projTotal)), 58, 109, CPC.FADED_RED, null, fBody, true);
-    drawText(ctx, t("LOAN_DUE_FMT").replace("{date}", dueStr), 58, 121, CPC.SEPIA, null, fSmall, true);
+    drawText(ctx, t("LOAN_RATE_FMT").replace("{pct}", String(pct)), 58, boxY + 36.0, CPC.INK_BROWN, null, fSmall);
+    drawText(ctx, t("LOAN_TERM_FMT").replace("{months}", String(offer.termMonths)), 58, boxY + 44.5, CPC.INK_BROWN, null, fSmall);
+    drawText(ctx, t("LOAN_TOTAL_FMT").replace("{total}", formatNumber(projTotal)), 58, boxY + 53.5, CPC.FADED_RED, null, fBody, true);
+    drawText(ctx, t("LOAN_DUE_FMT").replace("{date}", dueStr), 58, boxY + 63.5, CPC.SEPIA, null, fSmall, true);
   } else if (offer.mode === "repay" && offer.loan) {
     const loan = offer.loan;
     const stMap = t("LOG_DEBT_STATUS") || {};
     const stLabel = stMap[loan.status] || loan.status;
     const stCol = (loan.status === "ok") ? PALETTE[84] : CPC.FADED_RED;
-    drawText(ctx, `${t("LOAN_STATUS_LBL")}: ${stLabel}`, 58, 54, stCol, null, fSmall, true);
-    drawText(ctx, t("LOAN_REMAINING_FMT").replace("{rem}", formatNumber(loan.remaining)).replace("{orig}", formatNumber(loan.principal)), 58, 65, CPC.FADED_RED, null, fBody, true);
+    drawText(ctx, `${t("LOAN_STATUS_LBL")}: ${stLabel}`, 58, boxY + 4.5, stCol, null, fSmall, true);
+    drawText(ctx, t("LOAN_REMAINING_FMT").replace("{rem}", formatNumber(loan.remaining)).replace("{orig}", formatNumber(loan.principal)), 58, boxY + 14.5, CPC.FADED_RED, null, fBody, true);
     const pct = Math.round((loan.monthlyRate || 0) * 100);
-    drawText(ctx, `${t("LOAN_RATE_FMT").replace("{pct}", String(pct))}  ·  ${t("LOAN_DUE_FMT").replace("{date}", formatWorldDayDate(loan.dueDay, true))}`, 58, 76, CPC.SEPIA, null, fSmall);
+    drawText(ctx, `${t("LOAN_RATE_FMT").replace("{pct}", String(pct))}  ·  ${t("LOAN_DUE_FMT").replace("{date}", formatWorldDayDate(loan.dueDay, true))}`, 58, boxY + 24.5, CPC.SEPIA, null, fSmall);
 
-    drawHeadingRule(58, 85.5, 204, CPC.SEPIA);
-    drawText(ctx, t("LOAN_REPAY_AMT_LBL") + ":", 58, 92, CPC.INK_BROWN, null, fBody, true);
-    LOAN_MINUS_RECT.y = 90;
-    LOAN_PLUS_RECT.y = 90;
+    drawHeadingRule(58, boxY + 33.5, 204, CPC.SEPIA);
+    drawText(ctx, t("LOAN_REPAY_AMT_LBL") + ":", 58, boxY + 39.5, CPC.INK_BROWN, null, fBody, true);
+    LOAN_MINUS_RECT.y = boxY + 37.5;
+    LOAN_PLUS_RECT.y = boxY + 37.5;
     const maxPay = Math.min(loan.remaining, Math.floor(Number(state.gold) || 0));
     ui.amount = Math.max(0, Math.min(maxPay, Math.round(Number(ui.amount) || 0)));
     drawUiButton(LOAN_MINUS_RECT.x, LOAN_MINUS_RECT.y, LOAN_MINUS_RECT.w, LOAN_MINUS_RECT.h, "◄", false, 4.8, 2.0);
     const amtBoxS = `${formatNumber(ui.amount)} ${t("GOLD")}`;
     const amtW = measureTextWidth(ctx, amtBoxS, fBody, true);
-    drawText(ctx, amtBoxS, 177 + (55 - amtW) * 0.5, 92, CPC.INK_BROWN, null, fBody, true);
+    drawText(ctx, amtBoxS, 177 + (55 - amtW) * 0.5, boxY + 39.5, CPC.INK_BROWN, null, fBody, true);
     drawUiButton(LOAN_PLUS_RECT.x, LOAN_PLUS_RECT.y, LOAN_PLUS_RECT.w, LOAN_PLUS_RECT.h, "►", false, 4.8, 2.0);
 
-    if (offer.kind === "governor" && (loan.status === "default" || loan.status === "hunted")) {
+    if (lay.hasForgive) {
       const fCost = Math.round(loan.remaining * (offer.forgiveMult || 1.5));
-      drawText(ctx, t("LOAN_FORGIVE_FMT").replace("{cost}", formatNumber(fCost)), 58, 112, CPC.FADED_RED, null, fSmall, true);
+      drawText(ctx, t("LOAN_FORGIVE_FMT").replace("{cost}", formatNumber(fCost)), 58, boxY + 56.5, CPC.FADED_RED, null, fSmall, true);
     }
   }
 
   if (ui.msgText) {
-    drawText(ctx, fitTextEllipsis(ctx, ui.msgText, 220, fSmall, true), 50, 141, CPC.FADED_RED, null, fSmall, true);
+    drawText(ctx, fitTextEllipsis(ctx, ui.msgText, 220, fSmall, true), 50, lay.msgY, CPC.FADED_RED, null, fSmall, true);
   }
   const hintKey = offer.mode === "repay" ? "LOAN_HINT_REPAY" : "LOAN_HINT_BORROW";
-  drawText(ctx, fitTextEllipsis(ctx, t(hintKey), 220, 4.2), 50, 149.5, CPC.INK_BROWN, null, 4.2);
+  drawText(ctx, fitTextEllipsis(ctx, t(hintKey), 220, 4.2), 50, lay.hintY, CPC.INK_BROWN, null, 4.2);
 
   const btns = getLoanScreenButtons(offer);
-  const rects = getLoanButtonRects(btns.length);
+  const rects = getLoanButtonRects(btns.length, offer, ui);
   if (ui.btnIndex >= btns.length) ui.btnIndex = 0;
   for (let i = 0; i < btns.length; i++) {
     const b = rects[i];
@@ -78559,6 +78647,11 @@ const CAREER_CONFIRM_BTN_RECTS = [
   { x: 168, y: 124, w: 88, h: 16 }
 ];
 const CAREER_SETTLE_CONFIRM_RECT = { x: 186, y: 164, w: 109, h: 15 };
+const CAREER_SETTLE_EXILE_RECT = { x: 186, y: 141, w: 109, h: 15 };
+function getCareerSettleConfirmRect(cs) {
+  const isExile = cs && (cs.exile || !(Array.isArray(cs.options) && cs.options.length));
+  return isExile ? CAREER_SETTLE_EXILE_RECT : CAREER_SETTLE_CONFIRM_RECT;
+}
 const CAREER_FINAL_BTN_RECT = { x: 190, y: 164, w: 105, h: 15 };
 const CAREER_FINAL_PREV_RECT = { x: 26, y: 164, w: 54, h: 15 };
 
@@ -78593,7 +78686,7 @@ function drawCareerConfirmModal() {
   }
 }
 
-function drawCareerBookShell(fine) {
+function drawCareerBookShell(fine, bookY = 8, bookH = 184) {
   const s = gfxScale();
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
@@ -78604,63 +78697,74 @@ function drawCareerBookShell(fine) {
   ctx.drawImage(bgScene.frames[0], 0, 0);
   ctx.restore();
 
-  drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
-  drawRoundedPanel(14, 12, 292, 176, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  drawRoundedPanel(10, bookY, 300, bookH, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(14, bookY + 4, 292, bookH - 8, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
   const gx0 = Math.round(15.5 * vs) / vs;
-  const gy0 = Math.round(13.5 * vs) / vs;
+  const gy0 = Math.round((bookY + 5.5) * vs) / vs;
   const gw0 = Math.round(4.0 * vs) * pxV;
-  const gh0 = Math.round(173 * vs) * pxV;
+  const gh0 = Math.round((bookH - 11) * vs) * pxV;
   ctx.fillStyle = PALETTE[70];
   ctx.fillRect(gx0, gy0, gw0, gh0);
   ctx.fillStyle = PALETTE[163];
-  ctx.fillRect(Math.round(21.5 * vs) / vs, Math.round(14 * vs) / vs, pxV, Math.round(172 * vs) * pxV);
+  ctx.fillRect(Math.round(21.5 * vs) / vs, Math.round((bookY + 6) * vs) / vs, pxV, Math.round((bookH - 12) * vs) * pxV);
 }
 
 function drawCareerSettleScreen() {
   const s = gfxScale();
   const fine = s >= 1;
-  drawCareerBookShell(fine);
-
   const cs = state.careerSettle || getSettleOptions();
   const opts = Array.isArray(cs.options) ? cs.options : [];
+  const isExile = Boolean(cs.exile || opts.length === 0);
+  if (isExile) {
+    drawCareerBookShell(fine, 18, 164);
+  } else {
+    drawCareerBookShell(fine);
+  }
+
   const capAge = state.captain ? state.captain.age : 25;
   const capName = getPlayerCaptainName(state.nation, getCaptainGender(), state.lang);
   const natLabel = getNationName(state.nation) || String(state.nation || "");
+  const leftY = isExile ? 28 : 20;
+  const leftH = isExile ? 128 : 136;
 
-  // Left page column: home flag, player portrait, name, age & days at sea
-  drawRoundedPanel(26, 20, 64, 142, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+  // Left page column: home flag, player portrait, name, nation, age & days at sea (tightened)
+  drawRoundedPanel(26, leftY, 64, leftH, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
   const fW = 48 / VIEW_SCALE;
   const fH = 32 / VIEW_SCALE;
-  drawGoldFlagFrame(26 + (64 - fW) * 0.5, 25, fW, fH);
-  drawPeriodFlag(26 + (64 - fW) * 0.5, 25, { nationId: state.nation, w: 48, h: 32, border: false });
+  drawGoldFlagFrame(26 + (64 - fW) * 0.5, leftY + 5, fW, fH);
+  drawPeriodFlag(26 + (64 - fW) * 0.5, leftY + 5, { nationId: state.nation, w: 48, h: 32, border: false });
   drawScreenPortrait(
     "player",
     { nation: state.nation, specialty: state.captain ? state.captain.specialty : "merchant", gender: getCaptainGender(), age: capAge, saveSeed: state.saveSeed },
     26 + (64 - 44) * 0.5,
-    42,
+    leftY + 22,
     `SETTLE|${state.nation}|${getCaptainGender()}|${capAge}`
   );
-  drawWrappedText(ctx, capName, 29, 98, 58, 6.0, CPC.INK_BROWN, null, 5.0, true);
-  drawText(ctx, fitTextEllipsis(ctx, natLabel, 58, 4.5, true), 29, 123, CPC.FADED_RED, null, 4.5, true);
-  drawText(ctx, `${t("CAPTAIN_AGE")}: ${capAge}`, 29, 134, CPC.SEPIA, null, 4.6, true);
-  drawText(ctx, fitTextEllipsis(ctx, `${t("LOG_DAYS_AT_SEA")}:`, 58, 4.3), 29, 143, CPC.SEPIA, null, 4.3);
-  drawText(ctx, formatNumber(state.day), 29, 150, CPC.INK_BROWN, null, 4.6, true);
+  let lyS = drawWrappedText(ctx, capName, 29, leftY + 78, 58, 5.8, CPC.INK_BROWN, null, 5.0, true) + 2.0;
+  drawHeadingRule(30, lyS, 56, CPC.SEPIA);
+  lyS += 4.5;
+  drawText(ctx, fitTextEllipsis(ctx, natLabel, 58, 4.6, true), 29, lyS, CPC.FADED_RED, null, 4.6, true);
+  lyS += 7.5;
+  drawText(ctx, `${t("CAPTAIN_AGE")}: ${capAge}`, 29, lyS, CPC.SEPIA, null, 4.6, true);
+  lyS += 7.5;
+  drawText(ctx, fitTextEllipsis(ctx, `${t("LOG_DAYS_AT_SEA")}:`, 58, 4.3), 29, lyS, CPC.SEPIA, null, 4.3);
+  drawText(ctx, formatNumber(state.day), 29, lyS + 6.5, CPC.INK_BROWN, null, 4.6, true);
 
   // Right page column
   const rx = 97, rw = 198;
-  drawText(ctx, fitTextEllipsis(ctx, t("SETTLE_TITLE"), rw, 8.8, true), rx, 19.5, CPC.FADED_RED, null, 8.8, true);
-  drawHeadingRule(rx, 31.5, rw, CPC.SEPIA);
+  drawText(ctx, fitTextEllipsis(ctx, t("SETTLE_TITLE"), rw, 8.8, true), rx, isExile ? 27.5 : 19.5, CPC.FADED_RED, null, 8.8, true);
+  drawHeadingRule(rx, isExile ? 39.5 : 31.5, rw, CPC.SEPIA);
 
-  if (cs.exile || opts.length === 0) {
+  if (isExile) {
     const cfgSettle = CONFIG.SETTLE || {};
     const exileMin = Number.isFinite(Number(cfgSettle.EXILE_BELOW)) ? Number(cfgSettle.EXILE_BELOW) : 20;
     const exileCap = Number(cs.exileCap) || Number(cfgSettle.EXILE_CAP) || 4;
-    drawText(ctx, t("SETTLE_EXILE_TITLE"), rx, 36.0, CPC.FADED_RED, null, 7.2, true);
-    drawRoundedPanel(rx, 48, rw, 54, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
+    drawText(ctx, t("SETTLE_EXILE_TITLE"), rx, 44.0, CPC.FADED_RED, null, 7.2, true);
+    drawRoundedPanel(rx, 55, rw, 34, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.75, false);
     const body = t("SETTLE_EXILE_BODY").replace("{min}", String(exileMin));
-    drawWrappedText(ctx, body, rx + 7, 54, rw - 14, 7.0, CPC.INK_BROWN, null, 5.4);
+    drawWrappedText(ctx, body, rx + 7, 61.0, rw - 14, 7.0, CPC.INK_BROWN, null, 5.5);
 
-    drawRoundedPanel(rx, 108, rw, 40, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
+    drawRoundedPanel(rx, 94, rw, 38, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
     const bestNatId = cs.bestNationId || state.nation;
     const bestNatName = getNationName(bestNatId);
     const capTitle = getCareerTitleText(bestNatId, exileCap, getCaptainGender(), state.lang);
@@ -78668,11 +78772,12 @@ function drawCareerSettleScreen() {
       .replace("{n}", String(exileCap))
       .replace("{title}", capTitle);
     if (exileCap >= 7) capTxt += t("SETTLE_EXILE_CAP_LADDER").replace("{nation}", bestNatName);
-    drawWrappedText(ctx, capTxt, rx + 7, 114, rw - 14, 6.6, CPC.FADED_RED, null, 5.1, true);
+    const capEndY = drawWrappedText(ctx, capTxt, rx + 7, 100.0, rw - 14, 6.6, CPC.FADED_RED, null, 5.2, true);
     const relStr = t("SETTLE_REL_FMT").replace("{rel}", (cs.bestRel >= 0 ? "+" : "") + String(cs.bestRel || 0));
-    drawText(ctx, `${bestNatName}, ${relStr}`, rx + 7, 136, CPC.SEPIA, null, 4.7);
+    drawText(ctx, `${bestNatName}, ${relStr}`, rx + 7, Math.max(118.5, capEndY + 2), CPC.SEPIA, null, 4.8);
 
-    drawUiButton(CAREER_SETTLE_CONFIRM_RECT.x, CAREER_SETTLE_CONFIRM_RECT.y, CAREER_SETTLE_CONFIRM_RECT.w, CAREER_SETTLE_CONFIRM_RECT.h, t("SETTLE_BTN_EXILE"), true, 5.0, 3.4);
+    const cb = getCareerSettleConfirmRect(cs);
+    drawUiButton(cb.x, cb.y, cb.w, cb.h, t("SETTLE_BTN_EXILE"), true, 5.0, 3.4);
     return;
   }
 
@@ -78717,7 +78822,12 @@ function drawCareerSettleScreen() {
 }
 
 function drawCareerFinalLeftColumn(ce, capAge, gender, capName, isExileFinal, originNationId, settleNationId, showRoute, settleStr) {
-  drawRoundedPanel(26, 20, 64, 142, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+  const settlePanelStr = showRoute ? `${getNationName(originNationId)} → ${settleStr}` : settleStr;
+  const nameLines = countWrappedLines(ctx, capName, 58, 5.1, true);
+  const settleLines = countWrappedLines(ctx, settlePanelStr, 58, 5.0, true);
+  const estEndY = 98 + nameLines * 5.8 + 2.0 + 4.5 + settleLines * 5.4 + 2.5 + 8.0;
+  const panelH = Math.max(122, Math.min(142, Math.ceil(estEndY + 6 - 20)));
+  drawRoundedPanel(26, 20, 64, panelH, 4, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
   if (showRoute) {
     const fw2 = 40, fh2 = 27;
     const fWv = fw2 / VIEW_SCALE;
@@ -78747,10 +78857,11 @@ function drawCareerFinalLeftColumn(ce, capAge, gender, capName, isExileFinal, or
     42,
     `FINAL|${state.nation}|${gender}|${capAge}|${ce.reason}`
   );
-  drawWrappedText(ctx, capName, 29, 98, 58, 6.0, CPC.INK_BROWN, null, 5.1, true);
-  const settlePanelStr = showRoute ? `${getNationName(originNationId)} → ${settleStr}` : settleStr;
-  drawWrappedText(ctx, settlePanelStr, 29, 122, 58, 4.8, CPC.FADED_RED, null, 5.0, true);
-  drawText(ctx, `${getCurrentYear()}`, 29, 146, CPC.SEPIA, null, 5.0, true);
+  let lyF = drawWrappedText(ctx, capName, 29, 98, 58, 5.8, CPC.INK_BROWN, null, 5.1, true) + 2.0;
+  drawHeadingRule(30, lyF, 56, CPC.SEPIA);
+  lyF += 4.5;
+  lyF = drawWrappedText(ctx, settlePanelStr, 29, lyF, 58, 5.4, CPC.FADED_RED, null, 5.0, true) + 2.5;
+  drawText(ctx, `${getCurrentYear()}`, 29, lyF, CPC.SEPIA, null, 5.2, true);
 }
 
 function drawCareerFinalScreen() {

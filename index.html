@@ -66901,7 +66901,8 @@ function drawGovernorScreen() {
   for (let i = 0; i < govActions.length; i++) {
     const b = govRects[i];
     const btnFs = govActions.length >= 4 ? 4.8 : 5.6;
-    drawUiButton(b.x, b.y, b.w, b.h, govActions[i].label, state.governorBtnIndex === i, btnFs, 4.2, Boolean(govActions[i].disabled));
+    const minBtnFs = govActions.length >= 5 ? 3.4 : 3.8;
+    drawUiButton(b.x, b.y, b.w, b.h, govActions[i].label, state.governorBtnIndex === i, btnFs, minBtnFs, Boolean(govActions[i].disabled));
   }
   const hintStr = t("GOV_HINT");
   const hintW = measureTextWidth(ctx, hintStr, 4.5);
@@ -78749,7 +78750,9 @@ function drawCareerSettleScreen() {
   let lyS = drawWrappedText(ctx, capName, 29, leftY + 78, 58, 5.8, CPC.INK_BROWN, null, 5.0, true) + 2.0;
   drawHeadingRule(30, lyS, 56, CPC.SEPIA);
   lyS += 4.5;
-  drawText(ctx, fitTextEllipsis(ctx, natLabel, 58, 4.6, true), 29, lyS, CPC.FADED_RED, null, 4.6, true);
+  let natFs = 4.6;
+  while (natFs > 3.5 && measureTextWidth(ctx, natLabel, natFs, true) > 58) natFs -= 0.2;
+  drawText(ctx, fitTextEllipsis(ctx, natLabel, 58, natFs, true), 29, lyS, CPC.FADED_RED, null, natFs, true);
   lyS += 7.5;
   drawText(ctx, `${t("CAPTAIN_AGE")}: ${capAge}`, 29, lyS, CPC.SEPIA, null, 4.6, true);
   lyS += 7.5;

@@ -69339,7 +69339,7 @@ function drawBattleShipSelectModal() {
 }
 
 const G5_BATTLE_SEA_CACHE = new Map();
-const G8C1_FORT_CACHE_VER = 9;
+const G8C1_FORT_CACHE_VER = 10;
 
 function getBattleHudFreeRect() {
   const hs = getHudScale();
@@ -69894,32 +69894,38 @@ function g8c1DrawSacredBuilding(ops, st, culture, cx, cy, szPx, fine, winOut, dm
       ops.drawDiscPx(cx, cy, domeR, 65, 240, 237, 237, false);
       g8c1DrawCharredRoof(ops, x0 + 1, y0 + 1, w - 2, h - 2, fine, 5);
     }
-    // Tall slender minaret with balcony ring, pointed lead cap & long shadow
-    const minW = fine ? 4 : 2;
-    const minH = fine ? 10 : 5;
-    const minX = isTop ? (x0 + w - (fine ? 2 : 1)) : (x0 - (fine ? 3 : 2));
-    const minY = y0 + Math.round(h * 0.42) - minH;
+    // Tall slender minaret with balcony ring (serefe), pointed lead cap, bright shaft & gold crescent finial
+    const minW = fine ? 5 : 3;
+    const minH = fine ? 15 : 8;
+    const minX = isTop ? (x0 + w - (fine ? 2 : 1)) : (x0 - (fine ? 4 : 2));
+    const minY = Math.max(2, y0 + Math.round(h * 0.30) - minH);
     const minCx = minX + minW * 0.5;
+    const shaftY = minY + (fine ? 4 : 2);
+    const shaftH = Math.max(3, minH - (fine ? 4 : 2));
     // Long SE cast shadow from minaret tower
-    for (let k = 1; k <= (fine ? 7 : 4); k++) {
+    for (let k = 1; k <= (fine ? 8 : 4); k++) {
       ops.fillRectPx(minX + k, minY + minH - 2 + k, minW, fine ? 2 : 1, 64);
     }
-    // Whitewashed cylindrical shaft + shaded right edge
-    ops.fillRectPx(minX, minY + (fine ? 3 : 2), minW, minH - (fine ? 3 : 2), st.houseLit);
-    ops.fillRectPx(minX + minW - 1, minY + (fine ? 3 : 2), 1, minH - (fine ? 3 : 2), st.wallShd);
-    ops.strokeRect1Px(minX, minY + (fine ? 3 : 2), minW, minH - (fine ? 3 : 2), st.wallOut);
+    // Bright whitewashed cylindrical shaft + shaded right edge + crisp dark outline
+    ops.fillRectPx(minX, shaftY, minW, shaftH, 14);
+    ops.fillRectPx(minX + minW - (fine ? 2 : 1), shaftY, 1, shaftH, st.wallMid);
+    ops.strokeRect1Px(minX, shaftY, minW, shaftH, 216);
     // Projecting gallery/balcony (serefe)
-    ops.fillRectPx(minX - 1, minY + (fine ? 4 : 2), minW + 2, fine ? 2 : 1, st.wallTop);
-    ops.strokeRect1Px(minX - 1, minY + (fine ? 4 : 2), minW + 2, fine ? 2 : 1, st.wallOut);
-    // Pointed conical lead-grey spire + gold crescent finial
-    const capR = fine ? 2.4 : 1.5;
-    ops.drawDiscPx(minCx, minY + (fine ? 2 : 1), capR, st.domeLit, st.domeMid, st.domeShd, st.domeOut, true);
+    const serY = minY + (fine ? 5 : 2);
+    ops.fillRectPx(minX - 1, serY, minW + 2, fine ? 2 : 1, 14);
+    ops.strokeRect1Px(minX - 1, serY, minW + 2, fine ? 2 : 1, 216);
+    if (fine) ops.fillRectPx(minX, serY, minW, 1, 152);
+    // Pointed conical lead-grey spire + bright gold crescent finial
+    const capR = fine ? 2.6 : 1.6;
+    ops.drawDiscPx(minCx, minY + (fine ? 3 : 1), capR, st.domeLit, st.domeMid, st.domeShd, 216, true);
     if (fine) {
-      ops.fillRectPx(Math.round(minCx) - 1, minY - 1, 2, 2, st.domeLit);
-      ops.setPx(Math.round(minCx), minY - 2, 151);
+      ops.fillRectPx(Math.round(minCx) - 1, minY - 1, 2, 3, st.domeLit);
+      ops.setPx(Math.round(minCx), minY - 2, 152);
       ops.setPx(Math.round(minCx), minY - 3, 153);
+      ops.setPx(Math.round(minCx) - 1, minY - 3, 151);
     } else if (dmg < 3) {
-      ops.setPx(Math.round(minCx), minY - 1, 151);
+      ops.setPx(Math.round(minCx), minY - 1, 153);
+      ops.setPx(Math.round(minCx), minY, 151);
     }
   } else if (culture === "barbary") {
     // Barbary Mosque: bright whitewashed hall + white central dome + square Maghrebi minaret
@@ -82510,7 +82516,7 @@ function drawG7PortraitGallery() {
 }
 
 // === G8c2: SNEAK-IN NIGHT TOWN ART & DEBUG VIEWER (Step 7H graphics) ===
-const G8C2_TOWN_CACHE_VER = "v6";
+const G8C2_TOWN_CACHE_VER = "v7";
 const G8C2_TOWN_CACHE = new Map();
 const G8C2_SPRITE_CACHE = new Map();
 const G8C2_CONE_CLIP_CACHE = new Map();
@@ -82743,39 +82749,56 @@ function buildG8c2TownLayout(port, attemptIdx) {
     }
   };
 
-  // Perimeter, walls, quay, beach & sea
+  // Perimeter, walls (or Venice lagoon + fondamenta quays), quay, beach & sea
+  const noWalls = portId === "venezia";
   fillTiles(0, 0, tw, th, G8C2_T_HOUSE);
-  fillTiles(0, 0, tw, wallN, G8C2_T_OUT);
-  fillTiles(0, 0, wallW, th, G8C2_T_OUT);
-  fillTiles(wallE + 1, 0, tw - wallE - 1, th, G8C2_T_OUT);
-  fillTiles(wallW, wallN, wallE - wallW + 1, 3, G8C2_T_WALL);
-  fillTiles(wallW, wallN, 3, seaWallY - wallN + 2, G8C2_T_WALL);
-  fillTiles(wallE - 2, wallN, 3, seaWallY - wallN + 2, G8C2_T_WALL);
-  fillTiles(inX0, quayY, intW, seaWallY - quayY, G8C2_T_QUAY);
-  fillTiles(wallW, seaWallY, wallE - wallW + 1, 2, G8C2_T_WALL);
-  fillTiles(0, seaWallY + 2, tw, seaY - (seaWallY + 2), G8C2_T_OUT);
-  fillTiles(Math.max(1, wallW - 2), beachY - 1, (wallE - wallW) + 5, seaY - beachY + 1, G8C2_T_BEACH);
-  fillTiles(0, seaY, tw, th - seaY, G8C2_T_SEA);
-  for (let x = 0; x < tw; x++) {
-    const wave = Math.round(Math.sin(x * 0.11 + rng() * 0.25) * 1.15);
-    if (wave < 0) setTile(x, seaY - 1, G8C2_T_SEA);
-    else if (wave > 0 && x >= wallW - 1 && x <= wallE + 1) setTile(x, seaY, G8C2_T_BEACH);
+  if (noWalls) {
+    // Historic Venice had no land walls: calm lagoon surrounds all sides, bordered by stone fondamente
+    fillTiles(0, 0, tw, wallN, G8C2_T_CANAL);
+    fillTiles(0, 0, wallW, th, G8C2_T_CANAL);
+    fillTiles(wallE + 1, 0, tw - wallE - 1, th, G8C2_T_CANAL);
+    fillTiles(wallW, wallN, wallE - wallW + 1, 3, G8C2_T_QUAY);
+    fillTiles(wallW, wallN, 3, seaWallY - wallN + 2, G8C2_T_QUAY);
+    fillTiles(wallE - 2, wallN, 3, seaWallY - wallN + 2, G8C2_T_QUAY);
+    fillTiles(inX0, quayY, intW, seaWallY - quayY, G8C2_T_QUAY);
+    fillTiles(wallW, seaWallY, wallE - wallW + 1, 2, G8C2_T_QUAY);
+    fillTiles(0, seaWallY + 2, tw, seaY - (seaWallY + 2), G8C2_T_CANAL);
+    fillTiles(0, seaY, tw, th - seaY, G8C2_T_SEA);
+  } else {
+    fillTiles(0, 0, tw, wallN, G8C2_T_OUT);
+    fillTiles(0, 0, wallW, th, G8C2_T_OUT);
+    fillTiles(wallE + 1, 0, tw - wallE - 1, th, G8C2_T_OUT);
+    fillTiles(wallW, wallN, wallE - wallW + 1, 3, G8C2_T_WALL);
+    fillTiles(wallW, wallN, 3, seaWallY - wallN + 2, G8C2_T_WALL);
+    fillTiles(wallE - 2, wallN, 3, seaWallY - wallN + 2, G8C2_T_WALL);
+    fillTiles(inX0, quayY, intW, seaWallY - quayY, G8C2_T_QUAY);
+    fillTiles(wallW, seaWallY, wallE - wallW + 1, 2, G8C2_T_WALL);
+    fillTiles(0, seaWallY + 2, tw, seaY - (seaWallY + 2), G8C2_T_OUT);
+    fillTiles(Math.max(1, wallW - 2), beachY - 1, (wallE - wallW) + 5, seaY - beachY + 1, G8C2_T_BEACH);
+    fillTiles(0, seaY, tw, th - seaY, G8C2_T_SEA);
+    for (let x = 0; x < tw; x++) {
+      const wave = Math.round(Math.sin(x * 0.11 + rng() * 0.25) * 1.15);
+      if (wave < 0) setTile(x, seaY - 1, G8C2_T_SEA);
+      else if (wave > 0 && x >= wallW - 1 && x <= wallE + 1) setTile(x, seaY, G8C2_T_BEACH);
+    }
   }
 
   const seaSeed = g7HashStr("seawall_v1|" + portId);
   const seaRng = g7MakeRng(seaSeed);
   const seaGateZone = seaSeed % 3; // 0: left, 1: center, 2: right
   const seaStyle = (seaSeed >>> 3) % 4; // 0: stepped/angled curtain, 1: bastioned front, 2: sea battery spur, 3: recessed bay wings
-  const hasMole = layoutType !== "RING" && ((seaSeed >>> 6) % 3 !== 0);
+  const hasMole = !noWalls && layoutType !== "RING" && ((seaSeed >>> 6) % 3 !== 0);
   const moleTwin = hasMole && tierInfo.tier === "city" && ((seaSeed >>> 8) & 1) === 1;
   const moleSide = (seaSeed >>> 9) & 1; // 0: left of gate, 1: right of gate
 
   const gateX = layoutType === "GRID"
     ? Math.round(tw * 0.5 - 2)
     : Math.max(inX0 + 8, Math.min(inX1 - 12, Math.round(tw * (0.38 + rng() * 0.24))));
-  fillTiles(gateX - 2, wallN - 1, 8, 5, G8C2_T_WALL);
-  fillTiles(gateX, wallN + 1, 4, 2, G8C2_T_GATE);
-  fillTiles(gateX, 0, 4, wallN + 1, G8C2_T_OUT);
+  if (!noWalls) {
+    fillTiles(gateX - 2, wallN - 1, 8, 5, G8C2_T_WALL);
+    fillTiles(gateX, wallN + 1, 4, 2, G8C2_T_GATE);
+    fillTiles(gateX, 0, 4, wallN + 1, G8C2_T_OUT);
+  }
 
   let seaGateFrac = 0.48;
   if (layoutType !== "GRID" && layoutType !== "RING") {
@@ -82790,7 +82813,7 @@ function buildG8c2TownLayout(port, attemptIdx) {
   const seaWallSegments = [];
   const seaBastions = [];
   const seaMoles = [];
-  if (layoutType !== "RING" && portId !== "livorno") {
+  if (!noWalls && layoutType !== "RING" && portId !== "livorno") {
     // Vary sea wall shape per town (stepped/angled wings, sea bastions, battery spur, harbour moles)
     const addSeaStep = (x0, x1, yRow) => {
       if (x1 <= x0) return;
@@ -82883,13 +82906,15 @@ function buildG8c2TownLayout(port, attemptIdx) {
         addMole(mx);
       }
     }
-  } else {
+  } else if (!noWalls) {
     seaWallSegments.push({ x0: wallW, x1: seaGateX - 1, y: seaWallY });
     seaWallSegments.push({ x0: seaGateX + 3, x1: wallE, y: seaWallY });
   }
 
-  fillTiles(seaGateX - 2, seaWallY - 1, 2, 3, G8C2_T_WALL);
-  fillTiles(seaGateX + 3, seaWallY - 1, 2, 3, G8C2_T_WALL);
+  if (!noWalls) {
+    fillTiles(seaGateX - 2, seaWallY - 1, 2, 3, G8C2_T_WALL);
+    fillTiles(seaGateX + 3, seaWallY - 1, 2, 3, G8C2_T_WALL);
+  }
   fillTiles(seaGateX, seaWallY, 3, 2, G8C2_T_QUAY);
   fillTiles(seaGateX, seaWallY + 2, 3, beachY - (seaWallY + 2), G8C2_T_BEACH);
 
@@ -83404,11 +83429,19 @@ function buildG8c2TownLayout(port, attemptIdx) {
       spawnTileX = Math.max(wallW + 2, Math.min(wallE - 2, seaGateX + 1));
     }
   }
-  fillTiles(spawnTileX - 1, spawnTileY - 1, 3, 2, G8C2_T_BEACH);
+  if (noWalls) {
+    // Compact lagoon landing shoal connecting the boat jetty to the south water-gate steps
+    const lx0 = Math.min(spawnTileX - 1, seaGateX);
+    const lx1 = Math.max(spawnTileX + 1, seaGateX + 2);
+    fillTiles(lx0, beachY, lx1 - lx0 + 1, seaY - beachY, G8C2_T_BEACH);
+    fillTiles(seaGateX, seaWallY + 2, 3, beachY - (seaWallY + 2), G8C2_T_BEACH);
+  } else {
+    fillTiles(spawnTileX - 1, spawnTileY - 1, 3, 2, G8C2_T_BEACH);
+  }
   const spawnX = spawnTileX + 0.5;
   const spawnY = spawnTileY + 0.5;
   return {
-    portId, attempt, culture, layoutType, hasCanals, bastions, ringCenter, isKastro, ringSpec, isPentagon, gridBlocks,
+    portId, attempt, culture, layoutType, hasCanals, noWalls, bastions, ringCenter, isKastro, ringSpec, isPentagon, gridBlocks,
     tierInfo, tw, th, grid, rng,
     wallN, wallW, wallE, seaWallY, quayY, beachY, seaY, gateX, seaGateX, seaGate,
     seaWallMeta: { style: seaStyle, segments: seaWallSegments, bastions: seaBastions, moles: seaMoles },
@@ -84283,14 +84316,29 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
           const px0 = tx * ts;
           const thash = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
           if (t === G8C2_T_SEA) {
-            for (let dy = 0; dy < ts; dy++) {
-              const py = py0 + dy;
-              const distShore = (ty - seaY) * ts + dy;
-              const baseIdx = distShore < ts * 0.8 ? 24 : (distShore < ts * 2.2 ? 21 : 17);
-              const altIdx = distShore < ts * 0.8 ? 26 : (distShore < ts * 2.2 ? 22 : 16);
-              for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, distShore < 3 ? 11 : 5);
+            if (lay.noWalls) {
+              const beachN = ty > 0 && grid[(ty - 1) * tw + tx] === G8C2_T_BEACH;
+              const beachNW = ty > 0 && tx > 0 && grid[(ty - 1) * tw + tx - 1] === G8C2_T_BEACH;
+              const beachNE = ty > 0 && tx + 1 < tw && grid[(ty - 1) * tw + tx + 1] === G8C2_T_BEACH;
+              const nearLanding = beachN || beachNW || beachNE;
+              for (let dy = 0; dy < ts; dy++) {
+                const py = py0 + dy;
+                const dS = dy;
+                const baseIdx = (nearLanding && dS < ts * 0.55) ? 21 : (ty === seaY ? 19 : 18);
+                const altIdx = (nearLanding && dS < ts * 0.55) ? 22 : (ty === seaY ? 18 : 17);
+                for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, nearLanding ? 7 : 6);
+              }
+              if (beachN && (tx & 1) === 0) ops.fillRectPx(px0 + 1, py0, Math.max(2, ts - 3), 1, 24);
+            } else {
+              for (let dy = 0; dy < ts; dy++) {
+                const py = py0 + dy;
+                const distShore = (ty - seaY) * ts + dy;
+                const baseIdx = distShore < ts * 0.8 ? 24 : (distShore < ts * 2.2 ? 21 : 17);
+                const altIdx = distShore < ts * 0.8 ? 26 : (distShore < ts * 2.2 ? 22 : 16);
+                for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, distShore < 3 ? 11 : 5);
+              }
+              if (ty === seaY && (tx & 1) === 0) ops.fillRectPx(px0 + 1, py0, Math.max(2, ts - 3), 1, 26);
             }
-            if (ty === seaY && (tx & 1) === 0) ops.fillRectPx(px0 + 1, py0, Math.max(2, ts - 3), 1, 26);
           } else if (t === G8C2_T_BEACH) {
             const wet = ty >= seaY - 1;
             for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, wet ? st.sandShd : st.sandLit, st.sandShd, wet ? 10 : 4);
@@ -84300,7 +84348,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
             const nbE = tx + 1 < tw ? grid[ty * tw + tx + 1] : G8C2_T_CANAL;
             const nbN = ty > 0 ? grid[(ty - 1) * tw + tx] : G8C2_T_CANAL;
             const nbS = ty + 1 < th ? grid[(ty + 1) * tw + tx] : G8C2_T_CANAL;
-            const isLand = (nb) => nb !== G8C2_T_CANAL && nb !== G8C2_T_BRIDGE;
+            const isLand = (nb) => nb !== G8C2_T_CANAL && nb !== G8C2_T_BRIDGE && nb !== G8C2_T_SEA;
             const deepCenter = !isLand(nbW) && !isLand(nbE) && !isLand(nbN) && !isLand(nbS);
             for (let dy = 0; dy < ts; dy++) {
               for (let dx = 0; dx < ts; dx++) {
@@ -84813,7 +84861,52 @@ function drawG8c2WallsAndTrees(ops, lay, st, ts, fine) {
       }
     }
   };
-  if (lay.isKastro) {
+  if (lay.noWalls) {
+    // Historic Venice: no city walls — Istrian-stone fondamenta coping along the lagoon, paline mooring posts, and water gates with landing steps
+    const xL = wallW * ts, xR = (wallE + 1) * ts;
+    const yT = wallN * ts, yB = (seaWallY + 2) * ts;
+    const edgeW = fine ? 2 : 1;
+    ops.fillRectPx(xL, yT, xR - xL, edgeW, st.quayLit);
+    ops.fillRectPx(xL, yB - edgeW, xR - xL, edgeW, st.quayLit);
+    ops.fillRectPx(xL, yT, edgeW, yB - yT, st.quayLit);
+    ops.fillRectPx(xR - edgeW, yT, edgeW, yB - yT, st.quayLit);
+    ops.strokeRect1Px(xL, yT, xR - xL, yB - yT, 216);
+
+    const drawWaterGateSteps = (gxTile, gyTile, gwTiles, down) => {
+      const gx0 = gxTile * ts, gy0 = gyTile * ts, gw = gwTiles * ts;
+      const nSteps = fine ? 5 : 3;
+      const stepD = fine ? 3 : 2;
+      for (let k = 0; k < nSteps; k++) {
+        const sy = down ? (gy0 + k * stepD) : (gy0 + ts * 2 - (k + 1) * stepD);
+        ops.fillRectPx(gx0 + k, sy, gw - k * 2, stepD, k & 1 ? 74 : 72);
+        ops.fillRectPx(gx0 + k, down ? (sy + stepD - 1) : sy, gw - k * 2, 1, 67);
+      }
+      ops.strokeRect1Px(gx0, gy0, gw, nSteps * stepD, st.wallOut);
+      const pR = fine ? 4 : 2;
+      const pyMid = down ? (gy0 + (fine ? 5 : 3)) : (gy0 + ts - (fine ? 4 : 2));
+      ops.drawDiscPx(gx0 - pR, pyMid, pR, 75, 73, 68, 216, true);
+      ops.drawDiscPx(gx0 + gw + pR, pyMid, pR, 75, 73, 68, 216, true);
+      ops.setPx(gx0 - pR, pyMid, 152);
+      ops.setPx(gx0 + gw + pR, pyMid, 152);
+    };
+    drawWaterGateSteps(seaGate.x, seaWallY, seaGate.w, true);
+    drawWaterGateSteps(gateX, wallN, 4, false);
+
+    const drawPalina = (px, py) => {
+      const pr = fine ? 3 : 2;
+      ops.drawDiscPx(px + 1, py + 1, pr, 18, 18, 18, -1, false);
+      ops.drawDiscPx(px, py, pr, 134, 132, 115, 216, false);
+      ops.setPx(px, py, 14);
+    };
+    for (let tx = wallW + 4; tx <= wallE - 4; tx += 10) {
+      if (tx < gateX - 2 || tx > gateX + 5) drawPalina(tx * ts, (wallN - 0.6) * ts);
+      if (tx < seaGate.x - 2 || tx > seaGate.x + seaGate.w + 1) drawPalina(tx * ts, (seaWallY + 2.6) * ts);
+    }
+    for (let ty = wallN + 5; ty <= seaWallY - 4; ty += 10) {
+      drawPalina((wallW - 0.6) * ts, ty * ts);
+      drawPalina((wallE + 1.6) * ts, ty * ts);
+    }
+  } else if (lay.isKastro) {
     // Compact round Cycladic kastro: outer ring of houses forms the wall; only small harbour mole piers at seaGate
     drawWallRect(Math.max(lay.inX0, seaGate.x - 10), seaWallY, Math.min(10, seaGate.x - lay.inX0), 2);
     drawWallRect(seaGate.x + seaGate.w, seaWallY, Math.min(10, lay.inX1 - (seaGate.x + seaGate.w)), 2);

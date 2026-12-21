@@ -12800,7 +12800,7 @@ function remapPixelizedCanvasToPhase(srcCanvas, phase, dayPalIdx, reuseEntry = n
   const w = srcCanvas.width;
   const h = srcCanvas.height;
   let out, oc, outImg, outU32;
-  if (reuseEntry && reuseEntry.canvas && reuseEntry.canvas.width === w && reuseEntry.canvas.height === h) {
+  if (reuseEntry && reuseEntry.canvas && reuseEntry.img && reuseEntry.u32 && reuseEntry.canvas.width === w && reuseEntry.canvas.height === h) {
     out = reuseEntry.canvas;
     oc = reuseEntry.ctx;
     outImg = reuseEntry.img;
@@ -12818,7 +12818,7 @@ function remapPixelizedCanvasToPhase(srcCanvas, phase, dayPalIdx, reuseEntry = n
   if (dayPalIdx && dayPalIdx.length === w * h) {
     for (let i = 0, n = dayPalIdx.length; i < n; i++) {
       const pi = dayPalIdx[i];
-      if (pi >= 0) outU32[i] = outTbl[pi];
+      outU32[i] = pi >= 0 ? outTbl[pi] : 0;
     }
     oc.putImageData(outImg, 0, 0);
     return out;

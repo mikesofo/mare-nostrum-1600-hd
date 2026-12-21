@@ -22862,7 +22862,14 @@ const state = {
   helpPage: 0,
   helpReturnScreen: null,
   captainIndex: 0,
+  captainHoverIndex: -1,
   genderIndex: 0,
+  genderHoverIndex: -1,
+  difficultyHoverIndex: -1,
+  nationHoverNationId: null,
+  nationHoverHomeId: null,
+  noonWindowOpen: false,
+  noonCueDay: -1,
   newGameGender: "m",
   titleNoticeKey: "",
   chartMode: false,
@@ -40188,6 +40195,8 @@ window.addEventListener("keydown", (e) => {
 
   // Nation / home-harbour screen navigation
   if (state.screen === "NATION") {
+    state.nationHoverNationId = null;
+    state.nationHoverHomeId = null;
     if (code === "ArrowUp" || code === "KeyW") {
       moveNewGameNation(-1);
       playBeep(480, 0.04);
@@ -40203,9 +40212,7 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       activateNationScreen();
     } else if (code === "Escape") {
-      state.screen = "TITLE";
-      clearHeldKeys();
-      playBeep(440, 0.05);
+      backToTitleFromCreation();
     }
     return;
   }
@@ -40213,6 +40220,7 @@ window.addEventListener("keydown", (e) => {
   // Difficulty screen navigation (new game or in-port change)
   if (state.screen === "DIFFICULTY") {
     const count = (CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"]).length;
+    state.difficultyHoverIndex = -1;
     if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
       state.difficultyIndex = ((state.difficultyIndex || 0) + count - 1) % count;
       playBeep(480, 0.04);
@@ -40225,19 +40233,14 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       confirmDifficultySelection();
     } else if (code === "Escape") {
-      if (state.difficultyMode === "PORT") {
-        state.screen = "PORT";
-        clearHeldKeys();
-        playBeep(440, 0.05);
-      } else {
-        openGenderScreen();
-      }
+      backFromDifficultyScreen();
     }
     return;
   }
 
   // Captain gender screen navigation
   if (state.screen === "GENDER") {
+    state.genderHoverIndex = -1;
     if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
       state.genderIndex = 0;
       playBeep(480, 0.04);
@@ -40247,7 +40250,7 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       confirmGenderSelection();
     } else if (code === "Escape") {
-      openNationScreen();
+      backFromGenderScreen();
     }
     return;
   }
@@ -40269,6 +40272,7 @@ window.addEventListener("keydown", (e) => {
   // Specialty screen navigation
   if (state.screen === "SPECIALTY") {
     const count = CAPTAIN_SPECIALTY_ORDER.length;
+    state.captainHoverIndex = -1;
     if (code === "ArrowUp" || code === "KeyW" || code === "ArrowLeft" || code === "KeyA") {
       state.captainIndex = (state.captainIndex + count - 1) % count;
       playBeep(480, 0.04);
@@ -40278,7 +40282,7 @@ window.addEventListener("keydown", (e) => {
     } else if (isEnter || code === "Space") {
       activateSpecialty(state.captainIndex);
     } else if (code === "Escape") {
-      openDifficultyScreen("NEW_GAME");
+      backFromSpecialtyScreen();
     }
     return;
   }
@@ -55399,7 +55403,7 @@ function drawG10aKitSheet() {
   G10A_KIT_STATE.lastFrameMs = performance.now() - tStart;
 }
 
-const MENU_NAV_ORDER = [0, 1, 2, 3, 4, 5, 12, 13, 6, 7, 8, 9, 10, 11];
+const MENU_NAV_ORDER = [0, 1, 2, 3, 4, 5, 12, 13, 14, 6, 7, 8, 9, 10, 11];
 const MENU_RELIC_VIS_ROWS = 3;
 const MENU_RELIC_BACK_RECT = { x: 242, y: 166, w: 48, h: 14 };
 const MENU_RELIC_UP_RECT = { x: 285, y: 43, w: 12, h: 14 };
@@ -55443,6 +55447,8 @@ function activateMenuButton(idx, clickRelX = null) {
     playBeep(620, 0.05);
   } else if (idx === 13) {
     openCareerConfirm("STOP", "MENU");
+  } else if (idx === 14) {
+    openHelpScreen("MENU");
   }
 }
 
@@ -59138,19 +59144,20 @@ function drawPauseOverlay() {
 
 const MENU_BTN_RECTS = [
   { x: 28,  y: 42.5,  w: 126, h: 12.5 },
-  { x: 28,  y: 57.5,  w: 126, h: 12.5 },
-  { x: 28,  y: 72.5,  w: 126, h: 12.5 },
-  { x: 28,  y: 87.5,  w: 126, h: 12.5 },
-  { x: 28,  y: 102.5, w: 126, h: 12.5 },
-  { x: 28,  y: 117.5, w: 126, h: 12.5 },
+  { x: 28,  y: 55.8,  w: 126, h: 12.5 },
+  { x: 28,  y: 69.1,  w: 126, h: 12.5 },
+  { x: 28,  y: 82.4,  w: 126, h: 12.5 },
+  { x: 28,  y: 95.7,  w: 126, h: 12.5 },
+  { x: 28,  y: 109.0, w: 126, h: 12.5 },
   { x: 166, y: 49,    w: 126, h: 15 },
   { x: 166, y: 67,    w: 126, h: 15 },
   { x: 166, y: 94,    w: 126, h: 12 },
   { x: 166, y: 108,   w: 126, h: 12 },
   { x: 166, y: 122,   w: 126, h: 12 },
   { x: 166, y: 139,   w: 126, h: 15 },
-  { x: 28,  y: 132.5, w: 126, h: 12.5 },
-  { x: 28,  y: 147.5, w: 126, h: 12.5 }
+  { x: 28,  y: 122.3, w: 126, h: 12.5 },
+  { x: 28,  y: 135.6, w: 126, h: 12.5 },
+  { x: 28,  y: 148.9, w: 126, h: 12.5 }
 ];
 
 function getTitleItems() {
@@ -59175,15 +59182,24 @@ function openHallOfFameScreen() {
 function openSpecialtyScreen() {
   state.screen = "SPECIALTY";
   state.captainIndex = Math.max(0, Math.min(CAPTAIN_SPECIALTY_ORDER.length - 1, state.captainIndex));
+  state.captainHoverIndex = -1;
   state.titleNoticeKey = "";
   state.paused = false;
   clearHeldKeys();
   playBeep(587, 0.06, 784);
 }
 
+function backToTitleFromCreation() {
+  state.titleNoticeKey = "";
+  state.screen = "TITLE";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
 function openGenderScreen() {
   state.screen = "GENDER";
   state.genderIndex = state.newGameGender === "f" ? 1 : 0;
+  state.genderHoverIndex = -1;
   state.titleNoticeKey = "";
   state.paused = false;
   clearHeldKeys();
@@ -59195,10 +59211,33 @@ function confirmGenderSelection() {
   openDifficultyScreen("NEW_GAME");
 }
 
+function backFromGenderScreen() {
+  state.newGameGender = state.genderIndex === 1 ? "f" : "m";
+  backToTitleFromCreation();
+}
+
+function backFromDifficultyScreen() {
+  const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
+  if (state.difficultyMode !== "PORT") {
+    state.newGameDifficulty = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex || 1))] || "NORMAL";
+    openGenderScreen();
+    return;
+  }
+  state.screen = "PORT";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function backFromSpecialtyScreen() {
+  openDifficultyScreen("NEW_GAME");
+}
+
 function openNationScreen() {
   state.screen = "NATION";
   state.newGameNation = getNation(state.newGameNation) ? state.newGameNation : "venice";
   setNewGameNation(state.newGameNation);
+  state.nationHoverNationId = null;
+  state.nationHoverHomeId = null;
   state.titleNoticeKey = "";
   state.paused = false;
   clearHeldKeys();
@@ -59212,6 +59251,7 @@ function openDifficultyScreen(mode = "NEW_GAME") {
     ? getDifficulty()
     : normalizeDifficulty(state.newGameDifficulty || "NORMAL");
   state.difficultyIndex = Math.max(0, order.indexOf(cur));
+  state.difficultyHoverIndex = -1;
   state.screen = "DIFFICULTY";
   state.paused = false;
   clearHeldKeys();
@@ -60037,12 +60077,13 @@ function drawSpecialtyScreen() {
     const spec = CAPTAIN_SPECIALTIES[id];
     const b = SPECIALTY_BTN_RECTS[i];
     const selected = state.captainIndex === i;
+    const hovered = !selected && state.captainHoverIndex === i;
 
     drawRoundedPanel(
       b.x, b.y, b.w, b.h, 3.5,
       CPC.PARCHMENT, CPC.AGED_PAPER,
-      selected ? CPC.MUTED_GOLD : CPC.SEPIA,
-      1, selected
+      selected ? CPC.MUTED_GOLD : (hovered ? CPC.FADED_RED : CPC.SEPIA),
+      hovered ? 1 : 0.75, selected || hovered
     );
 
     const icName = specIcons[id] || "compass";
@@ -60067,6 +60108,7 @@ function drawSpecialtyScreen() {
   const hintStr = t("CAPTAIN_HINT");
   const hintW = measureTextWidth(ctx, hintStr, 5.1);
   drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 166.5, CPC.INK_BROWN, null, 5.1);
+  drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
 }
 
 function drawGenderScreen() {
@@ -60099,13 +60141,14 @@ function drawGenderScreen() {
     const b = GENDER_BTN_RECTS[i];
     const gId = genders[i];
     const selected = (state.genderIndex === i);
+    const hovered = !selected && state.genderHoverIndex === i;
     drawRoundedPanel(
       b.x, b.y, b.w, b.h, 4,
       selected ? CPC.AGED_PAPER : CPC.PARCHMENT,
       selected ? CPC.PARCHMENT : CPC.AGED_PAPER,
-      selected ? CPC.MUTED_GOLD : CPC.SEPIA,
-      selected ? 1.0 : 0.75,
-      selected
+      selected ? CPC.MUTED_GOLD : (hovered ? CPC.FADED_RED : CPC.SEPIA),
+      selected ? 1.0 : (hovered ? 0.95 : 0.75),
+      selected || hovered
     );
 
     const px = b.x + (b.w - portW) * 0.5;
@@ -60160,6 +60203,7 @@ function drawGenderScreen() {
   const hintStr = fitTextEllipsis(ctx, t("GENDER_HINT"), 264, 4.3);
   const hintW = measureTextWidth(ctx, hintStr, 4.3);
   drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 167.0, CPC.SEPIA, null, 4.3);
+  drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
 }
 
 function drawDifficultyScreen() {
@@ -60195,13 +60239,14 @@ function drawDifficultyScreen() {
     const spec = getDifficultySpec(id);
     const b = DIFFICULTY_CARD_RECTS[i];
     const selected = state.difficultyIndex === i;
+    const hovered = !selected && state.difficultyHoverIndex === i;
     drawRoundedPanel(
       b.x, b.y, b.w, b.h, 3,
       selected ? CPC.AGED_PAPER : CPC.PARCHMENT,
       selected ? CPC.PARCHMENT : CPC.AGED_PAPER,
-      selected ? CPC.MUTED_GOLD : CPC.SEPIA,
-      selected ? 1.0 : 0.75,
-      selected
+      selected ? CPC.MUTED_GOLD : (hovered ? CPC.FADED_RED : CPC.SEPIA),
+      selected ? 1.0 : (hovered ? 0.95 : 0.75),
+      selected || hovered
     );
     const nameStr = `${i + 1}. ${labels[id] || id}`;
     drawText(ctx, nameStr, b.x + 8, b.y + 2.6, selected ? CPC.FADED_RED : CPC.INK_BROWN, null, 6.4, selected);
@@ -60218,6 +60263,7 @@ function drawDifficultyScreen() {
     drawUiButton(bOk.x, bOk.y, bOk.w, bOk.h, t("DIFF_CONFIRM"), true, 5.4);
     drawUiButton(bNo.x, bNo.y, bNo.w, bNo.h, t("DIFF_CANCEL"), false, 5.4);
   } else {
+    drawUiButton(DIFF_BACK_RECT.x, DIFF_BACK_RECT.y, DIFF_BACK_RECT.w, DIFF_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
     drawUiButton(DIFFICULTY_OK_RECT.x, DIFFICULTY_OK_RECT.y, DIFFICULTY_OK_RECT.w, DIFFICULTY_OK_RECT.h, t("DIFF_CONTINUE"), true, 5.6);
   }
   const hintStr = fitTextEllipsis(ctx, t("DIFF_HINT"), 264, 4.2);
@@ -60359,8 +60405,11 @@ function drawNationScreen() {
     if (!item) continue;
     const b = getNationRowRect(i);
     const selected = id === nationId;
+    const hovered = !selected && state.nationHoverNationId === id;
     if (selected) {
       drawRoundedPanel(b.x - 1, b.y, b.w + 2, b.h, 2.2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.9, true);
+    } else if (hovered) {
+      drawRoundedPanel(b.x - 1, b.y, b.w + 2, b.h, 2.2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.85, true);
     }
     const fx = b.x + 2.0;
     const fy = b.y + (b.h - rowFlagH) * 0.5;
@@ -60384,9 +60433,12 @@ function drawNationScreen() {
   for (let i = 0; i < homes.length && i < 4; i++) {
     const b = getNationHomeRect(i);
     const selected = selectedPort && homes[i].id === selectedPort.id;
+    const hovered = !selected && state.nationHoverHomeId === homes[i].id;
     if (selected) {
       drawRoundedPanel(b.x - 1, b.y - 0.3, b.w + 2, b.h, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, 0.75, true);
       drawUiIcon("fleuronR", b.x + 3.2, b.y + b.h * 0.5 - 0.2, 0.8);
+    } else if (hovered) {
+      drawRoundedPanel(b.x - 1, b.y - 0.3, b.w + 2, b.h, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.65, true);
     }
     const name = fitTextEllipsis(ctx, getPortDisplayName(homes[i]), b.w - 11, 4.85, selected);
     drawText(ctx, selected ? name : ("· " + name), b.x + (selected ? 6.8 : 2.0), b.y + 0.8,
@@ -60420,6 +60472,8 @@ function drawNationScreen() {
     drawText(ctx, fitTextEllipsis(ctx, shipStr, 122, 4.45), 15, 171.6, CPC.INK_BROWN, null, 4.45);
     drawText(ctx, fitTextEllipsis(ctx, perkStr, 122, 4.45), 15, 178.2, CPC.FADED_RED, null, 4.45);
   }
+
+  drawUiButton(NATION_BACK_RECT.x, NATION_BACK_RECT.y, NATION_BACK_RECT.w, NATION_BACK_RECT.h, t("BTN_BACK"), false, 4.6, 3.4);
 
   const sailRect = NATION_SET_SAIL_RECT;
   drawUiButton(sailRect.x, sailRect.y, sailRect.w, sailRect.h, t("NATION_SET_SAIL"), true, 6.4);
@@ -60569,7 +60623,8 @@ function drawMenuModal() {
     { label: `${settings.musicStyle === "metal" ? "• " : ""}${t("MENU_STYLE_METAL")}`, disabled: false, fs: 5.0 },
     { label: settings.musicSource === "files" ? t("MENU_MUSIC_SRC_FILES") : t("MENU_MUSIC_SRC_SYNTH"), disabled: false, fs: 5.3 },
     { label: relicCount > 0 ? `${t("MENU_RELICS")} (${relicCount})` : t("MENU_RELICS"), disabled: false, fs: 5.2 },
-    { label: t("MENU_END_CAREER"), disabled: false, fs: 5.2 }
+    { label: t("MENU_END_CAREER"), disabled: false, fs: 5.2 },
+    { label: t("BTN_KEYS"), disabled: false, fs: 5.2 }
   ];
 
   for (let i = 0; i < items.length; i++) {
@@ -60766,6 +60821,9 @@ const GENDER_BTN_RECTS = [
   { x: 34,  y: 36, w: 118, h: 98 },
   { x: 168, y: 36, w: 118, h: 98 }
 ];
+const CREATE_BACK_RECT = { x: 126, y: 171, w: 68, h: 14 };
+const DIFF_BACK_RECT = { x: 34, y: 162, w: 58, h: 14 };
+const NATION_BACK_RECT = { x: 10, y: 5.5, w: 46, h: 11.5 };
 
 const DIFFICULTY_CARD_RECTS = [
   { x: 34, y: 54,  w: 252, h: 21 },
@@ -60928,8 +60986,8 @@ canvas.addEventListener("mousemove", (e) => {
 
   if (state.screen === "NATION") {
     const hit = getNationScreenHit(vx, vy);
-    if (hit && hit.kind === "nation") setNewGameNation(hit.id);
-    else if (hit && hit.kind === "home") state.newGameHomeId = hit.id;
+    state.nationHoverNationId = hit && hit.kind === "nation" ? hit.id : null;
+    state.nationHoverHomeId = hit && hit.kind === "home" ? hit.id : null;
     return;
   }
 
@@ -60937,11 +60995,11 @@ canvas.addEventListener("mousemove", (e) => {
     for (let i = 0; i < GENDER_BTN_RECTS.length; i++) {
       const b = GENDER_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-        state.genderIndex = i;
-        confirmGenderSelection();
+        state.genderHoverIndex = i;
         return;
       }
     }
+    state.genderHoverIndex = -1;
     return;
   }
 
@@ -60949,10 +61007,11 @@ canvas.addEventListener("mousemove", (e) => {
     for (let i = 0; i < DIFFICULTY_CARD_RECTS.length; i++) {
       const b = DIFFICULTY_CARD_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-        state.difficultyIndex = i;
+        state.difficultyHoverIndex = i;
         return;
       }
     }
+    state.difficultyHoverIndex = -1;
     return;
   }
 
@@ -60960,10 +61019,11 @@ canvas.addEventListener("mousemove", (e) => {
     for (let i = 0; i < SPECIALTY_BTN_RECTS.length; i++) {
       const b = SPECIALTY_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
-        state.captainIndex = i;
+        state.captainHoverIndex = i;
         return;
       }
     }
+    state.captainHoverIndex = -1;
     return;
   }
 
@@ -61263,6 +61323,11 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "NATION") {
+    if (vx >= NATION_BACK_RECT.x && vx <= NATION_BACK_RECT.x + NATION_BACK_RECT.w &&
+        vy >= NATION_BACK_RECT.y && vy <= NATION_BACK_RECT.y + NATION_BACK_RECT.h) {
+      backToTitleFromCreation();
+      return;
+    }
     const hit = getNationScreenHit(vx, vy);
     if (hit && hit.kind === "nation") {
       setNewGameNation(hit.id);
@@ -61276,7 +61341,31 @@ canvas.addEventListener("click", (e) => {
     return;
   }
 
+  if (state.screen === "GENDER") {
+    if (vx >= CREATE_BACK_RECT.x && vx <= CREATE_BACK_RECT.x + CREATE_BACK_RECT.w &&
+        vy >= CREATE_BACK_RECT.y && vy <= CREATE_BACK_RECT.y + CREATE_BACK_RECT.h) {
+      backFromGenderScreen();
+      return;
+    }
+    for (let i = 0; i < GENDER_BTN_RECTS.length; i++) {
+      const b = GENDER_BTN_RECTS[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.genderIndex = i;
+        playBeep(523, 0.06);
+        confirmGenderSelection();
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "DIFFICULTY") {
+    if (state.difficultyMode !== "PORT" &&
+        vx >= DIFF_BACK_RECT.x && vx <= DIFF_BACK_RECT.x + DIFF_BACK_RECT.w &&
+        vy >= DIFF_BACK_RECT.y && vy <= DIFF_BACK_RECT.y + DIFF_BACK_RECT.h) {
+      backFromDifficultyScreen();
+      return;
+    }
     for (let i = 0; i < DIFFICULTY_CARD_RECTS.length; i++) {
       const b = DIFFICULTY_CARD_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -61323,9 +61412,15 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "SPECIALTY") {
+    if (vx >= CREATE_BACK_RECT.x && vx <= CREATE_BACK_RECT.x + CREATE_BACK_RECT.w &&
+        vy >= CREATE_BACK_RECT.y && vy <= CREATE_BACK_RECT.y + CREATE_BACK_RECT.h) {
+      backFromSpecialtyScreen();
+      return;
+    }
     for (let i = 0; i < SPECIALTY_BTN_RECTS.length; i++) {
       const b = SPECIALTY_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.captainIndex = i;
         activateSpecialty(i);
         return;
       }

@@ -886,6 +886,8 @@ const CONFIG = {
   BATTLE_ENEMY_GUN_RANGE: 115,  // enemy broadside check & escape-block range
   BATTLE_BALL_RANGE: 120,       // cannonball max travel in ship battle
   BATTLE_FORT_BALL_RANGE: 145,  // player cannonball max travel vs fort
+  BATTLE_BALL_SPEED: 105,       // ship broadside cannonball speed (world px/s at 1x)
+  BATTLE_FORT_BALL_SPEED: 102,  // fort gun cannonball speed (world px/s at 1x)
   BATTLE_AI_APPROACH_DIST: 85,  // beyond this distance AI approaches
   BATTLE_AI_PURSUIT_DIST: 125,  // beyond this distance attacking AI enters PURSUIT
   BATTLE_AI_BROADSIDE_OFFSET: 38, // target abeam offset in BROADSIDE mode
@@ -1616,6 +1618,7 @@ const CONFIG = {
     EASY: {
       battleReload: 1.25,
       battleAccuracy: 0.8,
+      ballSpeed: 0.6,
       priceSpread: 0.9,
       stormFreq: 0.6,
       stormDamage: 0.6,
@@ -1628,6 +1631,7 @@ const CONFIG = {
     NORMAL: {
       battleReload: 1.0,
       battleAccuracy: 1.0,
+      ballSpeed: 1.0,
       priceSpread: 1.0,
       stormFreq: 1.0,
       stormDamage: 1.0,
@@ -1640,6 +1644,7 @@ const CONFIG = {
     HARD: {
       battleReload: 0.9,
       battleAccuracy: 1.1,
+      ballSpeed: 1.0,
       priceSpread: 1.35,
       stormFreq: 1.25,
       stormDamage: 1.25,
@@ -1652,6 +1657,7 @@ const CONFIG = {
     HARDEST: {
       battleReload: 0.8,
       battleAccuracy: 1.2,
+      ballSpeed: 1.0,
       priceSpread: 1.7,
       stormFreq: 1.5,
       stormDamage: 1.5,
@@ -29444,6 +29450,11 @@ function applyFortHit(b, cb) {
   b.shakeUntil = nowMs + 150;
 }
 
+function getBattleBallSpeed(baseSpeed) {
+  const mult = Number(diffMult("ballSpeed"));
+  return (Number(baseSpeed) || 0) * (Number.isFinite(mult) && mult > 0 ? mult : 1);
+}
+
 function fireFortBombardmentVolley(b) {
   if (!b || !b.fort || b.fort.hull <= 0) return false;
   const f = b.fort;
@@ -29478,7 +29489,7 @@ function fireFortBombardmentVolley(b) {
   const maxRange = Number(CONFIG.FORT_RANGE) || 155;
   const windStr = Math.max(0, Math.min(1.5, state.wind ? state.wind.strength : 0.55));
   const baseSmokeLife = Math.max(1.15, 1.82 - windStr * 0.38);
-  const ballSpeed = 102;
+  const ballSpeed = getBattleBallSpeed(Number(CONFIG.BATTLE_FORT_BALL_SPEED) || 102);
   const hullDmg = Math.max(2, Math.round((Number(CONFIG.BATTLE_HULL_DAMAGE) || 3) + Math.min(6, activeGuns * 0.35)));
   const seq = (b.fortVolleySeq = ((b.fortVolleySeq || 0) + 1) & 1023);
 
@@ -29949,7 +29960,7 @@ function fireDebugFortVolley() {
   const count = Math.min(2, guns.length);
   const windStr = Math.max(0, Math.min(1.5, state.wind ? state.wind.strength : 0.55));
   const baseSmokeLife = Math.max(1.15, 1.82 - windStr * 0.38);
-  const ballSpeed = 102;
+  const ballSpeed = getBattleBallSpeed(Number(CONFIG.BATTLE_FORT_BALL_SPEED) || 102);
   for (let k = 0; k < count; k++) {
     const g = guns[(seq * 2 + k * Math.max(1, Math.floor(guns.length / 2))) % guns.length];
     const aim = Math.atan2(b.player.y - g.vy, b.player.x - g.vx);
@@ -32687,7 +32698,7 @@ function fireBroadside(isPlayer, side) {
   const baseSteer = Number(CONFIG.BATTLE_STEER_TRACK) || 0.75;
 
   const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
-  const ballSpeed = 105;
+  const ballSpeed = getBattleBallSpeed(Number(CONFIG.BATTLE_BALL_SPEED) || 105);
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
   const gunneryFactor = isPlayer ? getCaptainSkillFactor("gunnery") : 1;
   const sLook = isPlayer
@@ -73429,24 +73440,6 @@ function drawBattleScreen() {
     }
   }
 
-  // Round-shot cannonballs: 2x2 px dark iron ball + 1 px NW glint + 1 px water shadow below-SE
-  for (let i = 0; i < b.cannonballs.length; i++) {
-    const cb = b.cannonballs[i];
-    const bx = snapFx(cb.x);
-    const by = snapFx(cb.y);
-    // 1 px shadow on sea surface
-    const shLift = Math.sin(Math.min(1, cb.traveled / cb.maxRange) * Math.PI) * 1.35 + 0.65;
-    ctx.fillStyle = seaShadowHex;
-    ctx.fillRect(snapFx(cb.x + 0.35), snapFx(cb.y + shLift), pxV, pxV);
-    // 2 px cannonball
-    ctx.fillStyle = PALETTE[216];
-    ctx.fillRect(bx, by, pxV * 2, pxV * 2);
-    if (fineFx) {
-      ctx.fillStyle = PALETTE[229];
-      ctx.fillRect(bx, by, pxV, pxV);
-    }
-  }
-
   // Drifting warm-grey gun-smoke clusters (8 stages: Bayer dither fade over last 40% of life; small musket puffs during boarding)
   for (let i = 0; i < b.effects.length; i++) {
     const ef = b.effects[i];
@@ -73461,6 +73454,33 @@ function drawBattleScreen() {
       const lh = spr.height / vsFx;
       ctx.drawImage(spr, snapFx(ef.x - lw * 0.5), snapFx(ef.y - lh * 0.5), lw, lh);
     }
+  }
+
+  // Round-shot cannonballs (drawn over smoke so shots stay visible): dark 2-3 px iron ball with
+  // a light highlight pixel, short fading trail and a 1 px water shadow below-SE
+  for (let i = 0; i < b.cannonballs.length; i++) {
+    const cb = b.cannonballs[i];
+    const spd = Math.hypot(cb.vx, cb.vy) || 1;
+    const dirX = cb.vx / spd;
+    const dirY = cb.vy / spd;
+    const bx = snapFx(cb.x);
+    const by = snapFx(cb.y);
+    const trailCols = [PALETTE[234], PALETTE[230], PALETTE[226]];
+    for (let t = 0; t < 3; t++) {
+      const off = pxV * 2 * (t + 1);
+      ctx.fillStyle = trailCols[t];
+      ctx.fillRect(snapFx(cb.x - dirX * off), snapFx(cb.y - dirY * off), pxV, pxV);
+    }
+    const shLift = Math.sin(Math.min(1, cb.traveled / cb.maxRange) * Math.PI) * 1.35 + 0.65;
+    ctx.fillStyle = seaShadowHex;
+    ctx.fillRect(snapFx(cb.x + 0.35), snapFx(cb.y + shLift), pxV, pxV);
+    const ballPx = fineFx ? 3 : 2;
+    ctx.fillStyle = PALETTE[217];
+    ctx.fillRect(bx, by, pxV * ballPx, pxV * ballPx);
+    ctx.fillStyle = PALETTE[216];
+    ctx.fillRect(bx, by, pxV * ballPx, pxV);
+    ctx.fillStyle = PALETTE[234];
+    ctx.fillRect(bx, by, pxV, pxV);
   }
 
   // Bright muzzle flashes (2-3 frames, yellow-white, un-dimmed even at night) & flying wood splinters on hits

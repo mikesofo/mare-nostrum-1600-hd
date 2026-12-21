@@ -898,6 +898,9 @@ const CONFIG = {
   BATTLE_FORT_BALL_RANGE: 145,  // player cannonball max travel vs fort
   BATTLE_BALL_SPEED: 105,       // ship broadside cannonball speed (world px/s at 1x)
   BATTLE_FORT_BALL_SPEED: 102,  // fort gun cannonball speed (world px/s at 1x)
+  BATTLE_BALL_ARC_PX: 1.8,      // subtle mid-flight vertical arc lift (world px)
+  BATTLE_BALL_TRAIL_FINE: 6,    // cannonball fading trail length in Fine (scene px)
+  BATTLE_BALL_TRAIL_RETRO: 5,   // cannonball fading trail length in Retro (scene px)
   BATTLE_AI_APPROACH_DIST: 85,  // beyond this distance AI approaches
   BATTLE_AI_PURSUIT_DIST: 125,  // beyond this distance attacking AI enters PURSUIT
   BATTLE_AI_BROADSIDE_OFFSET: 38, // target abeam offset in BROADSIDE mode
@@ -73551,31 +73554,63 @@ function drawBattleScreen() {
     }
   }
 
-  // Round-shot cannonballs (drawn over smoke so shots stay visible): dark 2-3 px iron ball with
-  // a light highlight pixel, short fading trail and a 1 px water shadow below-SE
+  // Round-shot cannonballs (drawn over smoke so shots stay visible, same for player/enemy/fort):
+  // Fine: 4 px dark core + 1 px light rim + 1 px bright glint + 6 px fading trail + water shadow + subtle arc
+  // Retro: 2 px dark core + 1 px light rim + 1 px glint + 5 px fading trail + water shadow + subtle arc
+  const ballNight = !!(todB && todB.isNight);
+  const ballCoreHex = PALETTE[216];
+  const ballRimHex = ballNight ? PALETTE[233] : PALETTE[234];
+  const ballGlintHex = PALETTE[14];
+  const ballShadowHex = PALETTE[216];
+  const ballTrailCols = ballNight
+    ? [PALETTE[233], PALETTE[231], PALETTE[229], PALETTE[227], PALETTE[225], PALETTE[223]]
+    : [PALETTE[235], PALETTE[233], PALETTE[231], PALETTE[229], PALETTE[227], PALETTE[225]];
+  const ballTrailLen = fineFx ? (CONFIG.BATTLE_BALL_TRAIL_FINE || 6) : (CONFIG.BATTLE_BALL_TRAIL_RETRO || 5);
+  const ballArcMax = Number(CONFIG.BATTLE_BALL_ARC_PX) || 1.8;
+  // Water shadows first so a higher ball's shadow never overlaps an adjacent ball's rim
+  ctx.fillStyle = ballShadowHex;
+  for (let i = 0; i < b.cannonballs.length; i++) {
+    const cb = b.cannonballs[i];
+    ctx.fillRect(snapFx(cb.x - (fineFx ? pxV : 0)), snapFx(cb.y + 0.45), pxV * 2, pxV * (fineFx ? 2 : 1));
+  }
   for (let i = 0; i < b.cannonballs.length; i++) {
     const cb = b.cannonballs[i];
     const spd = Math.hypot(cb.vx, cb.vy) || 1;
     const dirX = cb.vx / spd;
     const dirY = cb.vy / spd;
-    const bx = snapFx(cb.x);
-    const by = snapFx(cb.y);
-    const trailCols = [PALETTE[234], PALETTE[230], PALETTE[226]];
-    for (let t = 0; t < 3; t++) {
-      const off = pxV * 2 * (t + 1);
-      ctx.fillStyle = trailCols[t];
-      ctx.fillRect(snapFx(cb.x - dirX * off), snapFx(cb.y - dirY * off), pxV, pxV);
+    const frac = Math.max(0, Math.min(1, (cb.traveled || 0) / Math.max(1, cb.maxRange || 120)));
+    const arcLift = Math.sin(frac * Math.PI) * ballArcMax;
+    const drawY = cb.y - arcLift;
+
+    // Fading light trail (5-6 px) behind the ball along its flight vector
+    const trailStart = pxV * (fineFx ? 3.2 : 2.2);
+    for (let t = ballTrailLen - 1; t >= 0; t--) {
+      const off = trailStart + pxV * t;
+      ctx.fillStyle = ballTrailCols[Math.min(ballTrailCols.length - 1, t)];
+      ctx.fillRect(snapFx(cb.x - dirX * off), snapFx(drawY - dirY * off), pxV, pxV);
     }
-    const shLift = Math.sin(Math.min(1, cb.traveled / cb.maxRange) * Math.PI) * 1.35 + 0.65;
-    ctx.fillStyle = seaShadowHex;
-    ctx.fillRect(snapFx(cb.x + 0.35), snapFx(cb.y + shLift), pxV, pxV);
-    const ballPx = fineFx ? 3 : 2;
-    ctx.fillStyle = PALETTE[217];
-    ctx.fillRect(bx, by, pxV * ballPx, pxV * ballPx);
-    ctx.fillStyle = PALETTE[216];
-    ctx.fillRect(bx, by, pxV * ballPx, pxV);
-    ctx.fillStyle = PALETTE[234];
-    ctx.fillRect(bx, by, pxV, pxV);
+
+    if (fineFx) {
+      const cx = snapFx(cb.x - pxV * 2);
+      const cy = snapFx(drawY - pxV * 2);
+      ctx.fillStyle = ballRimHex;
+      ctx.fillRect(cx, cy - pxV, pxV * 4, pxV * 6);
+      ctx.fillRect(cx - pxV, cy, pxV * 6, pxV * 4);
+      ctx.fillStyle = ballCoreHex;
+      ctx.fillRect(cx, cy, pxV * 4, pxV * 4);
+      ctx.fillStyle = ballGlintHex;
+      ctx.fillRect(cx + pxV, cy + pxV, pxV, pxV);
+    } else {
+      const cx = snapFx(cb.x - pxV);
+      const cy = snapFx(drawY - pxV);
+      ctx.fillStyle = ballRimHex;
+      ctx.fillRect(cx, cy - pxV, pxV * 2, pxV * 4);
+      ctx.fillRect(cx - pxV, cy, pxV * 4, pxV * 2);
+      ctx.fillStyle = ballCoreHex;
+      ctx.fillRect(cx, cy, pxV * 2, pxV * 2);
+      ctx.fillStyle = ballGlintHex;
+      ctx.fillRect(cx, cy, pxV, pxV);
+    }
   }
 
   // Bright muzzle flashes (2-3 frames, yellow-white, un-dimmed even at night) & flying wood splinters on hits

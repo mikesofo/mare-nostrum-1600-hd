@@ -3517,6 +3517,7 @@ const STRINGS = {
     MENU_MUSIC_SRC_SYNTH: "ΠΗΓΗ: ΣΥΝΘΕΣΗ",
     MENU_MUSIC_SRC_FILES: "ΠΗΓΗ: ΑΡΧΕΙΑ",
     MENU_END_CAREER: "ΤΕΛΟΣ ΚΑΡΙΕΡΑΣ",
+    MENU_EXIT: "ΕΞΟΔΟΣ",
     BTN_RETIRE: "ΣΥΝΤΑΞΗ",
     CAREER_CONFIRM_RETIRE_TITLE: "ΑΠΟΣΥΡΣΗ ΑΠΟ ΤΗ ΘΑΛΑΣΣΑ",
     CAREER_CONFIRM_STOP_TITLE: "ΤΕΛΟΣ ΚΑΡΙΕΡΑΣ",
@@ -5111,6 +5112,8 @@ const STRINGS = {
     OPT_LANGUAGE: "ΓΛΩΣΣΑ",
     OPT_SOUND_FX: "ΕΦΕ ΗΧΟΥ",
     OPT_MUSIC: "ΜΟΥΣΙΚΗ",
+    OPT_MUSIC_STYLE: "ΣΤΥΛ ΜΟΥΣΙΚΗΣ",
+    OPT_MUSIC_SOURCE: "ΠΗΓΗ ΜΟΥΣΙΚΗΣ",
     OPT_DISPLAY: "ΕΙΚΟΝΑ",
     OPT_FULLSCREEN: "ΠΛΗΡΗΣ ΟΘΟΝΗ",
     OPT_PORT_NAMES: "ΟΝΟΜΑΤΑ ΛΙΜΑΝΙΩΝ",
@@ -5268,6 +5271,7 @@ const STRINGS = {
     MENU_MUSIC_SRC_SYNTH: "SOURCE: SYNTH",
     MENU_MUSIC_SRC_FILES: "SOURCE: FILES",
     MENU_END_CAREER: "END CAREER",
+    MENU_EXIT: "EXIT",
     BTN_RETIRE: "RETIRE",
     CAREER_CONFIRM_RETIRE_TITLE: "RETIRE FROM THE SEA",
     CAREER_CONFIRM_STOP_TITLE: "END CAREER",
@@ -6842,6 +6846,8 @@ const STRINGS = {
     OPT_LANGUAGE: "LANGUAGE",
     OPT_SOUND_FX: "SOUND EFFECTS",
     OPT_MUSIC: "MUSIC",
+    OPT_MUSIC_STYLE: "MUSIC STYLE",
+    OPT_MUSIC_SOURCE: "MUSIC SOURCE",
     OPT_DISPLAY: "DISPLAY",
     OPT_FULLSCREEN: "FULLSCREEN",
     OPT_PORT_NAMES: "PORT NAMES",
@@ -39086,7 +39092,7 @@ function drawHelpScreen() {
 }
 
 // === OPTIONS SCREEN (Step D4) ===
-const OPTION_IDS = ["lang", "sfx", "music", "display", "fullscreen", "portNames", "battleRadar", "msgSpeed", "confirmNew", "reset"];
+const OPTION_IDS = ["lang", "sfx", "music", "musicStyle", "musicSource", "display", "fullscreen", "portNames", "battleRadar", "msgSpeed", "confirmNew", "reset"];
 const OPTIONS_BACK_RECT = { x: 22, y: 167.5, w: 68, h: 13.5 };
 const OPTIONS_RESET_YES_RECT = { x: 78, y: 100, w: 70, h: 15 };
 const OPTIONS_RESET_NO_RECT = { x: 172, y: 100, w: 70, h: 15 };
@@ -39228,6 +39234,12 @@ function getOptionControlState(id) {
   if (id === "lang") return { kind: "choice", text: settings.lang === "en" ? t("OPT_LANG_EN") : t("OPT_LANG_EL") };
   if (id === "sfx") return { kind: "composite", on: Boolean(settings.sfxEnabled), vol: Number(settings.sfxVolume) || 0 };
   if (id === "music") return { kind: "composite", on: Boolean(settings.musicEnabled), vol: Number(settings.musicVolume) || 0 };
+  if (id === "musicStyle") {
+    const style = settings.musicStyle === "epic" || settings.musicStyle === "metal" ? settings.musicStyle : "period";
+    const key = style === "metal" ? "MENU_STYLE_METAL" : (style === "epic" ? "MENU_STYLE_EPIC" : "MENU_STYLE_PERIOD");
+    return { kind: "choice", text: t(key) };
+  }
+  if (id === "musicSource") return { kind: "choice", text: settings.musicSource === "files" ? t("MENU_MUSIC_SRC_FILES") : t("MENU_MUSIC_SRC_SYNTH") };
   if (id === "display") return { kind: "choice", text: settings.gfxMode === "retro" ? t("OPT_DISPLAY_RETRO") : t("OPT_DISPLAY_FINE") };
   if (id === "fullscreen") return { kind: "toggle", on: Boolean(settings.fullscreen), text: settings.fullscreen ? t("OPT_YES") : t("OPT_NO") };
   if (id === "portNames") return { kind: "toggle", on: Boolean(settings.showPortLabels), text: settings.showPortLabels ? t("OPT_YES") : t("OPT_NO") };
@@ -39244,6 +39256,8 @@ function getOptionRowLabel(id) {
   if (id === "lang") return t("OPT_LANGUAGE");
   if (id === "sfx") return t("OPT_SOUND_FX");
   if (id === "music") return t("OPT_MUSIC");
+  if (id === "musicStyle") return t("OPT_MUSIC_STYLE");
+  if (id === "musicSource") return t("OPT_MUSIC_SOURCE");
   if (id === "display") return t("OPT_DISPLAY");
   if (id === "fullscreen") return t("OPT_FULLSCREEN");
   if (id === "portNames") return t("OPT_PORT_NAMES");
@@ -39267,6 +39281,14 @@ function cycleOptionChoice(id, dir) {
     settings.battleRadar = !settings.battleRadar;
     saveSettings();
     playBeep(settings.battleRadar ? 587 : 440, 0.05);
+  } else if (id === "musicStyle") {
+    const order = Array.isArray(CONFIG.MUSIC_STYLES) && CONFIG.MUSIC_STYLES.length ? CONFIG.MUSIC_STYLES : ["period", "epic", "metal"];
+    let i = order.indexOf(settings.musicStyle);
+    if (i < 0) i = 0;
+    i = (i + (dir >= 0 ? 1 : -1) + order.length) % order.length;
+    setMusicStyle(order[i]);
+  } else if (id === "musicSource") {
+    toggleMusicSource();
   } else if (id === "msgSpeed") {
     const order = CONFIG.MESSAGE_SPEED_ORDER || ["slow", "normal", "fast"];
     let i = order.indexOf(settings.messageSpeed);
@@ -39327,6 +39349,8 @@ function applyResetSettings() {
   const d = getDefaultSettings();
   const gfxChanged = settings.gfxMode !== d.gfxMode;
   const musicChanged = settings.musicEnabled !== d.musicEnabled || settings.musicVolume !== d.musicVolume;
+  const styleChanged = settings.musicStyle !== "period";
+  const sourceChanged = settings.musicSource !== "synth";
   const wasFullscreen = Boolean(settings.fullscreen);
   Object.assign(settings, d);
   state.lang = settings.lang;
@@ -39334,7 +39358,9 @@ function applyResetSettings() {
   document.documentElement.lang = state.lang;
   saveSettings();
   if (gfxChanged) applyGfxMode();
-  if (musicChanged) syncMusicSettings();
+  if (sourceChanged) toggleMusicSource();
+  if (styleChanged) setMusicStyle("period");
+  if (musicChanged || sourceChanged || styleChanged) syncMusicSettings();
   if (wasFullscreen && isFullscreenActive()) {
     try {
       const ex = document.exitFullscreen || document.webkitExitFullscreen;
@@ -41488,6 +41514,10 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (state.screen === "MENU") {
+    if (state.newGameConfirmOpen) {
+      closeNewGameConfirm();
+      return;
+    }
     if (state.menuSubpage === "RELICS") {
       state.menuSubpage = null;
       playBeep(440, 0.05);
@@ -41833,6 +41863,10 @@ window.addEventListener("keydown", (e) => {
     }
     if (state.screen === "PORT") {
       leavePortToMap();
+      return;
+    }
+    if (state.screen === "MENU" && state.newGameConfirmOpen) {
+      closeNewGameConfirm();
       return;
     }
     state.menuSubpage = null;
@@ -42526,39 +42560,28 @@ window.addEventListener("keydown", (e) => {
       }
       return;
     }
+    if (state.newGameConfirmOpen) {
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+        state.newGameConfirmIndex = 0;
+        playBeep(480, 0.04);
+      } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+        state.newGameConfirmIndex = 1;
+        playBeep(380, 0.04);
+      } else if (isEnter || code === "Space") {
+        if (state.newGameConfirmIndex === 0) confirmNewGameStart();
+        else closeNewGameConfirm();
+      }
+      return;
+    }
     const items = getMenuItems();
     const count = items.length;
-    const leftCount = MENU_LEFT_COUNT;
     const idx = Math.max(0, Math.min(count - 1, state.menuIndex | 0));
-    const inLeft = idx < leftCount;
     if (code === "ArrowUp" || code === "KeyW") {
-      if (inLeft) state.menuIndex = (idx + leftCount - 1) % leftCount;
-      else {
-        const rc = count - leftCount;
-        state.menuIndex = leftCount + ((idx - leftCount + rc - 1) % rc);
-      }
+      state.menuIndex = (idx + count - 1) % count;
       playBeep(480, 0.04);
     } else if (code === "ArrowDown" || code === "KeyS") {
-      if (inLeft) state.menuIndex = (idx + 1) % leftCount;
-      else {
-        const rc = count - leftCount;
-        state.menuIndex = leftCount + ((idx - leftCount + 1) % rc);
-      }
+      state.menuIndex = (idx + 1) % count;
       playBeep(380, 0.04);
-    } else if (code === "ArrowLeft" || code === "KeyA") {
-      if (idx === 9) {
-        stepMusicVolume(-10, false);
-      } else if (!inLeft) {
-        state.menuIndex = Math.min(leftCount - 1, idx - leftCount);
-        playBeep(480, 0.04);
-      }
-    } else if (code === "ArrowRight" || code === "KeyD") {
-      if (idx === 9) {
-        stepMusicVolume(10, false);
-      } else if (inLeft) {
-        state.menuIndex = leftCount + Math.min(count - leftCount - 1, idx);
-        playBeep(380, 0.04);
-      }
     } else if (isEnter || code === "Space") {
       activateMenuButton(state.menuIndex);
     }
@@ -56955,7 +56978,8 @@ function activateMenuButton(idx, clickRelX = null) {
     playBeep(587, 0.06);
   } else if (id === "NEW") {
     state.menuSubpage = null;
-    openSpecialtyScreen();
+    if (settings.confirmNewGame) openNewGameConfirm();
+    else openSpecialtyScreen();
   } else if (id === "OPTIONS") {
     openOptionsScreen("MENU");
   } else if (id === "ABOUT") {
@@ -56970,20 +56994,9 @@ function activateMenuButton(idx, clickRelX = null) {
     openCareerConfirm("STOP", "MENU");
   } else if (id === "SHAKE") {
     toggleScreenShake();
-  } else if (id === "MUSIC_ONOFF") {
-    toggleMusicEnabled();
-  } else if (id === "MUSIC_VOL") {
-    if (clickRelX !== null && clickRelX < 0.30) stepMusicVolume(-10, false);
-    else if (clickRelX !== null && clickRelX > 0.70) stepMusicVolume(10, false);
-    else stepMusicVolume(10, true);
-  } else if (id === "STYLE_PERIOD") {
-    setMusicStyle("period");
-  } else if (id === "STYLE_EPIC") {
-    setMusicStyle("epic");
-  } else if (id === "STYLE_METAL") {
-    setMusicStyle("metal");
-  } else if (id === "MUSIC_SOURCE") {
-    toggleMusicSource();
+  } else if (id === "EXIT") {
+    state.menuSubpage = null;
+    saveAndQuitToTitle();
   }
 }
 
@@ -60740,42 +60753,30 @@ function drawPauseOverlay() {
   drawText(ctx, hintStr, bx + (bw - hw) * 0.5, by + 14.5 + fTitle, CPC.INK_BROWN, null, fHint);
 }
 
-const MENU_LEFT_COUNT = 8;
 const MENU_BTN_RECTS = [
-  { x: 28,  y: 42.5,  w: 126, h: 12.5 },
-  { x: 28,  y: 56.1,  w: 126, h: 12.5 },
-  { x: 28,  y: 69.7,  w: 126, h: 12.5 },
-  { x: 28,  y: 83.3,  w: 126, h: 12.5 },
-  { x: 28,  y: 96.9,  w: 126, h: 12.5 },
-  { x: 28,  y: 110.5, w: 126, h: 12.5 },
-  { x: 28,  y: 124.1, w: 126, h: 12.5 },
-  { x: 28,  y: 137.7, w: 126, h: 12.5 },
-  { x: 166, y: 49,    w: 126, h: 15 },
-  { x: 166, y: 67,    w: 126, h: 15 },
-  { x: 166, y: 94,    w: 126, h: 12 },
-  { x: 166, y: 108,   w: 126, h: 12 },
-  { x: 166, y: 122,   w: 126, h: 12 },
-  { x: 166, y: 139,   w: 126, h: 15 }
+  { x: 63, y: 46.0,  w: 194, h: 11.0 },
+  { x: 63, y: 58.8,  w: 194, h: 11.0 },
+  { x: 63, y: 71.6,  w: 194, h: 11.0 },
+  { x: 63, y: 84.4,  w: 194, h: 11.0 },
+  { x: 63, y: 97.2,  w: 194, h: 11.0 },
+  { x: 63, y: 110.0, w: 194, h: 11.0 },
+  { x: 63, y: 122.8, w: 194, h: 11.0 },
+  { x: 63, y: 135.6, w: 194, h: 11.0 },
+  { x: 63, y: 148.4, w: 194, h: 11.0 }
 ];
 
 function getMenuItems() {
-  const volPct = Math.max(0, Math.min(100, Math.round((Number(settings.musicVolume) || 0) / 10) * 10));
   const relicCount = Array.isArray(state.relics) ? state.relics.length : 0;
   return [
     { id: "RESUME", label: t("MENU_RESUME"), fs: 5.2 },
-    { id: "NEW", label: state.nation === "venice" ? t("MENU_NEW_VENICE") : t("MENU_NEW"), fs: 5.2 },
     { id: "OPTIONS", label: t("BTN_OPTIONS"), fs: 5.2 },
-    { id: "ABOUT", label: t("BTN_ABOUT"), fs: 5.2 },
     { id: "KEYS", label: t("BTN_KEYS"), fs: 5.2 },
     { id: "RELICS", label: relicCount > 0 ? `${t("MENU_RELICS")} (${relicCount})` : t("MENU_RELICS"), fs: 5.2 },
-    { id: "END_CAREER", label: t("MENU_END_CAREER"), fs: 5.2 },
     { id: "SHAKE", label: state.screenShake ? t("SHAKE_ON") : t("SHAKE_OFF"), fs: 5.0 },
-    { id: "MUSIC_ONOFF", label: settings.musicEnabled ? t("MENU_MUSIC_ON") : t("MENU_MUSIC_OFF"), fs: 5.5 },
-    { id: "MUSIC_VOL", label: t("MENU_MUSIC_VOL").replace("{vol}", String(volPct)), fs: 5.1 },
-    { id: "STYLE_PERIOD", label: `${settings.musicStyle === "period" ? "• " : ""}${t("MENU_STYLE_PERIOD")}`, fs: 5.0 },
-    { id: "STYLE_EPIC", label: `${settings.musicStyle === "epic" ? "• " : ""}${t("MENU_STYLE_EPIC")}`, fs: 5.0 },
-    { id: "STYLE_METAL", label: `${settings.musicStyle === "metal" ? "• " : ""}${t("MENU_STYLE_METAL")}`, fs: 5.0 },
-    { id: "MUSIC_SOURCE", label: settings.musicSource === "files" ? t("MENU_MUSIC_SRC_FILES") : t("MENU_MUSIC_SRC_SYNTH"), fs: 5.3 }
+    { id: "ABOUT", label: t("BTN_ABOUT"), fs: 5.2 },
+    { id: "END_CAREER", label: t("MENU_END_CAREER"), fs: 5.2 },
+    { id: "NEW", label: state.nation === "venice" ? t("MENU_NEW_VENICE") : t("MENU_NEW"), fs: 5.2 },
+    { id: "EXIT", label: t("MENU_EXIT"), fs: 5.2 }
   ];
 }
 
@@ -62281,52 +62282,21 @@ function drawMenuModal() {
   drawText(ctx, subStr, bx + (bw - subW) * 0.5, by + 18.4, CPC.INK_BROWN, null, fSub, true);
   drawHeadingRule(bx + 14, by + 26.2, bw - 28, CPC.SEPIA);
 
-  // Vertical sepia divider between general options (left) and music settings (right)
-  ctx.fillStyle = CPC.SEPIA;
-  ctx.fillRect(159.5, 43.0, 0.7, 113);
-
-  // Right column music section header & style label
-  const mHdr = t("MENU_MUSIC_HDR");
-  const mHdrW = measureTextWidth(ctx, mHdr, 5.2, true);
-  drawText(ctx, mHdr, 166 + (126 - mHdrW) * 0.5, 41.4, CPC.FADED_RED, null, 5.2, true);
-  drawText(ctx, t("MENU_MUSIC_STYLE"), 168, 86.2, CPC.INK_BROWN, null, 4.7, true);
-
-  const volPct = Math.max(0, Math.min(100, Math.round((Number(settings.musicVolume) || 0) / 10) * 10));
   const items = getMenuItems();
-
+  if (state.menuIndex >= items.length) state.menuIndex = 0;
   for (let i = 0; i < items.length; i++) {
     const b = MENU_BTN_RECTS[i];
     const it = items[i];
+    if (!b) continue;
     drawUiButton(b.x, b.y, b.w, b.h, it.label, state.menuIndex === i, it.fs, 3.8, false);
   }
-
-  // 10-step volume pips along the bottom rim of the volume button
-  const vb = MENU_BTN_RECTS[9];
-  const steps = Math.round(volPct / 10);
-  const pipW = 8.4;
-  const pipGap = 1.6;
-  const pipsX0 = vb.x + (vb.w - (10 * pipW + 9 * pipGap)) * 0.5;
-  const pipY = vb.y + vb.h - 3.2;
-  ctx.save();
-  for (let p = 0; p < 10; p++) {
-    const px = pipsX0 + p * (pipW + pipGap);
-    if (p < steps) {
-      ctx.fillStyle = CPC.INK_BROWN;
-      ctx.fillRect(px, pipY, pipW, 2.0);
-    } else {
-      ctx.fillStyle = CPC.PARCHMENT;
-      ctx.fillRect(px, pipY, pipW, 2.0);
-      ctx.strokeStyle = CPC.SEPIA;
-      ctx.lineWidth = 0.35;
-      ctx.strokeRect(px + 0.175, pipY + 0.175, pipW - 0.35, 2.0 - 0.35);
-    }
-  }
-  ctx.restore();
 
   drawHeadingRule(bx + 18, by + bh - 19.5, bw - 36, CPC.SEPIA);
   const hintStr = fitTextEllipsis(ctx, t("MENU_HINT"), bw - 24, 4.3);
   const hintW = measureTextWidth(ctx, hintStr, 4.3);
   drawText(ctx, hintStr, bx + (bw - hintW) * 0.5, by + bh - 14.5, CPC.INK_BROWN, null, 4.3);
+
+  if (state.newGameConfirmOpen) drawNewGameConfirmModal();
 }
 
 // Layout bounds for the 4 hideout port buttons and 5 regular port buttons (Market, Tavern, Shipyard, Governor, Leave)
@@ -62722,7 +62692,7 @@ canvas.addEventListener("mousemove", (e) => {
   }
 
   if (state.screen === "MENU") {
-    if (state.menuSubpage === "RELICS") return;
+    if (state.menuSubpage === "RELICS" || state.newGameConfirmOpen) return;
     for (let i = 0; i < MENU_BTN_RECTS.length; i++) {
       const b = MENU_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
@@ -63169,6 +63139,17 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "MENU") {
+    if (state.newGameConfirmOpen) {
+      const by = NEW_GAME_CONFIRM_YES_RECT;
+      const bn = NEW_GAME_CONFIRM_NO_RECT;
+      if (vx >= by.x && vx <= by.x + by.w && vy >= by.y && vy <= by.y + by.h) {
+        state.newGameConfirmIndex = 0;
+        confirmNewGameStart();
+      } else if (vx >= bn.x && vx <= bn.x + bn.w && vy >= bn.y && vy <= bn.y + bn.h) {
+        closeNewGameConfirm();
+      }
+      return;
+    }
     if (state.menuSubpage === "RELICS") {
       const maxScroll = Math.max(0, (Array.isArray(state.relics) ? state.relics.length : 0) - MENU_RELIC_VIS_ROWS);
       if (vx >= MENU_RELIC_BACK_RECT.x && vx <= MENU_RELIC_BACK_RECT.x + MENU_RELIC_BACK_RECT.w &&

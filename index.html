@@ -336,7 +336,7 @@ const CONFIG = {
   SPEED_LAT_FIX: true,        // Mercator map: speed * cos(38deg)/cos(lat) (travel times stay true)
   MIN_CREW_TO_FIGHT: 6,       // below this you cannot attack
   MIN_CREW_TO_SAIL: 3,        // below this the ship crawls
-  SAVE_VERSION: 9,            // bump when the saved game format changes (older saves load with defaults)
+  SAVE_VERSION: 10,           // bump when the saved game format changes (older saves load with defaults)
 
   // Fleet (Step 7G-1 / 7G-2)
   FLEET_ABS_MAX: 8,
@@ -3572,8 +3572,10 @@ const STRINGS = {
     },
     MENU_HINT: "ΒΕΛΗ: ΕΠΙΛΟΓΗ, ENTER/◄►: ΑΛΛΑΓΗ, ESC: ΠΙΣΩ",
     BTN_NEW_GAME: "ΝΕΟ ΤΑΞΙΔΙ",
-    BTN_LOAD_GAME: "ΣΥΝΕΧΕΙΑ (ΦΟΡΤΩΣΗ)",
-    BTN_SAVE_GAME: "ΑΠΟΘΗΚΕΥΣΗ",
+    BTN_LOAD_GAME: "ΣΥΝΕΧΕΙΑ",
+    BTN_SAVE_GAME: "ΑΠΟΘΗΚΕΥΣΗ & ΕΞΟΔΟΣ",
+    TITLE_STORAGE_WARN: "Η αποθήκευση δεν δουλεύει σε αυτό το πρόγραμμα. Το ταξίδι δεν θα κρατηθεί.",
+    TITLE_FILE_WARN: "Άνοιξε το παιχνίδι με το play-mare-nostrum.sh (localhost) για να μένουν τα save.",
     SAVE_DONE: "Το παιχνίδι αποθηκεύτηκε.",
     SAVE_EMPTY: "Δεν υπάρχει αποθηκευμένο ταξίδι.",
     SAVE_OLD_VERSION: "Η αποθήκευση είναι από παλαιότερη έκδοση. Ξεκινά νέο ταξίδι.",
@@ -5265,8 +5267,10 @@ const STRINGS = {
     },
     MENU_HINT: "ARROWS: SELECT, ENTER/◄►: CHANGE, ESC: BACK",
     BTN_NEW_GAME: "NEW VOYAGE",
-    BTN_LOAD_GAME: "CONTINUE (LOAD)",
-    BTN_SAVE_GAME: "SAVE GAME",
+    BTN_LOAD_GAME: "CONTINUE",
+    BTN_SAVE_GAME: "SAVE & QUIT",
+    TITLE_STORAGE_WARN: "Saving does not work in this browser. Your voyage will not be kept.",
+    TITLE_FILE_WARN: "Open the game with play-mare-nostrum.sh (localhost) so saves are kept.",
     SAVE_DONE: "Game saved.",
     SAVE_EMPTY: "No saved voyage found.",
     SAVE_OLD_VERSION: "The save is from an older version. Starting a new voyage.",
@@ -18286,12 +18290,37 @@ function loadPref(key, fallback) {
 function savePref(key, val) {
   try {
     localStorage.setItem(key, val);
+    return true;
   } catch (e) {
-    // Ignore offline storage restriction if any
+    return false;
   }
 }
 
 const SAVE_KEY = "mn1600_save";
+const SAVE_STORAGE_TEST_KEY = "mn1600_storage_test";
+
+function probeSaveStorage() {
+  try {
+    localStorage.setItem(SAVE_STORAGE_TEST_KEY, "1");
+    const ok = localStorage.getItem(SAVE_STORAGE_TEST_KEY) === "1";
+    localStorage.removeItem(SAVE_STORAGE_TEST_KEY);
+    return ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+let saveStorageOk = probeSaveStorage();
+
+function requestPersistentStorageOnce() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === "function") {
+      const p = navigator.storage.persist();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+  } catch (e) {}
+}
+requestPersistentStorageOnce();
 
 function loadMusicFilesPref() {
   try {
@@ -18360,18 +18389,50 @@ function isValidMinimapZoom(value) {
   return value === "coast" || value === "local" || value === "region" || value === "basin";
 }
 
+// One-slot roguelike autosave: snapshot everything including the pending encounter.
+let isRestoringSave = false;
+
+function autosaveNow() {
+  if (isRestoringSave) return false;
+  return saveGame();
+}
+
+function clonePlainData(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  try { return JSON.parse(JSON.stringify(obj)); } catch (e) { return null; }
+}
+
+function serializeSneakForSave() {
+  const sc = state.sneak;
+  if (!sc || !sc.portId) return null;
+  return {
+    portId: sc.portId,
+    capX: sc.capX,
+    capY: sc.capY,
+    capDir: sc.capDir || 0,
+    hoursLeft: sc.hoursLeft,
+    hourTimer: sc.hourTimer || 0,
+    alarm: sc.alarm || 0,
+    meter: sc.meter || 0,
+    postDuelGrace: sc.postDuelGrace || 0,
+    doorsClosed: Boolean(sc.doorsClosed),
+    leftBeach: Boolean(sc.leftBeach),
+    alerted: Boolean(sc.alerted),
+    gender: sc.gender || "m"
+  };
+}
+
 // Serialize the whole voyage: resources, ship, cargo, markets, relations and sailor pools.
 function saveGame() {
-  if (state.screen === "SNEAK" || state.screen === "SNEAK_LANDING") {
-    state.hudNoticeKey = "SNEAK_NO_SAVE";
-    state.hudNoticeText = t("SNEAK_NO_SAVE");
-    state.hudNoticeUntil = performance.now() + 2600;
-    playArcadeSound("warning");
-    return false;
-  }
   syncShipToFlagship();
+  state.lastAutoSaveDay = Math.max(1, Math.floor(Number(state.day) || 1));
   const data = {
     version: CONFIG.SAVE_VERSION,
+    uiScreen: state.screen || "MAP",
+    currentPortId: state.currentPort ? state.currentPort.id : null,
+    lastAutoSaveDay: state.lastAutoSaveDay,
+    pendingEncounter: state.pendingEncounter ? clonePlainData(state.pendingEncounter) : null,
+    sneak: serializeSneakForSave(),
     day: state.day,
     dayProgress: state.dayProgress,
     dayClock: state.dayClock,
@@ -18528,7 +18589,15 @@ function saveGame() {
     finished: Boolean(state.finished),
     careerEnd: state.careerEnd ? { ...state.careerEnd } : null
   };
-  savePref(SAVE_KEY, JSON.stringify(data));
+  const ok = savePref(SAVE_KEY, JSON.stringify(data));
+  if (!ok) {
+    if (typeof state !== "undefined" && state) {
+      state.hudNoticeKey = "";
+      state.hudNoticeText = t("TITLE_STORAGE_WARN");
+      state.hudNoticeUntil = performance.now() + 3600;
+    }
+    return false;
+  }
   return true;
 }
 
@@ -19666,10 +19735,155 @@ function loadGame() {
   } else {
     state.screen = "MAP";
   }
+  state.pendingEncounter = null;
+  state.lastAutoSaveDay = Math.max(1, Math.floor(Number(data.lastAutoSaveDay) || state.day));
+  state.noonHelpSeen = Boolean(data.noonHelpSeen);
+  restoreLoadedUiAndEncounter(data);
   state.titleNoticeKey = "";
   clearHeldKeys();
   playBeep(523, 0.07, 784);
   return true;
+}
+
+function restoreEncounterShip(snap) {
+  if (!snap || typeof snap !== "object") return null;
+  const ship = Object.assign({}, snap);
+  const spec = SHIPS[ship.type] || SHIPS.nave;
+  if (!SHIPS[ship.type]) ship.type = (spec && spec.id) || "nave";
+  if (!ship.faction) ship.faction = "corsairs";
+  if (!Number.isFinite(Number(ship.id))) ship.id = (typeof nextAiShipId === "number" ? nextAiShipId++ : 9000);
+  if (!Number.isFinite(Number(ship.x))) ship.x = state.ship.x;
+  if (!Number.isFinite(Number(ship.y))) ship.y = state.ship.y;
+  if (!Number.isFinite(Number(ship.angle))) ship.angle = 0;
+  if (!Number.isFinite(Number(ship.hull))) ship.hull = spec.maxHull;
+  if (!Number.isFinite(Number(ship.maxHull))) ship.maxHull = spec.maxHull;
+  if (!Number.isFinite(Number(ship.crew))) ship.crew = spec.maxCrew;
+  if (!Number.isFinite(Number(ship.speed))) ship.speed = spec.maxSpeed * 0.55;
+  if (!Number.isFinite(Number(ship.gold))) ship.gold = 60;
+  if (!Number.isFinite(Number(ship.cargoQty))) ship.cargoQty = 10;
+  if (!ship.cargoGood) ship.cargoGood = "wine";
+  ship.cooldown = Number(ship.cooldown) || 0;
+  return ship;
+}
+
+function restoreLoadedUiAndEncounter(data) {
+  isRestoringSave = true;
+  try {
+    const savedScreen = data.uiScreen || "MAP";
+    // Sneak scene (also kept when a duel started from inside it).
+    if (data.sneak && data.sneak.portId) {
+      try {
+        const sp = resolvePortById(data.sneak.portId);
+        if (sp) {
+          state.nearPort = sp;
+          if (openSneakScene(sp) && state.sneak) {
+            const sn = data.sneak;
+            if (Number.isFinite(Number(sn.capX))) state.sneak.capX = Number(sn.capX);
+            if (Number.isFinite(Number(sn.capY))) state.sneak.capY = Number(sn.capY);
+            state.sneak.capDir = Number(sn.capDir) || 0;
+            if (Number.isFinite(Number(sn.hoursLeft))) state.sneak.hoursLeft = Math.max(0, Math.floor(Number(sn.hoursLeft)));
+            state.sneak.hourTimer = Number(sn.hourTimer) || 0;
+            state.sneak.alarm = Math.max(0, Math.floor(Number(sn.alarm) || 0));
+            state.sneak.meter = Math.max(0, Number(sn.meter) || 0);
+            state.sneak.postDuelGrace = Math.max(0, Number(sn.postDuelGrace) || 0);
+            state.sneak.doorsClosed = Boolean(sn.doorsClosed);
+            state.sneak.leftBeach = Boolean(sn.leftBeach);
+            state.sneak.alerted = Boolean(sn.alerted);
+            state.sneak.gender = sn.gender === "f" ? "f" : "m";
+            state.sneak.guards = Array.isArray(state.sneak.guards) ? state.sneak.guards : [];
+            if (savedScreen === "SNEAK") state.screen = "SNEAK";
+          }
+        }
+      } catch (e) { state.sneak = null; }
+    }
+    // Port screen.
+    if (savedScreen === "PORT" && data.currentPortId) {
+      const port = resolvePortById(data.currentPortId);
+      if (port) {
+        state.currentPort = port;
+        state.nearPort = port;
+        state.lastNearPortId = port.id;
+        state.portBtnIndex = 0;
+        setPortNotice("");
+        markPortKnown(port);
+        state.screen = "PORT";
+      }
+    }
+    // Pending encounter / battle / assault / duel (anti save-scum).
+    const pe = data.pendingEncounter;
+    if (pe && typeof pe === "object" && pe.kind) {
+      state.pendingEncounter = clonePlainData(pe);
+      if (pe.kind === "ENCOUNTER" && pe.ship) {
+        const ship = restoreEncounterShip(pe.ship);
+        if (ship) {
+          state.aiShips.push(ship);
+          state.encounterShip = ship;
+          queueEncounterPortraits(ship);
+          markFactionMet(ship.faction);
+          state.encounterBtnIndex = 0;
+          state.encounterNoticeKey = "";
+          state.encounterNoticeText = "";
+          state.encounterNoticeIsOk = false;
+          state.screen = "ENCOUNTER";
+        } else {
+          state.pendingEncounter = null;
+        }
+      } else if (pe.kind === "BATTLE" && pe.ship) {
+        const ship = restoreEncounterShip(pe.ship);
+        if (ship) {
+          state.aiShips.push(ship);
+          state.encounterShip = ship;
+          if (Number.isFinite(Number(pe.crewBeforeBattle))) state.crew = Math.max(0, Math.round(Number(pe.crewBeforeBattle)));
+          startSeaBattle(ship, pe.chosenShipUid || null, { fromRestore: true, skipShipSelect: true, ownDelta: pe.ownDelta || 0 });
+          state.pendingEncounter = clonePlainData(pe);
+        } else {
+          state.pendingEncounter = null;
+        }
+      } else if (pe.kind === "ASSAULT" && pe.portId) {
+        const port = resolvePortById(pe.portId);
+        if (port) {
+          if (Number.isFinite(Number(pe.crewBeforeBattle))) state.crew = Math.max(0, Math.round(Number(pe.crewBeforeBattle)));
+          state.pendingEncounter = clonePlainData(pe);
+          startAssaultBombardment(port, pe.chosenShipUid || null, { fromRestore: true, skipShipSelect: true });
+          state.pendingEncounter = clonePlainData(pe);
+        } else {
+          state.pendingEncounter = null;
+        }
+      } else if (pe.kind === "DUEL") {
+        let dref = null;
+        if (pe.battle && pe.battle.enemy) {
+          const beSnap = pe.battle.enemy;
+          const bship = restoreEncounterShip(pe.enemyRef || beSnap.ref);
+          if (bship) {
+            state.aiShips.push(bship);
+            dref = bship;
+            state.battle = {
+              ownDelta: Number(pe.battle.ownDelta) || 0,
+              mode: pe.battle.mode || null,
+              enemy: Object.assign({}, beSnap, { ref: bship }),
+              player: { x: 104, y: 118, angle: -Math.PI / 2, turnVel: 0, sailLevel: 0, sailFill: 0, speed: 0 },
+              cannonballs: [],
+              effects: []
+            };
+            state.encounterShip = bship;
+          }
+        }
+        if (!dref) dref = restoreEncounterShip(pe.enemyRef);
+        if (dref) {
+          state.duel = null;
+          startDuel(dref, { noPending: false });
+          state.pendingEncounter = clonePlainData(pe);
+        } else {
+          state.pendingEncounter = null;
+        }
+      }
+    }
+  } catch (e) {
+    state.pendingEncounter = null;
+    state.battle = null;
+    state.duel = null;
+  }
+  isRestoringSave = false;
 }
 
 const candiaPort = PORTS[0];
@@ -22877,6 +23091,9 @@ const state = {
   encounterShip: null,
   encounterBtnIndex: 0,
   encounterNoticeKey: "",
+  pendingEncounter: null,            // saved: active battle/duel/encounter to resume after quit
+  lastAutoSaveDay: 1,                // saved: game day of the last 7-day sea autosave
+  noonHelpSeen: false,               // saved: first-time noon sun-sight help shown
   pendingBattleChoice: null,
   battleShipUid: null,
   battleShipCtx: null,
@@ -25540,6 +25757,11 @@ function openEncounterScreen(aiShip) {
   state.encounterNoticeText = "";
   state.encounterNoticeIsOk = false;
   clearHeldKeys();
+  const shipSnap = clonePlainData(aiShip);
+  if (shipSnap) {
+    state.pendingEncounter = { kind: "ENCOUNTER", ship: shipSnap };
+    autosaveNow();
+  }
   playBeep(523, 0.07, 659);
 }
 
@@ -28434,8 +28656,10 @@ function openAssaultLandingModal(port) {
 function retreatFromAssaultLanding() {
   state.assaultLandingStub = null;
   state.assault = null;
+  state.pendingEncounter = null;
   state.screen = "MAP";
   clearHeldKeys();
+  autosaveNow();
   playBeep(440, 0.05);
 }
 
@@ -28462,6 +28686,7 @@ function finishAssaultLandingLoss(crewLoss, noticeKey) {
   const portName = a ? getPortDisplayNameById(a.portId, false) : "";
   state.assault = null;
   state.assaultLandingStub = null;
+  state.pendingEncounter = null;
   state.screen = "MAP";
   state.hudNoticeKey = "";
   state.hudNoticeText = t(noticeKey || "ASSAULT_LOST_NOTICE")
@@ -28469,6 +28694,7 @@ function finishAssaultLandingLoss(crewLoss, noticeKey) {
     .replace("{loss}", formatMen(crewLoss));
   state.hudNoticeUntil = performance.now() + 4200;
   clearHeldKeys();
+  autosaveNow();
   playArcadeSound("warning");
 }
 
@@ -28590,9 +28816,11 @@ function openAssaultResultModal() {
     modalBgKey = "";
   }
   a.phase = "RESULT";
+  state.pendingEncounter = null;
   state.assaultBtnIndex = 0;
   state.screen = "ASSAULT_RESULT";
   clearHeldKeys();
+  autosaveNow();
   return true;
 }
 
@@ -28757,6 +28985,7 @@ function executeTownSack() {
     .replace("{goods}", goodsTxt);
   state.hudNoticeUntil = performance.now() + 4200;
   clearHeldKeys();
+  autosaveNow();
   playArcadeSound("goldGain");
   return true;
 }
@@ -28811,6 +29040,7 @@ function executeTownCapture() {
     .replace("{rep}", String(repGain));
   state.hudNoticeUntil = performance.now() + 4500;
   clearHeldKeys();
+  autosaveNow();
   playArcadeSound("portArrive");
   return true;
 }
@@ -28818,8 +29048,10 @@ function executeTownCapture() {
 function leaveTownAfterAssault() {
   state.assault = null;
   state.assaultLandingStub = null;
+  state.pendingEncounter = null;
   state.screen = "MAP";
   clearHeldKeys();
+  autosaveNow();
   playBeep(440, 0.05);
 }
 
@@ -28943,16 +29175,20 @@ function executeVillageRaid(port, confirmData) {
     }
   };
   state.assaultBtnIndex = 0;
+  state.pendingEncounter = null;
   state.screen = "ASSAULT_RAID";
   clearHeldKeys();
+  autosaveNow();
   playArcadeSound("goldGain");
   return true;
 }
 
 function closeAssaultRaidModal() {
   state.assault = null;
+  state.pendingEncounter = null;
   state.screen = "MAP";
   clearHeldKeys();
+  autosaveNow();
   playBeep(440, 0.05);
 }
 
@@ -29170,7 +29406,7 @@ function fireFortBombardmentVolley(b) {
   return true;
 }
 
-function startAssaultBombardment(port, chosenShipUid = null) {
+function startAssaultBombardment(port, chosenShipUid = null, opts = null) {
   const p = resolvePortById(port);
   if (!p) return false;
   if (state.crew < CONFIG.MIN_CREW_TO_FIGHT) {
@@ -29178,9 +29414,10 @@ function startAssaultBombardment(port, chosenShipUid = null) {
     return false;
   }
   const active = getActiveFleet();
-  if (!chosenShipUid && active.length >= 2) {
+  if (!chosenShipUid && !(opts && opts.skipShipSelect) && active.length >= 2) {
     return openBattleShipSelectModal("ASSAULT", { portId: p.id });
   }
+  const crewBeforeBattle = Math.max(0, Math.round(Number(state.crew) || 0));
   prepareBattleShipForCombat(chosenShipUid);
   const portFac = getPortFaction(p);
   const def = getPortDefenceInfo(p);
@@ -29262,6 +29499,13 @@ function startAssaultBombardment(port, chosenShipUid = null) {
   clearHeldKeys();
   prewarmBattleGraphics();
   enqueueG8c1FortPrewarm(state.battle.fort);
+  state.pendingEncounter = {
+    kind: "ASSAULT",
+    portId: p.id,
+    chosenShipUid: state.battleShipUid || chosenShipUid || null,
+    crewBeforeBattle
+  };
+  autosaveNow();
   playArcadeSound("battleEnter");
   return true;
 }
@@ -29283,11 +29527,12 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
     openBattleShipSelectModal("SEA", { aiShip: target });
     return;
   }
+  const crewBeforeBattle = Math.max(0, Math.round(Number(state.crew) || 0));
   prepareBattleShipForCombat(chosenShipUid);
   const eSpec = SHIPS[target.type] || SHIPS.nave;
 
-  const ownDelta = applyAttackRelations(target);
-  if (!opts || !opts.isDebugShowcase) {
+  const ownDelta = (opts && opts.fromRestore) ? (Number(opts.ownDelta) || 0) : applyAttackRelations(target);
+  if (!opts || (!opts.isDebugShowcase && !opts.fromRestore)) {
     if (target.isWarship || (Number(target.warshipCount) || 0) > 0) {
       const ws = Math.max(1, Number(target.warshipCount) || 1);
       addBounty(target.faction, ws * (Number(CONFIG.BOUNTY_ATTACK_WARSHIP) || 500));
@@ -29352,6 +29597,17 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
   state.battleEnterAnimUntil = performance.now() + 750;
   clearHeldKeys();
   prewarmBattleGraphics();
+  const shipSnap = clonePlainData(target);
+  if (shipSnap && !(opts && opts.isDebugShowcase)) {
+    state.pendingEncounter = {
+      kind: "BATTLE",
+      ship: shipSnap,
+      chosenShipUid: state.battleShipUid || chosenShipUid || null,
+      crewBeforeBattle,
+      ownDelta
+    };
+    autosaveNow();
+  }
   playArcadeSound("battleEnter");
 }
 
@@ -29622,6 +29878,8 @@ function surrenderAtSea() {
   state.hudNoticeText = t("SURRENDERED");
   state.hudNoticeUntil = performance.now() + 2000;
   state.screen = "MAP";
+  state.pendingEncounter = null;
+  autosaveNow();
   checkMissionLossAfterDefeat(ref);
   clearHeldKeys();
   playArcadeSound("warning");
@@ -29691,8 +29949,10 @@ function resolveSeaBattle(outcome) {
     state.battleResult = summary;
     state.battle = null;
     state.encounterShip = null;
+    state.pendingEncounter = null;
     state.screen = "BATTLE_RESULT";
     clearHeldKeys();
+    autosaveNow();
     return;
   }
   const ref = b.enemy.ref;
@@ -30004,8 +30264,10 @@ function resolveSeaBattle(outcome) {
   state.battleResult = summary;
   state.battle = null;
   state.encounterShip = null;
+  state.pendingEncounter = null;
   state.screen = "BATTLE_RESULT";
   clearHeldKeys();
+  autosaveNow();
 }
 
 function activateBattleResultPrizeButton(idx) {
@@ -30214,7 +30476,7 @@ function createDuelFencer(factionId, speed, maxStamina) {
   };
 }
 
-function startDuel(enemyRef) {
+function startDuel(enemyRef, opts = null) {
   if (state.duel) return;
   const practice = !enemyRef;
   const captain = state.captain;
@@ -30374,6 +30636,36 @@ function startDuel(enemyRef) {
   state.screen = "DUEL";
   clearHeldKeys();
   queueDuelFencerPrewarm(state.duel);
+  if (!practice && !(opts && opts.noPending)) {
+    const enemySnap = clonePlainData(enemyRef);
+    const pe = { kind: "DUEL", enemyRef: enemySnap };
+    if (state.battle && state.battle.enemy && state.battle.enemy.ref === enemyRef) {
+      const be = state.battle.enemy;
+      pe.battle = {
+        ownDelta: state.battle.ownDelta || 0,
+        mode: state.battle.mode || null,
+        enemy: {
+          ref: clonePlainData(be.ref) || enemySnap,
+          faction: be.faction,
+          type: be.type,
+          famousId: be.famousId || null,
+          isMerchant: Boolean(be.isMerchant),
+          isPatrol: Boolean(be.isPatrol),
+          isSeaHunter: Boolean(be.isSeaHunter),
+          isWarship: Boolean(be.isWarship),
+          warshipCount: Math.max(1, Number(be.warshipCount) || 1),
+          escortTypes: Array.isArray(be.escortTypes) ? be.escortTypes.slice() : [],
+          commander: be.commander || null,
+          hull: be.hull,
+          maxHull: be.maxHull,
+          crew: be.crew,
+          maxCrew: be.maxCrew
+        }
+      };
+    }
+    state.pendingEncounter = pe;
+    autosaveNow();
+  }
   playArcadeSound("battleEnter");
 }
 
@@ -30816,6 +31108,7 @@ function finishDuel(winner, reason) {
   }
   if (captain && captain.health <= 0) {
     state.duel = null;
+    state.pendingEncounter = null;
     triggerCareerEnd("health");
     return;
   }
@@ -30835,16 +31128,20 @@ function finishDuel(winner, reason) {
     isSergeant: Boolean(duel.isSergeant)
   } : null;
   state.duel = null;
+  state.pendingEncounter = null;
   if (storyDuelCtx && typeof handleStoryDuelResult === "function") {
     handleStoryDuelResult(won, storyDuelCtx);
+    autosaveNow();
     return;
   }
   if (wasCommander) {
     resolveCommanderDuel(won);
+    autosaveNow();
     return;
   }
   if (wasBountyHunter) {
     resolveBountyHunterDuel(won, bhCtx);
+    autosaveNow();
     return;
   }
   if (wasGuard) {
@@ -30853,17 +31150,20 @@ function finishDuel(winner, reason) {
     } else {
       exitSneakSceneToMap();
     }
+    autosaveNow();
     return;
   }
   if (!state.battle) {
     state.screen = "MAP";
     clearHeldKeys();
+    autosaveNow();
     return;
   }
   state.screen = "BATTLE";
   state.battle.wonByBoarding = Boolean(won);
   resolveSeaBattle(won ? "WIN" : "LOSE");
   if (state.battleResult) state.battleResult.duel = won ? "WON" : "LOST";
+  autosaveNow();
 }
 
 function duelClipActive(fencer, name) {
@@ -32370,11 +32670,13 @@ function activateEncounterButton(idx) {
     state.encounterNoticeText = "";
     state.encounterNoticeIsOk = false;
     state.screen = "MAP";
+    state.pendingEncounter = null;
     clearHeldKeys();
     if (fleeEscAmbush) {
       failActiveMission("MISSION_FAIL_ESCORT_CAPTURED");
-      saveGame();
+      autosaveNow();
     } else {
+      autosaveNow();
       playBeep(440, 0.05, 330);
     }
   } else if (idx === 2 && canSupplyBlockadeFleet(state.encounterShip)) {
@@ -37386,7 +37688,18 @@ function leavePortToMap() {
   state.whiteFlagPortId = null;
   setPortNotice("");
   clearHeldKeys();
+  autosaveNow();
   playBeep(440, 0.06, 330);
+}
+
+function saveAndQuitToTitle() {
+  saveGame();
+  resetNewGame();
+  state.screen = "TITLE";
+  state.titleIndex = 0;
+  state.titleNoticeKey = "";
+  clearHeldKeys();
+  playBeep(660, 0.05, 880);
 }
 
 function activatePortButton(idx) {
@@ -37587,8 +37900,14 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.nextLandIncomeDay = CONFIG.LAND_INCOME_FIRST_DAY;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
+  state.encounterNoticeText = "";
+  state.encounterNoticeIsOk = false;
+  state.pendingEncounter = null;
+  state.lastAutoSaveDay = 1;
+  state.noonHelpSeen = false;
   state.battle = null;
   state.battleResult = null;
+  state.duel = null;
   recomputePortSizesFromPop();
   syncSailorPoolCaps();
   state.dayProgress = 0;
@@ -41067,10 +41386,31 @@ function clearHeldKeys() {
 }
 
 window.addEventListener("blur", clearHeldKeys);
+
+function shouldAutosaveOnHide() {
+  if (isRestoringSave || !state || !state.captain) return false;
+  const scr = state.screen;
+  if (!scr) return false;
+  if (scr === "TITLE" || scr === "NATION" || scr === "GENDER" || scr === "SPECIALTY" ||
+      scr === "HALL_OF_FAME" || scr === "HELP" || scr === "CAREER_SETTLE" || scr === "CAREER_FINAL") {
+    return false;
+  }
+  if (scr === "DIFFICULTY" && state.difficultyMode !== "PORT") return false;
+  return true;
+}
+
+function autosaveOnHide() {
+  if (!shouldAutosaveOnHide()) return;
+  saveGame();
+}
+
+window.addEventListener("pagehide", autosaveOnHide);
+window.addEventListener("beforeunload", autosaveOnHide);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     clearHeldKeys();
     pauseMusic(true);
+    autosaveOnHide();
   } else {
     resumeMusic(true);
   }
@@ -42279,6 +42619,9 @@ function updateSimulation(dt) {
       state.day++;
       recordDifficultyDays(1);
       settleDailyUpkeep();
+      if (state.day - (Number(state.lastAutoSaveDay) || 1) >= 7) {
+        autosaveNow();
+      }
 
       // Rivers have toll posts and bandits instead of sea encounters.
       if (getRiverAt(state.ship.x, state.ship.y)) {
@@ -59508,6 +59851,16 @@ function drawTitleScreen() {
     drawText(ctx, fitNote, menuPanelX + (menuPanelW - noteW) * 0.5, hintY + 7.2, CPC.FADED_RED, null, 4.8, true);
   }
 
+  const titleWarnLines = [];
+  if (!saveStorageOk) titleWarnLines.push(t("TITLE_STORAGE_WARN"));
+  if (window.location && window.location.protocol === "file:") titleWarnLines.push(t("TITLE_FILE_WARN"));
+  for (let wi = 0; wi < titleWarnLines.length; wi++) {
+    const wfs = 4.0;
+    const fitWarn = fitTextEllipsis(ctx, titleWarnLines[wi], VIEW.W - 12, wfs, true);
+    const warnW = measureTextWidth(ctx, fitWarn, wfs, true);
+    drawText(ctx, fitWarn, (VIEW.W - warnW) * 0.5, 190.5 + wi * 5.2, CPC.BRIGHT_YELLOW, CPC.BLACK, wfs, true);
+  }
+
   if (window.location.hash === "#debug") {
     const debugStr = `DEBUG: ${getNationName(getNewGameNationId())}`;
     const debugW = measureTextWidth(ctx, debugStr, 4.8);
@@ -61425,9 +61778,7 @@ canvas.addEventListener("click", (e) => {
     }
     if (vx >= PORT_SAVE_RECT.x && vx <= PORT_SAVE_RECT.x + PORT_SAVE_RECT.w &&
         vy >= PORT_SAVE_RECT.y && vy <= PORT_SAVE_RECT.y + PORT_SAVE_RECT.h) {
-      saveGame();
-      setPortNotice("SAVE_DONE");
-      playBeep(660, 0.05, 880);
+      saveAndQuitToTitle();
       return;
     }
     const rects = getPortButtonRects(isHideoutPort(state.currentPort || state.nearPort));
@@ -65880,7 +66231,7 @@ function drawPortScreen() {
   const ownerLabel = fitTextEllipsis(ctx, hideout ? `${ownerText}  |  ${sizeLabel}` : ownerText, PORT_DIFF_RECT.x - hdrTextX - 4, 5.8);
   drawText(ctx, ownerLabel, hdrTextX, 27.2, CPC.INK_BROWN, null, 5.8);
   drawUiButton(PORT_DIFF_RECT.x, PORT_DIFF_RECT.y, PORT_DIFF_RECT.w, PORT_DIFF_RECT.h, t("DIFF_BTN"), false, 4.8);
-  drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 5.0);
+  drawUiButton(PORT_SAVE_RECT.x, PORT_SAVE_RECT.y, PORT_SAVE_RECT.w, PORT_SAVE_RECT.h, t("BTN_SAVE_GAME"), false, 4.6, 3.4);
   drawHeadingRule(28, 36.2, 264, CPC.SEPIA);
 
   // 2. Harbour Banner Illustration (kept intact: sky, sea, quay, town houses & fluttering faction flag)

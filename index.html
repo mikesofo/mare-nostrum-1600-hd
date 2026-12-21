@@ -901,6 +901,7 @@ const CONFIG = {
   BATTLE_END_CREW_FRAC: 0.18, // ... or this fraction of crew
   BATTLE_PLAYER_SPEED: 0.68,  // player speed factor inside battle
   BATTLE_ENEMY_SPEED: 0.63,   // enemy speed factor inside battle
+  LIGHT_TRANSITION_STEPS: 12, // stepped LUT intervals between phases (11 intermediate LUTs per pair, zero dither)
   BATTLE_LOOT_GOLD: 0.8,      // share of enemy gold captured
   BATTLE_LOOT_CARGO: 0.7,     // share of enemy cargo captured
   BATTLE_LOSS_GOLD: 0.35,     // share of gold lost when defeated
@@ -12283,9 +12284,32 @@ function gfxU32ToIdxFast(v) {
 // never purple/magenta) and dawn/dusk are noticeable while land stays green/ochre
 // (dawn: L x0.88 + faint pink-cool tint; dusk: L x0.80 + <=12% warm tint).
 const GFX_PHASE_NAMES = ["day", "dawn", "dusk", "night"];
+const GFX_LIGHT_TRANSITION_PAIRS = [["day", "dusk"], ["dusk", "night"], ["night", "dawn"], ["dawn", "day"]];
+const GFX_ALL_LUT_KEYS = GFX_PHASE_NAMES.slice();
 const GFX_PHASE_REMAP = Object.create(null);
 const GFX_PHASE_REMAP_U32 = Object.create(null);
 let GFX_ACTIVE_PHASE = "day";
+
+function getLightTransitionSteps() {
+  return Math.max(9, (CONFIG.LIGHT_TRANSITION_STEPS | 0) || 12);
+}
+
+function getLightTransitionLutKey(fromPhase, toPhase, step) {
+  return fromPhase + ">" + toPhase + "#" + step;
+}
+
+function parseLightTransitionLutKey(key) {
+  if (typeof key !== "string") return null;
+  const gt = key.indexOf(">");
+  if (gt < 0) return null;
+  const sh = key.indexOf("#", gt + 1);
+  if (sh < 0) return null;
+  const fromPhase = key.slice(0, gt);
+  const toPhase = key.slice(gt + 1, sh);
+  const step = parseInt(key.slice(sh + 1), 10) || 0;
+  const steps = getLightTransitionSteps();
+  return { fromPhase, toPhase, step, steps, t: Math.max(0, Math.min(1, step / steps)) };
+}
 
 function rgbToHsl01(r, g, b) {
   const rf = r / 255;
@@ -12492,6 +12516,41 @@ function shiftHueTowardDeg(h, targetDeg, frac) {
   GFX_PHASE_REMAP_U32.dawn = dawnU32;
   GFX_PHASE_REMAP_U32.dusk = duskU32;
   GFX_PHASE_REMAP_U32.night = nightU32;
+
+  // Precompute stepped intermediate LUTs between every phase pair (noon->dusk->night->dawn->noon),
+  // snapping every entry to an existing PALETTE[0..255] index so transitions never use full-screen dither.
+  const steps = getLightTransitionSteps();
+  for (let pi = 0; pi < GFX_LIGHT_TRANSITION_PAIRS.length; pi++) {
+    const [fromPh, toPh] = GFX_LIGHT_TRANSITION_PAIRS[pi];
+    const fromMap = GFX_PHASE_REMAP[fromPh];
+    const toMap = GFX_PHASE_REMAP[toPh];
+    for (let st = 1; st < steps; st++) {
+      const t = st / steps;
+      const key = getLightTransitionLutKey(fromPh, toPh, st);
+      const sMap = new Uint8Array(256);
+      const sU32 = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const iA = fromMap[i];
+        const iB = toMap[i];
+        if (iA === iB) {
+          sMap[i] = iA;
+        } else {
+          const rgbA = GFX_PALETTE_RGB[iA];
+          const rgbB = GFX_PALETTE_RGB[iB];
+          const mr = rgbA[0] * (1 - t) + rgbB[0] * t;
+          const mg = rgbA[1] * (1 - t) + rgbB[1] * t;
+          const mb = rgbA[2] * (1 - t) + rgbB[2] * t;
+          const mHsl = rgbToHsl01(mr, mg, mb);
+          const tl = palHsl[iA][2] * (1 - t) + palHsl[iB][2] * t;
+          sMap[i] = nearestPaletteIndexHsl(mHsl[0], mHsl[1], tl);
+        }
+        sU32[i] = GFX_PALETTE_U32[sMap[i]];
+      }
+      GFX_PHASE_REMAP[key] = sMap;
+      GFX_PHASE_REMAP_U32[key] = sU32;
+      GFX_ALL_LUT_KEYS.push(key);
+    }
+  }
 })();
 
 function remapPaletteIndexForPhase(idx, phase = GFX_ACTIVE_PHASE) {
@@ -12714,16 +12773,25 @@ function pixelizeSprite(c, w, h, dither = false, ox = 0, oy = 0, phase = "day") 
 }
 
 // Fast clone-and-remap of an already-pixelized "day" canvas into another palette phase.
-function remapPixelizedCanvasToPhase(srcCanvas, phase, dayPalIdx) {
+function remapPixelizedCanvasToPhase(srcCanvas, phase, dayPalIdx, reuseEntry = null) {
   if (!srcCanvas || phase === "day") return srcCanvas;
   const w = srcCanvas.width;
   const h = srcCanvas.height;
-  const out = document.createElement("canvas");
-  out.width = w;
-  out.height = h;
-  const oc = out.getContext("2d");
-  const outImg = oc.createImageData(w, h);
-  const outU32 = new Uint32Array(outImg.data.buffer);
+  let out, oc, outImg, outU32;
+  if (reuseEntry && reuseEntry.canvas && reuseEntry.canvas.width === w && reuseEntry.canvas.height === h) {
+    out = reuseEntry.canvas;
+    oc = reuseEntry.ctx;
+    outImg = reuseEntry.img;
+    outU32 = reuseEntry.u32;
+  } else {
+    out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    oc = out.getContext("2d");
+    outImg = oc.createImageData(w, h);
+    outU32 = new Uint32Array(outImg.data.buffer);
+  }
+  out._gfxPool = { canvas: out, ctx: oc, img: outImg, u32: outU32 };
   const outTbl = GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day;
   if (dayPalIdx && dayPalIdx.length === w * h) {
     for (let i = 0, n = dayPalIdx.length; i < n; i++) {
@@ -38653,8 +38721,8 @@ const BAYER_4X4 = [
 ];
 const SEA_BAYER_LUT_BY_PHASE = Object.create(null);
 const SEA_STORM_BAYER_LUT_BY_PHASE = Object.create(null);
-for (let pi = 0; pi < GFX_PHASE_NAMES.length; pi++) {
-  const ph = GFX_PHASE_NAMES[pi];
+for (let pi = 0; pi < GFX_ALL_LUT_KEYS.length; pi++) {
+  const ph = GFX_ALL_LUT_KEYS[pi];
   const lut = new Uint32Array(8 * 16 * 16);
   const sLut = new Uint32Array(8 * 16 * 16);
   const u32Tbl = GFX_PHASE_REMAP_U32[ph] || GFX_PHASE_REMAP_U32.day;
@@ -39184,10 +39252,18 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
   const camBlockX = Math.floor(camPxX / pad) * pad + nextBlockStepX * pad;
   const camBlockY = Math.floor(camPxY / pad) * pad + nextBlockStepY * pad;
   const stormSea = getWeatherState() === "storm";
-  const cacheSlot = slotOverride || ((nextBlockStepX || nextBlockStepY) ? (phase + "_next_0") : phase);
-  const key = cw + "|" + ch + "|" + z + "|" + camBlockX + "|" + camBlockY + "|" + (stormSea ? 1 : 0) + "|" + phase;
+  const isTrans = phase.indexOf(">") >= 0;
+  const cacheSlot = slotOverride || (isTrans ? "_trans" : ((nextBlockStepX || nextBlockStepY) ? (phase + "_next_0") : phase));
+  const geomKey = cw + "|" + ch + "|" + z + "|" + camBlockX + "|" + camBlockY + "|" + (stormSea ? 1 : 0);
+  const key = geomKey + "|" + phase;
 
-  if (!nextBlockStepX && !nextBlockStepY) {
+  if (!nextBlockStepX && !nextBlockStepY && isTrans && !slotOverride) {
+    if (SEA_VIEWPORT_CACHE._trans_next && SEA_VIEWPORT_CACHE._trans_next.key === key) {
+      const tmp = SEA_VIEWPORT_CACHE._trans;
+      SEA_VIEWPORT_CACHE._trans = SEA_VIEWPORT_CACHE._trans_next;
+      SEA_VIEWPORT_CACHE._trans_next = tmp;
+    }
+  } else if (!nextBlockStepX && !nextBlockStepY) {
     for (let si = 0; si < 3; si++) {
       const sn = phase + "_next_" + si;
       if (SEA_VIEWPORT_CACHE[sn] && SEA_VIEWPORT_CACHE[sn].key === key) {
@@ -39211,26 +39287,81 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
       ctx: c2d,
       img,
       u32: new Uint32Array(img.data.buffer),
-      key: ""
+      key: "",
+      geomKey: "",
+      blockLutU16: null,
+      bOffX: 0,
+      bOffY: 0,
+      allDeepZero: false
     };
     SEA_VIEWPORT_CACHE[cacheSlot] = vp;
   }
 
   if (vp.key !== key) {
     vp.key = key;
+    const u32 = vp.u32;
+    const seaLut = stormSea
+      ? (SEA_STORM_BAYER_LUT_BY_PHASE[phase] || SEA_STORM_BAYER_LUT_BY_PHASE.day)
+      : (SEA_BAYER_LUT_BY_PHASE[phase] || SEA_BAYER_LUT_BY_PHASE.day);
+
+    // Fast phase-only recolor when geometry is unchanged (copies precomputed blockLutU16 in ~1ms)
+    let srcBlockSource = vp.geomKey === geomKey ? vp : null;
+    if (!srcBlockSource && isTrans && SEA_VIEWPORT_CACHE._trans && SEA_VIEWPORT_CACHE._trans.geomKey === geomKey) {
+      srcBlockSource = SEA_VIEWPORT_CACHE._trans;
+    }
+    if (srcBlockSource && srcBlockSource.blockLutU16) {
+      vp.geomKey = geomKey;
+      vp.allDeepZero = srcBlockSource.allDeepZero;
+      vp.bOffX = srcBlockSource.bOffX;
+      vp.bOffY = srcBlockSource.bOffY;
+      vp.canvas.isUniformDeep = vp.allDeepZero;
+      if (srcBlockSource !== vp) {
+        if (!vp.blockLutU16 || vp.blockLutU16.length !== srcBlockSource.blockLutU16.length) {
+          vp.blockLutU16 = new Uint16Array(srcBlockSource.blockLutU16.length);
+        }
+        vp.blockLutU16.set(srcBlockSource.blockLutU16);
+      }
+      if (!vp.allDeepZero) {
+        const bw = cw >> 2;
+        const bh = ch >> 2;
+        const bOffX = vp.bOffX;
+        const bOffY = vp.bOffY;
+        const blut = vp.blockLutU16;
+        for (let by = 0; by < bh; by++) {
+          const py0 = by << 2;
+          const bRow0 = ((py0 + bOffY) & 3) << 2;
+          const bRow1 = ((py0 + 1 + bOffY) & 3) << 2;
+          const bRow2 = ((py0 + 2 + bOffY) & 3) << 2;
+          const bRow3 = ((py0 + 3 + bOffY) & 3) << 2;
+          const bOff = by * bw;
+          for (let bx = 0; bx < bw; bx++) {
+            const lutBase = blut[bOff + bx];
+            const px0 = bx << 2;
+            const bc0 = (px0 + bOffX) & 3;
+            const bc1 = (px0 + 1 + bOffX) & 3;
+            const bc2 = (px0 + 2 + bOffX) & 3;
+            const bc3 = (px0 + 3 + bOffX) & 3;
+            let o = py0 * cw + px0;
+            u32[o] = seaLut[lutBase | bRow0 | bc0]; u32[o+1] = seaLut[lutBase | bRow0 | bc1]; u32[o+2] = seaLut[lutBase | bRow0 | bc2]; u32[o+3] = seaLut[lutBase | bRow0 | bc3]; o += cw;
+            u32[o] = seaLut[lutBase | bRow1 | bc0]; u32[o+1] = seaLut[lutBase | bRow1 | bc1]; u32[o+2] = seaLut[lutBase | bRow1 | bc2]; u32[o+3] = seaLut[lutBase | bRow1 | bc3]; o += cw;
+            u32[o] = seaLut[lutBase | bRow2 | bc0]; u32[o+1] = seaLut[lutBase | bRow2 | bc1]; u32[o+2] = seaLut[lutBase | bRow2 | bc2]; u32[o+3] = seaLut[lutBase | bRow2 | bc3]; o += cw;
+            u32[o] = seaLut[lutBase | bRow3 | bc0]; u32[o+1] = seaLut[lutBase | bRow3 | bc1]; u32[o+2] = seaLut[lutBase | bRow3 | bc2]; u32[o+3] = seaLut[lutBase | bRow3 | bc3];
+          }
+        }
+        vp.ctx.putImageData(vp.img, 0, 0);
+      }
+      return { vp, s, vw, vh, pad, camPxX, camPxY, camBlockX, camBlockY, stormSea, phase };
+    }
+
     const sm = TERRAIN.seaSmoothed;
     const w = TERRAIN.w;
     const h = TERRAIN.h;
-    const u32 = vp.u32;
     const camWorldSnapX = camBlockX / scale;
     const camWorldSnapY = camBlockY / scale;
     const viewLeft = camWorldSnapX - (VIEW.W / (2 * z)) - pad / scale;
     const viewTop = camWorldSnapY - (VIEW.H / (2 * z)) - pad / scale;
     const viewRight = viewLeft + cw / scale;
     const viewBottom = viewTop + ch / scale;
-    const seaLut = stormSea
-      ? (SEA_STORM_BAYER_LUT_BY_PHASE[phase] || SEA_STORM_BAYER_LUT_BY_PHASE.day)
-      : (SEA_BAYER_LUT_BY_PHASE[phase] || SEA_BAYER_LUT_BY_PHASE.day);
 
     // Fast uniform-deep-ocean check over the coarse TERRAIN grid window (~20x15 cells):
     // when far out in open deep sea (all sm === 0), skip the 1,000,000-pixel ImageData build + upload completely!
@@ -39247,11 +39378,17 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
         if (sm[ro + gc] !== 0) { allDeepZero = false; break; }
       }
     }
+    vp.geomKey = geomKey;
+    vp.allDeepZero = allDeepZero;
     vp.canvas.isUniformDeep = allDeepZero;
     if (!allDeepZero) {
       const invScale = 1 / scale;
       const bw = cw >> 2;
       const bh = ch >> 2;
+      if (!vp.blockLutU16 || vp.blockLutU16.length !== bw * bh) {
+        vp.blockLutU16 = new Uint16Array(bw * bh);
+      }
+      const blut = vp.blockLutU16;
       const col0 = new Int32Array(bw);
       const colF = new Int32Array(bw);
       for (let bx = 0; bx < bw; bx++) {
@@ -39273,6 +39410,8 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
       const worldOriginPxY = Math.round(viewTop * scale);
       const bOffX = ((worldOriginPxX % 4) + 4) & 3;
       const bOffY = ((worldOriginPxY % 4) + 4) & 3;
+      vp.bOffX = bOffX;
+      vp.bOffY = bOffY;
 
       for (let by = 0; by < bh; by++) {
         const lat = worldToLonLat(0, viewTop + (by * 4 + 2) * invScale)[1];
@@ -39293,6 +39432,7 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
         const bRow1 = ((py0 + 1 + bOffY) & 3) << 2;
         const bRow2 = ((py0 + 2 + bOffY) & 3) << 2;
         const bRow3 = ((py0 + 3 + bOffY) & 3) << 2;
+        const bOff = by * bw;
         for (let bx = 0; bx < bw; bx++) {
           const c0 = col0[bx];
           const fx = colF[bx];
@@ -39304,6 +39444,7 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
           const v1 = b0 + (((b1 - b0) * fx) >> 8);
           const v = v0 + (((v1 - v0) * fy) >> 8);
           const lutBase = (v >> 4) << 4;
+          blut[bOff + bx] = lutBase;
           const px0 = bx << 2;
           const bc0 = (px0 + bOffX) & 3;
           const bc1 = (px0 + 1 + bOffX) & 3;
@@ -43038,10 +43179,59 @@ function landCacheKey(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE
   return z + "|" + s + "|" + (phase || "day") + "|t" + terrainReadyFlag();
 }
 
+let LAND_TRANS_CACHE = null;
+let LAND_TRANS_NEXT_CACHE = null;
+const LAND_TRANS_CANVAS_POOL = [];
+
+function recycleLandTransCache(sub) {
+  if (!sub || !sub.tiles) return;
+  for (const t of sub.tiles.values()) {
+    if (t && t.canvas) {
+      if (t.canvas.width === LAND_TILE_PX && t.canvas.height === LAND_TILE_PX && LAND_TRANS_CANVAS_POOL.length < 32) {
+        LAND_TRANS_CANVAS_POOL.push(t.canvas._gfxPool || { canvas: t.canvas, ctx: t.canvas.getContext("2d"), img: null, u32: null });
+      } else {
+        zeroCanvasBackingStore(t.canvas);
+      }
+      t.canvas = null;
+      t.palIdx = null;
+    }
+  }
+  sub.tiles.clear();
+}
+
 // scale = scene pixels per world unit for this zoom, render mode, and palette phase.
-function getLandTileCache(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE) {
+function getLandTileCache(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_PHASE, isNextSlot = false) {
   const ph = phase || "day";
   const key = landCacheKey(z, s, ph);
+  if (ph.indexOf(">") >= 0) {
+    if (isNextSlot) {
+      if (LAND_TRANS_NEXT_CACHE && LAND_TRANS_NEXT_CACHE.key === key) return LAND_TRANS_NEXT_CACHE;
+      if (LAND_TRANS_NEXT_CACHE) recycleLandTransCache(LAND_TRANS_NEXT_CACHE);
+      const scale = z * VIEW_SCALE * s;
+      LAND_TRANS_NEXT_CACHE = { key, zoom: z, scale, renderScale: s, fine: s >= 1, phase: ph, worldSize: LAND_TILE_PX / scale, tiles: new Map() };
+      return LAND_TRANS_NEXT_CACHE;
+    }
+    if (LAND_TRANS_CACHE && LAND_TRANS_CACHE.key === key) return LAND_TRANS_CACHE;
+    if (LAND_TRANS_NEXT_CACHE && LAND_TRANS_NEXT_CACHE.key === key) {
+      const tmp = LAND_TRANS_CACHE;
+      LAND_TRANS_CACHE = LAND_TRANS_NEXT_CACHE;
+      LAND_TRANS_NEXT_CACHE = tmp;
+      return LAND_TRANS_CACHE;
+    }
+    if (LAND_TRANS_CACHE) recycleLandTransCache(LAND_TRANS_CACHE);
+    const scale = z * VIEW_SCALE * s;
+    LAND_TRANS_CACHE = {
+      key,
+      zoom: z,
+      scale,
+      renderScale: s,
+      fine: s >= 1,
+      phase: ph,
+      worldSize: LAND_TILE_PX / scale,
+      tiles: new Map()
+    };
+    return LAND_TRANS_CACHE;
+  }
   let cache = lruGet(LAND_TILE_CACHES, key);
   if (!cache) {
     const scale = z * VIEW_SCALE * s;
@@ -43062,6 +43252,18 @@ function getLandTileCache(z = getMapZoom(), s = gfxScale(), phase = GFX_ACTIVE_P
 function clearLandTilesOnly() {
   for (const c of LAND_TILE_CACHES.values()) evictLandTileSubcache(null, c);
   LAND_TILE_CACHES.clear();
+  if (LAND_TRANS_CACHE) {
+    evictLandTileSubcache(null, LAND_TRANS_CACHE);
+    LAND_TRANS_CACHE = null;
+  }
+  if (LAND_TRANS_NEXT_CACHE) {
+    evictLandTileSubcache(null, LAND_TRANS_NEXT_CACHE);
+    LAND_TRANS_NEXT_CACHE = null;
+  }
+  while (LAND_TRANS_CANVAS_POOL.length) {
+    const ent = LAND_TRANS_CANVAS_POOL.pop();
+    if (ent && ent.canvas) zeroCanvasBackingStore(ent.canvas);
+  }
   lastMapFrameValid = false;
   modalBgKey = "";
 }
@@ -43165,20 +43367,37 @@ function prebuildLandTiles(budgetMs = LAND_TILE_PREBUILD_MS, skipAltZooms = fals
   const lead = current.worldSize * 0.85;
   const focusX = state.ship.x + Math.cos(state.ship.angle) * lead;
   const focusY = state.ship.y + Math.sin(state.ship.angle) * lead;
-    // During active transition, only warm fast (<1.8ms) phase clones & lookahead sea blocks; defer cold 30ms "day" vector rasterization until transition ends!
     if (tod.transition) {
       const t0 = performance.now();
-      if (stepSeaAndWavePrewarm(tod.transition.fromPhase, true)) return performance.now() - t0;
-      if (stepSeaAndWavePrewarm(tod.transition.toPhase, true)) return performance.now() - t0;
+      const tr = tod.transition;
+      const nextStep = tr.step + 1;
+      const nextLutKey = nextStep < tr.steps ? getLightTransitionLutKey(tr.fromPhase, tr.toPhase, nextStep) : tr.toPhase;
+      if (nextLutKey.indexOf(">") >= 0) {
+        const sVpNext = SEA_VIEWPORT_CACHE._trans_next;
+        if (!sVpNext || !sVpNext.key || !sVpNext.key.endsWith("|" + nextLutKey)) {
+          ensureSeaViewport(nextLutKey, 0, 0, "_trans_next");
+          return performance.now() - t0;
+        }
+        const zCur = getMapZoom(), sCur = gfxScale();
+        const nextCache = getLandTileCache(zCur, sCur, nextLutKey, true);
+        const dayCache = getLandTileCache(zCur, sCur, "day");
+        const curTrans = LAND_TRANS_CACHE;
+        if (curTrans) {
+          for (const [k, ct] of curTrans.tiles) {
+            if (!nextCache.tiles.has(k) && dayCache.tiles.has(k)) {
+              getLandTile(ct.tx, ct.ty, nextCache);
+              return performance.now() - t0;
+            }
+          }
+        }
+      }
+      if (stepSeaAndWavePrewarm(tr.toPhase, true)) return performance.now() - t0;
       const dayCache = getLandTileCache(getMapZoom(), gfxScale(), "day");
-      const fromCache = getLandTileCache(getMapZoom(), gfxScale(), tod.transition.fromPhase);
-      const toCache = getLandTileCache(getMapZoom(), gfxScale(), tod.transition.toPhase);
-      // Only clone tiles whose "day" tile is ALREADY warm (takes ~1.5 ms instead of 32 ms!)
-      for (const targetCache of [fromCache, toCache]) {
-        if (targetCache.phase === "day") continue;
+      const toCache = getLandTileCache(getMapZoom(), gfxScale(), tr.toPhase);
+      if (toCache.phase !== "day") {
         for (const [k, dt] of dayCache.tiles) {
-          if (!targetCache.tiles.has(k)) {
-            getLandTile(dt.tx, dt.ty, targetCache);
+          if (!toCache.tiles.has(k)) {
+            getLandTile(dt.tx, dt.ty, toCache);
             return performance.now() - t0;
           }
         }
@@ -44928,7 +45147,8 @@ function buildLandTile(tx, ty, cache = getLandTileCache()) {
     if (dayTile.empty) {
       return { canvas: null, empty: true, tx, ty, used: 0 };
     }
-    const remapped = remapPixelizedCanvasToPhase(dayTile.canvas, phase, dayTile.palIdx);
+    const reuse = (phase.indexOf(">") >= 0 && LAND_TRANS_CANVAS_POOL.length) ? LAND_TRANS_CANVAS_POOL.pop() : null;
+    const remapped = remapPixelizedCanvasToPhase(dayTile.canvas, phase, dayTile.palIdx, reuse);
     return { canvas: remapped, tx, ty, used: 0 };
   }
 
@@ -45106,75 +45326,51 @@ const G4_TIME_ORDER = ["dawn", "day", "dusk", "night"];
 function getTimeOfDayInfo() {
   if (state.debugTimeOverride) {
     const ph = state.debugTimeOverride;
-    if (ph === "dawn") return { phase: "dawn", transition: null, sunSide: 1, sunStrength: 1.0, isNight: false };
-    if (ph === "dusk") return { phase: "dusk", transition: null, sunSide: -1, sunStrength: 1.0, isNight: false };
-    if (ph === "night") return { phase: "night", transition: null, sunSide: 0, sunStrength: 0, isNight: true };
-    return { phase: "day", transition: null, sunSide: 0, sunStrength: 0, isNight: false };
+    if (ph === "dawn") return { phase: "dawn", lutKey: "dawn", transition: null, sunSide: 1, sunStrength: 1.0, isNight: false };
+    if (ph === "dusk") return { phase: "dusk", lutKey: "dusk", transition: null, sunSide: -1, sunStrength: 1.0, isNight: false };
+    if (ph === "night") return { phase: "night", lutKey: "night", transition: null, sunSide: 0, sunStrength: 0, isNight: true };
+    return { phase: "day", lutKey: "day", transition: null, sunSide: 0, sunStrength: 0, isNight: false };
   }
   const c = (((Number(state.dayClock) || 0) % 1) + 1) % 1;
-  // Clean palette-phase schedule with ~8% of the day per 4x4 Bayer phase transition (no dither outside transitions):
-  // 0.00..0.08: night -> dawn transition (8%)
-  // 0.08..0.12: pure dawn (sun in East, right)
-  // 0.12..0.20: dawn -> day transition (8%)
-  // 0.20..0.56: pure day
-  // 0.56..0.64: day -> dusk transition (8%)
-  // 0.64..0.68: pure dusk (sun in West, left)
-  // 0.68..0.76: dusk -> night transition (8%)
-  // 0.76..1.00: pure night
+  const steps = getLightTransitionSteps();
+  const makeTransInfo = (fromPhase, toPhase, u, sunSide, sunStrength, isNight) => {
+    const step = Math.max(0, Math.min(steps, Math.round(u * steps)));
+    const lutKey = step <= 0 ? fromPhase : (step >= steps ? toPhase : getLightTransitionLutKey(fromPhase, toPhase, step));
+    const phase = u >= 0.5 ? toPhase : fromPhase;
+    const transition = (step > 0 && step < steps)
+      ? { fromPhase, toPhase, u, step, steps, lutKey, density: Math.max(1, Math.min(15, Math.round(u * 16))) }
+      : null;
+    return { phase, lutKey, transition, sunSide, sunStrength, isNight };
+  };
+  // Clean stepped LUT transitions (zero full-screen dither):
+  // 0.00..0.08: night -> dawn, 0.08..0.12: dawn, 0.12..0.20: dawn -> day, 0.20..0.56: day,
+  // 0.56..0.64: day -> dusk, 0.64..0.68: dusk, 0.68..0.76: dusk -> night, 0.76..1.00: night
   if (c < 0.08) {
     const u = c / 0.08;
-    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
-    return {
-      phase: u >= 0.5 ? "dawn" : "night",
-      transition: { fromPhase: "night", toPhase: "dawn", density },
-      sunSide: 1,
-      sunStrength: u * 0.85,
-      isNight: u < 0.55
-    };
+    return makeTransInfo("night", "dawn", u, 1, u * 0.85, u < 0.55);
   }
   if (c < 0.12) {
-    return { phase: "dawn", transition: null, sunSide: 1, sunStrength: 1.0, isNight: false };
+    return { phase: "dawn", lutKey: "dawn", transition: null, sunSide: 1, sunStrength: 1.0, isNight: false };
   }
   if (c < 0.20) {
     const u = (c - 0.12) / 0.08;
-    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
-    return {
-      phase: u >= 0.5 ? "day" : "dawn",
-      transition: { fromPhase: "dawn", toPhase: "day", density },
-      sunSide: 1,
-      sunStrength: (1 - u) * 0.9,
-      isNight: false
-    };
+    return makeTransInfo("dawn", "day", u, 1, (1 - u) * 0.9, false);
   }
   if (c < 0.56) {
-    return { phase: "day", transition: null, sunSide: 0, sunStrength: 0, isNight: false };
+    return { phase: "day", lutKey: "day", transition: null, sunSide: 0, sunStrength: 0, isNight: false };
   }
   if (c < 0.64) {
     const u = (c - 0.56) / 0.08;
-    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
-    return {
-      phase: u >= 0.5 ? "dusk" : "day",
-      transition: { fromPhase: "day", toPhase: "dusk", density },
-      sunSide: -1,
-      sunStrength: u * 0.9,
-      isNight: false
-    };
+    return makeTransInfo("day", "dusk", u, -1, u * 0.9, false);
   }
   if (c < 0.68) {
-    return { phase: "dusk", transition: null, sunSide: -1, sunStrength: 1.0, isNight: false };
+    return { phase: "dusk", lutKey: "dusk", transition: null, sunSide: -1, sunStrength: 1.0, isNight: false };
   }
   if (c < 0.76) {
     const u = (c - 0.68) / 0.08;
-    const density = Math.max(1, Math.min(15, Math.round(u * 16)));
-    return {
-      phase: u >= 0.5 ? "night" : "dusk",
-      transition: { fromPhase: "dusk", toPhase: "night", density },
-      sunSide: -1,
-      sunStrength: (1 - u) * 0.85,
-      isNight: u >= 0.45
-    };
+    return makeTransInfo("dusk", "night", u, -1, (1 - u) * 0.85, u >= 0.45);
   }
-  return { phase: "night", transition: null, sunSide: 0, sunStrength: 0, isNight: true };
+  return { phase: "night", lutKey: "night", transition: null, sunSide: 0, sunStrength: 0, isNight: true };
 }
 
 function getUpcomingPhaseLeadIn() {
@@ -45323,12 +45519,14 @@ function getBayerPatternTile(palIdx, density) {
 const G4_RAIN_TILES = new Map();
 function getStormRainTile(slantBucket, fine, phase = GFX_ACTIVE_PHASE) {
   const ph = phase || "day";
+  const isTrans = ph.indexOf(">") >= 0;
   const key = slantBucket + "|" + (fine ? 1 : 0) + "|" + ph;
-  let entry = G4_RAIN_TILES.get(key);
-  if (entry) return entry;
+  const storeKey = isTrans ? "_trans" : key;
+  let entry = G4_RAIN_TILES.get(storeKey);
+  if (entry && entry.fullKey === key) return entry;
   const W = 512;
   const H = 512;
-  const can = document.createElement("canvas");
+  const can = (isTrans && entry && entry.can) ? entry.can : document.createElement("canvas");
   can.width = W;
   can.height = H;
   const rc = can.getContext("2d");
@@ -45354,8 +45552,8 @@ function getStormRainTile(slantBucket, fine, phase = GFX_ACTIVE_PHASE) {
     }
   }
   rc.putImageData(img, 0, 0);
-  entry = { can, pat: rc.createPattern(can, "repeat") };
-  G4_RAIN_TILES.set(key, entry);
+  entry = { fullKey: key, can, pat: rc.createPattern(can, "repeat") };
+  G4_RAIN_TILES.set(storeKey, entry);
   return entry;
 }
 
@@ -45386,16 +45584,19 @@ function periodicWaveNoise(ux, uy, period, seed) {
 const G4_WAVE_TILES = new Map();
 function getWindWaveTile(angleIdx, weather, fine, phase = GFX_ACTIVE_PHASE) {
   const ph = phase || "day";
+  const isTrans = ph.indexOf(">") >= 0;
   const key = angleIdx + "|" + weather + "|" + (fine ? 1 : 0) + "|" + ph;
-  let entry = G4_WAVE_TILES.get(key);
-  if (entry) return entry;
+  const storeKey = isTrans ? ("_trans|" + angleIdx + "|" + (fine ? 1 : 0)) : key;
+  let entry = G4_WAVE_TILES.get(storeKey);
+  if (entry && entry.fullKey === key) return entry;
   const s = fine ? 1 : 0.5;
   const spriteScale = VIEW_SCALE * s;
   const tilePx = fine ? 512 : 256;
-  const can = document.createElement("canvas");
+  const can = (isTrans && entry && entry.can && entry.can.width === tilePx) ? entry.can : document.createElement("canvas");
   can.width = tilePx;
   can.height = tilePx;
   const wc = can.getContext("2d");
+  wc.clearRect(0, 0, tilePx, tilePx);
   wc.imageSmoothingEnabled = false;
 
   const storm = weather === "storm";
@@ -45490,8 +45691,8 @@ function getWindWaveTile(angleIdx, weather, fine, phase = GFX_ACTIVE_PHASE) {
       }
     }
   }
-  entry = { can, tilePx, pat: wc.createPattern(can, "repeat") };
-  G4_WAVE_TILES.set(key, entry);
+  entry = { fullKey: key, can, tilePx, pat: wc.createPattern(can, "repeat") };
+  G4_WAVE_TILES.set(storeKey, entry);
   return entry;
 }
 
@@ -62740,7 +62941,9 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
   const fine = s >= 1;
   const mode = fine ? "fine" : "retro";
   const tod = getTimeOfDayInfo();
-  const phase = (tod && tod.phase) || "day";
+  const phase = (tod && (tod.lutKey || tod.phase)) || "day";
+  const isTrans = phase.indexOf(">") >= 0;
+  const tr = isTrans ? parseLightTransitionLutKey(phase) : null;
   const vs = VIEW_SCALE * s;
   const ox = Math.round((VIEW_OFFSET_X + 28 * VIEW_SCALE) * s);
   const pw = Math.max(8, Math.round((VIEW_OFFSET_X + (28 + vw) * VIEW_SCALE) * s) - ox);
@@ -62753,9 +62956,10 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
   }
 
   const key = hideoutId + "|" + mode + "|" + phase;
+  const storeKey = isTrans ? ("_trans_hideout|" + hideoutId + "|" + mode) : key;
   const sceneKey = "hideout_" + hideoutId + "|" + mode;
-  const cached = G6_BANNER_CACHE.get(key);
-  if (cached && cached.can && cached.can.width === pw && cached.can.height === ph) {
+  const cached = G6_BANNER_CACHE.get(storeKey);
+  if (cached && cached.fullKey === key && cached.can && cached.can.width === pw && cached.can.height === ph) {
     lruGet(G6_BANNER_DAY_SCENES, sceneKey);
     return cached;
   }
@@ -62809,9 +63013,13 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
   }
 
   const outFrames = [null, null];
-  const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
+  const lutInfo = getG6HarbourPhaseLut(phase);
+  const outTbl = lutInfo ? lutInfo.base : null;
+  const rimTbl = lutInfo ? lutInfo.rim : null;
+  const isNightActive = phase === "night" || (tr && ((tr.toPhase === "night" && tr.t >= 0.55) || (tr.fromPhase === "night" && tr.t <= 0.45)));
+  const canSlot = isTrans ? "_trans" : key;
   for (let fIdx = 0; fIdx < 2; fIdx++) {
-    const fCan = acquireG6BannerCanvas(fIdx === 0 ? key : (key + "|1"), pw, ph);
+    const fCan = acquireG6BannerCanvas(fIdx === 0 ? canSlot : (canSlot + "|1"), pw, ph);
     const g = fCan.getContext("2d");
     const outImg = g.createImageData(pw, ph);
     const outU32 = new Uint32Array(outImg.data.buffer);
@@ -62833,14 +63041,15 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
         }
         outU32[i] = lastOut;
       }
-      if (phase === "dusk") {
+      if (rimTbl) {
         for (let i = 0; i < dayScene.rimMask.length; i++) {
           if (dayScene.rimMask[i]) {
             const idx = GFX_U32_TO_IDX.get(srcU32[i]);
-            if (idx !== undefined) outU32[i] = G6_DUSK_RIM_LUT[idx];
+            if (idx !== undefined) outU32[i] = rimTbl[idx];
           }
         }
-      } else if (phase === "night") {
+      }
+      if (isNightActive) {
         // Campfire on the beach in front of the huts: warm glow disc dithered strictly on the sand
         // (never bleeding onto the water!), 3x4 px flickering 2-frame fire, and warm water reflection streaks below
         const cf = dayScene.campfire;
@@ -62917,10 +63126,10 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
       });
     }
   }
-  const animSpr = phase === "night" ? null : getG6GullAndSmokeSprites(mode, phase, sc, fine);
+  const animSpr = isNightActive ? null : getG6GullAndSmokeSprites(mode, phase, sc, fine);
 
-  const entry = { can: outFrames[0], frames: outFrames, pw, ph, ships: bakedShips, gulls: dayScene.gulls, animSpr, sc };
-  G6_BANNER_CACHE.set(key, entry);
+  const entry = { fullKey: key, can: outFrames[0], frames: outFrames, pw, ph, ships: bakedShips, gulls: dayScene.gulls, animSpr, sc };
+  G6_BANNER_CACHE.set(storeKey, entry);
   return entry;
 }
 
@@ -62933,7 +63142,7 @@ function drawHideoutCove(vx, vy, vw, vh) {
   const vs = VIEW_SCALE * s;
   const now = state.animTime;
   const tod = getTimeOfDayInfo();
-  const phase = (tod && tod.phase) || "day";
+  const phase = (tod && (tod.lutKey || tod.phase)) || "day";
   const entry = getG6HideoutBannerEntry(hideoutId, vw, vh);
   const ox = Math.round((VIEW_OFFSET_X + vx * VIEW_SCALE) * s);
   const oy = Math.round(vy * vs);
@@ -62968,6 +63177,63 @@ let g6BannerLastMode = "";
 let G6_REFLECT_LUT = null;
 let G6_DUSK_RIM_LUT = null;
 let G6_DUSK_BASE_LUT = null;
+const G6_TRANS_LUTS = Object.create(null);
+
+function getG6HarbourPhaseLut(phase) {
+  ensureG6HarbourLuts();
+  if (!phase || phase === "day") return null;
+  if (phase === "dusk") return { base: G6_DUSK_BASE_LUT, rim: G6_DUSK_RIM_LUT };
+  if (phase.indexOf(">") < 0) return { base: GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day, rim: null };
+  if (G6_TRANS_LUTS[phase]) return G6_TRANS_LUTS[phase];
+  const tr = parseLightTransitionLutKey(phase);
+  if (!tr) return { base: GFX_PHASE_REMAP_U32.day, rim: null };
+  const hasDusk = tr.fromPhase === "dusk" || tr.toPhase === "dusk";
+  if (!hasDusk) {
+    const res = { base: GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day, rim: null };
+    G6_TRANS_LUTS[phase] = res;
+    return res;
+  }
+  const t = tr.t;
+  const tblA = tr.fromPhase === "dusk" ? G6_DUSK_BASE_LUT : GFX_PHASE_REMAP_U32[tr.fromPhase];
+  const tblB = tr.toPhase === "dusk" ? G6_DUSK_BASE_LUT : GFX_PHASE_REMAP_U32[tr.toPhase];
+  const rimA = tr.fromPhase === "dusk" ? G6_DUSK_RIM_LUT : GFX_PHASE_REMAP_U32[tr.fromPhase];
+  const rimB = tr.toPhase === "dusk" ? G6_DUSK_RIM_LUT : GFX_PHASE_REMAP_U32[tr.toPhase];
+  const base = new Uint32Array(256);
+  const rim = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const iA = gfxU32ToIdxFast(tblA[i]);
+    const iB = gfxU32ToIdxFast(tblB[i]);
+    if (iA === iB && iA >= 0) {
+      base[i] = GFX_PALETTE_U32[iA];
+    } else {
+      const rgbA = GFX_PALETTE_RGB[iA >= 0 ? iA : i];
+      const rgbB = GFX_PALETTE_RGB[iB >= 0 ? iB : i];
+      const idx = nearestPaletteIndex(
+        Math.round(rgbA[0] * (1 - t) + rgbB[0] * t),
+        Math.round(rgbA[1] * (1 - t) + rgbB[1] * t),
+        Math.round(rgbA[2] * (1 - t) + rgbB[2] * t)
+      );
+      base[i] = GFX_PALETTE_U32[idx];
+    }
+    const rA = gfxU32ToIdxFast(rimA[i]);
+    const rB = gfxU32ToIdxFast(rimB[i]);
+    if (rA === rB && rA >= 0) {
+      rim[i] = GFX_PALETTE_U32[rA];
+    } else {
+      const rgbA = GFX_PALETTE_RGB[rA >= 0 ? rA : i];
+      const rgbB = GFX_PALETTE_RGB[rB >= 0 ? rB : i];
+      const idx = nearestPaletteIndex(
+        Math.round(rgbA[0] * (1 - t) + rgbB[0] * t),
+        Math.round(rgbA[1] * (1 - t) + rgbB[1] * t),
+        Math.round(rgbA[2] * (1 - t) + rgbB[2] * t)
+      );
+      rim[i] = GFX_PALETTE_U32[idx];
+    }
+  }
+  const res = { base, rim };
+  G6_TRANS_LUTS[phase] = res;
+  return res;
+}
 
 function ensureG6HarbourLuts() {
   if (G6_REFLECT_LUT && G6_DUSK_RIM_LUT && G6_DUSK_BASE_LUT) return;
@@ -63418,7 +63684,8 @@ function getG6BakedShipFrames(family, dir, flagCols, variant, mode, phase, sc, f
   const realWlY = baseH - Math.max(2, Math.round(2.0 * sc));
 
   ensureG6HarbourLuts();
-  const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
+  const lutInfo = getG6HarbourPhaseLut(phase);
+  const outTbl = lutInfo ? lutInfo.base : null;
   const remapVal = (v) => {
     if (!outTbl || v === 0) return v;
     const idx = GFX_U32_TO_IDX.get(v);
@@ -63576,10 +63843,11 @@ function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
   };
 
   // Gulls: 5-7 px wingspan, crisp light body + 1 px light wing-top highlight + dark wing tips (visible on blue, grey & dusk sky)
-  const gBody = phase === "dusk" ? 201 : 14;
-  const gHi   = phase === "dusk" ? 200 : 75;
-  const gShd  = phase === "dusk" ? 182 : 226;
-  const gTip  = phase === "dusk" ? 176 : 218;
+  const isTransG = phase.indexOf(">") >= 0;
+  const gBody = phase === "dusk" ? 201 : (isTransG ? remapPaletteIndexForPhase(14, phase) : 14);
+  const gHi   = phase === "dusk" ? 200 : (isTransG ? remapPaletteIndexForPhase(75, phase) : 75);
+  const gShd  = phase === "dusk" ? 182 : (isTransG ? remapPaletteIndexForPhase(226, phase) : 226);
+  const gTip  = phase === "dusk" ? 176 : (isTransG ? remapPaletteIndexForPhase(218, phase) : 218);
   const gullSmall = [
     // 5x3 px wings-up M-arch: dark tips (0,4), 1 px light wing-top highlight (1,3), shaded under-wing + light body (2)
     makeSpr("gs0", 5, 3, (d) => {
@@ -63797,10 +64065,31 @@ function getG6BannerStyleId(port, culture) {
   return culture;
 }
 
+function getG6HarbourSkyStops(phase, isNorthSky) {
+  if (phase === "dusk") return [202, 203, 139, 199];
+  if (phase === "dawn") return [208, 210, 234, 143];
+  if (phase === "night") return [219, 202, 203, 204];
+  return isNorthSky ? [208, 210, 212, 215] : [209, 211, 212, 215];
+}
+
+function blendPalIdxToNearest(idxA, idxB, t) {
+  if (idxA === idxB) return idxA;
+  const a = GFX_PALETTE_RGB[idxA & 255];
+  const b = GFX_PALETTE_RGB[idxB & 255];
+  return nearestPaletteIndex(
+    Math.round(a[0] * (1 - t) + b[0] * t),
+    Math.round(a[1] * (1 - t) + b[1] * t),
+    Math.round(a[2] * (1 - t) + b[2] * t)
+  );
+}
+
 function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, portId) {
   const isNorthSky = culture === "northern" || culture === "french";
   const skyH = waterTopPx;
   const ditherH = Math.max(3, sc * 3);
+  const tr = parseLightTransitionLutKey(phase);
+  const skyDuskT = phase === "dusk" ? 1 : (tr ? (tr.toPhase === "dusk" ? tr.t : (tr.fromPhase === "dusk" ? 1 - tr.t : 0)) : 0);
+  const skyNightT = phase === "night" ? 1 : (tr ? (tr.toPhase === "night" ? tr.t : (tr.fromPhase === "night" ? 1 - tr.t : 0)) : 0);
   if (phase === "dusk") {
     // Rich sunset sky: deep twilight navy zenith -> dusk violet-plum -> warm rose-coral -> golden-amber horizon
     const s1 = Math.round(skyH * 0.22);
@@ -63839,7 +64128,16 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
     }
   } else {
     let skyCols, b1Frac = 0.25, b2Frac = 0.52, b3Frac = 0.78;
-    if (phase === "dawn") {
+    if (tr) {
+      const sA = getG6HarbourSkyStops(tr.fromPhase, isNorthSky);
+      const sB = getG6HarbourSkyStops(tr.toPhase, isNorthSky);
+      skyCols = [
+        blendPalIdxToNearest(sA[0], sB[0], tr.t),
+        blendPalIdxToNearest(sA[1], sB[1], tr.t),
+        blendPalIdxToNearest(sA[2], sB[2], tr.t),
+        blendPalIdxToNearest(sA[3], sB[3], tr.t)
+      ];
+    } else if (phase === "dawn") {
       skyCols = [208, 210, 234, 143]; // pale blue -> faint pink/peach horizon
       b1Frac = 0.26; b2Frac = 0.54; b3Frac = 0.78;
     } else if (phase === "night") {
@@ -63857,9 +64155,11 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
     ops.fillRectPx(0, 0, pw, band3, skyCols[2]);
     ops.fillRectPx(0, 0, pw, band2, skyCols[1]);
     ops.fillRectPx(0, 0, pw, band1, skyCols[0]);
-    ops.fillBayerRectPx(0, band1 - (ditherH >> 1), pw, ditherH, skyCols[0], skyCols[1], 8);
-    ops.fillBayerRectPx(0, band2 - (ditherH >> 1), pw, ditherH, skyCols[1], skyCols[2], 8);
-    ops.fillBayerRectPx(0, band3 - (ditherH >> 1), pw, ditherH, skyCols[2], skyCols[3], 8);
+    if (!tr) {
+      ops.fillBayerRectPx(0, band1 - (ditherH >> 1), pw, ditherH, skyCols[0], skyCols[1], 8);
+      ops.fillBayerRectPx(0, band2 - (ditherH >> 1), pw, ditherH, skyCols[1], skyCols[2], 8);
+      ops.fillBayerRectPx(0, band3 - (ditherH >> 1), pw, ditherH, skyCols[2], skyCols[3], 8);
+    }
   }
 
   let sSeed = (portHash("g6_sky_" + portId) ^ 0x9e3779b9) >>> 0;
@@ -63868,21 +64168,25 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
     return sSeed / 4294967296;
   };
 
-  if (phase === "night") {
+  if (phase === "night" || skyNightT >= 0.55) {
     const starCols = [212, 233, 234, 14, 157];
     for (let si = 0; si < 16; si++) {
       const sux = 12 + sRng() * (unitW - 24);
       const suy = 3.5 + sRng() * 31;
       if (sux > 400 && sux < 434 && suy < 23) continue; // keep clear of flag cloth
-      ops.setPx(Math.round(sux * sc), Math.round(suy * sc), starCols[si % starCols.length]);
+      const stCol = starCols[si % starCols.length];
+      ops.setPx(Math.round(sux * sc), Math.round(suy * sc), tr ? blendPalIdxToNearest(203, stCol, Math.min(1, (skyNightT - 0.45) * 2)) : stCol);
     }
     return;
   }
 
   // Small crisp clouds with 1-shade underside (all cultures in day; subtle in dawn/dusk)
   const cloudCount = phase === "day" ? (isNorthSky ? 4 : 3) : 2;
-  const cTop = phase === "day" ? 14 : (phase === "dawn" ? 215 : 199);
-  const cShd = phase === "day" ? 233 : (phase === "dawn" ? 232 : 226);
+  const effCloudPh = tr ? (tr.t < 0.5 ? tr.fromPhase : tr.toPhase) : phase;
+  const cTopBase = effCloudPh === "day" ? 14 : (effCloudPh === "dawn" ? 215 : 199);
+  const cShdBase = effCloudPh === "day" ? 233 : (effCloudPh === "dawn" ? 232 : 226);
+  const cTop = tr ? remapPaletteIndexForPhase(cTopBase, phase) : cTopBase;
+  const cShd = tr ? remapPaletteIndexForPhase(cShdBase, phase) : cShdBase;
   for (let ci = 0; ci < cloudCount; ci++) {
     const span = (unitW - 95) / cloudCount;
     const cuX = 24 + ci * span + sRng() * Math.max(12, span * 0.42);
@@ -65526,7 +65830,9 @@ function getG6HarbourBannerEntry(p, vw, vh) {
   const fine = s >= 1;
   const mode = fine ? "fine" : "retro";
   const tod = getTimeOfDayInfo();
-  const phase = (tod && tod.phase) || "day";
+  const phase = (tod && (tod.lutKey || tod.phase)) || "day";
+  const isTrans = phase.indexOf(">") >= 0;
+  const tr = isTrans ? parseLightTransitionLutKey(phase) : null;
   const portId = String((p && (p.id || p.mdId)) || "candia");
   const vs = VIEW_SCALE * s;
   const ox = Math.round((VIEW_OFFSET_X + 28 * VIEW_SCALE) * s);
@@ -65541,9 +65847,10 @@ function getG6HarbourBannerEntry(p, vw, vh) {
 
   const popKey = Math.round(getG6HarbourPop(p));
   const key = portId + "|" + mode + "|" + phase + "|" + popKey;
+  const storeKey = isTrans ? ("_trans_port|" + portId + "|" + mode + "|" + popKey) : key;
   const sceneKey = portId + "|" + mode + "|" + popKey;
-  const cached = G6_BANNER_CACHE.get(key);
-  if (cached && cached.can && cached.can.width === pw && cached.can.height === ph) {
+  const cached = G6_BANNER_CACHE.get(storeKey);
+  if (cached && cached.fullKey === key && cached.can && cached.can.width === pw && cached.can.height === ph) {
     lruGet(G6_BANNER_DAY_SCENES, sceneKey);
     return cached;
   }
@@ -65804,12 +66111,17 @@ function getG6HarbourBannerEntry(p, vw, vh) {
 
   // Bake 2 alternating wave-reflection canvases per (portId|mode|phase) — zero per-pixel work per frame!
   const outFrames = [null, null];
-  const outTbl = phase === "day" ? null : (phase === "dusk" ? G6_DUSK_BASE_LUT : (GFX_PHASE_REMAP_U32[phase] || GFX_PHASE_REMAP_U32.day));
+  const lutInfo = getG6HarbourPhaseLut(phase);
+  const outTbl = lutInfo ? lutInfo.base : null;
+  const rimTbl = lutInfo ? lutInfo.rim : null;
   const rimMask = dayScene.rimMask;
   const shoreWaterY = dayScene.shoreWaterY;
+  const isNightActive = phase === "night" || (tr && ((tr.toPhase === "night" && tr.t >= 0.55) || (tr.fromPhase === "night" && tr.t <= 0.45)));
+  const isDuskActive = phase === "dusk" || (tr && ((tr.toPhase === "dusk" && tr.t >= 0.45) || (tr.fromPhase === "dusk" && tr.t <= 0.55)));
+  const canSlot = isTrans ? "_trans" : key;
 
   for (let fIdx = 0; fIdx < 2; fIdx++) {
-    const fCan = acquireG6BannerCanvas(fIdx === 0 ? key : (key + "|1"), pw, ph);
+    const fCan = acquireG6BannerCanvas(fIdx === 0 ? canSlot : (canSlot + "|1"), pw, ph);
     const g = fCan.getContext("2d");
     const outImg = g.createImageData(pw, ph);
     const outU32 = new Uint32Array(outImg.data.buffer);
@@ -65843,7 +66155,22 @@ function getG6HarbourBannerEntry(p, vw, vh) {
         }
         outU32[i] = lastOut;
       }
-      if (phase === "night") {
+      if (rimTbl) {
+        for (let i = 0; i < rimMask.length; i++) {
+          if (!rimMask[i]) continue;
+          const idx = gfxU32ToIdxFast(srcU32[i]);
+          if (idx >= 0) outU32[i] = rimTbl[idx];
+        }
+      }
+      if (!isNightActive && isDuskActive) {
+        const wins = dayScene.nightWindows;
+        for (let i = 0; i < wins.length; i += 2) {
+          const w = wins[i];
+          fOps.fillRectPx(w.x, w.y, 2, 1, (i % 4 === 0) ? 198 : 197);
+        }
+        const fl = dayScene.fortLantern;
+        if (fl) fOps.fillRectPx(fl.x, fl.y, 2, 1, 198);
+      } else if (isNightActive) {
         // Post-remap warm 2x1 night windows, fortress lantern & short warm water reflection streaks
         const streakCols = [154, 153, 200, 198, 196];
         const drawWarmStreak = (wx, count, wideTop) => {
@@ -65896,9 +66223,10 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       });
     }
   }
-  const animSpr = phase === "night" ? null : getG6GullAndSmokeSprites(mode, phase, sc, fine);
+  const animSpr = isNightActive ? null : getG6GullAndSmokeSprites(mode, phase, sc, fine);
 
   const outEntry = {
+    fullKey: key,
     can: outFrames[0],
     frames: outFrames,
     pw,
@@ -65911,7 +66239,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     windmillHubs: dayScene.windmillHubs,
     sc: dayScene.sc
   };
-  G6_BANNER_CACHE.set(key, outEntry);
+  G6_BANNER_CACHE.set(storeKey, outEntry);
   return outEntry;
 }
 
@@ -66119,7 +66447,7 @@ function drawG6HarbourBanner(p, vx, vy, vw, vh) {
   const vs = VIEW_SCALE * s;
   const now = state.animTime;
   const tod = getTimeOfDayInfo();
-  const phase = (tod && tod.phase) || "day";
+  const phase = (tod && (tod.lutKey || tod.phase)) || "day";
   const entry = getG6HarbourBannerEntry(p, vw, vh);
 
   const ox = Math.round((VIEW_OFFSET_X + vx * VIEW_SCALE) * s);
@@ -70017,12 +70345,15 @@ function ensureBattleSeaBackdrop() {
   const phase = GFX_ACTIVE_PHASE || "day";
   const stormSea = getWeatherState() === "storm";
   const tileSize = s >= 1 ? 512 : 256;
+  const isTrans = phase.indexOf(">") >= 0;
   const key = tileSize + "|" + (stormSea ? 1 : 0) + "|" + phase;
-  let entry = G5_BATTLE_SEA_CACHE.get(key);
-  if (!entry) {
-    const can = document.createElement("canvas");
-    can.width = tileSize;
-    can.height = tileSize;
+  let entry = isTrans ? G5_BATTLE_SEA_CACHE.get("_trans") : G5_BATTLE_SEA_CACHE.get(key);
+  if (!entry || (isTrans && entry.fullKey !== key)) {
+    const can = (isTrans && entry && entry.can && entry.can.width === tileSize) ? entry.can : document.createElement("canvas");
+    if (can.width !== tileSize || can.height !== tileSize) {
+      can.width = tileSize;
+      can.height = tileSize;
+    }
     const c2d = can.getContext("2d");
     const img = c2d.createImageData(tileSize, tileSize);
     const u32 = new Uint32Array(img.data.buffer);
@@ -70062,8 +70393,8 @@ function ensureBattleSeaBackdrop() {
       }
     }
     c2d.putImageData(img, 0, 0);
-    entry = { can, pat: ctx.createPattern(can, "repeat"), tileSize };
-    G5_BATTLE_SEA_CACHE.set(key, entry);
+    entry = { fullKey: key, can, pat: ctx.createPattern(can, "repeat"), tileSize };
+    G5_BATTLE_SEA_CACHE.set(isTrans ? "_trans" : key, entry);
   }
   return entry;
 }
@@ -73027,7 +73358,7 @@ function drawBattleScreen() {
 
   const todB = getTimeOfDayInfo();
   const prevPhaseB = GFX_ACTIVE_PHASE;
-  GFX_ACTIVE_PHASE = todB.phase || "day";
+  GFX_ACTIVE_PHASE = todB.lutKey || todB.phase || "day";
 
   const sFx = gfxScale();
   const fineFx = sFx >= 1;
@@ -90201,157 +90532,23 @@ function drawMapWorldForPhase(phase) {
 
 function drawMapAndHud() {
   const tod = getTimeOfDayInfo();
-  const s = gfxScale();
+  const activePhase = (tod.transition && tod.transition.lutKey) || tod.lutKey || tod.phase || "day";
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
   ctx.clip();
 
-  if (tod.transition && tod.transition.density > 0 && tod.transition.density < 16) {
-    const { fromPhase, toPhase, density } = tod.transition;
-    const swap = density > 8;
-    const basePhase = swap ? toPhase : fromPhase;
-    const topPhase = swap ? fromPhase : toPhase;
-    const fullW = Math.round(SCREEN_W * s);
-    const fullH = Math.round(SCREEN_H * s);
-    const ox = Math.round((VIEW_OFFSET_X + VIEW.X * VIEW_SCALE) * s);
-    const oy = Math.round(VIEW.Y * VIEW_SCALE * s);
-    const vw = Math.round(VIEW.W * VIEW_SCALE * s);
-    const vh = Math.round(VIEW.H * VIEW_SCALE * s);
-
-    if (!phaseBaseCanvas || phaseBaseCanvas.width !== fullW || phaseBaseCanvas.height !== fullH) {
-      phaseBaseCanvas = document.createElement("canvas");
-      phaseBaseCanvas.width = fullW;
-      phaseBaseCanvas.height = fullH;
-      phaseBaseCtx = phaseBaseCanvas.getContext("2d", { alpha: false });
-      phaseCompValid = false;
-    }
-    if (!phaseTransitionCanvas || phaseTransitionCanvas.width !== fullW || phaseTransitionCanvas.height !== fullH) {
-      phaseTransitionCanvas = document.createElement("canvas");
-      phaseTransitionCanvas.width = fullW;
-      phaseTransitionCanvas.height = fullH;
-      phaseTransitionCtx = phaseTransitionCanvas.getContext("2d");
-      phaseCompValid = false;
-    }
-    if (!phaseCompCanvas || phaseCompCanvas.width !== vw || phaseCompCanvas.height !== vh) {
-      phaseCompCanvas = document.createElement("canvas");
-      phaseCompCanvas.width = vw;
-      phaseCompCanvas.height = vh;
-      phaseCompCtx = phaseCompCanvas.getContext("2d", { alpha: false });
-      phaseCompValid = false;
-    }
-
-    const pairKey = `${fromPhase}|${toPhase}|${getMapZoom()}|${s}`;
-    const pausedOrFrozen = state.paused || (typeof window !== "undefined" && !!window.__freezeRAF);
-    if (phaseCompPrimed && phaseCompPairKey === pairKey && !pausedOrFrozen) {
-      phaseCompValid = true;
-      phaseCompPrimed = false;
-      phaseCompPrimeStep = 0;
-    }
-    const forceSync = pausedOrFrozen || !phaseCompValid || phaseCompPairKey !== pairKey;
-    phaseCompPairKey = pairKey;
-
-    const renderBothWorldsToScratch = (dens) => {
-      const sw = dens > 8;
-      const bPh = sw ? toPhase : fromPhase;
-      const tPh = sw ? fromPhase : toPhase;
-      const savedCtx = ctx, savedSc = GFX_SCENE_CTX;
-      ctx = phaseBaseCtx;
-      GFX_SCENE_CTX = phaseBaseCtx;
-      phaseBaseCtx.save();
-      phaseBaseCtx.setTransform(1, 0, 0, 1, 0, 0);
-      applyGfxViewTransform();
-      drawMapWorldForPhase(bPh);
-      phaseBaseCtx.restore();
-
-      ctx = phaseTransitionCtx;
-      GFX_SCENE_CTX = phaseTransitionCtx;
-      phaseTransitionCtx.save();
-      phaseTransitionCtx.setTransform(1, 0, 0, 1, 0, 0);
-      phaseTransitionCtx.globalCompositeOperation = "source-over";
-      applyGfxViewTransform();
-      drawMapWorldForPhase(tPh);
-      phaseTransitionCtx.restore();
-
-      phaseTransitionCtx.save();
-      phaseTransitionCtx.setTransform(1, 0, 0, 1, 0, 0);
-      phaseTransitionCtx.globalCompositeOperation = "destination-out";
-      phaseTransitionCtx.drawImage(getPhaseTransitionDestOutMask(vw, vh, ox, oy, dens), ox, oy);
-      phaseTransitionCtx.restore();
-
-      ctx = savedCtx;
-      GFX_SCENE_CTX = savedSc;
-      phaseCompPendingDensity = dens;
-    };
-
-    const mergeScratchIntoOpaqueComp = () => {
-      phaseCompCtx.drawImage(phaseBaseCanvas, ox, oy, vw, vh, 0, 0, vw, vh);
-      phaseCompCtx.drawImage(phaseTransitionCanvas, ox, oy, vw, vh, 0, 0, vw, vh);
-      phaseCompValid = true;
-    };
-
-    if (forceSync) {
-      renderBothWorldsToScratch(density);
-      mergeScratchIntoOpaqueComp();
-      phaseCompStage = 0;
-    } else if (phaseCompStage === 0) {
-      const savedCtx = ctx, savedSc = GFX_SCENE_CTX;
-      ctx = phaseBaseCtx;
-      GFX_SCENE_CTX = phaseBaseCtx;
-      phaseBaseCtx.save();
-      phaseBaseCtx.setTransform(1, 0, 0, 1, 0, 0);
-      applyGfxViewTransform();
-      drawMapWorldForPhase(basePhase);
-      phaseBaseCtx.restore();
-      ctx = savedCtx;
-      GFX_SCENE_CTX = savedSc;
-      phaseCompPendingDensity = density;
-      phaseCompStage = 1;
-    } else if (phaseCompStage === 1) {
-      const dens = phaseCompPendingDensity;
-      const tPh = dens > 8 ? fromPhase : toPhase;
-      const savedCtx = ctx, savedSc = GFX_SCENE_CTX;
-      ctx = phaseTransitionCtx;
-      GFX_SCENE_CTX = phaseTransitionCtx;
-      phaseTransitionCtx.save();
-      phaseTransitionCtx.setTransform(1, 0, 0, 1, 0, 0);
-      phaseTransitionCtx.globalCompositeOperation = "source-over";
-      applyGfxViewTransform();
-      drawMapWorldForPhase(tPh);
-      phaseTransitionCtx.restore();
-      phaseTransitionCtx.save();
-      phaseTransitionCtx.setTransform(1, 0, 0, 1, 0, 0);
-      phaseTransitionCtx.globalCompositeOperation = "destination-out";
-      phaseTransitionCtx.drawImage(getPhaseTransitionDestOutMask(vw, vh, ox, oy, dens), ox, oy);
-      phaseTransitionCtx.restore();
-      ctx = savedCtx;
-      GFX_SCENE_CTX = savedSc;
-      phaseCompStage = 2;
-    } else {
-      mergeScratchIntoOpaqueComp();
-      phaseCompStage = 0;
-    }
-
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(phaseCompCanvas, ox, oy);
-    ctx.restore();
-  } else {
-    phaseCompValid = false;
-    if (!getUpcomingPhaseLeadIn() || !getUpcomingPhaseLeadIn().imminent) {
-      phaseCompPrimed = false;
-      phaseCompPrimeStep = 0;
-      phaseCompStage = 0;
-    }
-    // Clean single-phase draw: zero screen-door dither outside transitions!
-    drawMapWorldForPhase(tod.phase || "day");
-  }
+  // Single-pass render using stepped intermediate PALETTE LUTs (zero full-screen dither checkerboard)
+  phaseCompValid = false;
+  phaseCompPrimed = false;
+  phaseCompPrimeStep = 0;
+  phaseCompStage = 0;
+  drawMapWorldForPhase(activePhase);
 
   // Storm rain/lightning + bright night lights + labels + widgets drawn AFTER phase remap so they stay bright!
   const prevPh = GFX_ACTIVE_PHASE;
-  GFX_ACTIVE_PHASE = tod.phase || "day";
+  GFX_ACTIVE_PHASE = activePhase;
   drawDayNightAndStormOverlay(VIEW.X, VIEW.Y, VIEW.W, VIEW.H);
   GFX_ACTIVE_PHASE = prevPh;
 
@@ -90741,13 +90938,12 @@ function loop(now) {
   const mapTod = onMap ? getTimeOfDayInfo() : null;
   const inMapTransition = Boolean(mapTod && mapTod.transition);
   const nearPortForIdle = onMap ? (state.nearPort || findNearestPortWithinRadius(62)) : null;
-  if (onMap && inMapTransition) {
-    if (phaseCompStage === 0 && afterRenderMs < 3.5) prebuildLandTiles(Math.max(0.5, 4.5 - afterRenderMs), true);
-  } else if (onMap && nearPortForIdle) {
-    if (afterRenderMs < 8.0) prebuildLandTiles(Math.min(8.0, 10.0 - afterRenderMs), true);
-  } else if (onMap && afterRenderMs < 10.0) {
-    prebuildLandTiles(Math.max(1.0, 11.0 - afterRenderMs), false);
-  }
+    // Also check battle sea cache eviction for transient LUT keys
+    if (onMap && !inMapTransition && afterRenderMs < 10.0) {
+      prebuildLandTiles(Math.max(1.0, 11.0 - afterRenderMs), false);
+    } else if (onMap && inMapTransition && afterRenderMs < 6.0) {
+      prebuildLandTiles(Math.max(0.5, 6.0 - afterRenderMs), true);
+    }
   if (!inMapTransition) {
     prewarmNearbyPortAndEncounterPortraits();
   }

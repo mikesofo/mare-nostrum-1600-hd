@@ -12328,6 +12328,43 @@ function measureTextWidth(ctx, text, sizePx = 7.5, italic = false) {
   return w;
 }
 
+// Visual ink bounds of a string drawn with drawText (textBaseline = "top").
+// y is the top alignment line, so the ink runs from y - ascent to y + descent.
+const TEXT_METRICS_CACHE = new Map();
+function getTextMetrics(ctx, text, sizePx = 7.5, italic = false) {
+  const str = String(text);
+  const key = (italic ? "i|" : "|") + sizePx + "|" + str;
+  const cached = TEXT_METRICS_CACHE.get(key);
+  if (cached) return cached;
+  let ascent = sizePx * 0.78;
+  let descent = sizePx * 0.24;
+  try {
+    if (ctx && typeof ctx.measureText === "function") {
+      setFont(ctx, sizePx, italic);
+      const m = ctx.measureText(str);
+      if (m && Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent)) {
+        ascent = m.actualBoundingBoxAscent;
+        descent = m.actualBoundingBoxDescent;
+      }
+    }
+  } catch (e) {}
+  const res = { ascent, descent, height: ascent + descent };
+  if (TEXT_METRICS_CACHE.size > 4096) TEXT_METRICS_CACHE.clear();
+  TEXT_METRICS_CACHE.set(key, res);
+  return res;
+}
+
+function getTextYForCenter(ctx, text, centerY, sizePx = 7.5, italic = false) {
+  const m = getTextMetrics(ctx, text, sizePx, italic);
+  return centerY - (m.descent - m.ascent) * 0.5;
+}
+
+function drawTextCenteredY(ctx, text, x, centerY, color = CPC.INK_BROWN, outlineColor = null, sizePx = 7.2, italic = false) {
+  const y = getTextYForCenter(ctx, text, centerY, sizePx, italic);
+  drawText(ctx, text, x, y, color, outlineColor, sizePx, italic);
+  return y;
+}
+
 // Text never goes through the pixel canvas: it is queued here and replayed at
 // 1280x720 on the screen after the scaled scene has been copied over.
 const GFX_TEXT_COMMANDS = [];
@@ -39056,11 +39093,26 @@ const OPTIONS_RESET_NO_RECT = { x: 172, y: 100, w: 70, h: 15 };
 
 function getOptionLayout() {
   const rows = [];
-  const x = 22, w = 276, h = 12.2, step = 13.0, y0 = 28.0;
+  const x = 22, w = 276, rowH = 9.4;
+  const titleY = 18.0;
+  const titleMetrics = getTextMetrics(ctx, t("OPTIONS_TITLE"), 6.8, true);
+  const ruleY = titleY + titleMetrics.descent + 2.8;
+  const y0 = ruleY + 3.0;
+  const resetY = 144.2, resetH = 12.0;
+  const maxBottom = resetY - 4.6;
+  const nSettings = OPTION_IDS.filter((id) => id !== "reset").length;
+  const step = nSettings > 1 ? (maxBottom - y0 - rowH) / (nSettings - 1) : 0;
+  let sIdx = 0;
   for (let i = 0; i < OPTION_IDS.length; i++) {
-    rows.push({ id: OPTION_IDS[i], index: i, x, y: y0 + i * step, w, h });
+    const id = OPTION_IDS[i];
+    if (id === "reset") {
+      rows.push({ id, index: i, x, y: resetY, w, h: resetH });
+    } else {
+      rows.push({ id, index: i, x, y: y0 + sIdx * step, w, h: rowH });
+      sIdx++;
+    }
   }
-  return { rows, back: OPTIONS_BACK_RECT };
+  return { rows, back: OPTIONS_BACK_RECT, titleY, ruleY, bottomRuleY: 162.5 };
 }
 
 function isFullscreenActive() {
@@ -39417,12 +39469,12 @@ function drawOptionTriangle(cx, cy, dir, color) {
   ctx.restore();
 }
 
-function drawOptionsNoteOrHint(hx, hy, maxW) {
+function drawOptionsNoteOrHint(hx, cy, maxW) {
   const showNote = state.optionsNoteKey && performance.now() < state.optionsNoteUntil;
   const raw = showNote ? t(state.optionsNoteKey) : t("OPTIONS_HINT");
   const fs = 4.2;
   const fitted = fitTextEllipsis(ctx, raw, maxW, fs);
-  drawText(ctx, fitted, hx, hy, showNote ? CPC.FADED_RED : CPC.INK_BROWN, null, fs);
+  drawTextCenteredY(ctx, fitted, hx, cy, showNote ? CPC.FADED_RED : CPC.INK_BROWN, null, fs);
 }
 
 function drawOptionsResetModal() {
@@ -39465,12 +39517,13 @@ function drawOptionsScreen() {
 
   drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
   drawRoundedPanel(14, 12, 292, 176, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const layout = getOptionLayout();
   const title = t("OPTIONS_TITLE");
   const tw = measureTextWidth(ctx, title, 6.8, true);
-  drawText(ctx, title, (VIEW.W - tw) * 0.5, 16.6, CPC.FADED_RED, null, 6.8, true);
-  drawHeadingRule(24, 24.4, 272, CPC.SEPIA);
+  drawText(ctx, title, (VIEW.W - tw) * 0.5, layout.titleY, CPC.FADED_RED, null, 6.8, true);
+  drawHeadingRule(24, layout.ruleY, 272, CPC.SEPIA);
 
-  const rows = getOptionLayout().rows;
+  const rows = layout.rows;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const id = r.id;
@@ -39489,38 +39542,38 @@ function drawOptionsScreen() {
     const label = getOptionRowLabel(id);
     const maxLabelW = 116;
     const fitLabel = fitTextEllipsis(ctx, label, maxLabelW, 4.7, true);
-    drawText(ctx, fitLabel, r.x + 6, r.y + r.h * 0.5 + 1.7, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.7, true);
+    const cy = r.y + r.h * 0.5;
+    drawTextCenteredY(ctx, fitLabel, r.x + 6, cy, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.7, true);
 
     const cs = getOptionControlState(id);
-    const cy = r.y + r.h * 0.5 + 1.6;
     if (cs.kind === "composite") {
-      const tr = { x: 152, y: r.y + 1.6, w: 52, h: r.h - 3.2 };
+      const tr = { x: 152, y: r.y + 1.5, w: 52, h: r.h - 3.0 };
       drawRoundedPanel(tr.x, tr.y, tr.w, tr.h, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.62, false);
       const onTxt = cs.on ? t("OPT_YES") : t("OPT_NO");
       const onW = measureTextWidth(ctx, onTxt, 4.4, true);
-      drawText(ctx, onTxt, tr.x + (tr.w - onW) * 0.5, tr.y + tr.h * 0.5 + 1.5, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, 4.4, true);
-      drawOptionTriangle(213, cy - 1.4, -1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
-      drawOptionTriangle(283, cy - 1.4, 1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
+      drawTextCenteredY(ctx, onTxt, tr.x + (tr.w - onW) * 0.5, tr.y + tr.h * 0.5, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, 4.4, true);
+      drawOptionTriangle(213, cy, -1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
+      drawOptionTriangle(283, cy, 1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
       const volTxt = t("OPT_VOL_FMT").replace("{vol}", String(cs.vol));
       let vfs = 4.6;
       let vw = measureTextWidth(ctx, volTxt, vfs, true);
       if (vw > 50) { vfs *= 50 / vw; vw = measureTextWidth(ctx, volTxt, vfs, true); }
-      drawText(ctx, volTxt, 248 - vw * 0.5, cy, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, vfs, true);
+      drawTextCenteredY(ctx, volTxt, 248 - vw * 0.5, cy, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, vfs, true);
     } else {
-      drawOptionTriangle(163, cy - 1.4, -1, isSel ? CPC.FADED_RED : CPC.SEPIA);
-      drawOptionTriangle(289, cy - 1.4, 1, isSel ? CPC.FADED_RED : CPC.SEPIA);
+      drawOptionTriangle(163, cy, -1, isSel ? CPC.FADED_RED : CPC.SEPIA);
+      drawOptionTriangle(289, cy, 1, isSel ? CPC.FADED_RED : CPC.SEPIA);
       let vfs = 4.7;
       let valW = measureTextWidth(ctx, cs.text, vfs, true);
       const maxValW = 108;
       if (valW > maxValW) { vfs *= maxValW / valW; valW = measureTextWidth(ctx, cs.text, vfs, true); }
       const fitVal = valW > maxValW ? fitTextEllipsis(ctx, cs.text, maxValW, vfs, true) : cs.text;
-      drawText(ctx, fitVal, 226 - valW * 0.5, cy, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, vfs, true);
+      drawTextCenteredY(ctx, fitVal, 226 - valW * 0.5, cy, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, vfs, true);
     }
   }
 
-  drawHeadingRule(24, 162.5, 272, CPC.SEPIA);
+  drawHeadingRule(24, layout.bottomRuleY, 272, CPC.SEPIA);
   drawUiButton(OPTIONS_BACK_RECT.x, OPTIONS_BACK_RECT.y, OPTIONS_BACK_RECT.w, OPTIONS_BACK_RECT.h, t("BTN_BACK"), true, 5.0, 3.8);
-  drawOptionsNoteOrHint(97, 175.6, 198);
+  drawOptionsNoteOrHint(97, OPTIONS_BACK_RECT.y + OPTIONS_BACK_RECT.h * 0.5, 198);
 
   if (state.optionsResetOpen) drawOptionsResetModal();
 }
@@ -39532,11 +39585,63 @@ function getAboutLinkText() {
   return "github.com/mikesofo/mare-nostrum-1600";
 }
 
+function getWrappedLines(text, maxW, fs, italic) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + " " + words[i] : words[i];
+    if (measureTextWidth(ctx, test, fs, italic) > maxW && line) {
+      lines.push(line);
+      line = words[i];
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [""];
+}
+
+function getAboutLayout() {
+  const titleMetrics = getTextMetrics(ctx, t("ABOUT_GAME"), 8.6, true);
+  const titleY = 24.8;
+  const rule1Y = titleY + titleMetrics.descent + 3.0;
+  const versionY = rule1Y + 4.6;
+  const createdY = versionY + 9.2;
+  const inspiredY = createdY + 9.4;
+  const inspiredFs = 4.6;
+  const inspiredLines = getWrappedLines(t("ABOUT_INSPIRED"), 252, inspiredFs, false).length;
+  const inspiredMetrics = getTextMetrics(ctx, t("ABOUT_INSPIRED"), inspiredFs, false);
+  const rule2Y = inspiredY + Math.max(0, inspiredLines - 1) * 6.2 + inspiredMetrics.descent + 8.8;
+  const creditsHdrY = rule2Y + 6.8;
+  const creditFontY = creditsHdrY + 9.8;
+  const creditMapY = creditFontY + 8.2;
+  const creditTerrainY = creditMapY + 8.2;
+  const creditMetrics = getTextMetrics(ctx, t("ABOUT_CREDIT_TERRAIN"), 4.6, false);
+  const rule3Y = creditTerrainY + creditMetrics.descent + 7.6;
+  const rule4Y = 152.0;
+  const linkFs = 5.5;
+  const linkTxt = getAboutLinkText();
+  const linkW = measureTextWidth(ctx, linkTxt, linkFs, true);
+  const linkH = 9.4;
+  const linkCy = (rule3Y + rule4Y) * 0.5;
+  const linkRect = { x: VIEW.W * 0.5 - linkW * 0.5, y: linkCy - linkH * 0.5, w: linkW, h: linkH };
+  const linkTextY = getTextYForCenter(ctx, linkTxt, linkCy, linkFs, true);
+  const linkMetrics = getTextMetrics(ctx, linkTxt, linkFs, true);
+  const underlineY = linkTextY + linkMetrics.descent + 1.1;
+  return {
+    titleY, rule1Y, versionY, createdY, inspiredY, rule2Y,
+    creditsHdrY, creditFontY, creditMapY, creditTerrainY, rule3Y, rule4Y,
+    linkRect, linkTextY, linkFs, underlineY, linkCy
+  };
+}
+
 function getAboutLinkRect() {
-  const fs = 5.5;
-  const txt = getAboutLinkText();
-  const w = measureTextWidth(ctx, txt, fs, true);
-  return { x: VIEW.W * 0.5 - w * 0.5, y: 123.0, w, h: 12.0 };
+  return getAboutLayout().linkRect;
+}
+
+function getAboutLinkUnderlineY() {
+  return getAboutLayout().underlineY;
 }
 
 function openAboutScreen(returnScreen = null) {
@@ -39589,19 +39694,7 @@ function drawAboutCentered(text, y, color, fs, italic, maxW) {
 }
 
 function drawAboutCenteredWrapped(text, y, maxW, lineH, color, fs, italic) {
-  const words = String(text).split(" ");
-  const lines = [];
-  let line = "";
-  for (let i = 0; i < words.length; i++) {
-    const test = line ? line + " " + words[i] : words[i];
-    if (measureTextWidth(ctx, test, fs, italic) > maxW && line) {
-      lines.push(line);
-      line = words[i];
-    } else {
-      line = test;
-    }
-  }
-  if (line) lines.push(line);
+  const lines = getWrappedLines(text, maxW, fs, italic);
   for (let i = 0; i < lines.length; i++) {
     drawAboutCentered(lines[i], y + i * lineH, color, fs, italic, maxW + 2);
   }
@@ -39624,35 +39717,39 @@ function drawAboutScreen() {
   const hw = measureTextWidth(ctx, hdr, 5.0, true);
   drawText(ctx, hdr, (VIEW.W - hw) * 0.5, 16.0, CPC.SEPIA, null, 5.0, true);
 
-  drawAboutCentered(t("ABOUT_GAME"), 26.5, CPC.FADED_RED, 8.6, true, 270);
-  drawHeadingRule(24, 32.0, 272, CPC.SEPIA);
+  const lay = getAboutLayout();
+  drawAboutCentered(t("ABOUT_GAME"), lay.titleY, CPC.FADED_RED, 8.6, true, 270);
+  drawHeadingRule(24, lay.rule1Y, 272, CPC.SEPIA);
   const verStr = t("ABOUT_VERSION").replace("{version}", CONFIG.VERSION).replace("{date}", CONFIG.BUILD_DATE);
-  drawAboutCentered(verStr, 40.0, CPC.INK_BROWN, 5.0, true, 270);
-  drawAboutCentered(t("ABOUT_CREATED"), 50.0, CPC.INK_BROWN, 5.4, true, 270);
-  drawAboutCenteredWrapped(t("ABOUT_INSPIRED"), 59.5, 252, 6.2, CPC.SEPIA, 4.6, false);
+  drawAboutCentered(verStr, lay.versionY, CPC.INK_BROWN, 5.0, true, 270);
+  drawAboutCentered(t("ABOUT_CREATED"), lay.createdY, CPC.INK_BROWN, 5.4, true, 270);
+  drawAboutCenteredWrapped(t("ABOUT_INSPIRED"), lay.inspiredY, 252, 6.2, CPC.SEPIA, 4.6, false);
 
-  drawHeadingRule(24, 78.0, 272, CPC.SEPIA);
-  drawAboutCentered(t("ABOUT_CREDITS_HDR"), 86.0, CPC.FADED_RED, 5.2, true, 270);
-  drawAboutCentered(t("ABOUT_CREDIT_FONT"), 95.0, CPC.INK_BROWN, 4.6, false, 268);
-  drawAboutCentered(t("ABOUT_CREDIT_MAP"), 103.0, CPC.INK_BROWN, 4.6, false, 268);
-  drawAboutCentered(t("ABOUT_CREDIT_TERRAIN"), 111.0, CPC.INK_BROWN, 4.6, false, 268);
-  drawHeadingRule(24, 118.5, 272, CPC.SEPIA);
+  drawHeadingRule(24, lay.rule2Y, 272, CPC.SEPIA);
+  drawAboutCentered(t("ABOUT_CREDITS_HDR"), lay.creditsHdrY, CPC.FADED_RED, 5.2, true, 270);
+  drawAboutCentered(t("ABOUT_CREDIT_FONT"), lay.creditFontY, CPC.INK_BROWN, 4.6, false, 268);
+  drawAboutCentered(t("ABOUT_CREDIT_MAP"), lay.creditMapY, CPC.INK_BROWN, 4.6, false, 268);
+  drawAboutCentered(t("ABOUT_CREDIT_TERRAIN"), lay.creditTerrainY, CPC.INK_BROWN, 4.6, false, 268);
+  drawHeadingRule(24, lay.rule3Y, 272, CPC.SEPIA);
 
   const linkTxt = getAboutLinkText();
-  const lr = getAboutLinkRect();
-  const lfs = 5.5;
-  const lw = measureTextWidth(ctx, linkTxt, lfs, true);
-  drawText(ctx, linkTxt, lr.x, lr.y + 8.6, state.aboutLinkHover ? CPC.INDIGO_INK : CPC.FADED_RED, null, lfs, true);
-  const ulY = lr.y + 10.4;
+  const lr = lay.linkRect;
+  const lfs = lay.linkFs;
+  const lw = lr.w;
+  drawText(ctx, linkTxt, lr.x, lay.linkTextY, state.aboutLinkHover ? CPC.INDIGO_INK : CPC.FADED_RED, null, lfs, true);
+  const ulY = lay.underlineY;
   ctx.save();
   ctx.fillStyle = state.aboutLinkHover ? CPC.INDIGO_INK : CPC.FADED_RED;
   ctx.fillRect(lr.x, ulY, lw, state.aboutLinkHover ? 0.7 : 0.35);
   ctx.restore();
 
-  drawHeadingRule(24, 158.0, 272, CPC.SEPIA);
+  drawHeadingRule(24, lay.rule4Y, 272, CPC.SEPIA);
   drawUiButton(ABOUT_BACK_RECT.x, ABOUT_BACK_RECT.y, ABOUT_BACK_RECT.w, ABOUT_BACK_RECT.h, t("BTN_BACK"), true, 5.0, 3.8);
   const hint = t("ABOUT_HINT");
-  drawAboutCentered(hint, 181.2, CPC.INK_BROWN, 4.2, false, 256);
+  const hintFs = 4.2;
+  const hintTxt = measureTextWidth(ctx, hint, hintFs, false) > 256 ? fitTextEllipsis(ctx, hint, 256, hintFs, false) : hint;
+  const hintW2 = measureTextWidth(ctx, hintTxt, hintFs, false);
+  drawTextCenteredY(ctx, hintTxt, (VIEW.W - hintW2) * 0.5, 182.0, CPC.INK_BROWN, null, hintFs, false);
 }
 
 function togglePause() {
@@ -56168,7 +56265,7 @@ function drawUiButton(x, y, w, h, label, selected, fontSize = 6.2, minFont = 5.0
   }
   ctx.imageSmoothingEnabled = prevSm;
 
-  const ty = y + (h - fs) * 0.5 - 0.6;
+  const ty = getTextYForCenter(ctx, text, y + h * 0.5, fs, false);
   const textCol = disabled ? PALETTE[68] : (selected ? CPC.INK_BROWN : CPC.INK_BROWN);
   drawText(ctx, text, tx, ty, textCol, null, fs);
 }

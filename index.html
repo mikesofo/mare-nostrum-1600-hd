@@ -3627,6 +3627,10 @@ const STRINGS = {
     SAVE_NEWER_VERSION: "Η αποθήκευση είναι από νεότερη έκδοση. Ξεκινά νέο ταξίδι.",
     LANG_LABEL: "ΓΛΩΣΣΑ",
     TITLE_HINT: "ΒΕΛΗ: ΕΠΙΛΟΓΗ, ENTER: ΑΛΛΑΓΗ",
+    NEW_GAME_CONFIRM_MSG: "Η τρέχουσα καριέρα θα χαθεί. Νέο ταξίδι;",
+    NEW_GAME_CONFIRM_YES: "ΝΑΙ",
+    NEW_GAME_CONFIRM_NO: "ΟΧΙ",
+    NEW_GAME_CONFIRM_HINT: "←/→: ΕΠΙΛΟΓΗ, ENTER: ΕΠΙΒΕΒΑΙΩΣΗ, ESC: ΟΧΙ",
     GENDER_TITLE: "ΚΑΠΕΤΑΝΙΟΣ Ή ΚΑΠΕΤΑΝΙΣΣΑ;",
     GENDER_MAN: "ΑΝΔΡΑΣ",
     GENDER_WOMAN: "ΓΥΝΑΙΚΑ",
@@ -5333,6 +5337,10 @@ const STRINGS = {
     SAVE_NEWER_VERSION: "The save is from a newer version. Starting a new voyage.",
     LANG_LABEL: "LANGUAGE",
     TITLE_HINT: "ARROWS: SELECT, ENTER: CHANGE",
+    NEW_GAME_CONFIRM_MSG: "Your current career will be lost. Start a new voyage?",
+    NEW_GAME_CONFIRM_YES: "YES",
+    NEW_GAME_CONFIRM_NO: "NO",
+    NEW_GAME_CONFIRM_HINT: "←/→: CHOOSE, ENTER: CONFIRM, ESC: NO",
     GENDER_TITLE: "CAPTAIN: MAN OR WOMAN?",
     GENDER_MAN: "MAN",
     GENDER_WOMAN: "WOMAN",
@@ -18490,7 +18498,8 @@ const settings = {
     return (s === "epic" || s === "metal") ? s : "period";
   })(),
   musicSource: loadPref("mn1600_music_source", "synth") === "files" ? "files" : "synth",
-  musicFiles: loadMusicFilesPref()
+  musicFiles: loadMusicFilesPref(),
+  confirmNewGame: loadPref("mn1600_confirm_new", "1") !== "0"
 };
 musicState.enabled = settings.musicEnabled;
 
@@ -22593,7 +22602,7 @@ function exitCareerFinalToTitle() {
   state.careerConfirm = null;
   resetNewGame();
   state.screen = "TITLE";
-  state.titleIndex = 0;
+  state.titleIndex = getDefaultTitleIndex();
   clearHeldKeys();
   playBeep(440, 0.06);
 }
@@ -23014,6 +23023,8 @@ const state = {
   noonWindowOpen: false,
   noonCueDay: -1,
   noonHelpOpen: false,
+  newGameConfirmOpen: false,
+  newGameConfirmIndex: 1,
   newGameGender: "m",
   titleNoticeKey: "",
   chartMode: false,
@@ -38026,7 +38037,7 @@ function saveAndQuitToTitle() {
   saveGame();
   resetNewGame();
   state.screen = "TITLE";
-  state.titleIndex = 0;
+  state.titleIndex = getDefaultTitleIndex();
   state.titleNoticeKey = "";
   clearHeldKeys();
   playBeep(660, 0.05, 880);
@@ -38238,6 +38249,8 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.noonWindowOpen = false;
   state.noonCueDay = -1;
   state.noonHelpOpen = false;
+  state.newGameConfirmOpen = false;
+  state.newGameConfirmIndex = 1;
   state.battle = null;
   state.battleResult = null;
   state.duel = null;
@@ -40563,6 +40576,21 @@ window.addEventListener("keydown", (e) => {
 
   // Title screen navigation
   if (state.screen === "TITLE") {
+    if (state.newGameConfirmOpen) {
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+        state.newGameConfirmIndex = 0;
+        playBeep(480, 0.04);
+      } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+        state.newGameConfirmIndex = 1;
+        playBeep(380, 0.04);
+      } else if (isEnter || code === "Space") {
+        if (state.newGameConfirmIndex === 0) confirmNewGameStart();
+        else closeNewGameConfirm();
+      } else if (code === "Escape") {
+        closeNewGameConfirm();
+      }
+      return;
+    }
     // Debug-only nation cycle on Shift+O, before any navigation, under #debug only.
     if (window.location.hash === "#debug" && code === "KeyO" && e.shiftKey && !e.repeat) {
       cycleDebugNation();
@@ -40592,6 +40620,7 @@ window.addEventListener("keydown", (e) => {
       playBeep(380, 0.04);
     } else if (isEnter || code === "Space" || code === "Escape") {
       state.screen = "TITLE";
+      state.titleIndex = getDefaultTitleIndex();
       clearHeldKeys();
       playBeep(440, 0.05);
     }
@@ -59786,6 +59815,32 @@ function getTitleItems() {
   return items;
 }
 
+function getDefaultTitleIndex() {
+  const items = getTitleItems();
+  const ci = items.findIndex((it) => it.id === "CONTINUE");
+  return ci >= 0 ? ci : 0;
+}
+
+function openNewGameConfirm() {
+  state.newGameConfirmOpen = true;
+  state.newGameConfirmIndex = 1;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function closeNewGameConfirm() {
+  state.newGameConfirmOpen = false;
+  state.newGameConfirmIndex = 1;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function confirmNewGameStart() {
+  state.newGameConfirmOpen = false;
+  state.newGameConfirmIndex = 1;
+  openNationScreen();
+}
+
 function openHallOfFameScreen() {
   state.hofSelectedIndex = 0;
   state.titleNoticeKey = "";
@@ -59808,6 +59863,7 @@ function openSpecialtyScreen() {
 function backToTitleFromCreation() {
   state.titleNoticeKey = "";
   state.screen = "TITLE";
+  state.titleIndex = getDefaultTitleIndex();
   clearHeldKeys();
   playBeep(440, 0.05);
 }
@@ -59920,7 +59976,8 @@ function activateTitleButton(idx) {
   state.titleIndex = idx;
   const id = items[idx].id;
   if (id === "NEW") {
-    openNationScreen();
+    if (hasResumableSave() && settings.confirmNewGame) openNewGameConfirm();
+    else openNationScreen();
   } else if (id === "CONTINUE") {
     loadGame();
   } else if (id === "HOF") {
@@ -60476,6 +60533,10 @@ function drawTitleScreen() {
   // 3) Menu buttons from the G10a kit inside a compact parchment panel on the lower-right (~39% width) so the harbour, Koules tower & galley stay in full view
   const items = getTitleItems();
   if (state.titleIndex >= items.length) state.titleIndex = 0;
+  if (state.newGameConfirmOpen) {
+    drawNewGameConfirmModal();
+    return;
+  }
   const lastBtn = TITLE_BTN_RECTS[Math.max(0, Math.min(TITLE_BTN_RECTS.length, items.length) - 1)];
   const menuPanelX = 180;
   const menuPanelW = 126;
@@ -60524,6 +60585,31 @@ function drawTitleScreen() {
     drawRoundedPanel((VIEW.W - debugW) * 0.5 - dbgPad, 187, debugW + dbgPad * 2, 10, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.6, false);
     drawText(ctx, debugStr, (VIEW.W - debugW) * 0.5, 189.2, CPC.FADED_RED, null, 4.8);
   }
+}
+
+function drawNewGameConfirmModal() {
+  drawRoundedPanel(46, 56, 228, 94, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(50, 60, 220, 86, 3.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const title = t("BTN_NEW_GAME");
+  const tw = measureTextWidth(ctx, title, 7.4, true);
+  drawText(ctx, title, (VIEW.W - tw) * 0.5, 68.0, CPC.FADED_RED, null, 7.4, true);
+  drawHeadingRule(68, 79.0, 184, CPC.SEPIA);
+  const msg = t("NEW_GAME_CONFIRM_MSG");
+  let fMsg = 5.7;
+  while (fMsg > 4.0 && measureTextWidth(ctx, msg, fMsg, true) > 202) fMsg -= 0.15;
+  const mw = measureTextWidth(ctx, msg, fMsg, true);
+  drawText(ctx, msg, (VIEW.W - mw) * 0.5, 87.5, CPC.INK_BROWN, null, fMsg, true);
+  const labels = [t("NEW_GAME_CONFIRM_YES"), t("NEW_GAME_CONFIRM_NO")];
+  const rects = [NEW_GAME_CONFIRM_YES_RECT, NEW_GAME_CONFIRM_NO_RECT];
+  for (let i = 0; i < 2; i++) {
+    const b = rects[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], state.newGameConfirmIndex === i, 5.8, 4.0);
+  }
+  const hint = t("NEW_GAME_CONFIRM_HINT");
+  let fHint = 4.4;
+  while (fHint > 3.4 && measureTextWidth(ctx, hint, fHint) > 204) fHint -= 0.1;
+  const hw = measureTextWidth(ctx, hint, fHint);
+  drawText(ctx, hint, (VIEW.W - hw) * 0.5, 136.5, CPC.SEPIA, null, fHint);
 }
 
 const STORY_NEXT_RECT = { x: 186, y: 158, w: 96, h: 15 };
@@ -60720,10 +60806,10 @@ function drawSpecialtyScreen() {
     drawWrappedText(ctx, descs[id], nameX, b.y + 9.6, b.w - 18.5, 4.3, CPC.INK_BROWN, null, 3.85);
   }
 
-  drawHeadingRule(52, 162.5, 216, CPC.SEPIA);
-  const hintStr = t("CAPTAIN_HINT");
-  const hintW = measureTextWidth(ctx, hintStr, 5.1);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 166.5, CPC.INK_BROWN, null, 5.1);
+  drawHeadingRule(52, 160.5, 216, CPC.SEPIA);
+  const hintStr = fitTextEllipsis(ctx, t("CAPTAIN_HINT"), 232, 4.8);
+  const hintW = measureTextWidth(ctx, hintStr, 4.8);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 163.6, CPC.INK_BROWN, null, 4.8);
   drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
 }
 
@@ -60815,10 +60901,10 @@ function drawGenderScreen() {
     drawWrappedText(ctx, histNote, 28, 146.2, 264, 4.4, CPC.SEPIA, null, 3.8, true);
   }
 
-  drawHeadingRule(44, 160.5, 232, CPC.SEPIA);
+  drawHeadingRule(44, 156.8, 232, CPC.SEPIA);
   const hintStr = fitTextEllipsis(ctx, t("GENDER_HINT"), 264, 4.3);
   const hintW = measureTextWidth(ctx, hintStr, 4.3);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 167.0, CPC.SEPIA, null, 4.3);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 161.2, CPC.SEPIA, null, 4.3);
   drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
 }
 
@@ -61461,6 +61547,8 @@ const TITLE_BTN_RECTS = [
   { x: 186, y: 144.8, w: 114, h: 13 },
   { x: 186, y: 158.5, w: 114, h: 13 }
 ];
+const NEW_GAME_CONFIRM_YES_RECT = { x: 84,  y: 112, w: 68, h: 17 };
+const NEW_GAME_CONFIRM_NO_RECT = { x: 168, y: 112, w: 68, h: 17 };
 
 const SPECIALTY_BTN_RECTS = [
   { x: 78, y: 56,   w: 214, h: 19.2 },
@@ -61912,6 +62000,17 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "TITLE") {
+    if (state.newGameConfirmOpen) {
+      const by = NEW_GAME_CONFIRM_YES_RECT;
+      const bn = NEW_GAME_CONFIRM_NO_RECT;
+      if (vx >= by.x && vx <= by.x + by.w && vy >= by.y && vy <= by.y + by.h) {
+        state.newGameConfirmIndex = 0;
+        confirmNewGameStart();
+      } else if (vx >= bn.x && vx <= bn.x + bn.w && vy >= bn.y && vy <= bn.y + bn.h) {
+        closeNewGameConfirm();
+      }
+      return;
+    }
     const items = getTitleItems();
     for (let i = 0; i < items.length && i < TITLE_BTN_RECTS.length; i++) {
       const b = TITLE_BTN_RECTS[i];
@@ -61927,6 +62026,7 @@ canvas.addEventListener("click", (e) => {
     const b = HALL_OF_FAME_BACK_RECT;
     if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
       state.screen = "TITLE";
+      state.titleIndex = getDefaultTitleIndex();
       clearHeldKeys();
       playBeep(440, 0.05);
       return;
@@ -91313,6 +91413,7 @@ function loop(now) {
 
 function startMainLoop() {
   applyGfxMode();
+  state.titleIndex = getDefaultTitleIndex();
   if (window.location.hash === "#debug") {
     assertMarketNoArbitrage();
     window.debugBattleSim = function(count = 200) {

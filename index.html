@@ -861,6 +861,7 @@ const CONFIG = {
   PRICE_CAP_SPREAD_SLOPE: 0.07, // extra arbitrage cap gap per +1.0 priceSpread above NORMAL
   TRADE_MAX_BONUS: 0.15,      // max combined buy-side or sell-side bonus (merchant + relics)
   TRADE_MIN_SPREAD: 0.06,     // minimum same-port buy-sell gap after ALL modifiers
+  FOOD_PER_CARGO: 10,         // provisions per cargo unit (cargo used = goods + ceil(food / FOOD_PER_CARGO))
   PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
   WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
   FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
@@ -1879,6 +1880,8 @@ const CONFIG = {
   NAV_INSTRUMENT_SELL_RATIO: 0.5,
   NOON_CLOCK_MIN: 0.345,
   NOON_CLOCK_MAX: 0.415,
+  NOON_CUE_BLINK_MS: 450,     // HUD noon cue blink half-period
+  NOON_CUE_Y: 42,             // top-centre HUD noon cue panel y
   SUN_SIGHT_DURATION_SEC: 6.0,
   SUN_SIGHT_SPEED_BY_DIFF: { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 },
   SUN_SIGHT_MIN_ERR_KM: 0.5,
@@ -5014,6 +5017,14 @@ const STRINGS = {
     STORY_LOG_READ_HINT: "W/S ή Βέλη: σελίδα, ◀/▶: καρτέλα",
     LOG_INSTRUMENT: "Όργανο: {name} (±{km} χλμ.)",
     NOON_HUD_HINT: "Q: ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ",
+    NOON_CUE_HUD: "Μεσημέρι: πάτα Q για μέτρηση ήλιου",
+    NOON_HELP_TITLE: "ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ ΗΛΙΟΥ",
+    NOON_HELP_STEP1: "1. Μεσημέρι πάτα Q για μέτρηση ήλιου.",
+    NOON_HELP_STEP2: "2. Κράτα το όργανο σταθερό με A/D (μείνε στο πράσινο).",
+    NOON_HELP_STEP3: "3. Πάτα SPACE όταν ο ήλιος περάσει την κόκκινη γραμμή.",
+    NOON_HELP_STEP4: "4. ← δοκιμή ξανά / → διατήρηση της μέτρησης.",
+    NOON_HELP_STEP5: "5. Η έλλειψη θέσης στον χάρτη μικραίνει. Με τον κανόνα, W/↑ σκιάζει την αντηλιά.",
+    NOON_HELP_HINT: "ENTER / ESC: ΣΥΝΕΧΕΙΑ",
     SIGHT_TITLE: "ΜΕΣΗΜΒΡΙΝΗ ΜΕΤΡΗΣΗ ΗΛΙΟΥ",
     SIGHT_NO_WEATHER: "Αδύνατη η μέτρηση σε καταιγίδα ή ομίχλη.",
     SIGHT_ALREADY_TODAY: "Έγινε ήδη η σημερινή μέτρηση ηλίου.",
@@ -6693,6 +6704,14 @@ const STRINGS = {
     STORY_LOG_READ_HINT: "W/S or Up/Down: page, ◀/▶: tab",
     LOG_INSTRUMENT: "Instrument: {name} (±{km} km)",
     NOON_HUD_HINT: "Q: NOON SUN SIGHT",
+    NOON_CUE_HUD: "Noon: press Q for a sun sight",
+    NOON_HELP_TITLE: "NOON SUN SIGHT",
+    NOON_HELP_STEP1: "1. At noon press Q for a sun sight.",
+    NOON_HELP_STEP2: "2. Keep steady with A/D (stay in the green).",
+    NOON_HELP_STEP3: "3. Press SPACE when the sun crosses the red line.",
+    NOON_HELP_STEP4: "4. ← retry / → keep.",
+    NOON_HELP_STEP5: "5. The position ellipse on the map gets smaller (cross-staff: W/↑ shades the glare).",
+    NOON_HELP_HINT: "ENTER / ESC: CONTINUE",
     SIGHT_TITLE: "NOON SUN SIGHT",
     SIGHT_NO_WEATHER: "Cannot take a sun sight in storm or fog.",
     SIGHT_ALREADY_TODAY: "Already took today's sun sight.",
@@ -13111,6 +13130,13 @@ function playArcadeSound(effect, level = 1) {
     playSoftNoiseBurst(0.08, 0.034, 430, "lowpass");
   } else if (effect === "duelWhoosh") {
     playSoftNoiseBurst(0.085, 0.032, 1450, "bandpass");
+  } else if (effect === "noonBell") {
+    playToneSequence([
+      [783.99, 0.34, 0.06, "sine"],
+      [1046.5, 0.42, 0.045, "sine"],
+      [1567.98, 0.5, 0.025, "sine"]
+    ], "sine", 3200);
+    playSoftNoiseBurst(0.04, 0.02, 2400, "bandpass");
   }
 }
 
@@ -18546,6 +18572,7 @@ function saveGame() {
     uiScreen: state.screen || "MAP",
     currentPortId: state.currentPort ? state.currentPort.id : null,
     lastAutoSaveDay: state.lastAutoSaveDay,
+    noonHelpSeen: Boolean(state.noonHelpSeen),
     pendingEncounter: state.pendingEncounter ? clonePlainData(state.pendingEncounter) : null,
     sneak: serializeSneakForSave(),
     day: state.day,
@@ -22986,6 +23013,7 @@ const state = {
   nationHoverHomeId: null,
   noonWindowOpen: false,
   noonCueDay: -1,
+  noonHelpOpen: false,
   newGameGender: "m",
   titleNoticeKey: "",
   chartMode: false,
@@ -33799,8 +33827,18 @@ function buyProvisions(requestedQty = 1) {
     playArcadeSound("warning");
     return false;
   }
+  const per = Math.max(1, Number(CONFIG.FOOD_PER_CARGO) || 10);
+  const foodNow = Math.max(0, Number(state.food) || 0);
+  const usedWithoutFood = getCargoUsed() - getFoodCargoUnits();
+  const maxFoodUnits = Math.max(0, getCargoCapacity() - usedWithoutFood);
+  const maxBySpace = Math.max(0, maxFoodUnits * per - foodNow);
+  if (maxBySpace <= 0) {
+    state.marketMsgKey = "ERR_NO_SPACE";
+    playArcadeSound("warning");
+    return false;
+  }
   const maxAffordable = Math.floor(state.gold / price);
-  const qty = Math.max(1, Math.min(requestedQty, maxAffordable));
+  const qty = Math.max(1, Math.min(requestedQty, maxAffordable, maxBySpace));
   const spent = price * qty;
   state.gold -= spent;
   state.food += qty;
@@ -33976,6 +34014,11 @@ function getStoryCargoUsed() {
   return sum;
 }
 
+function getFoodCargoUnits() {
+  const per = Math.max(1, Number(CONFIG.FOOD_PER_CARGO) || 10);
+  return Math.ceil(Math.max(0, Number(state.food) || 0) / per);
+}
+
 function getCargoUsed() {
   let sum = 0;
   const keys = Object.keys(GOODS);
@@ -33984,6 +34027,7 @@ function getCargoUsed() {
   }
   sum += getStoryCargoUsed();
   sum += getMissionCargoUnits();
+  sum += getFoodCargoUnits();
   return sum;
 }
 
@@ -38191,6 +38235,9 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.pendingEncounter = null;
   state.lastAutoSaveDay = 1;
   state.noonHelpSeen = false;
+  state.noonWindowOpen = false;
+  state.noonCueDay = -1;
+  state.noonHelpOpen = false;
   state.battle = null;
   state.battleResult = null;
   state.duel = null;
@@ -40219,6 +40266,12 @@ window.addEventListener("keydown", (e) => {
   const isToggleKey = code === "KeyF" || code === "KeyL" || code === "KeyM" || code === "KeyN" || code === "KeyH" ||
     code === "KeyG" || code === "KeyP" || code === "KeyC" || code === "KeyV" || code === "KeyK" || code === "KeyJ" || code === "KeyI" || code === "KeyT" || code === "F2" || code === "Escape";
   if (e.repeat && (isEnter || code === "Space" || isToggleKey)) return;
+
+  // First-time noon sun-sight help page (pauses the world until dismissed)
+  if (state.noonHelpOpen) {
+    if (isEnter || code === "Space" || code === "Escape") closeNoonHelp();
+    return;
+  }
 
   // Global Fine / Retro graphics mode toggle (plain F everywhere except G8c2 sneak viewer where Tab/F previews captain gender and Shift+R switches mode)
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey &&
@@ -42838,6 +42891,7 @@ function updateSimulation(dt) {
     return;
   }
   if (state.paused) return;
+  if (state.noonHelpOpen) return;
   if (state.screen === "SUN_SIGHT") {
     updateSunSight(dt);
     return;
@@ -42856,6 +42910,8 @@ function updateSimulation(dt) {
       const dayLen = Math.max(8, Number(CONFIG.DAY_LENGTH_SEC) || 48);
       state.dayClock = (state.dayClock + dt / dayLen) % 1;
     }
+    updateNoonCue();
+    if (state.noonHelpOpen) return;
   }
 
   if (state.screen === "BATTLE") {
@@ -59143,23 +59199,84 @@ function drawHudDigPrompt() {
   drawText(ctx, label, tx, py + (ph - pf) * 0.5 - 0.3, CPC.INK_BROWN, null, pf);
 }
 
+function isNoonCueBlinkOn() {
+  const ms = Math.max(100, Number(CONFIG.NOON_CUE_BLINK_MS) || 450);
+  return (Math.floor(performance.now() / ms) & 1) === 0;
+}
+
+function updateNoonCue() {
+  if (state.screen !== "MAP" || state.paused) {
+    state.noonWindowOpen = false;
+    return;
+  }
+  const open = isNoonSightWindow();
+  if (open && !state.noonWindowOpen) {
+    const dayKey = Math.floor(Number(state.day) || 1);
+    if (state.noonCueDay !== dayKey) {
+      state.noonCueDay = dayKey;
+      playArcadeSound("noonBell");
+      if (!state.noonHelpSeen) {
+        state.noonHelpSeen = true;
+        state.noonHelpOpen = true;
+        clearHeldKeys();
+      }
+    }
+  }
+  state.noonWindowOpen = open;
+}
+
+function closeNoonHelp() {
+  if (!state.noonHelpOpen) return;
+  state.noonHelpOpen = false;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function drawNoonHelpPage() {
+  ctx.save();
+  ctx.fillStyle = PALETTE[18];
+  ctx.fillRect(0, 0, VIEW.W, VIEW.H);
+  drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(14, 12, 292, 176, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const title = t("NOON_HELP_TITLE");
+  const tw = measureTextWidth(ctx, title, 7.6, true);
+  drawText(ctx, title, (VIEW.W - tw) * 0.5, 18.0, CPC.FADED_RED, null, 7.6, true);
+  drawHeadingRule(24, 27.6, 272, CPC.SEPIA);
+  let y = 38.0;
+  const steps = ["NOON_HELP_STEP1", "NOON_HELP_STEP2", "NOON_HELP_STEP3", "NOON_HELP_STEP4", "NOON_HELP_STEP5"];
+  for (let i = 0; i < steps.length; i++) {
+    y = drawWrappedText(ctx, t(steps[i]), 24, y, 272, 10.0, CPC.INK_BROWN, null, 7.0);
+    y += 5.6;
+  }
+  drawHeadingRule(24, 171.0, 272, CPC.SEPIA);
+  const hint = t("NOON_HELP_HINT");
+  const hw = measureTextWidth(ctx, hint, 4.8, true);
+  drawText(ctx, hint, (VIEW.W - hw) * 0.5, 176.0, CPC.SEPIA, null, 4.8, true);
+  ctx.restore();
+}
+
 // Small noon sun-sight prompt at bottom-left on the MAP HUD when eligible
 function drawNoonSightPrompt() {
-  if (!canTakeNoonSight()) return;
+  if (state.screen !== "MAP" || state.paused) return;
+  const windowOpen = isNoonSightWindow();
+  if (!windowOpen && !canTakeNoonSight()) return;
   const hs = getHudScale();
-  const label = t("NOON_HUD_HINT");
+  const label = t(windowOpen ? "NOON_CUE_HUD" : "NOON_HUD_HINT");
   let pf = Math.max(3.35, getHudFontSize(5.4, hs));
   const icW = 7.5;
   const tw = measureTextWidth(ctx, label, pf, true);
-  const pw = Math.min(148, Math.max(76, tw + icW + 12));
+  const pw = Math.min(158, Math.max(76, tw + icW + 12));
   const maxW = pw - icW - 8;
   if (tw > maxW) pf = Math.max(3.35, pf * (maxW / tw));
   const ph = 13.5;
-  const px = 3;
-  const py = 175.5;
+  const px = Math.round((VIEW.W - pw) * 0.5);
+  const py = Number(CONFIG.NOON_CUE_Y) || 42;
+  ctx.save();
+  ctx.globalAlpha = windowOpen && !isNoonCueBlinkOn() ? 0.28 : 1.0;
   drawRoundedPanel(px, py, pw, ph, Math.max(1.8, 3.5 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs, true);
   drawUiIcon("sun", px + 6.5, py + ph * 0.5, 0.72);
   drawText(ctx, fitTextEllipsis(ctx, label, maxW, pf, true), px + 12.0, py + (ph - pf) * 0.5 - 0.3, CPC.FADED_RED, null, pf, true);
+  ctx.restore();
 }
 
 // Cached offscreen HUD canvas (rebuilt only when HUD values change; blits in ~0.04 ms per frame!)
@@ -59182,6 +59299,8 @@ function getHudStateKey() {
   const todPhase = getTimeOfDayInfo().phase;
   const navUncertain = isNavPositionUncertain() ? 1 : 0;
   const noonSightReady = canTakeNoonSight() ? 1 : 0;
+  const noonWindow = state.screen === "MAP" && !state.paused && isNoonSightWindow() ? 1 : 0;
+  const noonBlink = noonWindow ? (isNoonCueBlinkOn() ? 1 : 0) : 0;
   let warnKind = 0;
   if (state.ship.moraleWarningTimer > 0) warnKind = 1;
   else if (state.ship.starveWarningTimer > 0) warnKind = 2;
@@ -59193,7 +59312,7 @@ function getHudStateKey() {
     s, hs, state.lang, state.day, todPhase, state.gold, getCargoUsed(), getCargoCapacity(),
     state.crew, getPlayerMaxCrew(), state.ship.hull, state.ship.maxHull, state.food, state.debt,
     state.ship.type, (getFlagship() && getFlagship().culture) || "", getActiveFleet().length, state.ship.sailLevel, state.ship.pointOfSailKey, knots, state.morale,
-    state.nation, state.rank, warnKind, navUncertain, noonSightReady, state.nearPort ? state.nearPort.id : "", showHint
+    state.nation, state.rank, warnKind, navUncertain, noonSightReady, noonWindow, noonBlink, state.nearPort ? state.nearPort.id : "", showHint
   ].join("|");
 }
 
@@ -61786,6 +61905,11 @@ canvas.addEventListener("click", (e) => {
   if (px < VIEW_OFFSET_X || px > VIEW_OFFSET_X + VIEW.W * VIEW_SCALE) return;
   const vx = (px - VIEW_OFFSET_X) / VIEW_SCALE;
   const vy = py / VIEW_SCALE;
+
+  if (state.noonHelpOpen) {
+    closeNoonHelp();
+    return;
+  }
 
   if (state.screen === "TITLE") {
     const items = getTitleItems();
@@ -90875,7 +90999,7 @@ function renderScene() {
     return;
   }
 
-  if (state.screen === "TITLE" || state.screen === "HELP" || state.screen === "HALL_OF_FAME" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "GENDER" || state.screen === "STORY" || state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL" || state.screen === "SNEAK_LANDING" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT")) {
+  if (state.screen === "TITLE" || state.screen === "HELP" || state.screen === "HALL_OF_FAME" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "GENDER" || state.screen === "STORY" || state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL" || state.screen === "SNEAK_LANDING" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT") || (state.screen === "MAP" && state.noonHelpOpen)) {
     ctx.save();
     ctx.fillStyle = PALETTE[state.screen === "SNEAK_LANDING" ? 216 : 18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
@@ -90902,6 +91026,8 @@ function renderScene() {
       drawDifficultyScreen();
     } else if (state.screen === "NATION") {
       drawNationScreen();
+    } else if (state.noonHelpOpen) {
+      drawNoonHelpPage();
     } else {
       drawTitleScreen();
     }

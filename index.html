@@ -4222,6 +4222,12 @@ const STRINGS = {
     DAY_PLURAL: "ημέρες",
     SHIPYARD_REPAIR_HINT: "↑/↓ ή 1–3: επιλογή · ENTER/κλικ: επιβεβαίωση · ESC: άκυρο",
     SHIPYARD_REPAIR_RULE_HINT: "Οι επισκευές παίρνουν ημέρες ανάλογα με ζημιά, μέγεθος λιμανιού και δυσκολία.",
+    SHIPYARD_REPAIR_PROG_TITLE: "ΕΠΙΣΚΕΥΗ ΣΤΟ ΝΑΥΠΗΓΕΙΟ",
+    HIDEOUT_REPAIR_PROG_TITLE: "ΕΠΙΣΚΕΥΗ ΣΤΟ ΚΑΤΑΦΥΓΙΟ",
+    SHIPYARD_REPAIR_PROG_DAY: "Επισκευή στο ναυπηγείο — ημέρα {cur} από {total}",
+    HIDEOUT_REPAIR_PROG_DAY: "Επισκευή στο καταφύγιο — ημέρα {cur} από {total}",
+    SHIPYARD_REPAIR_DONE: "Το πλοίο επισκευάστηκε σε {days} {dayWord}.",
+    SHIPYARD_REPAIR_PROG_HINT: "ENTER / κλικ: παράλειψη",
     LOG_AT_WAR_WITH: "Σε πόλεμο με:",
     LOG_AT_WAR_NONE: "Κανέναν",
     LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
@@ -5986,6 +5992,12 @@ const STRINGS = {
     DAY_PLURAL: "days",
     SHIPYARD_REPAIR_HINT: "↑/↓ or 1–3: select · ENTER/click: confirm · ESC: cancel",
     SHIPYARD_REPAIR_RULE_HINT: "Repairs take days based on damage, port size and difficulty.",
+    SHIPYARD_REPAIR_PROG_TITLE: "SHIPYARD REPAIR",
+    HIDEOUT_REPAIR_PROG_TITLE: "HIDEOUT REPAIR",
+    SHIPYARD_REPAIR_PROG_DAY: "Shipyard repair — day {cur} of {total}",
+    HIDEOUT_REPAIR_PROG_DAY: "Hideout repair — day {cur} of {total}",
+    SHIPYARD_REPAIR_DONE: "The ship was repaired in {days} {dayWord}.",
+    SHIPYARD_REPAIR_PROG_HINT: "ENTER / click: skip",
     LOG_AT_WAR_WITH: "At war with:",
     LOG_AT_WAR_NONE: "None",
     LOG_NO_NEWS: "No political news has reached the seas yet.",
@@ -6988,6 +7000,7 @@ const KEY_TABLE = [
       { keys: "Shift + ← / →", el: "Ποσό δανείου ±500", en: "Loan step ±500" },
       { keys: "Tab / Q", el: "Αλλαγή καρτέλας / πάνελ", en: "Switch tab / panel" },
       { keys: "O", el: "Αλλαγή δυσκολίας (λιμάνι)", en: "Change difficulty (port)" },
+      { keys: { el: "Επισκευή", en: "Repair" }, el: "Παίρνει ημέρες (ζημιά, μέγεθος λιμανιού, δυσκολία)", en: "Takes days (damage, port size, difficulty)" },
       { keys: "Esc", el: "Πίσω / έξοδος από λιμάνι", en: "Back / leave port" }
     ]
   },
@@ -20393,8 +20406,8 @@ function restoreLoadedUiAndEncounter(data) {
         }
       } catch (e) { state.sneak = null; }
     }
-    // Port screen.
-    if (savedScreen === "PORT" && data.currentPortId) {
+    // Port / Shipyard screen.
+    if ((savedScreen === "PORT" || savedScreen === "SHIPYARD") && data.currentPortId) {
       const port = resolvePortById(data.currentPortId);
       if (port) {
         state.currentPort = port;
@@ -20403,7 +20416,11 @@ function restoreLoadedUiAndEncounter(data) {
         state.portBtnIndex = 0;
         setPortNotice("");
         markPortKnown(port);
-        state.screen = "PORT";
+        if (savedScreen === "SHIPYARD" && !isHideoutPort(port)) {
+          openShipyardScreen();
+        } else {
+          state.screen = "PORT";
+        }
       }
     }
     // Pending encounter / battle / assault / duel (anti save-scum).
@@ -26819,9 +26836,7 @@ function spendHalfDay() {
   state.dayProgress += 0.5;
   while (state.dayProgress >= 1.0) {
     state.dayProgress -= 1.0;
-    state.day++;
-    recordDifficultyDays(1);
-    settleDailyUpkeep();
+    advanceOneGameDay();
   }
 }
 
@@ -34746,6 +34761,105 @@ function getShipRepairOptions(sh, port) {
   return opts;
 }
 
+function runRepairDaysWithAlerts(days, port, returnScreen) {
+  const n = Math.max(1, Math.floor(Number(days) || 1));
+  const alerts = [];
+  const pushAlert = (msg) => {
+    if (msg && !alerts.includes(msg)) alerts.push(msg);
+  };
+  const prevHud = state.hudNoticeText || "";
+  for (let d = 0; d < n; d++) {
+    state.hudNoticeText = "";
+    advanceOneGameDay({ portRepair: true, skipAutoSave: true });
+    if (state.hudNoticeText && state.hudNoticeText !== prevHud) {
+      pushAlert(state.hudNoticeText);
+    }
+    const loans = ensureLoansState();
+    const kinds = ["moneylender", "governor"];
+    for (let k = 0; k < kinds.length; k++) {
+      const ln = loans[kinds[k]];
+      if (!ln) continue;
+      if (ln.status === "grace" && !ln.graceNotified) {
+        ln.graceNotified = true;
+        const gd = ln.kind === "governor" ? CONFIG.LOANS.GOVERNOR.GRACE_DAYS : CONFIG.LOANS.MONEYLENDER.GRACE_DAYS;
+        pushAlert(t("LOAN_GRACE_NOTICE").replace("{days}", String(gd)));
+      } else if ((ln.status === "default" || ln.status === "hunted") && !ln.defaultNotified) {
+        ln.defaultNotified = true;
+        const natLbl = ln.kind === "governor" ? (getNationName(ln.nationId || state.nation) || "") : "";
+        pushAlert(t(ln.kind === "governor" ? "LOAN_HUNT_GOV_HUD" : "LOAN_HUNT_ML_HUD").replace("{nation}", natLbl));
+      }
+    }
+    if (state.finished) break;
+  }
+  const triggeredCareerEnd = Boolean(state.finished);
+  if (triggeredCareerEnd && returnScreen) {
+    state.screen = returnScreen;
+  }
+  return { alerts, triggeredCareerEnd };
+}
+
+function startRepairProgressCard({ isHideout, days, cost, shipName, alerts, triggeredCareerEnd }) {
+  const totalDays = Math.max(1, Math.floor(Number(days) || 1));
+  state.shipyardRepairProgress = {
+    isHideout: Boolean(isHideout),
+    totalDays,
+    shownDay: 1,
+    elapsedMs: 0,
+    dayIntervalMs: 250,
+    cost: Math.max(0, Number(cost) || 0),
+    shipName: shipName || "",
+    alerts: Array.isArray(alerts) ? alerts : [],
+    returnToCareerSettle: Boolean(triggeredCareerEnd)
+  };
+  // Finalized state is already applied; autosave immediately so quitting during the card gives no free days.
+  autosaveNow();
+}
+
+function finishShipyardRepairProgress() {
+  const prog = state.shipyardRepairProgress;
+  if (!prog) return;
+  state.shipyardRepairProgress = null;
+  const days = Math.max(1, Math.floor(Number(prog.totalDays) || 1));
+  const dayWord = days === 1 ? t("DAY_SINGULAR") : t("DAY_PLURAL");
+  const doneMsg = t("SHIPYARD_REPAIR_DONE")
+    .replace("{days}", String(days))
+    .replace("{dayWord}", dayWord);
+  if (prog.isHideout) {
+    setPortNotice("SHIPYARD_REPAIRED", doneMsg);
+    if (prog.cost > 0) addGoldFloat(-prog.cost, 195, 152);
+    addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
+  } else {
+    setShipyardMessage("SHIPYARD_REPAIRED", doneMsg, false);
+    if (prog.cost > 0) addGoldFloat(-prog.cost, 250, 22);
+  }
+  playArcadeSound("buy");
+  if (Array.isArray(prog.alerts) && prog.alerts.length > 0) {
+    state.hudNoticeKey = "";
+    state.hudNoticeText = prog.alerts[0];
+    state.hudNoticeUntil = noticeNow(5000);
+    state.hudNoticeAllowModal = true;
+    playArcadeSound("warning");
+  }
+  if (prog.returnToCareerSettle && state.finished) {
+    state.screen = "CAREER_SETTLE";
+    return;
+  }
+  if (!state.finished && Array.isArray(state.pendingSpouseMsgs) && state.pendingSpouseMsgs.length > 0 && typeof flushPendingSpouseMsg === "function") {
+    flushPendingSpouseMsg();
+  }
+}
+
+function updateShipyardRepairProgress(dt) {
+  const prog = state.shipyardRepairProgress;
+  if (!prog) return;
+  prog.elapsedMs += Math.max(0, Number(dt) || 0) * 1000;
+  const interval = Math.max(50, Number(prog.dayIntervalMs) || 250);
+  prog.shownDay = Math.min(prog.totalDays, 1 + Math.floor(prog.elapsedMs / interval));
+  if (prog.elapsedMs >= prog.totalDays * interval) {
+    finishShipyardRepairProgress();
+  }
+}
+
 function executeShipRepair(sh, port, opt) {
   if (!sh || !opt || opt.kind === "cancel" || opt.points <= 0) return false;
   if (opt.disabled || state.gold < opt.cost) {
@@ -34757,10 +34871,15 @@ function executeShipRepair(sh, port, opt) {
   sh.hull = Math.min(sh.maxHull, sh.hull + opt.points);
   if (sh.uid === state.flagshipUid) syncFlagshipToShip();
   state.shipyardRepairConfirm = null;
-  setShipyardMessage("SHIPYARD_REPAIRED", t("SHIPYARD_REPAIRED"), false);
-  if (opt.cost > 0) addGoldFloat(-opt.cost, 250, 22);
-  playArcadeSound("buy");
-  saveGame();
+  const { alerts, triggeredCareerEnd } = runRepairDaysWithAlerts(opt.days, port, state.screen);
+  startRepairProgressCard({
+    isHideout: false,
+    days: opt.days,
+    cost: opt.cost,
+    shipName: sh.name,
+    alerts,
+    triggeredCareerEnd
+  });
   return true;
 }
 
@@ -34821,7 +34940,7 @@ function repairHullAtShipyard(mode = "full") {
   }
   const port = state.currentPort || state.nearPort;
   const fs = getFlagship();
-  const sh = fs || { uid: state.flagshipUid, hull: state.ship.hull, maxHull: state.ship.maxHull };
+  const sh = fs || { uid: state.flagshipUid, hull: state.ship.hull, maxHull: state.ship.maxHull, name: state.ship.type };
   const opts = getShipRepairOptions(sh, port);
   const opt = opts.find((o) => o.kind === mode) || opts[0];
   if (!opt || opt.disabled) {
@@ -34832,10 +34951,15 @@ function repairHullAtShipyard(mode = "full") {
   state.gold = Math.max(0, state.gold - opt.cost);
   state.ship.hull = Math.min(state.ship.maxHull, state.ship.hull + opt.points);
   syncShipToFlagship();
-  setPortNotice("SHIPYARD_REPAIRED");
-  if (opt.cost > 0) addGoldFloat(-opt.cost, 195, 152);
-  addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
-  playArcadeSound("buy");
+  const { alerts, triggeredCareerEnd } = runRepairDaysWithAlerts(opt.days, port, state.screen);
+  startRepairProgressCard({
+    isHideout: state.screen === "PORT",
+    days: opt.days,
+    cost: opt.cost,
+    shipName: sh.name,
+    alerts,
+    triggeredCareerEnd
+  });
   return true;
 }
 
@@ -35702,10 +35826,15 @@ function repairHullAtHideout() {
   state.gold = Math.max(0, state.gold - q.cost);
   state.ship.hull = Math.min(state.ship.maxHull, state.ship.hull + q.points);
   syncShipToFlagship();
-  setPortNotice("HIDEOUT_REPAIRED");
-  addGoldFloat(-q.cost, 195, 152);
-  addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
-  playArcadeSound("buy");
+  const { alerts, triggeredCareerEnd } = runRepairDaysWithAlerts(q.days, port, state.screen);
+  startRepairProgressCard({
+    isHideout: true,
+    days: q.days,
+    cost: q.cost,
+    shipName: (getFlagship() && getFlagship().name) || "",
+    alerts,
+    triggeredCareerEnd
+  });
   return true;
 }
 
@@ -38655,6 +38784,7 @@ function activateGovernorButton(idx) {
 function leavePortToMap() {
   state.screen = "MAP";
   state.whiteFlagPortId = null;
+  state.hudNoticeAllowModal = false;
   setPortNotice("");
   clearHeldKeys();
   autosaveNow();
@@ -42086,6 +42216,13 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  if (state.shipyardRepairProgress) {
+    if (isEnter || code === "Space" || code === "Escape") {
+      finishShipyardRepairProgress();
+    }
+    return;
+  }
+
   // Captain / Title Menu or Pause toggle (Escape)
   if (code === "Escape") {
     if (state.paused) {
@@ -44262,9 +44399,19 @@ function isHullBlockedForPlayer(x, y, angle) {
   return false;
 }
 
+// Shared single-day advance used by sailing, shore digs and port repairs.
+function advanceOneGameDay(opts = {}) {
+  state.day++;
+  recordDifficultyDays(1);
+  settleDailyUpkeep(opts);
+  if (!opts.skipAutoSave && state.day - (Number(state.lastAutoSaveDay) || 1) >= 7) {
+    autosaveNow();
+  }
+}
+
 // Shared settlement for one elapsed game day: markets, sailor pools, captain
 // ageing, estate income and food/wage upkeep. Callers advance state.day first.
-function settleDailyUpkeep() {
+function settleDailyUpkeep(opts = {}) {
   recoverMarketsDaily();
   refillSailorPoolsDaily();
   updateCaptainDaily();
@@ -44284,31 +44431,66 @@ function settleDailyUpkeep() {
   }
 
   const dailyFood = getDailyFoodRations();
-  const dailyGoldCost = getDailyTotalGoldCost();
-
-  // Deduct food rations
-  if (state.food >= dailyFood) {
-    state.food -= dailyFood;
-  } else {
-    state.food = 0;
-    if (state.crew > 5 && state.gold < dailyGoldCost) {
-      state.crew--;
-      state.ship.starveWarningTimer = 2.5;
-      playArcadeSound("warning");
-    }
-  }
-
   const moraleResist = Math.max(0.25, 1 - Math.max(0, getRelicStat("morale")));
-  // Deduct crew wages & food upkeep from gold
   const dailyWage = getDailyWageCost();
   state.monthWagesPaid = (Number(state.monthWagesPaid) || 0) + dailyWage;
-  if (state.gold >= dailyGoldCost) {
-    state.gold -= dailyGoldCost;
+
+  if (opts && opts.portRepair) {
+    if (state.food >= dailyFood) {
+      state.food -= dailyFood;
+      const dailyGoldCost = dailyWage + Math.max(1, Math.round(state.crew / CONFIG.FOOD_GOLD_DIVISOR));
+      if (state.gold >= dailyGoldCost) {
+        state.gold -= dailyGoldCost;
+      } else {
+        state.gold = 0;
+        state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
+        state.ship.moraleWarningTimer = 2.8;
+        playArcadeSound("warning");
+      }
+    } else {
+      state.food = 0;
+      const portFoodGold = Math.max(0, Number(CONFIG.REPAIR_PORT_FOOD_GOLD_PER_DAY) || 4);
+      if (state.gold >= portFoodGold) {
+        state.gold -= portFoodGold;
+      } else {
+        state.gold = 0;
+        const drop = Math.max(1, Math.round((Number(CONFIG.REPAIR_NO_FOOD_MORALE_DROP) || 4) * diffMult("moraleLoss") * moraleResist));
+        state.morale = Math.max(0, state.morale - drop);
+        state.ship.moraleWarningTimer = 2.8;
+        playArcadeSound("warning");
+      }
+      if (dailyWage > 0) {
+        if (state.gold >= dailyWage) {
+          state.gold -= dailyWage;
+        } else {
+          state.gold = 0;
+          state.morale = Math.max(0, state.morale - Math.max(1, Math.round(6 * diffMult("moraleLoss") * moraleResist)));
+          state.ship.moraleWarningTimer = 2.8;
+        }
+      }
+    }
   } else {
-    state.gold = 0;
-    state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
-    state.ship.moraleWarningTimer = 2.8;
-    playArcadeSound("warning");
+    const dailyGoldCost = getDailyTotalGoldCost();
+    // Deduct food rations
+    if (state.food >= dailyFood) {
+      state.food -= dailyFood;
+    } else {
+      state.food = 0;
+      if (state.crew > 5 && state.gold < dailyGoldCost) {
+        state.crew--;
+        state.ship.starveWarningTimer = 2.5;
+        playArcadeSound("warning");
+      }
+    }
+    // Deduct crew wages & food upkeep from gold
+    if (state.gold >= dailyGoldCost) {
+      state.gold -= dailyGoldCost;
+    } else {
+      state.gold = 0;
+      state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
+      state.ship.moraleWarningTimer = 2.8;
+      playArcadeSound("warning");
+    }
   }
 
   // Monthly ship upkeep settled alongside monthly wages (Step 7G-1)
@@ -44359,6 +44541,10 @@ function updateSimulation(dt) {
   }
   if (state.screen === "DUEL") {
     updateDuelSimulation(dt);
+    return;
+  }
+  if (state.shipyardRepairProgress) {
+    if (!state.paused) updateShipyardRepairProgress(dt);
     return;
   }
   if (state.screen !== "MAP" && state.screen !== "BATTLE") return;
@@ -44574,12 +44760,7 @@ function updateSimulation(dt) {
     state.dayProgress += dt * (CONFIG.DAYS_PER_SEC_BASE + CONFIG.DAYS_PER_SEC_PER_SAIL * state.ship.sailLevel);
     if (state.dayProgress >= 1.0) {
       state.dayProgress -= 1.0;
-      state.day++;
-      recordDifficultyDays(1);
-      settleDailyUpkeep();
-      if (state.day - (Number(state.lastAutoSaveDay) || 1) >= 7) {
-        autosaveNow();
-      }
+      advanceOneGameDay();
 
       // Rivers have toll posts and bandits instead of sea encounters.
       if (getRiverAt(state.ship.x, state.ship.y)) {
@@ -57772,8 +57953,11 @@ function drawWindWidget() {
 
 // Brief centred notice for preference toggles (e.g. port name labels)
 function drawHudNotice() {
-  if (isModalScreen()) return;
-  if (!state.hudNoticeText || performance.now() > state.hudNoticeUntil) return;
+  if (isModalScreen() && !state.hudNoticeAllowModal) return;
+  if (!state.hudNoticeText || performance.now() > state.hudNoticeUntil) {
+    state.hudNoticeAllowModal = false;
+    return;
+  }
   const fs = 6.6;
   const tw = measureTextWidth(ctx, state.hudNoticeText, fs);
   const w = Math.max(48, Math.ceil(tw) + 16);
@@ -63167,7 +63351,7 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 canvas.addEventListener("mousemove", (e) => {
-  if (state.paused || state.screen === "EXIT_SAVED") return;
+  if (state.paused || state.screen === "EXIT_SAVED" || state.shipyardRepairProgress) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const px = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
@@ -63545,6 +63729,10 @@ canvas.addEventListener("click", (e) => {
     return;
   }
   if (state.screen === "EXIT_SAVED") return;
+  if (state.shipyardRepairProgress) {
+    finishShipyardRepairProgress();
+    return;
+  }
 
   if (state.screen === "OPTIONS") {
     const hit = getOptionsHit(vx, vy);
@@ -68746,6 +68934,7 @@ function g10bGetWaxSealSprite(fine) {
 }
 
 function drawPortScreen() {
+  const portTextMark = GFX_TEXT_COMMANDS.length;
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
   const hideout = isHideoutPort(p);
   const portPopVal = hideout ? 0 : getPortPop(p);
@@ -68972,6 +69161,9 @@ function drawPortScreen() {
     const wfNoteW = measureTextWidth(ctx, wfNote, 4.4, true);
     drawText(ctx, wfNote, 18 + (284 - wfNoteW) * 0.5, 179.4, CPC.FADED_RED, null, 4.4, true);
   }
+  if (state.shipyardRepairProgress) {
+    drawShipyardRepairProgressCard(portTextMark);
+  }
 }
 
 const SHIPYARD_FLEET_BTN_RECTS = [
@@ -69003,6 +69195,45 @@ function getShipyardLayout() {
   };
 }
 
+function clearQueuedTextInRect(rx, ry, rw, rh, minIdx = 0) {
+  for (let i = GFX_TEXT_COMMANDS.length - 1; i >= minIdx; i--) {
+    const cmd = GFX_TEXT_COMMANDS[i];
+    if (!cmd) continue;
+    const tw = measureTextWidth(ctx, cmd.str, cmd.sizePx, cmd.italic);
+    const th = (cmd.sizePx || 7) * 1.2;
+    if (cmd.x + tw > rx && cmd.x < rx + rw && cmd.y + th > ry && cmd.y < ry + rh) {
+      GFX_TEXT_COMMANDS.splice(i, 1);
+    }
+  }
+}
+
+function drawShipyardRepairProgressCard(textMark = 0) {
+  const prog = state.shipyardRepairProgress;
+  if (!prog) return;
+  const px = 48, py = 66, pw = 224, ph = 66;
+  clearQueuedTextInRect(px, py, pw, ph, textMark);
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const titleKey = prog.isHideout ? "HIDEOUT_REPAIR_PROG_TITLE" : "SHIPYARD_REPAIR_PROG_TITLE";
+  drawText(ctx, fitTextEllipsis(ctx, t(titleKey), pw - 20, 6.4, true), px + 10, py + 7.5, CPC.FADED_RED, null, 6.4, true);
+  drawHeadingRule(px + 10, py + 18.5, pw - 20, CPC.SEPIA);
+
+  const cur = Math.max(1, Math.min(prog.totalDays, Math.floor(Number(prog.shownDay) || 1)));
+  const total = Math.max(1, Math.floor(Number(prog.totalDays) || 1));
+  const dayKey = prog.isHideout ? "HIDEOUT_REPAIR_PROG_DAY" : "SHIPYARD_REPAIR_PROG_DAY";
+  const dayStr = t(dayKey).replace("{cur}", String(cur)).replace("{total}", String(total));
+  drawText(ctx, fitTextEllipsis(ctx, dayStr, pw - 20, 5.4, true), px + 10, py + 24.0, CPC.INK_BROWN, null, 5.4, true);
+
+  const bx = px + 12, by = py + 37.5, bw = pw - 24, bh = 9.5;
+  drawRoundedPanel(bx, by, bw, bh, 2, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.85, false);
+  const fillW = Math.max(3, Math.round(((bw - 3) * cur) / total));
+  ctx.fillStyle = CPC.MUTED_GOLD;
+  ctx.fillRect(bx + 1.5, by + 1.8, fillW, bh - 3.6);
+  ctx.fillStyle = PALETTE[151];
+  ctx.fillRect(bx + 1.5, by + 1.8, fillW, 1.5);
+
+  drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_PROG_HINT"), pw - 20, 4.2), px + 10, py + 53.0, CPC.SEPIA, null, 4.2);
+}
+
 function getShipyardRepairConfirmLayout(rc) {
   const opts = (rc && Array.isArray(rc.options)) ? rc.options : [];
   const px = 38;
@@ -69020,6 +69251,7 @@ function getShipyardRepairConfirmLayout(rc) {
 }
 
 function drawShipyardScreen() {
+  const shipyardTextMark = GFX_TEXT_COMMANDS.length;
   clampShipyardIndices();
   const lay = getShipyardLayout();
   const p = lay.port;
@@ -69224,6 +69456,7 @@ function drawShipyardScreen() {
     const rc = state.shipyardRepairConfirm;
     const layR = getShipyardRepairConfirmLayout(rc);
     const { px, py, pw, ph, rects } = layR;
+    clearQueuedTextInRect(px, py, pw, ph, shipyardTextMark);
     drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
     drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_TITLE"), pw - 16, 6.4, true), px + 10, py + 6.5, CPC.FADED_RED, null, 6.4, true);
     drawHeadingRule(px + 10, py + 17.5, pw - 20, CPC.SEPIA);
@@ -69246,6 +69479,12 @@ function drawShipyardScreen() {
       drawText(ctx, fitTextEllipsis(ctx, state.shipyardMsgText, pw - 20, 4.3, true), px + 10, layR.msgY, CPC.FADED_RED, null, 4.3, true);
     }
     drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_HINT"), pw - 20, 4.0), px + 10, layR.hintY, CPC.SEPIA, null, 4.0);
+  } else if (!state.shipyardTradeIn && !state.shipyardRepairProgress) {
+    drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_RULE_HINT"), 272, 3.85), 24, 179.4, CPC.SEPIA, null, 3.85);
+  }
+
+  if (state.shipyardRepairProgress) {
+    drawShipyardRepairProgressCard(shipyardTextMark);
   }
 }
 

@@ -3655,7 +3655,7 @@ const STRINGS = {
     SAVE_OLD_VERSION: "Η αποθήκευση είναι από παλαιότερη έκδοση. Ξεκινά νέο ταξίδι.",
     SAVE_NEWER_VERSION: "Η αποθήκευση είναι από νεότερη έκδοση. Ξεκινά νέο ταξίδι.",
     LANG_LABEL: "ΓΛΩΣΣΑ",
-    TITLE_HINT: "ΒΕΛΗ: ΕΠΙΛΟΓΗ, ENTER: ΑΛΛΑΓΗ",
+    TITLE_HINT: "ΒΕΛΗ: ΜΕΤΑΚΙΝΗΣΗ, ENTER: ΕΠΙΛΟΓΗ",
     NEW_GAME_CONFIRM_MSG: "Η τρέχουσα καριέρα θα χαθεί. Νέο ταξίδι;",
     NEW_GAME_CONFIRM_YES: "ΝΑΙ",
     NEW_GAME_CONFIRM_NO: "ΟΧΙ",
@@ -5196,6 +5196,9 @@ const STRINGS = {
     ABOUT_FOLDER: "Φάκελος αποθήκευσης: {dir}",
     BRIDGE_SAVE_FAIL: "Δεν σώθηκε στον φάκελο, κρατήθηκε στον browser.",
     EXIT_CONFIRM_MSG: "Αποθήκευση και έξοδος;",
+    EXIT_CONFIRM_NOSAVE_MSG: "Έξοδος από το παιχνίδι;",
+    EXIT_TITLE: "ΕΞΟΔΟΣ",
+    EXIT_NOSAVE_MSG: "Μπορείς να κλείσεις το παράθυρο.",
     EXIT_CONFIRM_YES: "ΝΑΙ",
     EXIT_CONFIRM_NO: "ΟΧΙ",
     EXIT_CONFIRM_HINT: "ENTER: ΕΠΙΛΟΓΗ, ESC: ΠΙΣΩ",
@@ -5439,7 +5442,7 @@ const STRINGS = {
     SAVE_OLD_VERSION: "The save is from an older version. Starting a new voyage.",
     SAVE_NEWER_VERSION: "The save is from a newer version. Starting a new voyage.",
     LANG_LABEL: "LANGUAGE",
-    TITLE_HINT: "ARROWS: SELECT, ENTER: CHANGE",
+    TITLE_HINT: "ARROWS: MOVE, ENTER: SELECT",
     NEW_GAME_CONFIRM_MSG: "Your current career will be lost. Start a new voyage?",
     NEW_GAME_CONFIRM_YES: "YES",
     NEW_GAME_CONFIRM_NO: "NO",
@@ -6961,6 +6964,9 @@ const STRINGS = {
     ABOUT_FOLDER: "Save folder: {dir}",
     BRIDGE_SAVE_FAIL: "Could not save to the folder, kept in the browser.",
     EXIT_CONFIRM_MSG: "Save and exit?",
+    EXIT_CONFIRM_NOSAVE_MSG: "Exit the game?",
+    EXIT_TITLE: "EXIT",
+    EXIT_NOSAVE_MSG: "You can close the window.",
     EXIT_CONFIRM_YES: "YES",
     EXIT_CONFIRM_NO: "NO",
     EXIT_CONFIRM_HINT: "ENTER: SELECT, ESC: BACK",
@@ -23510,6 +23516,7 @@ const state = {
   newGameConfirmOpen: false,
   newGameConfirmIndex: 1,
   exitConfirm: null,
+  exitHadCareer: false,
   newGameGender: "m",
   titleNoticeKey: "",
   chartMode: false,
@@ -34814,8 +34821,83 @@ function runRepairDaysWithAlerts(days, port, returnScreen) {
   return { alerts, triggeredCareerEnd };
 }
 
-function startRepairProgressCard({ isHideout, days, cost, shipName, alerts, triggeredCareerEnd }) {
+function snapshotRepairDisplayState(targetShip) {
+  const ts = targetShip || null;
+  return {
+    day: Math.max(0, Number(state.day) || 0),
+    gold: Math.max(0, Number(state.gold) || 0),
+    food: Math.max(0, Number(state.food) || 0),
+    shipUid: ts && ts.uid ? ts.uid : null,
+    flagshipHull: Math.max(0, Number(state.ship && state.ship.hull) || 0),
+    targetHull: Math.max(0, Number(ts && ts.hull != null ? ts.hull : (state.ship && state.ship.hull)) || 0)
+  };
+}
+
+function getRepairProgressDisplayValues(prog) {
+  if (!prog || !prog.display) return null;
+  const total = Math.max(1, Math.floor(Number(prog.totalDays) || 1));
+  const cur = Math.max(1, Math.min(total, Math.floor(Number(prog.shownDay) || 1)));
+  const f = cur / total;
+  const disp = prog.display;
+  const lerp = (pair) => {
+    if (!Array.isArray(pair)) return 0;
+    const a = Number(pair[0]) || 0;
+    const b = Number(pair[1]) || 0;
+    return Math.round(a + (b - a) * f);
+  };
+  return {
+    day: lerp(disp.day),
+    gold: lerp(disp.gold),
+    food: lerp(disp.food),
+    hull: lerp(disp.flagshipHull),
+    targetHull: lerp(disp.targetHull),
+    shipUid: disp.shipUid || null
+  };
+}
+
+function withRepairDisplayState(fn) {
+  const vals = getRepairProgressDisplayValues(state.shipyardRepairProgress);
+  if (!vals) { fn(); return; }
+  const savedDay = state.day;
+  const savedGold = state.gold;
+  const savedFood = state.food;
+  const savedShipHull = state.ship ? state.ship.hull : undefined;
+  let targetShip = null;
+  let savedTargetHull = 0;
+  if (vals.shipUid && Array.isArray(state.fleet)) {
+    targetShip = state.fleet.find((s) => s && s.uid === vals.shipUid) || null;
+    if (targetShip) savedTargetHull = targetShip.hull;
+  }
+  state.day = vals.day;
+  state.gold = vals.gold;
+  state.food = vals.food;
+  if (state.ship) state.ship.hull = vals.hull;
+  if (targetShip) targetShip.hull = vals.targetHull;
+  try {
+    return fn();
+  } finally {
+    state.day = savedDay;
+    state.gold = savedGold;
+    state.food = savedFood;
+    if (state.ship) state.ship.hull = savedShipHull;
+    if (targetShip) targetShip.hull = savedTargetHull;
+  }
+}
+
+function startRepairProgressCard({ isHideout, days, cost, shipName, alerts, triggeredCareerEnd, displayBefore, shipUid }) {
   const totalDays = Math.max(1, Math.floor(Number(days) || 1));
+  let display = null;
+  if (displayBefore) {
+    const target = shipUid && Array.isArray(state.fleet) ? (state.fleet.find((s) => s && s.uid === shipUid) || null) : null;
+    display = {
+      day: [displayBefore.day, Math.max(0, Number(state.day) || 0)],
+      gold: [displayBefore.gold, Math.max(0, Number(state.gold) || 0)],
+      food: [displayBefore.food, Math.max(0, Number(state.food) || 0)],
+      flagshipHull: [displayBefore.flagshipHull, Math.max(0, Number(state.ship && state.ship.hull) || 0)],
+      targetHull: [displayBefore.targetHull, Math.max(0, Number(target ? target.hull : (state.ship && state.ship.hull)) || 0)],
+      shipUid: shipUid || displayBefore.shipUid || null
+    };
+  }
   state.shipyardRepairProgress = {
     isHideout: Boolean(isHideout),
     totalDays,
@@ -34825,7 +34907,8 @@ function startRepairProgressCard({ isHideout, days, cost, shipName, alerts, trig
     cost: Math.max(0, Number(cost) || 0),
     shipName: shipName || "",
     alerts: Array.isArray(alerts) ? alerts : [],
-    returnToCareerSettle: Boolean(triggeredCareerEnd)
+    returnToCareerSettle: Boolean(triggeredCareerEnd),
+    display
   };
   // Finalized state is already applied; autosave immediately so quitting during the card gives no free days.
   autosaveNow();
@@ -34883,6 +34966,7 @@ function executeShipRepair(sh, port, opt) {
     playArcadeSound("warning");
     return false;
   }
+  const displayBefore = snapshotRepairDisplayState(sh);
   state.gold = Math.max(0, state.gold - opt.cost);
   sh.hull = Math.min(sh.maxHull, sh.hull + opt.points);
   if (sh.uid === state.flagshipUid) syncFlagshipToShip();
@@ -34894,7 +34978,9 @@ function executeShipRepair(sh, port, opt) {
     cost: opt.cost,
     shipName: sh.name,
     alerts,
-    triggeredCareerEnd
+    triggeredCareerEnd,
+    displayBefore,
+    shipUid: sh.uid
   });
   return true;
 }
@@ -34964,6 +35050,7 @@ function repairHullAtShipyard(mode = "full") {
     playArcadeSound("warning");
     return false;
   }
+  const displayBefore = snapshotRepairDisplayState(getFlagship() || sh);
   state.gold = Math.max(0, state.gold - opt.cost);
   state.ship.hull = Math.min(state.ship.maxHull, state.ship.hull + opt.points);
   syncShipToFlagship();
@@ -34974,7 +35061,9 @@ function repairHullAtShipyard(mode = "full") {
     cost: opt.cost,
     shipName: sh.name,
     alerts,
-    triggeredCareerEnd
+    triggeredCareerEnd,
+    displayBefore,
+    shipUid: (getFlagship() && getFlagship().uid) || sh.uid || null
   });
   return true;
 }
@@ -35839,6 +35928,7 @@ function repairHullAtHideout() {
     playArcadeSound("warning");
     return false;
   }
+  const displayBefore = snapshotRepairDisplayState(getFlagship());
   state.gold = Math.max(0, state.gold - q.cost);
   state.ship.hull = Math.min(state.ship.maxHull, state.ship.hull + q.points);
   syncShipToFlagship();
@@ -35849,7 +35939,9 @@ function repairHullAtHideout() {
     cost: q.cost,
     shipName: (getFlagship() && getFlagship().name) || "",
     alerts,
-    triggeredCareerEnd
+    triggeredCareerEnd,
+    displayBefore,
+    shipUid: (getFlagship() && getFlagship().uid) || null
   });
   return true;
 }
@@ -56929,7 +57021,7 @@ function drawUiButton(x, y, w, h, label, selected, fontSize = 6.2, minFont = 5.0
   }
   ctx.imageSmoothingEnabled = prevSm;
 
-  const ty = getTextYForCenter(ctx, text, y + h * 0.5, fs, false);
+  const ty = getTextYForCenter(ctx, "Ag", y + h * 0.5, fs, false);
   const textCol = disabled ? PALETTE[68] : (selected ? CPC.INK_BROWN : CPC.INK_BROWN);
   drawText(ctx, text, tx, ty, textCol, null, fs);
 }
@@ -61458,14 +61550,16 @@ function confirmExitChoice(idx) {
 }
 
 function performExitToDesktop(from) {
+  const hadCareer = from === "MENU";
   state.exitConfirm = null;
   clearHeldKeys();
-  if (from === "MENU") {
+  if (hadCareer) {
     saveAndQuitToTitle();
   } else {
     state.screen = "TITLE";
     state.titleNoticeKey = "";
   }
+  state.exitHadCareer = hadCareer;
   const finish = () => {
     if (storageBridge.on) {
       try {
@@ -61481,6 +61575,7 @@ function performExitToDesktop(from) {
     setTimeout(() => {
       state.screen = "EXIT_SAVED";
       state.exitConfirm = null;
+      state.exitHadCareer = hadCareer;
       clearHeldKeys();
     }, 500);
   };
@@ -62315,7 +62410,7 @@ function drawExitConfirmModal() {
   const tw = measureTextWidth(ctx, title, 7.4, true);
   drawText(ctx, title, (VIEW.W - tw) * 0.5, 68.0, CPC.FADED_RED, null, 7.4, true);
   drawHeadingRule(68, 79.0, 184, CPC.SEPIA);
-  const msg = t("EXIT_CONFIRM_MSG");
+  const msg = t(ec.from === "MENU" ? "EXIT_CONFIRM_MSG" : "EXIT_CONFIRM_NOSAVE_MSG");
   let fMsg = 5.7;
   while (fMsg > 4.0 && measureTextWidth(ctx, msg, fMsg, true) > 202) fMsg -= 0.15;
   const mw = measureTextWidth(ctx, msg, fMsg, true);
@@ -62341,16 +62436,26 @@ function drawExitSavedScreen() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(bgScene.frames[0], 0, 0);
   ctx.restore();
-  drawRoundedPanel(10, 38, 300, 124, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
-  drawRoundedPanel(14, 42, 292, 116, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
-  const msg = t("EXIT_SAVED_MSG");
-  const lines = getWrappedLines(msg, 236, 6.4, true);
-  const lineH = 9.0;
-  const totalH = lines.length * lineH;
-  const startY = 100 - totalH * 0.5 + 4.0;
+  const px = 86, py = 72, pw = 148, ph = 60;
+  drawRoundedPanel(px, py, pw, ph, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(px + 4, py + 4, pw - 8, ph - 8, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const title = t("EXIT_TITLE");
+  const titleFs = 6.8;
+  const tw = measureTextWidth(ctx, title, titleFs, true);
+  drawText(ctx, title, (VIEW.W - tw) * 0.5, py + 7.5, CPC.FADED_RED, null, titleFs, true);
+  drawHeadingRule(px + 12, py + 18.0, pw - 24, CPC.SEPIA);
+  const msg = t(state.exitHadCareer ? "EXIT_SAVED_MSG" : "EXIT_NOSAVE_MSG");
+  const msgFs = 6.0;
+  const lines = getWrappedLines(msg, pw - 24, msgFs, true);
+  const lineH = 8.2;
+  const areaTop = py + 21.5;
+  const areaBottom = py + ph - 6.5;
+  const centerY = (areaTop + areaBottom) * 0.5;
   for (let i = 0; i < lines.length; i++) {
-    const lw = measureTextWidth(ctx, lines[i], 6.4, true);
-    drawText(ctx, lines[i], (VIEW.W - lw) * 0.5, startY + i * lineH, CPC.INK_BROWN, null, 6.4, true);
+    const lw = measureTextWidth(ctx, lines[i], msgFs, true);
+    const cy = centerY + (i - (lines.length - 1) * 0.5) * lineH;
+    const ty = getTextYForCenter(ctx, lines[i], cy, msgFs, true);
+    drawText(ctx, lines[i], (VIEW.W - lw) * 0.5, ty, CPC.INK_BROWN, null, msgFs, true);
   }
 }
 
@@ -92983,31 +93088,33 @@ function drawModalContent() {
 // Modal screens keep the map and HUD behind the panel. The background is a
 // full-resolution sheet; the panel is drawn as a transparent second layer.
 function renderModalLayers() {
-  if (!modalBgCanvas || modalBgKey !== getModalBgKey()) {
-    buildModalBackground();
-  }
-  screenCtx.setTransform(1, 0, 0, 1, 0, 0);
-  screenCtx.globalAlpha = 1;
-  screenCtx.clearRect(0, 0, SCREEN_W, SCREEN_H);
-  screenCtx.drawImage(modalBgCanvas, 0, 0);
+  withRepairDisplayState(() => {
+    if (!modalBgCanvas || modalBgKey !== getModalBgKey()) {
+      buildModalBackground();
+    }
+    screenCtx.setTransform(1, 0, 0, 1, 0, 0);
+    screenCtx.globalAlpha = 1;
+    screenCtx.clearRect(0, 0, SCREEN_W, SCREEN_H);
+    screenCtx.drawImage(modalBgCanvas, 0, 0);
 
-  if (gfxScale() === 1) {
-    GFX_SCENE_CTX = screenCtx;
-    ctx = screenCtx;
+    if (gfxScale() === 1) {
+      GFX_SCENE_CTX = screenCtx;
+      ctx = screenCtx;
+      ctx.save();
+      applyGfxViewTransform();
+      drawModalContent();
+      ctx.restore();
+      replayGfxText();
+      return;
+    }
+
+    ctx.clearRect(0, 0, gfxScene.width, gfxScene.height);
     ctx.save();
     applyGfxViewTransform();
     drawModalContent();
     ctx.restore();
-    replayGfxText();
-    return;
-  }
-
-  ctx.clearRect(0, 0, gfxScene.width, gfxScene.height);
-  ctx.save();
-  applyGfxViewTransform();
-  drawModalContent();
-  ctx.restore();
-  presentOverlay();
+    presentOverlay();
+  });
 }
 
 function renderScene() {

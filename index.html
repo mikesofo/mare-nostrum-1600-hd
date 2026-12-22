@@ -1079,6 +1079,15 @@ const CONFIG = {
   FENCE_BUY_MOD: 0.7,         // a fence sells cargo at 30% below the normal price
   FENCE_SELL_MOD: 0.8,        // fencing loot in a haven tavern pays 20% below the market
   HIDEOUT_REPAIR_FRAC: 0.6,   // basic hideout repairs stop at 60% of max hull
+  // Ship repairs (Step E3)
+  REPAIR_POINTS_PER_DAY: { small: 8, medium: 12, large: 20 },
+  REPAIR_HIDEOUT_POINTS_PER_DAY: 6,
+  REPAIR_SPOUSE_DAYS_MULT: 0.75,
+  REPAIR_PATCH_FRAC: 0.75,
+  REPAIR_RUSH_GOLD_MULT: 2.0,
+  REPAIR_RUSH_DAYS_MULT: 0.5,
+  REPAIR_PORT_FOOD_GOLD_PER_DAY: 4,
+  REPAIR_NO_FOOD_MORALE_DROP: 4,
   HIDEOUT_RECRUIT_COST: 3,    // gold per rough sailor at a hideout
   HIDEOUT_RECRUIT_BATCH: 5,   // rough sailors recruited per action
   HIDEOUT_RECRUIT_MORALE: 8,  // morale lost when recruiting a rough crew
@@ -1648,7 +1657,8 @@ const CONFIG = {
       foodUse: 0.8,
       patrolSpawn: 0.6,
       patrolSkill: 0.6,
-      duelSkill: 0.85
+      duelSkill: 0.85,
+      repairDays: 0.5
     },
     NORMAL: {
       battleReload: 1.0,
@@ -1662,7 +1672,8 @@ const CONFIG = {
       foodUse: 1.0,
       patrolSpawn: 1.0,
       patrolSkill: 1.0,
-      duelSkill: 1.0
+      duelSkill: 1.0,
+      repairDays: 1.0
     },
     HARD: {
       battleReload: 0.9,
@@ -1676,7 +1687,8 @@ const CONFIG = {
       foodUse: 1.15,
       patrolSpawn: 1.25,
       patrolSkill: 1.25,
-      duelSkill: 1.1
+      duelSkill: 1.1,
+      repairDays: 1.5
     },
     HARDEST: {
       battleReload: 0.8,
@@ -1690,7 +1702,8 @@ const CONFIG = {
       foodUse: 1.3,
       patrolSpawn: 1.5,
       patrolSkill: 1.5,
-      duelSkill: 1.2
+      duelSkill: 1.2,
+      repairDays: 2.0
     }
   },
   SNEAK_DETECT_MULT: { EASY: 0.7, NORMAL: 1.0, HARD: 1.3, HARDEST: 1.6 },
@@ -1907,6 +1920,7 @@ const CONFIG = {
     sneakDetect: 0.25,
     speed: 0.25,
     repairCost: 0.25,
+    repairDays: 0.25,
     loot: 0.25,
     raidLoot: 0.25,
     ottomanPorts: 0.25,
@@ -1935,7 +1949,8 @@ const CONFIG = {
     poland:          { id: "poland",          nameKey: "RELIC_NAME_POLAND",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "fleetCap",      value: 1 },     unique: true },
     maniots_revenge: { id: "maniots_revenge", nameKey: "RELIC_NAME_MANIOTS_REVENGE", sourceKey: "RELIC_SRC_STORY", bonus: { stat: "boarding",      value: 0.10 },  unique: true },
     maniots_oath:    { id: "maniots_oath",    nameKey: "RELIC_NAME_MANIOTS_OATH",    sourceKey: "RELIC_SRC_STORY", bonus: { stat: "maniotOath",    value: 1 },     unique: true },
-    uskoks:          { id: "uskoks",          nameKey: "RELIC_NAME_USKOKS",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "raidLoot",      value: 0.20 },  unique: true }
+    uskoks:          { id: "uskoks",          nameKey: "RELIC_NAME_USKOKS",          sourceKey: "RELIC_SRC_STORY", bonus: { stat: "raidLoot",      value: 0.20 },  unique: true },
+    arsenal_tools:   { id: "arsenal_tools",   nameKey: "RELIC_NAME_ARSENAL_TOOLS",   sourceKey: "RELIC_SRC_ARSENAL", bonus: { stat: "repairDays",  value: -0.20 }, unique: true }
   },
   PIRATE_RELIC_TYPE_ORDER: ["sword", "pistols", "match", "logbook", "ring", "earring", "flag", "amulet", "whistle", "chart"],
   PIRATE_RELIC_TYPES: {
@@ -4193,6 +4208,20 @@ const STRINGS = {
     SHIPYARD_MSG_SOLD: "Πουλήθηκε το {ship} για +{gold} δουκάτα.",
     SHIPYARD_MSG_BOUGHT: "Αγοράστηκε {ship} (-{gold} δουκ.)!",
     SHIPYARD_DETAIL_FMT: "{name}, ΣΚ:{hull}/{max}, ΠΥΡ:{guns}, ΠΛ:{crew}, ΦΟΡ:{cargo}, Συντήρηση: {upkeep} χρ./μήνα",
+    SHIPYARD_REPAIR_TITLE: "ΕΠΙΛΟΓΗ ΕΠΙΣΚΕΥΗΣ",
+    SHIPYARD_REPAIR_SUB: "{ship} · Σκαρί {hull}/{max}",
+    SHIPYARD_REPAIR_FULL: "Πλήρης επισκευή",
+    SHIPYARD_REPAIR_PATCH: "Πρόχειρο μπάλωμα",
+    SHIPYARD_REPAIR_RUSH: "Βιαστική δουλειά",
+    SHIPYARD_REPAIR_PARTIAL: "Μερική επισκευή (+{pts})",
+    SHIPYARD_REPAIR_PARTIAL_PATCH: "Μερικό μπάλωμα (+{pts})",
+    SHIPYARD_REPAIR_PARTIAL_RUSH: "Μερική βιαστική (+{pts})",
+    SHIPYARD_REPAIR_OPT_FMT: "{label}: {days} {dayWord}, {gold} χρυσά",
+    SHIPYARD_REPAIR_OPT_FREE_FMT: "{label}: {days} {dayWord}, δωρεάν",
+    DAY_SINGULAR: "ημέρα",
+    DAY_PLURAL: "ημέρες",
+    SHIPYARD_REPAIR_HINT: "↑/↓ ή 1–3: επιλογή · ENTER/κλικ: επιβεβαίωση · ESC: άκυρο",
+    SHIPYARD_REPAIR_RULE_HINT: "Οι επισκευές παίρνουν ημέρες ανάλογα με ζημιά, μέγεθος λιμανιού και δυσκολία.",
     LOG_AT_WAR_WITH: "Σε πόλεμο με:",
     LOG_AT_WAR_NONE: "Κανέναν",
     LOG_NO_NEWS: "Δεν έχουν φτάσει ακόμη πολιτικά νέα από τις θάλασσες.",
@@ -4649,8 +4678,10 @@ const STRINGS = {
     RELIC_NAME_MANIOTS_REVENGE: "Το καριοφίλι της γενιάς",
     RELIC_NAME_MANIOTS_OATH: "Ο όρκος της Μάνης",
     RELIC_NAME_USKOKS: "Η σπάθα της Σένιας",
+    RELIC_NAME_ARSENAL_TOOLS: "Εργαλεία του Αρσενάλη",
     RELIC_SRC_STORY: "Προσωπικός στόχος",
     RELIC_SRC_PIRATE: "Από τον {pirate}",
+    RELIC_SRC_ARSENAL: "Θησαυρός / Αρσενάλης",
     RELIC_MANIOT_OATH_BONUS: "Δωρεάν επισκευές & +30% ναύτες στη Μάνη",
     RELIC_GENOA_MAP_BONUS: "+1 χάρτης θησαυρού",
     RELIC_MONTHLY_INCOME_PAID: "Μηνιαίο εισόδημα κτήματος: +{gold} δουκάτα",
@@ -4682,6 +4713,7 @@ const STRINGS = {
       sneakDetect: "Ανίχνευση",
       speed: "Ταχύτητα",
       repairCost: "Επισκευές",
+      repairDays: "Ημέρες επισκευής",
       fleetCap: "Όριο στόλου",
       loot: "Λεία μάχης",
       raidLoot: "Λεία επιδρομών",
@@ -5940,6 +5972,20 @@ const STRINGS = {
     SHIPYARD_MSG_SOLD: "Sold {ship} for +{gold} ducats.",
     SHIPYARD_MSG_BOUGHT: "Bought {ship} (-{gold}g)!",
     SHIPYARD_DETAIL_FMT: "{name} · HULL:{hull}/{max} · GUNS:{guns} · CREW:{crew} · HOLD:{cargo} · Upkeep: {upkeep}g/month",
+    SHIPYARD_REPAIR_TITLE: "SHIP REPAIR",
+    SHIPYARD_REPAIR_SUB: "{ship} · Hull {hull}/{max}",
+    SHIPYARD_REPAIR_FULL: "Full repair",
+    SHIPYARD_REPAIR_PATCH: "Quick patch",
+    SHIPYARD_REPAIR_RUSH: "Rush job",
+    SHIPYARD_REPAIR_PARTIAL: "Partial repair (+{pts})",
+    SHIPYARD_REPAIR_PARTIAL_PATCH: "Partial patch (+{pts})",
+    SHIPYARD_REPAIR_PARTIAL_RUSH: "Partial rush (+{pts})",
+    SHIPYARD_REPAIR_OPT_FMT: "{label}: {days} {dayWord}, {gold} gold",
+    SHIPYARD_REPAIR_OPT_FREE_FMT: "{label}: {days} {dayWord}, free",
+    DAY_SINGULAR: "day",
+    DAY_PLURAL: "days",
+    SHIPYARD_REPAIR_HINT: "↑/↓ or 1–3: select · ENTER/click: confirm · ESC: cancel",
+    SHIPYARD_REPAIR_RULE_HINT: "Repairs take days based on damage, port size and difficulty.",
     LOG_AT_WAR_WITH: "At war with:",
     LOG_AT_WAR_NONE: "None",
     LOG_NO_NEWS: "No political news has reached the seas yet.",
@@ -6390,8 +6436,10 @@ const STRINGS = {
     RELIC_NAME_MANIOTS_REVENGE: "The clan's musket",
     RELIC_NAME_MANIOTS_OATH: "The oath of Mani",
     RELIC_NAME_USKOKS: "The sabre of Senj",
+    RELIC_NAME_ARSENAL_TOOLS: "Arsenal Shipwright's Tools",
     RELIC_SRC_STORY: "Personal goal",
     RELIC_SRC_PIRATE: "From {pirate}",
+    RELIC_SRC_ARSENAL: "Treasure / Arsenal",
     RELIC_MANIOT_OATH_BONUS: "Free repairs & +30% sailors in Maniot ports",
     RELIC_GENOA_MAP_BONUS: "+1 treasure map",
     RELIC_MONTHLY_INCOME_PAID: "Monthly estate income: +{gold} gold",
@@ -6423,6 +6471,7 @@ const STRINGS = {
       sneakDetect: "Detection",
       speed: "Speed",
       repairCost: "Repair cost",
+      repairDays: "Repair days",
       fleetCap: "Fleet cap",
       loot: "Battle loot",
       raidLoot: "Raid loot",
@@ -9064,7 +9113,7 @@ function getRelicTotalsSummary(lang = state.lang) {
   const order = [
     "buyPrice", "sellPrice", "northBuyPrice", "ottomanPorts",
     "drift", "speed", "duelDamage", "boarding", "reload", "cannonDamage",
-    "morale", "hireCost", "fame", "sneakDetect", "repairCost", "loot", "raidLoot",
+    "morale", "hireCost", "fame", "sneakDetect", "repairCost", "repairDays", "loot", "raidLoot",
     "fleetCap", "monthlyIncome"
   ];
   const st = (STRINGS[lang] && STRINGS[lang].RELIC_STAT_NAMES) || {};
@@ -23569,6 +23618,8 @@ const state = {
   shipyardMsgText: "",
   shipyardMsgIsErr: false,
   shipyardTradeIn: null,
+  shipyardRepairConfirm: null,
+  shipyardRepairProgress: null,
 
   // Dynamic wind state (with eased wave angle, strength, and integrated drift phase)
   wind: {
@@ -26815,8 +26866,13 @@ function claimTreasure(site) {
   if (Math.random() < CONFIG.DIG_CLUE_CHANCE) {
     clue = !!grantTreasureMap({ fakeChance: 0, source: "dig" });
   }
+  let toolsGranted = null;
+  if (relicStored && typeof hasRelic === "function" && !hasRelic("arsenal_tools") && Math.random() < 0.20) {
+    toolsGranted = grantRelic("arsenal_tools", "RELIC_SRC_ARSENAL");
+  }
   const parts = [t("TREASURE_FOUND").replace("{gold}", String(gold))];
   if (relicStored) parts.push(t("TREASURE_RELIC_LINE").replace("{value}", String(relicValue)));
+  if (toolsGranted) parts.push(t("RELIC_WON_BATTLE").replace("{name}", getRelicDisplayName(toolsGranted)).replace("{bonus}", getRelicBonusText(toolsGranted)));
   if (clue) parts.push(t("TREASURE_CLUE"));
   showTreasureNotice(parts.join("  "));
   saveGame();
@@ -34588,7 +34644,175 @@ function getShipyardRepairCostPerPoint(port) {
   return Math.max(0.25, 1 + mod);
 }
 
-function repairHullAtShipyard() {
+function getRepairPortSizeKey(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (p && isHideoutPort(p)) return "hideout";
+  const sz = p ? (Number(p.size) || 1) : 1;
+  return sz >= 3 ? "large" : (sz === 2 ? "medium" : "small");
+}
+
+function getRepairPointsPerDay(port) {
+  const key = getRepairPortSizeKey(port);
+  if (key === "hideout") return Math.max(1, Number(CONFIG.REPAIR_HIDEOUT_POINTS_PER_DAY) || 6);
+  const tbl = CONFIG.REPAIR_POINTS_PER_DAY || { small: 8, medium: 12, large: 20 };
+  return Math.max(1, Number(tbl[key]) || 8);
+}
+
+function computeRepairDays(points, port, opts = {}) {
+  const pts = Math.max(0, Number(points) || 0);
+  if (pts <= 0) return 0;
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  const ptsPerDay = getRepairPointsPerDay(p);
+  const diffFactor = diffMult("repairDays");
+  const spouseMult = (p && !isHideoutPort(p) && isSpouseHomeActive(p))
+    ? (Number(CONFIG.REPAIR_SPOUSE_DAYS_MULT) || 0.75)
+    : 1.0;
+  const rushMult = opts.rush ? (Number(CONFIG.REPAIR_RUSH_DAYS_MULT) || 0.5) : 1.0;
+  const relicMult = Math.max(0.25, 1 + getRelicStat("repairDays"));
+  const raw = (pts / ptsPerDay) * diffFactor * spouseMult * rushMult * relicMult;
+  return Math.max(1, Math.ceil(raw - 1e-9));
+}
+
+function formatRepairOptionLabel(opt) {
+  if (!opt) return "";
+  if (opt.kind === "cancel") return t("SHIPYARD_BTN_CANCEL");
+  const dayWord = opt.days === 1 ? t("DAY_SINGULAR") : t("DAY_PLURAL");
+  let baseLabel = "";
+  if (opt.kind === "full") {
+    baseLabel = opt.isPartial ? t("SHIPYARD_REPAIR_PARTIAL").replace("{pts}", String(opt.points)) : t("SHIPYARD_REPAIR_FULL");
+  } else if (opt.kind === "patch") {
+    baseLabel = opt.isPartial ? t("SHIPYARD_REPAIR_PARTIAL_PATCH").replace("{pts}", String(opt.points)) : t("SHIPYARD_REPAIR_PATCH");
+  } else if (opt.kind === "rush") {
+    baseLabel = opt.isPartial ? t("SHIPYARD_REPAIR_PARTIAL_RUSH").replace("{pts}", String(opt.points)) : t("SHIPYARD_REPAIR_RUSH");
+  }
+  const numPrefix = opt.num ? `${opt.num}. ` : "";
+  const fmtKey = opt.cost === 0 ? "SHIPYARD_REPAIR_OPT_FREE_FMT" : "SHIPYARD_REPAIR_OPT_FMT";
+  return numPrefix + t(fmtKey)
+    .replace("{label}", baseLabel)
+    .replace("{days}", String(opt.days))
+    .replace("{dayWord}", dayWord)
+    .replace("{gold}", String(opt.cost));
+}
+
+function buildSingleRepairQuote(kind, targetPoints, baseRate, port, goldAvail, rush) {
+  const freeMani = baseRate === 0;
+  const rate = freeMani ? 0 : (rush ? baseRate * (Number(CONFIG.REPAIR_RUSH_GOLD_MULT) || 2.0) : baseRate);
+  let points = targetPoints;
+  let cost = freeMani ? 0 : Math.max(1, Math.round(points * rate));
+  let isPartial = false;
+  let disabled = false;
+  if (!freeMani && goldAvail < cost) {
+    let affordPts = Math.min(targetPoints, Math.floor(goldAvail / rate));
+    while (affordPts > 0 && Math.max(1, Math.round(affordPts * rate)) > goldAvail) {
+      affordPts--;
+    }
+    if (affordPts <= 0) {
+      disabled = true;
+      points = targetPoints;
+    } else {
+      points = affordPts;
+      cost = Math.max(1, Math.round(points * rate));
+      isPartial = points < targetPoints;
+    }
+  }
+  const days = computeRepairDays(points, port, { rush });
+  return { kind, points, targetPoints, cost, days, isPartial, disabled, rush: !!rush };
+}
+
+function getShipRepairOptions(sh, port) {
+  if (!sh) return [];
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  const missing = Math.max(0, (Number(sh.maxHull) || 0) - (Number(sh.hull) || 0));
+  if (missing <= 0) return [];
+  const baseRate = getShipyardRepairCostPerPoint(p);
+  const goldAvail = Math.max(0, Math.floor(Number(state.gold) || 0));
+  const opts = [];
+  let num = 1;
+  const fullOpt = buildSingleRepairQuote("full", missing, baseRate, p, goldAvail, false);
+  fullOpt.num = num++;
+  opts.push(fullOpt);
+  const patchFrac = Number(CONFIG.REPAIR_PATCH_FRAC) || 0.75;
+  const patchCap = Math.ceil(sh.maxHull * patchFrac);
+  const patchTarget = Math.max(0, Math.min(missing, patchCap - sh.hull));
+  if (patchTarget > 0) {
+    const patchOpt = buildSingleRepairQuote("patch", patchTarget, baseRate, p, goldAvail, false);
+    patchOpt.num = num++;
+    opts.push(patchOpt);
+  }
+  const rushOpt = buildSingleRepairQuote("rush", missing, baseRate, p, goldAvail, true);
+  rushOpt.num = num++;
+  opts.push(rushOpt);
+  opts.push({ kind: "cancel", points: 0, cost: 0, days: 0, isPartial: false, disabled: false, rush: false });
+  return opts;
+}
+
+function executeShipRepair(sh, port, opt) {
+  if (!sh || !opt || opt.kind === "cancel" || opt.points <= 0) return false;
+  if (opt.disabled || state.gold < opt.cost) {
+    setShipyardMessage("ERR_NO_GOLD", t("ERR_NO_GOLD"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  state.gold = Math.max(0, state.gold - opt.cost);
+  sh.hull = Math.min(sh.maxHull, sh.hull + opt.points);
+  if (sh.uid === state.flagshipUid) syncFlagshipToShip();
+  state.shipyardRepairConfirm = null;
+  setShipyardMessage("SHIPYARD_REPAIRED", t("SHIPYARD_REPAIRED"), false);
+  if (opt.cost > 0) addGoldFloat(-opt.cost, 250, 22);
+  playArcadeSound("buy");
+  saveGame();
+  return true;
+}
+
+function openShipyardRepairConfirm(sh) {
+  const port = state.currentPort || state.nearPort;
+  if (!sh) return false;
+  const missing = Math.max(0, sh.maxHull - sh.hull);
+  if (missing <= 0) {
+    setShipyardMessage("SHIPYARD_FULL", t("SHIPYARD_FULL"), false);
+    playBeep(440, 0.05);
+    return false;
+  }
+  const options = getShipRepairOptions(sh, port);
+  let sel = options.findIndex((o) => o.kind !== "cancel" && !o.disabled);
+  if (sel < 0) sel = Math.max(0, options.length - 1);
+  state.shipyardRepairConfirm = {
+    shipUid: sh.uid,
+    portId: port ? port.id : "",
+    options,
+    selectedIndex: sel
+  };
+  setShipyardMessage("", "");
+  playBeep(520, 0.04);
+  return true;
+}
+
+function closeShipyardRepairConfirm() {
+  state.shipyardRepairConfirm = null;
+  setShipyardMessage("", "");
+  playBeep(440, 0.04);
+}
+
+function confirmShipyardRepairOption(idx) {
+  const rc = state.shipyardRepairConfirm;
+  if (!rc || !Array.isArray(rc.options)) return false;
+  const i = Math.max(0, Math.min(rc.options.length - 1, idx));
+  const opt = rc.options[i];
+  if (!opt || opt.kind === "cancel") {
+    closeShipyardRepairConfirm();
+    return false;
+  }
+  if (opt.disabled) {
+    setShipyardMessage("ERR_NO_GOLD", t("ERR_NO_GOLD"), true);
+    playArcadeSound("warning");
+    return false;
+  }
+  const port = resolvePortById(rc.portId) || state.currentPort || state.nearPort;
+  const sh = (state.fleet || []).find((s) => s && s.uid === rc.shipUid) || getSelectedShipyardFleetShip();
+  return executeShipRepair(sh, port, opt);
+}
+
+function repairHullAtShipyard(mode = "full") {
   const missing = state.ship.maxHull - state.ship.hull;
   if (missing <= 0) {
     setPortNotice("SHIPYARD_FULL");
@@ -34596,20 +34820,20 @@ function repairHullAtShipyard() {
     return false;
   }
   const port = state.currentPort || state.nearPort;
-  const costPerPoint = getShipyardRepairCostPerPoint(port);
-  const freeMani = costPerPoint === 0;
-  if (!freeMani && state.gold < costPerPoint) {
+  const fs = getFlagship();
+  const sh = fs || { uid: state.flagshipUid, hull: state.ship.hull, maxHull: state.ship.maxHull };
+  const opts = getShipRepairOptions(sh, port);
+  const opt = opts.find((o) => o.kind === mode) || opts[0];
+  if (!opt || opt.disabled) {
     setPortNotice("ERR_NO_GOLD");
     playArcadeSound("warning");
     return false;
   }
-  const points = freeMani ? missing : Math.min(missing, Math.floor(state.gold / costPerPoint));
-  const cost = freeMani ? 0 : Math.max(1, Math.round(points * costPerPoint));
-  state.gold -= cost;
-  state.ship.hull += points;
+  state.gold = Math.max(0, state.gold - opt.cost);
+  state.ship.hull = Math.min(state.ship.maxHull, state.ship.hull + opt.points);
   syncShipToFlagship();
   setPortNotice("SHIPYARD_REPAIRED");
-  if (cost > 0) addGoldFloat(-cost, 195, 152);
+  if (opt.cost > 0) addGoldFloat(-opt.cost, 195, 152);
   addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
   playArcadeSound("buy");
   return true;
@@ -34674,6 +34898,8 @@ function openShipyardScreen() {
   state.shipyardBtnIndex = 0;
   state.shipyardFleetScroll = 0;
   state.shipyardTradeIn = null;
+  state.shipyardRepairConfirm = null;
+  state.shipyardRepairProgress = null;
   setShipyardMessage("", "");
   const vis = getShipyardVisibleFleet(port);
   const fs = getFlagship();
@@ -34712,30 +34938,7 @@ function getSelectedShipyardFleetShip() {
 function shipyardRepairSelected() {
   const sh = getSelectedShipyardFleetShip();
   if (!sh) return false;
-  const missing = Math.max(0, sh.maxHull - sh.hull);
-  if (missing <= 0) {
-    setShipyardMessage("SHIPYARD_FULL", t("SHIPYARD_FULL"), false);
-    playBeep(440, 0.05);
-    return false;
-  }
-  const port = state.currentPort || state.nearPort;
-  const costPerPoint = getShipyardRepairCostPerPoint(port);
-  const freeMani = costPerPoint === 0;
-  if (!freeMani && state.gold < costPerPoint) {
-    setShipyardMessage("ERR_NO_GOLD", t("ERR_NO_GOLD"), true);
-    playArcadeSound("warning");
-    return false;
-  }
-  const points = freeMani ? missing : Math.min(missing, Math.floor(state.gold / costPerPoint));
-  const cost = freeMani ? 0 : Math.max(1, Math.round(points * costPerPoint));
-  state.gold -= cost;
-  sh.hull += points;
-  if (sh.uid === state.flagshipUid) syncFlagshipToShip();
-  setShipyardMessage("SHIPYARD_REPAIRED", t("SHIPYARD_REPAIRED"), false);
-  if (cost > 0) addGoldFloat(-cost, 250, 22);
-  playArcadeSound("buy");
-  saveGame();
-  return true;
+  return openShipyardRepairConfirm(sh);
 }
 
 function shipyardSetFlagship() {
@@ -35467,27 +35670,40 @@ function recruitHideoutCrew() {
   return true;
 }
 
-function repairHullAtHideout() {
+function getHideoutRepairQuote(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
   const cap = Math.ceil(state.ship.maxHull * CONFIG.HIDEOUT_REPAIR_FRAC);
   const missing = Math.max(0, cap - state.ship.hull);
-  if (missing <= 0) {
+  if (missing <= 0) return { missing: 0, points: 0, cost: 0, days: 0, cap };
+  const costPerPoint = Math.max(0.25, 1 + getRelicStat("repairCost"));
+  const goldAvail = Math.max(0, Math.floor(Number(state.gold) || 0));
+  if (goldAvail < costPerPoint) return { missing, points: 0, cost: 0, days: 0, cap, noGold: true };
+  let points = Math.min(missing, Math.floor(goldAvail / costPerPoint));
+  while (points > 0 && Math.max(1, Math.round(points * costPerPoint)) > goldAvail) points--;
+  if (points <= 0) return { missing, points: 0, cost: 0, days: 0, cap, noGold: true };
+  const cost = Math.max(1, Math.round(points * costPerPoint));
+  const days = computeRepairDays(points, p, { rush: false });
+  return { missing, points, cost, days, cap, noGold: false };
+}
+
+function repairHullAtHideout() {
+  const port = state.currentPort || state.nearPort;
+  const q = getHideoutRepairQuote(port);
+  if (q.missing <= 0) {
     setPortNotice("HIDEOUT_REPAIR_FULL");
     playBeep(440, 0.05);
     return false;
   }
-  const costPerPoint = Math.max(0.25, 1 + getRelicStat("repairCost"));
-  if (state.gold < costPerPoint) {
+  if (q.noGold || q.points <= 0) {
     setPortNotice("ERR_NO_GOLD");
     playArcadeSound("warning");
     return false;
   }
-  const points = Math.min(missing, Math.floor(state.gold / costPerPoint));
-  const cost = Math.max(1, Math.round(points * costPerPoint));
-  state.gold -= cost;
-  state.ship.hull += points;
+  state.gold = Math.max(0, state.gold - q.cost);
+  state.ship.hull = Math.min(state.ship.maxHull, state.ship.hull + q.points);
   syncShipToFlagship();
   setPortNotice("HIDEOUT_REPAIRED");
-  addGoldFloat(-cost, 195, 152);
+  addGoldFloat(-q.cost, 195, 152);
   addUiFlash(164, 158, 62, 20, CPC.MUTED_GOLD, 380);
   playArcadeSound("buy");
   return true;
@@ -38711,6 +38927,8 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.shipyardMsgText = "";
   state.shipyardMsgIsErr = false;
   state.shipyardTradeIn = null;
+  state.shipyardRepairConfirm = null;
+  state.shipyardRepairProgress = null;
   state.pendingBattleChoice = null;
   state.battleShipUid = null;
   state.battleShipCtx = null;
@@ -41969,7 +42187,9 @@ window.addEventListener("keydown", (e) => {
       return;
     }
     if (state.screen === "SHIPYARD") {
-      if (state.shipyardTradeIn) {
+      if (state.shipyardRepairConfirm) {
+        closeShipyardRepairConfirm();
+      } else if (state.shipyardTradeIn) {
         state.shipyardTradeIn = null;
         state.shipyardMsgText = "";
         state.shipyardMsgKey = "";
@@ -42687,6 +42907,29 @@ window.addEventListener("keydown", (e) => {
     }
 
   if (state.screen === "SHIPYARD") {
+    if (state.shipyardRepairConfirm) {
+      const rc = state.shipyardRepairConfirm;
+      const count = Math.max(1, (rc.options || []).length);
+      if (code === "ArrowUp" || code === "KeyW") {
+        rc.selectedIndex = ((rc.selectedIndex || 0) + count - 1) % count;
+        setShipyardMessage("", "");
+        playBeep(480, 0.03);
+      } else if (code === "ArrowDown" || code === "KeyS") {
+        rc.selectedIndex = ((rc.selectedIndex || 0) + 1) % count;
+        setShipyardMessage("", "");
+        playBeep(420, 0.03);
+      } else if (code === "Digit1" || code === "Numpad1" || code === "Digit2" || code === "Numpad2" || code === "Digit3" || code === "Numpad3") {
+        const wantNum = Number(code.slice(-1));
+        const idx = (rc.options || []).findIndex((o) => o && o.num === wantNum);
+        if (idx >= 0) {
+          rc.selectedIndex = idx;
+          confirmShipyardRepairOption(idx);
+        }
+      } else if (isEnter || code === "Space") {
+        confirmShipyardRepairOption(rc.selectedIndex || 0);
+      }
+      return;
+    }
     if (state.shipyardTradeIn) {
       const active = getActiveFleet();
       const count = Math.max(1, active.length);
@@ -63121,6 +63364,18 @@ canvas.addEventListener("mousemove", (e) => {
   }
 
   if (state.screen === "SHIPYARD") {
+    if (state.shipyardRepairConfirm) {
+      const rc = state.shipyardRepairConfirm;
+      const layR = getShipyardRepairConfirmLayout(rc);
+      for (let i = 0; i < layR.rects.length; i++) {
+        const b = layR.rects[i];
+        if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+          rc.selectedIndex = i;
+          return;
+        }
+      }
+      return;
+    }
     if (state.shipyardTradeIn) return;
     const btns = state.shipyardFocus === "BUY" ? SHIPYARD_BUY_BTN_RECTS : SHIPYARD_FLEET_BTN_RECTS;
     for (let i = 0; i < btns.length; i++) {
@@ -63966,6 +64221,19 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "SHIPYARD") {
+    if (state.shipyardRepairConfirm) {
+      const rc = state.shipyardRepairConfirm;
+      const layR = getShipyardRepairConfirmLayout(rc);
+      for (let i = 0; i < layR.rects.length; i++) {
+        const b = layR.rects[i];
+        if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+          rc.selectedIndex = i;
+          confirmShipyardRepairOption(i);
+          return;
+        }
+      }
+      return;
+    }
     if (state.shipyardTradeIn) {
       const active = getActiveFleet();
       const rowH = active.length <= 5 ? 13.5 : 10.6;
@@ -68735,6 +69003,22 @@ function getShipyardLayout() {
   };
 }
 
+function getShipyardRepairConfirmLayout(rc) {
+  const opts = (rc && Array.isArray(rc.options)) ? rc.options : [];
+  const px = 38;
+  const pw = 244;
+  const rowH = 18;
+  const msgH = state.shipyardMsgText ? 9 : 0;
+  const ph = 33 + opts.length * rowH + msgH + 15;
+  const py = Math.round((VIEW.H - ph) * 0.5);
+  const listY = py + 31;
+  const rects = [];
+  for (let i = 0; i < opts.length; i++) {
+    rects.push({ x: px + 10, y: listY + i * rowH, w: pw - 20, h: 15.5 });
+  }
+  return { px, py, pw, ph, listY, rowH, msgY: listY + opts.length * rowH + 1, hintY: listY + opts.length * rowH + msgH + 4, rects };
+}
+
 function drawShipyardScreen() {
   clampShipyardIndices();
   const lay = getShipyardLayout();
@@ -68933,6 +69217,35 @@ function drawShipyardScreen() {
       const b = SHIPYARD_TRADE_BTN_RECTS[i];
       drawUiButton(b.x, b.y, b.w, b.h, tLabels[i], i === 0, 5.0, 3.6);
     }
+  }
+
+  // Repair choice confirm modal (Step E3)
+  if (state.shipyardRepairConfirm) {
+    const rc = state.shipyardRepairConfirm;
+    const layR = getShipyardRepairConfirmLayout(rc);
+    const { px, py, pw, ph, rects } = layR;
+    drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+    drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_TITLE"), pw - 16, 6.4, true), px + 10, py + 6.5, CPC.FADED_RED, null, 6.4, true);
+    drawHeadingRule(px + 10, py + 17.5, pw - 20, CPC.SEPIA);
+
+    const sh = (state.fleet || []).find((s) => s && s.uid === rc.shipUid) || getSelectedShipyardFleetShip();
+    const subStr = sh
+      ? t("SHIPYARD_REPAIR_SUB").replace("{ship}", `${sh.name} (${getShipTypeName(sh.type, sh.culture)})`).replace("{hull}", String(sh.hull)).replace("{max}", String(sh.maxHull))
+      : "";
+    drawText(ctx, fitTextEllipsis(ctx, subStr, pw - 20, 4.8), px + 10, py + 20.5, CPC.INK_BROWN, null, 4.8);
+
+    const opts = rc.options || [];
+    for (let i = 0; i < opts.length; i++) {
+      const opt = opts[i];
+      const b = rects[i];
+      const lbl = formatRepairOptionLabel(opt);
+      drawUiButton(b.x, b.y, b.w, b.h, lbl, (rc.selectedIndex || 0) === i, 5.0, 3.4, Boolean(opt.disabled));
+    }
+
+    if (state.shipyardMsgText) {
+      drawText(ctx, fitTextEllipsis(ctx, state.shipyardMsgText, pw - 20, 4.3, true), px + 10, layR.msgY, CPC.FADED_RED, null, 4.3, true);
+    }
+    drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_HINT"), pw - 20, 4.0), px + 10, layR.hintY, CPC.SEPIA, null, 4.0);
   }
 }
 

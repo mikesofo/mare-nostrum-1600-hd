@@ -5149,7 +5149,12 @@ const STRINGS = {
     ABOUT_CREDIT_TERRAIN: "Ανάγλυφο: ETOPO 2022, NOAA (public domain)",
     ABOUT_HINT: "ΚΛΙΚ ΣΤΟΝ ΣΥΝΔΕΣΜΟ: ΑΝΟΙΓΜΑ, ESC: ΠΙΣΩ",
     ABOUT_FOLDER: "Φάκελος αποθήκευσης: {dir}",
-    BRIDGE_SAVE_FAIL: "Δεν σώθηκε στον φάκελο, κρατήθηκε στον browser."
+    BRIDGE_SAVE_FAIL: "Δεν σώθηκε στον φάκελο, κρατήθηκε στον browser.",
+    EXIT_CONFIRM_MSG: "Αποθήκευση και έξοδος;",
+    EXIT_CONFIRM_YES: "ΝΑΙ",
+    EXIT_CONFIRM_NO: "ΟΧΙ",
+    EXIT_CONFIRM_HINT: "ENTER: ΕΠΙΛΟΓΗ, ESC: ΠΙΣΩ",
+    EXIT_SAVED_MSG: "Η καριέρα σώθηκε. Μπορείς να κλείσεις το παράθυρο."
   },
   en: {
     TITLE: "MARE NOSTRUM 1600",
@@ -6885,7 +6890,12 @@ const STRINGS = {
     ABOUT_CREDIT_TERRAIN: "Elevation: ETOPO 2022, NOAA (public domain)",
     ABOUT_HINT: "CLICK LINK: OPEN, ESC: BACK",
     ABOUT_FOLDER: "Save folder: {dir}",
-    BRIDGE_SAVE_FAIL: "Could not save to the folder, kept in the browser."
+    BRIDGE_SAVE_FAIL: "Could not save to the folder, kept in the browser.",
+    EXIT_CONFIRM_MSG: "Save and exit?",
+    EXIT_CONFIRM_YES: "YES",
+    EXIT_CONFIRM_NO: "NO",
+    EXIT_CONFIRM_HINT: "ENTER: SELECT, ESC: BACK",
+    EXIT_SAVED_MSG: "Your career is saved. You can close the window."
   }
 };
 
@@ -6939,7 +6949,7 @@ const KEY_TABLE = [
       { keys: "W / S, ↑ / ↓", el: "Πανιά: πάνω / κάτω", en: "Sails: raise / lower" },
       { keys: "Q (;)", el: "Αριστερή ομοβροντία", en: "Left broadside" },
       { keys: "E (ε)", el: "Δεξιά ομοβροντία", en: "Right broadside" },
-      { keys: "Esc", el: "Διαφυγή / έξοδος από μάχη", en: "Escape battle / finish grapple" },
+      { keys: "Esc", el: "Μενού (Shift+Esc: διαφυγή)", en: "Menu (Shift+Esc: escape)" },
       { keys: "P", el: "Παύση", en: "Pause" },
       { keys: "Enter / Space", el: "Συνέχεια / επιλογή μετά τη μάχη", en: "Continue / choose after battle" }
     ]
@@ -23397,6 +23407,7 @@ const state = {
   paused: false,
   screen: "TITLE", // "TITLE", "MAP", "MENU", ...
   menuIndex: 0,
+  menuReturnScreen: "MAP",
   titleIndex: 0,
   helpPage: 0,
   helpReturnScreen: null,
@@ -23424,6 +23435,7 @@ const state = {
   noonHelpOpen: false,
   newGameConfirmOpen: false,
   newGameConfirmIndex: 1,
+  exitConfirm: null,
   newGameGender: "m",
   titleNoticeKey: "",
   chartMode: false,
@@ -30594,6 +30606,7 @@ function surrenderAtSea() {
   state.hudNoticeText = t("SURRENDERED");
   state.hudNoticeUntil = noticeNow(2000);
   state.screen = "MAP";
+  state.menuReturnScreen = "MAP";
   state.pendingEncounter = null;
   autosaveNow();
   checkMissionLossAfterDefeat(ref);
@@ -38650,6 +38663,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.noonHelpOpen = false;
   state.newGameConfirmOpen = false;
   state.newGameConfirmIndex = 1;
+  state.exitConfirm = null;
   state.battle = null;
   state.battleResult = null;
   state.duel = null;
@@ -38784,6 +38798,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state._prevShipY = startY;
   clampShipToWorld();
   lastObservedGold = state.gold;
+  state.menuReturnScreen = "MAP";
   state.screen = "MAP";
 }
 
@@ -41398,6 +41413,8 @@ window.addEventListener("keydown", (e) => {
     else if (code === "KeyL" || k === "l" || k === "λ") toggleLanguage();
     return;
   }
+  if (state.screen === "EXIT_SAVED") return;
+
   // Global Fine / Retro graphics mode toggle (plain F everywhere except G8c2 sneak viewer where Tab/F previews captain gender and Shift+R switches mode)
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey &&
       !(window.location.hash === "#debug" && G8C2_VIEWER_STATE.open) &&
@@ -41692,6 +41709,20 @@ window.addEventListener("keydown", (e) => {
 
   // Title screen navigation
   if (state.screen === "TITLE") {
+    if (state.exitConfirm) {
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+        state.exitConfirm.index = 0;
+        playBeep(480, 0.04);
+      } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+        state.exitConfirm.index = 1;
+        playBeep(380, 0.04);
+      } else if (isEnter || code === "Space") {
+        confirmExitChoice(state.exitConfirm.index);
+      } else if (code === "Escape") {
+        closeExitConfirm();
+      }
+      return;
+    }
     if (state.newGameConfirmOpen) {
       if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
         state.newGameConfirmIndex = 0;
@@ -41843,7 +41874,10 @@ window.addEventListener("keydown", (e) => {
       togglePause();
       return;
     }
-    if (state.screen === "TITLE") return;
+    if (state.screen === "TITLE") {
+      if (state.exitConfirm) closeExitConfirm();
+      return;
+    }
     if (state.screen === "CHART") {
       closeChartScreen();
       return;
@@ -41914,7 +41948,16 @@ window.addEventListener("keydown", (e) => {
         const ref = state.battle.enemy && state.battle.enemy.ref;
         state.battle.grappling = null;
         startDuel(ref);
-      } else escapeSeaBattle();
+      } else if (e.shiftKey) {
+        escapeSeaBattle();
+      } else {
+        state.menuReturnScreen = "BATTLE";
+        state.menuSubpage = null;
+        state.menuIndex = 0;
+        state.screen = "MENU";
+        clearHeldKeys();
+        playBeep(440, 0.05);
+      }
       return;
     }
     if (state.screen === "ENCOUNTER") {
@@ -42009,12 +42052,26 @@ window.addEventListener("keydown", (e) => {
       leavePortToMap();
       return;
     }
+    if (state.screen === "MENU" && state.exitConfirm) {
+      closeExitConfirm();
+      return;
+    }
     if (state.screen === "MENU" && state.newGameConfirmOpen) {
       closeNewGameConfirm();
       return;
     }
+    if (state.screen === "MENU") {
+      const back = state.menuReturnScreen === "BATTLE" ? "BATTLE" : "MAP";
+      state.menuReturnScreen = "MAP";
+      state.menuSubpage = null;
+      state.screen = back;
+      clearHeldKeys();
+      playBeep(587, 0.05);
+      return;
+    }
+    state.menuReturnScreen = "MAP";
     state.menuSubpage = null;
-    state.screen = state.screen === "MENU" ? "MAP" : "MENU";
+    state.screen = "MENU";
     clearHeldKeys();
     playBeep(440, 0.05);
     return;
@@ -42701,6 +42758,20 @@ window.addEventListener("keydown", (e) => {
       } else if (isEnter || code === "Space") {
         state.menuSubpage = null;
         playBeep(440, 0.05);
+      }
+      return;
+    }
+    if (state.exitConfirm) {
+      if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+        state.exitConfirm.index = 0;
+        playBeep(480, 0.04);
+      } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+        state.exitConfirm.index = 1;
+        playBeep(380, 0.04);
+      } else if (isEnter || code === "Space") {
+        confirmExitChoice(state.exitConfirm.index);
+      } else if (code === "Escape") {
+        closeExitConfirm();
       }
       return;
     }
@@ -57116,8 +57187,10 @@ function activateMenuButton(idx, clickRelX = null) {
   if (!item) return;
   const id = item.id;
   if (id === "RESUME") {
+    const back = state.menuReturnScreen === "BATTLE" ? "BATTLE" : "MAP";
+    state.menuReturnScreen = "MAP";
     state.menuSubpage = null;
-    state.screen = "MAP";
+    state.screen = back;
     clearHeldKeys();
     playBeep(587, 0.06);
   } else if (id === "NEW") {
@@ -57139,8 +57212,7 @@ function activateMenuButton(idx, clickRelX = null) {
   } else if (id === "SHAKE") {
     toggleScreenShake();
   } else if (id === "EXIT") {
-    state.menuSubpage = null;
-    saveAndQuitToTitle();
+    openExitConfirm("MENU");
   }
 }
 
@@ -60932,7 +61004,68 @@ function getTitleItems() {
   items.push({ id: "OPTIONS", label: t("BTN_OPTIONS") });
   items.push({ id: "KEYS", label: t("BTN_KEYS") });
   items.push({ id: "ABOUT", label: t("BTN_ABOUT") });
+  items.push({ id: "EXIT", label: t("MENU_EXIT") });
   return items;
+}
+
+function openExitConfirm(from) {
+  state.exitConfirm = { from: from === "MENU" ? "MENU" : "TITLE", index: from === "MENU" ? 1 : 0 };
+  if (state.menuSubpage) state.menuSubpage = null;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function closeExitConfirm() {
+  state.exitConfirm = null;
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function confirmExitChoice(idx) {
+  if (!state.exitConfirm) return;
+  const from = state.exitConfirm.from;
+  if (idx === 0) performExitToDesktop(from);
+  else closeExitConfirm();
+}
+
+function performExitToDesktop(from) {
+  state.exitConfirm = null;
+  clearHeldKeys();
+  if (from === "MENU") {
+    saveAndQuitToTitle();
+  } else {
+    state.screen = "TITLE";
+    state.titleNoticeKey = "";
+  }
+  const finish = () => {
+    if (storageBridge.on) {
+      try {
+        fetch("/api/quit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          keepalive: true
+        }).catch(() => {});
+      } catch (e) {}
+    }
+    try { window.close(); } catch (e) {}
+    setTimeout(() => {
+      state.screen = "EXIT_SAVED";
+      state.exitConfirm = null;
+      clearHeldKeys();
+    }, 500);
+  };
+  if (!storageBridge.on) { finish(); return; }
+  let finished = false;
+  let maxTimer = 0;
+  const once = () => {
+    if (finished) return;
+    finished = true;
+    if (maxTimer) clearTimeout(maxTimer);
+    finish();
+  };
+  maxTimer = setTimeout(once, 1500);
+  Promise.resolve(bridgeUploadNow()).then(once, once);
 }
 
 function getDefaultTitleIndex() {
@@ -61108,6 +61241,8 @@ function activateTitleButton(idx) {
     openHelpScreen("TITLE");
   } else if (id === "ABOUT") {
     openAboutScreen("TITLE");
+  } else if (id === "EXIT") {
+    openExitConfirm("TITLE");
   }
 }
 
@@ -61657,10 +61792,14 @@ function drawTitleScreen() {
     drawNewGameConfirmModal();
     return;
   }
+  if (state.exitConfirm) {
+    drawExitConfirmModal();
+    return;
+  }
   const lastBtn = TITLE_BTN_RECTS[Math.max(0, Math.min(TITLE_BTN_RECTS.length, items.length) - 1)];
   const menuPanelX = 180;
   const menuPanelW = 126;
-  const menuPanelY = 85;
+  const menuPanelY = 76;
   const menuPanelH = Math.max(58, (lastBtn.y + lastBtn.h) - menuPanelY + 15 + (state.titleNoticeKey ? 8 : 0));
   drawRoundedPanel(menuPanelX, menuPanelY, menuPanelW, menuPanelH, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
 
@@ -61737,6 +61876,53 @@ function drawNewGameConfirmModal() {
   while (fHint > 3.4 && measureTextWidth(ctx, hint, fHint) > 204) fHint -= 0.1;
   const hw = measureTextWidth(ctx, hint, fHint);
   drawText(ctx, hint, (VIEW.W - hw) * 0.5, 136.5, CPC.SEPIA, null, fHint);
+}
+
+function drawExitConfirmModal() {
+  const ec = state.exitConfirm || { from: "TITLE", index: 0 };
+  drawRoundedPanel(46, 56, 228, 94, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(50, 60, 220, 86, 3.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const title = t("MENU_EXIT");
+  const tw = measureTextWidth(ctx, title, 7.4, true);
+  drawText(ctx, title, (VIEW.W - tw) * 0.5, 68.0, CPC.FADED_RED, null, 7.4, true);
+  drawHeadingRule(68, 79.0, 184, CPC.SEPIA);
+  const msg = t("EXIT_CONFIRM_MSG");
+  let fMsg = 5.7;
+  while (fMsg > 4.0 && measureTextWidth(ctx, msg, fMsg, true) > 202) fMsg -= 0.15;
+  const mw = measureTextWidth(ctx, msg, fMsg, true);
+  drawText(ctx, msg, (VIEW.W - mw) * 0.5, 87.5, CPC.INK_BROWN, null, fMsg, true);
+  const labels = [t("EXIT_CONFIRM_YES"), t("EXIT_CONFIRM_NO")];
+  const rects = [NEW_GAME_CONFIRM_YES_RECT, NEW_GAME_CONFIRM_NO_RECT];
+  for (let i = 0; i < 2; i++) {
+    const b = rects[i];
+    drawUiButton(b.x, b.y, b.w, b.h, labels[i], ec.index === i, 5.8, 4.0);
+  }
+  const hint = t("EXIT_CONFIRM_HINT");
+  let fHint = 4.4;
+  while (fHint > 3.4 && measureTextWidth(ctx, hint, fHint) > 204) fHint -= 0.1;
+  const hw = measureTextWidth(ctx, hint, fHint);
+  drawText(ctx, hint, (VIEW.W - hw) * 0.5, 136.5, CPC.SEPIA, null, fHint);
+}
+
+function drawExitSavedScreen() {
+  const fine = gfxScale() >= 1;
+  const bgScene = g10bGetTitleScene(fine);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bgScene.frames[0], 0, 0);
+  ctx.restore();
+  drawRoundedPanel(10, 38, 300, 124, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
+  drawRoundedPanel(14, 42, 292, 116, 4, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
+  const msg = t("EXIT_SAVED_MSG");
+  const lines = getWrappedLines(msg, 236, 6.4, true);
+  const lineH = 9.0;
+  const totalH = lines.length * lineH;
+  const startY = 100 - totalH * 0.5 + 4.0;
+  for (let i = 0; i < lines.length; i++) {
+    const lw = measureTextWidth(ctx, lines[i], 6.4, true);
+    drawText(ctx, lines[i], (VIEW.W - lw) * 0.5, startY + i * lineH, CPC.INK_BROWN, null, 6.4, true);
+  }
 }
 
 const STORY_NEXT_RECT = { x: 186, y: 158, w: 96, h: 15 };
@@ -62441,6 +62627,7 @@ function drawMenuModal() {
   drawText(ctx, hintStr, bx + (bw - hintW) * 0.5, by + bh - 14.5, CPC.INK_BROWN, null, 4.3);
 
   if (state.newGameConfirmOpen) drawNewGameConfirmModal();
+  if (state.exitConfirm) drawExitConfirmModal();
 }
 
 // Layout bounds for the 4 hideout port buttons and 5 regular port buttons (Market, Tavern, Shipyard, Governor, Leave)
@@ -62619,12 +62806,13 @@ const DIFFICULTY_PORT_BTN_RECTS = [
 ];
 
 const TITLE_BTN_RECTS = [
-  { x: 186, y: 90,    w: 114, h: 13 },
-  { x: 186, y: 103.7, w: 114, h: 13 },
-  { x: 186, y: 117.4, w: 114, h: 13 },
-  { x: 186, y: 131.1, w: 114, h: 13 },
-  { x: 186, y: 144.8, w: 114, h: 13 },
-  { x: 186, y: 158.5, w: 114, h: 13 }
+  { x: 186, y: 82.0,  w: 114, h: 11.4 },
+  { x: 186, y: 94.0,  w: 114, h: 11.4 },
+  { x: 186, y: 106.0, w: 114, h: 11.4 },
+  { x: 186, y: 118.0, w: 114, h: 11.4 },
+  { x: 186, y: 130.0, w: 114, h: 11.4 },
+  { x: 186, y: 142.0, w: 114, h: 11.4 },
+  { x: 186, y: 154.0, w: 114, h: 11.4 }
 ];
 const NEW_GAME_CONFIRM_YES_RECT = { x: 84,  y: 112, w: 68, h: 17 };
 const NEW_GAME_CONFIRM_NO_RECT = { x: 168, y: 112, w: 68, h: 17 };
@@ -62736,7 +62924,7 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 canvas.addEventListener("mousemove", (e) => {
-  if (state.paused) return;
+  if (state.paused || state.screen === "EXIT_SAVED") return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const px = ((e.clientX - rect.left) / rect.width) * SCREEN_W;
@@ -63101,6 +63289,8 @@ canvas.addEventListener("click", (e) => {
     closeNoonHelp();
     return;
   }
+  if (state.screen === "EXIT_SAVED") return;
+
   if (state.screen === "OPTIONS") {
     const hit = getOptionsHit(vx, vy);
     if (!hit) return;
@@ -63132,6 +63322,18 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "TITLE") {
+    if (state.exitConfirm) {
+      const by = NEW_GAME_CONFIRM_YES_RECT;
+      const bn = NEW_GAME_CONFIRM_NO_RECT;
+      if (vx >= by.x && vx <= by.x + by.w && vy >= by.y && vy <= by.y + by.h) {
+        state.exitConfirm.index = 0;
+        confirmExitChoice(0);
+      } else if (vx >= bn.x && vx <= bn.x + bn.w && vy >= bn.y && vy <= bn.y + bn.h) {
+        state.exitConfirm.index = 1;
+        confirmExitChoice(1);
+      }
+      return;
+    }
     if (state.newGameConfirmOpen) {
       const by = NEW_GAME_CONFIRM_YES_RECT;
       const bn = NEW_GAME_CONFIRM_NO_RECT;
@@ -63282,6 +63484,18 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (state.screen === "MENU") {
+    if (state.exitConfirm) {
+      const by = NEW_GAME_CONFIRM_YES_RECT;
+      const bn = NEW_GAME_CONFIRM_NO_RECT;
+      if (vx >= by.x && vx <= by.x + by.w && vy >= by.y && vy <= by.y + by.h) {
+        state.exitConfirm.index = 0;
+        confirmExitChoice(0);
+      } else if (vx >= bn.x && vx <= bn.x + bn.w && vy >= bn.y && vy <= bn.y + bn.h) {
+        state.exitConfirm.index = 1;
+        confirmExitChoice(1);
+      }
+      return;
+    }
     if (state.newGameConfirmOpen) {
       const by = NEW_GAME_CONFIRM_YES_RECT;
       const bn = NEW_GAME_CONFIRM_NO_RECT;
@@ -92242,7 +92456,7 @@ function renderScene() {
     return;
   }
 
-  if (state.screen === "TITLE" || state.screen === "HELP" || state.screen === "OPTIONS" || state.screen === "ABOUT" || state.screen === "HALL_OF_FAME" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "GENDER" || state.screen === "STORY" || state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL" || state.screen === "SNEAK_LANDING" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT") || (state.screen === "MAP" && state.noonHelpOpen)) {
+  if (state.screen === "TITLE" || state.screen === "HELP" || state.screen === "OPTIONS" || state.screen === "ABOUT" || state.screen === "HALL_OF_FAME" || state.screen === "SPECIALTY" || state.screen === "NATION" || state.screen === "GENDER" || state.screen === "STORY" || state.screen === "CAREER_SETTLE" || state.screen === "CAREER_FINAL" || state.screen === "SNEAK_LANDING" || state.screen === "EXIT_SAVED" || (state.screen === "DIFFICULTY" && state.difficultyMode !== "PORT") || (state.screen === "MAP" && state.noonHelpOpen)) {
     ctx.save();
     ctx.fillStyle = PALETTE[state.screen === "SNEAK_LANDING" ? 216 : 18];
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
@@ -92265,6 +92479,8 @@ function renderScene() {
       drawCareerSettleScreen();
     } else if (state.screen === "CAREER_FINAL") {
       drawCareerFinalScreen();
+    } else if (state.screen === "EXIT_SAVED") {
+      drawExitSavedScreen();
     } else if (state.screen === "SPECIALTY") {
       drawSpecialtyScreen();
     } else if (state.screen === "GENDER") {

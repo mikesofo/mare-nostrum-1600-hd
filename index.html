@@ -1088,6 +1088,12 @@ const CONFIG = {
   REPAIR_RUSH_DAYS_MULT: 0.5,
   REPAIR_PORT_FOOD_GOLD_PER_DAY: 4,
   REPAIR_NO_FOOD_MORALE_DROP: 4,
+  HISTORIC_SHIPYARDS: [
+    "venezia", "candia", "canea", "constantinople", "gallipoli", "sinop", "isnikmid",
+    "alessandria", "algeri", "malta", "genova", "napoli", "messina", "livorno",
+    "civitavecchia", "barcellona", "marsiglia", "lisbona", "siviglia", "londra",
+    "portsmouth", "amsterdam", "rotterdam", "enkhuizen", "copenaghen", "stoccolma"
+  ],
   HIDEOUT_RECRUIT_COST: 3,    // gold per rough sailor at a hideout
   HIDEOUT_RECRUIT_BATCH: 5,   // rough sailors recruited per action
   HIDEOUT_RECRUIT_MORALE: 8,  // morale lost when recruiting a rough crew
@@ -4222,6 +4228,7 @@ const STRINGS = {
     DAY_PLURAL: "ημέρες",
     SHIPYARD_REPAIR_HINT: "↑/↓ ή 1–3: επιλογή · ENTER/κλικ: επιβεβαίωση · ESC: άκυρο",
     SHIPYARD_REPAIR_RULE_HINT: "Οι επισκευές παίρνουν ημέρες ανάλογα με ζημιά, μέγεθος λιμανιού και δυσκολία.",
+    SHIPYARD_REPAIR_HISTORIC: "Ιστορικό ναυπηγείο: γρήγορη επισκευή",
     SHIPYARD_REPAIR_PROG_TITLE: "ΕΠΙΣΚΕΥΗ ΣΤΟ ΝΑΥΠΗΓΕΙΟ",
     HIDEOUT_REPAIR_PROG_TITLE: "ΕΠΙΣΚΕΥΗ ΣΤΟ ΚΑΤΑΦΥΓΙΟ",
     SHIPYARD_REPAIR_PROG_DAY: "Επισκευή στο ναυπηγείο — ημέρα {cur} από {total}",
@@ -5992,6 +5999,7 @@ const STRINGS = {
     DAY_PLURAL: "days",
     SHIPYARD_REPAIR_HINT: "↑/↓ or 1–3: select · ENTER/click: confirm · ESC: cancel",
     SHIPYARD_REPAIR_RULE_HINT: "Repairs take days based on damage, port size and difficulty.",
+    SHIPYARD_REPAIR_HISTORIC: "Historic shipyard: fast repairs",
     SHIPYARD_REPAIR_PROG_TITLE: "SHIPYARD REPAIR",
     HIDEOUT_REPAIR_PROG_TITLE: "HIDEOUT REPAIR",
     SHIPYARD_REPAIR_PROG_DAY: "Shipyard repair — day {cur} of {total}",
@@ -34659,9 +34667,17 @@ function getShipyardRepairCostPerPoint(port) {
   return Math.max(0.25, 1 + mod);
 }
 
+function isHistoricShipyardPort(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (!p || isHideoutPort(p)) return false;
+  const list = CONFIG.HISTORIC_SHIPYARDS;
+  return Array.isArray(list) && list.indexOf(p.id) >= 0;
+}
+
 function getRepairPortSizeKey(port) {
   const p = resolvePortById(port || state.currentPort || state.nearPort);
   if (p && isHideoutPort(p)) return "hideout";
+  if (p && isHistoricShipyardPort(p)) return "large";
   const sz = p ? (Number(p.size) || 1) : 1;
   return sz >= 3 ? "large" : (sz === 2 ? "medium" : "small");
 }
@@ -69225,9 +69241,11 @@ function getShipyardRepairConfirmLayout(rc) {
   const pw = 244;
   const rowH = 18;
   const msgH = state.shipyardMsgText ? 9 : 0;
-  const ph = 33 + opts.length * rowH + msgH + 15;
+  const rcPort = resolvePortById(rc && rc.portId) || state.currentPort || state.nearPort;
+  const historicH = isHistoricShipyardPort(rcPort) ? 7 : 0;
+  const ph = 33 + historicH + opts.length * rowH + msgH + 15;
   const py = Math.round((VIEW.H - ph) * 0.5);
-  const listY = py + 31;
+  const listY = py + 31 + historicH;
   const rects = [];
   for (let i = 0; i < opts.length; i++) {
     rects.push({ x: px + 10, y: listY + i * rowH, w: pw - 20, h: 15.5 });
@@ -69451,6 +69469,10 @@ function drawShipyardScreen() {
       ? t("SHIPYARD_REPAIR_SUB").replace("{ship}", `${sh.name} (${getShipTypeName(sh.type, sh.culture)})`).replace("{hull}", String(sh.hull)).replace("{max}", String(sh.maxHull))
       : "";
     drawText(ctx, fitTextEllipsis(ctx, subStr, pw - 20, 4.8), px + 10, py + 20.5, CPC.INK_BROWN, null, 4.8);
+    const rcPort = resolvePortById(rc.portId) || state.currentPort || state.nearPort;
+    if (isHistoricShipyardPort(rcPort)) {
+      drawText(ctx, fitTextEllipsis(ctx, t("SHIPYARD_REPAIR_HISTORIC"), pw - 20, 3.8, true), px + 10, py + 26.2, CPC.SEPIA, null, 3.8, true);
+    }
 
     const opts = rc.options || [];
     for (let i = 0; i < opts.length; i++) {

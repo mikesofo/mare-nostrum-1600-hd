@@ -44437,6 +44437,7 @@ function settleDailyUpkeep(opts = {}) {
   state.monthWagesPaid = (Number(state.monthWagesPaid) || 0) + dailyWage;
 
   if (opts && opts.portRepair) {
+    let shortfall = false;
     if (state.food >= dailyFood) {
       state.food -= dailyFood;
       const dailyGoldCost = dailyWage + Math.max(1, Math.round(state.crew / CONFIG.FOOD_GOLD_DIVISOR));
@@ -44444,9 +44445,7 @@ function settleDailyUpkeep(opts = {}) {
         state.gold -= dailyGoldCost;
       } else {
         state.gold = 0;
-        state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
-        state.ship.moraleWarningTimer = 2.8;
-        playArcadeSound("warning");
+        shortfall = true;
       }
     } else {
       state.food = 0;
@@ -44455,20 +44454,22 @@ function settleDailyUpkeep(opts = {}) {
         state.gold -= portFoodGold;
       } else {
         state.gold = 0;
-        const drop = Math.max(1, Math.round((Number(CONFIG.REPAIR_NO_FOOD_MORALE_DROP) || 4) * diffMult("moraleLoss") * moraleResist));
-        state.morale = Math.max(0, state.morale - drop);
-        state.ship.moraleWarningTimer = 2.8;
-        playArcadeSound("warning");
+        shortfall = true;
       }
       if (dailyWage > 0) {
         if (state.gold >= dailyWage) {
           state.gold -= dailyWage;
         } else {
           state.gold = 0;
-          state.morale = Math.max(0, state.morale - Math.max(1, Math.round(6 * diffMult("moraleLoss") * moraleResist)));
-          state.ship.moraleWarningTimer = 2.8;
+          shortfall = true;
         }
       }
+    }
+    if (shortfall) {
+      const drop = Math.max(1, Math.round((Number(CONFIG.REPAIR_NO_FOOD_MORALE_DROP) || 4) * diffMult("moraleLoss") * moraleResist));
+      state.morale = Math.max(0, state.morale - drop);
+      state.ship.moraleWarningTimer = 2.8;
+      playArcadeSound("warning");
     }
   } else {
     const dailyGoldCost = getDailyTotalGoldCost();

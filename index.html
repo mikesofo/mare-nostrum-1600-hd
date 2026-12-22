@@ -86,10 +86,11 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
 };
 </script>
 <!-- === END TERRAIN DATA === -->
+<link rel="icon" href="data:,">
 </head>
 <body>
 <canvas id="screen" width="1280" height="720"></canvas>
-<script>
+<script id="mn-main-src" type="text/plain">
 "use strict";
 
 /* ==========================================================================
@@ -3514,8 +3515,8 @@ const STRINGS = {
     MENU_STYLE_PERIOD: "ΕΠΟΧΗΣ",
     MENU_STYLE_EPIC: "EPIC",
     MENU_STYLE_METAL: "METAL",
-    MENU_MUSIC_SRC_SYNTH: "ΠΗΓΗ: ΣΥΝΘΕΣΗ",
-    MENU_MUSIC_SRC_FILES: "ΠΗΓΗ: ΑΡΧΕΙΑ",
+    MENU_MUSIC_SRC_SYNTH: "ΣΥΝΘΕΣΗ",
+    MENU_MUSIC_SRC_FILES: "ΑΡΧΕΙΑ",
     MENU_END_CAREER: "ΤΕΛΟΣ ΚΑΡΙΕΡΑΣ",
     MENU_EXIT: "ΕΞΟΔΟΣ",
     BTN_RETIRE: "ΣΥΝΤΑΞΗ",
@@ -5146,7 +5147,9 @@ const STRINGS = {
     ABOUT_CREDIT_FONT: "Γραμματοσειρά EB Garamond (SIL Open Font License)",
     ABOUT_CREDIT_MAP: "Ακτογραμμές και ποταμοί: Natural Earth (public domain)",
     ABOUT_CREDIT_TERRAIN: "Ανάγλυφο: ETOPO 2022, NOAA (public domain)",
-    ABOUT_HINT: "ΚΛΙΚ ΣΤΟΝ ΣΥΝΔΕΣΜΟ: ΑΝΟΙΓΜΑ, ESC: ΠΙΣΩ"
+    ABOUT_HINT: "ΚΛΙΚ ΣΤΟΝ ΣΥΝΔΕΣΜΟ: ΑΝΟΙΓΜΑ, ESC: ΠΙΣΩ",
+    ABOUT_FOLDER: "Φάκελος αποθήκευσης: {dir}",
+    BRIDGE_SAVE_FAIL: "Δεν σώθηκε στον φάκελο, κρατήθηκε στον browser."
   },
   en: {
     TITLE: "MARE NOSTRUM 1600",
@@ -5268,8 +5271,8 @@ const STRINGS = {
     MENU_STYLE_PERIOD: "PERIOD",
     MENU_STYLE_EPIC: "EPIC",
     MENU_STYLE_METAL: "METAL",
-    MENU_MUSIC_SRC_SYNTH: "SOURCE: SYNTH",
-    MENU_MUSIC_SRC_FILES: "SOURCE: FILES",
+    MENU_MUSIC_SRC_SYNTH: "SYNTH",
+    MENU_MUSIC_SRC_FILES: "FILES",
     MENU_END_CAREER: "END CAREER",
     MENU_EXIT: "EXIT",
     BTN_RETIRE: "RETIRE",
@@ -6880,7 +6883,9 @@ const STRINGS = {
     ABOUT_CREDIT_FONT: "EB Garamond font (SIL Open Font License)",
     ABOUT_CREDIT_MAP: "Coastlines and rivers: Natural Earth (public domain)",
     ABOUT_CREDIT_TERRAIN: "Elevation: ETOPO 2022, NOAA (public domain)",
-    ABOUT_HINT: "CLICK LINK: OPEN, ESC: BACK"
+    ABOUT_HINT: "CLICK LINK: OPEN, ESC: BACK",
+    ABOUT_FOLDER: "Save folder: {dir}",
+    BRIDGE_SAVE_FAIL: "Could not save to the folder, kept in the browser."
   }
 };
 
@@ -18583,13 +18588,143 @@ function loadPref(key, fallback) {
   }
 }
 
-function savePref(key, val) {
+const BRIDGE_STAMP_KEY = "mn1600_bridge_savedAt";
+const BRIDGE_SKIP_KEYS = { mn1600_storage_test: true, mn1600_bridge_savedAt: true };
+const storageBridge = {
+  on: Boolean(window.__mnBridge && window.__mnBridge.on),
+  dataDir: (window.__mnBridge && window.__mnBridge.dataDir) || "",
+  uploadTimer: 0,
+  dirty: false,
+  seq: 0,
+  failNoticeShown: false
+};
+
+function isBridgeKey(key) {
+  return typeof key === "string" && key.indexOf("mn1600_") === 0 && !BRIDGE_SKIP_KEYS[key];
+}
+
+function storageSet(key, val) {
   try {
     localStorage.setItem(key, val);
-    return true;
   } catch (e) {
     return false;
   }
+  if (isBridgeKey(key)) bridgeScheduleUpload();
+  return true;
+}
+
+function storageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (e) {}
+  if (isBridgeKey(key)) bridgeScheduleUpload();
+}
+
+function savePref(key, val) {
+  return storageSet(key, val);
+}
+
+function collectBridgeKeys() {
+  const out = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (isBridgeKey(k)) {
+        const v = localStorage.getItem(k);
+        if (typeof v === "string") out[k] = v;
+      }
+    }
+  } catch (e) {}
+  return out;
+}
+
+function bridgeShowFailNotice() {
+  if (storageBridge.failNoticeShown) return;
+  storageBridge.failNoticeShown = true;
+  try {
+    if (typeof state !== "undefined" && state) {
+      state.hudNoticeKey = "";
+      state.hudNoticeText = t("BRIDGE_SAVE_FAIL");
+      state.hudNoticeUntil = noticeNow(4500);
+    }
+  } catch (e) {}
+}
+
+function bridgeUploadNow(opts) {
+  if (!storageBridge.on) return Promise.resolve(false);
+  if (storageBridge.uploadTimer) {
+    clearTimeout(storageBridge.uploadTimer);
+    storageBridge.uploadTimer = 0;
+  }
+  const seq = storageBridge.seq;
+  const savedAt = Date.now();
+  const body = JSON.stringify({ savedAt, keys: collectBridgeKeys() });
+  if (opts && opts.beacon) {
+    let sent = false;
+    try {
+      if (navigator.sendBeacon) {
+        sent = navigator.sendBeacon("/api/storage", new Blob([body], { type: "application/json" }));
+      }
+    } catch (e) { sent = false; }
+    if (sent) {
+      try { localStorage.setItem(BRIDGE_STAMP_KEY, String(savedAt)); } catch (e) {}
+      if (seq === storageBridge.seq) storageBridge.dirty = false;
+      return Promise.resolve(true);
+    }
+  }
+  let p;
+  try {
+    p = fetch("/api/storage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: Boolean(opts && opts.keepalive)
+    });
+  } catch (e) {
+    bridgeShowFailNotice();
+    return Promise.resolve(false);
+  }
+  return p.then((r) => (r && r.ok ? r.json() : Promise.reject(new Error("upload"))))
+    .then((j) => {
+      if (!j || !j.ok) throw new Error("upload");
+      try { localStorage.setItem(BRIDGE_STAMP_KEY, String(savedAt)); } catch (e) {}
+      if (seq === storageBridge.seq) storageBridge.dirty = false;
+      storageBridge.failNoticeShown = false;
+      return true;
+    })
+    .catch(() => {
+      bridgeShowFailNotice();
+      return false;
+    });
+}
+
+function bridgeScheduleUpload() {
+  if (!storageBridge.on) return;
+  storageBridge.dirty = true;
+  storageBridge.seq++;
+  if (storageBridge.uploadTimer) clearTimeout(storageBridge.uploadTimer);
+  storageBridge.uploadTimer = setTimeout(() => {
+    storageBridge.uploadTimer = 0;
+    bridgeUploadNow();
+  }, 300);
+}
+
+function bridgeFlushBeacon() {
+  if (!storageBridge.on || !storageBridge.dirty) return;
+  bridgeUploadNow({ beacon: true });
+}
+
+window.addEventListener("pagehide", bridgeFlushBeacon);
+window.addEventListener("beforeunload", bridgeFlushBeacon);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") bridgeFlushBeacon();
+});
+
+function formatBridgeDataDir() {
+  return String(storageBridge.dataDir || "")
+    .replace(/^\/home\/[^/]+/, "~")
+    .replace(/^\/Users\/[^/]+/, "~")
+    .replace(/^\/root$/, "~");
 }
 
 const SAVE_KEY = "mn1600_save";
@@ -39569,31 +39704,33 @@ function drawOptionsScreen() {
     const maxLabelW = 116;
     const fitLabel = fitTextEllipsis(ctx, label, maxLabelW, 4.7, true);
     const cy = r.y + r.h * 0.5;
-    drawTextCenteredY(ctx, fitLabel, r.x + 6, cy, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.7, true);
+    const rowFs = 4.7;
+    const rowTextY = getTextYForCenter(ctx, "X", cy, rowFs, true);
+    drawText(ctx, fitLabel, r.x + 6, rowTextY, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, rowFs, true);
 
     const cs = getOptionControlState(id);
     if (cs.kind === "composite") {
       const tr = { x: 152, y: r.y + 1.5, w: 52, h: r.h - 3.0 };
       drawRoundedPanel(tr.x, tr.y, tr.w, tr.h, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.62, false);
       const onTxt = cs.on ? t("OPT_YES") : t("OPT_NO");
-      const onW = measureTextWidth(ctx, onTxt, 4.4, true);
-      drawTextCenteredY(ctx, onTxt, tr.x + (tr.w - onW) * 0.5, tr.y + tr.h * 0.5, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, 4.4, true);
+      const onW = measureTextWidth(ctx, onTxt, rowFs, true);
+      drawText(ctx, onTxt, tr.x + (tr.w - onW) * 0.5, rowTextY, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, rowFs, true);
       drawOptionTriangle(213, cy, -1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
       drawOptionTriangle(283, cy, 1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
       const volTxt = t("OPT_VOL_FMT").replace("{vol}", String(cs.vol));
-      let vfs = 4.6;
+      let vfs = rowFs;
       let vw = measureTextWidth(ctx, volTxt, vfs, true);
       if (vw > 50) { vfs *= 50 / vw; vw = measureTextWidth(ctx, volTxt, vfs, true); }
-      drawTextCenteredY(ctx, volTxt, 248 - vw * 0.5, cy, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, vfs, true);
+      drawText(ctx, volTxt, 248 - vw * 0.5, rowTextY, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, vfs, true);
     } else {
       drawOptionTriangle(163, cy, -1, isSel ? CPC.FADED_RED : CPC.SEPIA);
       drawOptionTriangle(289, cy, 1, isSel ? CPC.FADED_RED : CPC.SEPIA);
-      let vfs = 4.7;
+      let vfs = rowFs;
       let valW = measureTextWidth(ctx, cs.text, vfs, true);
       const maxValW = 108;
       if (valW > maxValW) { vfs *= maxValW / valW; valW = measureTextWidth(ctx, cs.text, vfs, true); }
       const fitVal = valW > maxValW ? fitTextEllipsis(ctx, cs.text, maxValW, vfs, true) : cs.text;
-      drawTextCenteredY(ctx, fitVal, 226 - valW * 0.5, cy, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, vfs, true);
+      drawText(ctx, fitVal, 226 - valW * 0.5, rowTextY, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, vfs, true);
     }
   }
 
@@ -39768,6 +39905,14 @@ function drawAboutScreen() {
   ctx.fillStyle = state.aboutLinkHover ? CPC.INDIGO_INK : CPC.FADED_RED;
   ctx.fillRect(lr.x, ulY, lw, state.aboutLinkHover ? 0.7 : 0.35);
   ctx.restore();
+
+  if (storageBridge.on && storageBridge.dataDir) {
+    const folderTxt = t("ABOUT_FOLDER").replace("{dir}", formatBridgeDataDir());
+    const folderFs = 4.2;
+    const fitFolder = fitTextEllipsis(ctx, folderTxt, 258, folderFs, false);
+    const fw = measureTextWidth(ctx, fitFolder, folderFs, false);
+    drawText(ctx, fitFolder, (VIEW.W - fw) * 0.5, lay.underlineY + 4.2, CPC.INK_BROWN, null, folderFs, false);
+  }
 
   drawHeadingRule(24, lay.rule4Y, 272, CPC.SEPIA);
   drawUiButton(ABOUT_BACK_RECT.x, ABOUT_BACK_RECT.y, ABOUT_BACK_RECT.w, ABOUT_BACK_RECT.h, t("BTN_BACK"), true, 5.0, 3.8);
@@ -41253,7 +41398,6 @@ window.addEventListener("keydown", (e) => {
     else if (code === "KeyL" || k === "l" || k === "λ") toggleLanguage();
     return;
   }
-
   // Global Fine / Retro graphics mode toggle (plain F everywhere except G8c2 sneak viewer where Tab/F previews captain gender and Shift+R switches mode)
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey &&
       !(window.location.hash === "#debug" && G8C2_VIEWER_STATE.open) &&
@@ -62957,7 +63101,6 @@ canvas.addEventListener("click", (e) => {
     closeNoonHelp();
     return;
   }
-
   if (state.screen === "OPTIONS") {
     const hit = getOptionsHit(vx, vy);
     if (!hit) return;
@@ -92586,6 +92729,144 @@ if (document.fonts && typeof document.fonts.load === "function") {
 } else {
   startMainLoop();
 }
+</script>
+<script>
+(function () {
+  var src = document.getElementById("mn-main-src");
+  var started = false;
+  var finished = false;
+  var deadlineTimer = null;
+  var bridge = { on: false, dataDir: "", ready: false };
+  window.__mnBridge = bridge;
+  function runMain() {
+    if (started) return;
+    started = true;
+    var s = document.createElement("script");
+    s.textContent = src.textContent;
+    document.body.appendChild(s);
+  }
+  function done() {
+    if (finished) return;
+    finished = true;
+    if (deadlineTimer) clearTimeout(deadlineTimer);
+    bridge.ready = true;
+    runMain();
+  }
+  var loc = window.location || {};
+  var host = loc.hostname || "";
+  var isLocal = (loc.protocol === "http:" || loc.protocol === "https:") && (host === "localhost" || host === "127.0.0.1");
+  if (!isLocal) { done(); return; }
+  deadlineTimer = setTimeout(done, 1500);
+  var STAMP_KEY = "mn1600_bridge_savedAt";
+  var SKIP = { mn1600_storage_test: 1, mn1600_bridge_savedAt: 1 };
+  function fetchTimeout(url, opts, ms) {
+    opts = opts || {};
+    var ctrl = null;
+    try { ctrl = new AbortController(); opts.signal = ctrl.signal; } catch (e) {}
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () {
+        try { if (ctrl) ctrl.abort(); } catch (e) {}
+        reject(new Error("timeout"));
+      }, ms);
+      fetch(url, opts).then(function (r) {
+        clearTimeout(t);
+        resolve(r);
+      }, function (err) {
+        clearTimeout(t);
+        reject(err);
+      });
+    });
+  }
+  function readLocalKeys() {
+    var out = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf("mn1600_") === 0 && !SKIP[k]) {
+          var v = localStorage.getItem(k);
+          if (typeof v === "string") out[k] = v;
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+  function cleanFileKeys(obj) {
+    var out = {};
+    if (!obj || typeof obj !== "object") return out;
+    for (var k in obj) {
+      if (Object.prototype.hasOwnProperty.call(obj, k) && typeof k === "string" &&
+          k.indexOf("mn1600_") === 0 && !SKIP[k] && typeof obj[k] === "string") {
+        out[k] = obj[k];
+      }
+    }
+    return out;
+  }
+  function postJson(url, body, ms) {
+    return fetchTimeout(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }, ms).then(function (r) { return r.json(); });
+  }
+  function applyFileKeys(fileKeys, fileStamp) {
+    if (finished) return;
+    var remove = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf("mn1600_") === 0 && !SKIP[k] && !(k in fileKeys)) remove.push(k);
+      }
+      for (var j = 0; j < remove.length; j++) localStorage.removeItem(remove[j]);
+      for (var fk in fileKeys) {
+        if (Object.prototype.hasOwnProperty.call(fileKeys, fk) && localStorage.getItem(fk) !== fileKeys[fk]) {
+          localStorage.setItem(fk, fileKeys[fk]);
+        }
+      }
+      localStorage.setItem(STAMP_KEY, String(fileStamp));
+    } catch (e) {}
+  }
+  function syncWithServer() {
+    return fetchTimeout("/api/storage", { cache: "no-store" }, 500).then(function (r) {
+      return r.json();
+    }).then(function (file) {
+      if (finished) return;
+      var fileKeys = cleanFileKeys(file && file.keys);
+      var fileHas = Object.keys(fileKeys).length > 0;
+      var fileStamp = Number(file && file.savedAt) || 0;
+      var localKeys = readLocalKeys();
+      var localHas = Object.keys(localKeys).length > 0;
+      var localStamp = 0;
+      try { localStamp = Number(localStorage.getItem(STAMP_KEY)) || 0; } catch (e) {}
+      if (fileStamp > localStamp && fileHas) {
+        if (localKeys.mn1600_save !== undefined && localKeys.mn1600_save !== fileKeys.mn1600_save) {
+          return postJson("/api/backup", { reason: "local-before-sync", keys: localKeys }, 300).catch(function () {}).then(function () {
+            applyFileKeys(fileKeys, fileStamp);
+          });
+        }
+        applyFileKeys(fileKeys, fileStamp);
+        return;
+      }
+      if (localHas) {
+        var savedAt = Date.now();
+        return postJson("/api/storage", { savedAt: savedAt, keys: localKeys }, 300).then(function (res) {
+          if (res && res.ok) {
+            try { localStorage.setItem(STAMP_KEY, String(savedAt)); } catch (e) {}
+          }
+        }).catch(function () {});
+      }
+    });
+  }
+  fetchTimeout(loc.pathname || "/index.html", { method: "HEAD", cache: "no-store" }, 500).then(function (r) {
+    var cc = r && r.headers && r.headers.get ? (r.headers.get("cache-control") || "") : "";
+    if (cc.indexOf("no-store") < 0) return null;
+    return fetchTimeout("/api/ping", { cache: "no-store" }, 800).then(function (r2) { return r2.json(); });
+  }).then(function (j) {
+    if (!(j && j.mn1600 === true)) { done(); return; }
+    bridge.on = true;
+    bridge.dataDir = typeof j.dataDir === "string" ? j.dataDir : "";
+    return syncWithServer().then(done, done);
+  }).catch(function () { done(); });
+})();
 </script>
 </body>
 </html>

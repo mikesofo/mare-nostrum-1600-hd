@@ -4324,7 +4324,7 @@ const STRINGS = {
     PURSUIT_CAUGHT: "Σε καταδιώκουν!",
     ATTACK_PLACEHOLDER: "Τα κανόνια γεμίζουν για ναυμαχία! (Η μάχη έρχεται στο επόμενο βήμα)",
     BATTLE_TITLE: "ΝΑΥΜΑΧΙΑ",
-    BATTLE_HINT: "A/D: ΤΙΜΟΝΙ, W/S: ΠΑΝΙΑ, Q: ΑΡΙΣΤ, E: ΔΕΞΙΑ, ΑΚΡΗ: ΔΙΑΦΥΓΗ",
+    BATTLE_HINT: "A/D: ΤΙΜΟΝΙ, W/S: ΠΑΝΙΑ, Q: ΑΡΙΣΤ, E: ΔΕΞΙΑ, ΔΙΑΦΥΓΗ: ΑΚΡΗ, ΕΚΤΟΣ ΒΟΛΗΣ 5δ",
     BATTLE_ESCAPING_PLAYER: "ΔΙΑΦΥΓΗ: {sec}δ",
     BATTLE_ESCAPING_ENEMY: "ΕΧΘΡΟΣ ΔΙΑΦΕΥΓΕΙ: {sec}δ",
     DUEL_TITLE: "ΜΟΝΟΜΑΧΙΑ ΣΤΟ ΚΑΤΑΣΤΡΩΜΑ",
@@ -6090,7 +6090,7 @@ const STRINGS = {
     PURSUIT_CAUGHT: "They are giving chase!",
     ATTACK_PLACEHOLDER: "Decks cleared and cannons loaded! (Sea battle coming in the next step)",
     BATTLE_TITLE: "SEA BATTLE",
-    BATTLE_HINT: "A/D: STEER, W/S: SAILS, Q: LEFT, E: RIGHT, EDGE: ESCAPE",
+    BATTLE_HINT: "A/D: STEER, W/S: SAILS, Q: LEFT, E: RIGHT, ESCAPE: EDGE, OUT OF RANGE 5s",
     BATTLE_ESCAPING_PLAYER: "ESCAPING: {sec}s",
     BATTLE_ESCAPING_ENEMY: "ENEMY ESCAPING: {sec}s",
     DUEL_TITLE: "DUEL ON THE DECK",
@@ -7011,7 +7011,7 @@ const KEY_TABLE = [
       { keys: "W / S, ↑ / ↓", el: "Πανιά: πάνω / κάτω", en: "Sails: raise / lower" },
       { keys: "Q (;)", el: "Αριστερή ομοβροντία", en: "Left broadside" },
       { keys: "E (ε)", el: "Δεξιά ομοβροντία", en: "Right broadside" },
-      { keys: "Esc", el: "Μενού (Shift+Esc: διαφυγή)", en: "Menu (Shift+Esc: escape)" },
+      { keys: "Esc", el: "Μενού", en: "Menu" },
       { keys: "P", el: "Παύση", en: "Pause" },
       { keys: "Enter / Space", el: "Συνέχεια / επιλογή μετά τη μάχη", en: "Continue / choose after battle" }
     ]
@@ -41991,13 +41991,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  // Pause toggle (P) on active gameplay screens (MAP, BATTLE, DUEL)
-  if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (code === "KeyP" || k === "p" || k === "π")) {
-    if (state.paused) {
-      togglePause();
-      return;
-    }
-  if (state.screen === "INSTRUMENTS") {
+  if (state.screen === "INSTRUMENTS" && code !== "Escape") {
     const port = state.currentPort || state.nearPort || getPlayerHomePort();
     const list = getPortInstrumentShopList(port);
     const canSell = canSellCurrentInstrument();
@@ -42022,21 +42016,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (state.screen === "MENU") {
-    if (state.newGameConfirmOpen) {
-      closeNewGameConfirm();
+  // Pause toggle (P) on active gameplay screens (MAP, BATTLE, DUEL)
+  if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (code === "KeyP" || k === "p" || k === "π")) {
+    if (state.paused) {
+      togglePause();
       return;
     }
-    if (state.menuSubpage === "RELICS") {
-      state.menuSubpage = null;
-      playBeep(440, 0.05);
-      return;
-    }
-    state.screen = "MAP";
-    clearHeldKeys();
-    playBeep(587, 0.05);
-    return;
-  }
     if (state.screen === "MAP" || state.screen === "BATTLE" || state.screen === "DUEL") {
       togglePause();
       return;
@@ -42303,7 +42288,7 @@ window.addEventListener("keydown", (e) => {
         const ref = state.battle.enemy && state.battle.enemy.ref;
         state.battle.grappling = null;
         startDuel(ref);
-      } else if (e.shiftKey) {
+      } else if (e.shiftKey && window.location.hash === "#debug") {
         escapeSeaBattle();
       } else {
         state.menuReturnScreen = "BATTLE";

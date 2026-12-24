@@ -3807,11 +3807,16 @@ const STRINGS = {
     BTN_ACCEPT_MISSION: "ΑΠΟΔΟΧΗ",
     BTN_DECLINE_MISSION: "ΑΡΝΗΣΗ",
     BTN_ABANDON_MISSION: "ΕΓΚΑΤΑΛΕΙΨΗ",
-    HUD_MISSION: "ΑΠΟΣΤΟΛΗ: {port} έως {date}",
+    HUD_MISSION: "ΑΠΟΣΤΟΛΗ: {port} έως {date} ({left})",
+    HUD_MISSION_NO_DATE: "ΑΠΟΣΤΟΛΗ: {port}",
     HUD_STORY_MISSION: "ΙΣΤΟΡΙΑ: {port}",
+    MISSION_DAYS_LEFT: "{n} ημέρες",
+    MISSION_DAY_LEFT: "1 ημέρα",
+    MISSION_LAST_DAY: "τελευταία μέρα",
+    MISSION_OVERDUE: "έληξε",
     GOV_MISSION_PIRATE: "Πειρατικές δυνάμεις δεν αναθέτουν αποστολές διοικητή.",
     GOV_MISSION_REL: "Απαιτείται υπόληψη τουλάχιστον +{min} (έχεις {rel}) για ανάθεση αποστολής.",
-    GOV_MISSION_ACTIVE: "Έχεις ήδη ενεργή αποστολή. Προορισμός: {port} (έως {date}).",
+    GOV_MISSION_ACTIVE: "Έχεις ήδη ενεργή αποστολή. Προορισμός: {port} (έως {date}, {left}).",
     GOV_MISSION_NONE: "Δεν υπάρχει διαθέσιμη αποστολή τώρα. Έλεγξε ξανά αργότερα.",
     GOV_MISSION_DECLINED: "Ο διοικητής κράτησε τους φακέλους του. Ίσως άλλη φορά, καπετάνιε.",
     GOV_MISSION_DECLINED_F: "Ο διοικητής κράτησε τους φακέλους του. Ίσως άλλη φορά, καπετάνισσα.",
@@ -4012,7 +4017,7 @@ const STRINGS = {
     LOAN_RATE_FMT: "Μηνιαίος τόκος: {pct}% επί του υπολοίπου",
     LOAN_TERM_FMT: "Διάρκεια: {months} μήνες",
     LOAN_TOTAL_FMT: "Σύνολο στη λήξη: {total} χρ.",
-    LOAN_DUE_FMT: "Ημερομηνία λήξης: {date}",
+    LOAN_DUE_FMT: "Ημερομηνία λήξης: {date} ({left})",
     LOAN_REMAINING_FMT: "Υπόλοιπο χρέους: {rem} χρ. (αρχικό {orig} χρ.)",
     LOAN_FORGIVE_FMT: "Συγχώρεση (χρέος +50%): {cost} χρ.",
     LOAN_STATUS_LBL: "Κατάσταση",
@@ -5585,11 +5590,16 @@ const STRINGS = {
     BTN_ACCEPT_MISSION: "ACCEPT",
     BTN_DECLINE_MISSION: "DECLINE",
     BTN_ABANDON_MISSION: "ABANDON",
-    HUD_MISSION: "MISSION: {port} by {date}",
+    HUD_MISSION: "MISSION: {port} by {date} ({left})",
+    HUD_MISSION_NO_DATE: "MISSION: {port}",
     HUD_STORY_MISSION: "STORY: {port}",
+    MISSION_DAYS_LEFT: "{n} days",
+    MISSION_DAY_LEFT: "1 day",
+    MISSION_LAST_DAY: "last day",
+    MISSION_OVERDUE: "overdue",
     GOV_MISSION_PIRATE: "Pirate powers do not offer governor missions.",
     GOV_MISSION_REL: "Requires standing of at least +{min} (you have {rel}) for a mission.",
-    GOV_MISSION_ACTIVE: "You already have an active mission. Destination: {port} (by {date}).",
+    GOV_MISSION_ACTIVE: "You already have an active mission. Destination: {port} (by {date}, {left}).",
     GOV_MISSION_NONE: "No mission available right now. Check back later.",
     GOV_MISSION_DECLINED: "The governor sets his papers aside. Perhaps another time, captain.",
     GOV_MISSION_NO_SPACE: "You need {need} free cargo units (you have {free}).",
@@ -5789,7 +5799,7 @@ const STRINGS = {
     LOAN_RATE_FMT: "Monthly interest: {pct}% on remaining debt",
     LOAN_TERM_FMT: "Term: {months} months",
     LOAN_TOTAL_FMT: "Total due at term: {total} GLD",
-    LOAN_DUE_FMT: "Due date: {date}",
+    LOAN_DUE_FMT: "Due date: {date} ({left})",
     LOAN_REMAINING_FMT: "Remaining debt: {rem} GLD (principal {orig} GLD)",
     LOAN_FORGIVE_FMT: "Forgiveness (debt +50%): {cost} GLD",
     LOAN_STATUS_LBL: "Status",
@@ -24059,7 +24069,7 @@ function worldDateToDay(year, month) {
   return 1 + (y - 1600) * CONFIG.DAYS_PER_YEAR + WORLD_MONTH_OFFSETS[m - 1];
 }
 
-function formatWorldDayDate(day, includeDay = false) {
+function formatWorldDayDate(day, includeDay = false, includeYear = true) {
   const d = Math.max(1, Math.floor(Number(day) || 1));
   const year = 1600 + Math.floor((d - 1) / CONFIG.DAYS_PER_YEAR);
   const dayInYear = ((d - 1) % CONFIG.DAYS_PER_YEAR);
@@ -24071,9 +24081,28 @@ function formatWorldDayDate(day, includeDay = false) {
   const mLabel = months[mIdx] || (mIdx + 1);
   if (includeDay) {
     const dayOfMonth = (dayInYear - WORLD_MONTH_OFFSETS[mIdx]) + 1;
-    return `${dayOfMonth} ${mLabel} ${year}`;
+    return includeYear ? `${dayOfMonth} ${mLabel} ${year}` : `${dayOfMonth} ${mLabel}`;
   }
-  return `${mLabel} ${year}`;
+  return includeYear ? `${mLabel} ${year}` : `${mLabel}`;
+}
+
+function isTimedDeadline(deadlineDay) {
+  const d = Number(deadlineDay);
+  return Number.isFinite(d) && d > 0 && d < 999999;
+}
+
+function formatDaysLeftText(deadlineDay) {
+  if (!isTimedDeadline(deadlineDay)) return "";
+  const left = Math.floor(Number(deadlineDay)) - Math.floor(Number(state.day) || 1);
+  if (left < 0) return t("MISSION_OVERDUE");
+  if (left === 0) return t("MISSION_LAST_DAY");
+  if (left === 1) return t("MISSION_DAY_LEFT");
+  return t("MISSION_DAYS_LEFT").replace("{n}", String(left));
+}
+
+function isDeadlineRed(deadlineDay) {
+  if (!isTimedDeadline(deadlineDay)) return false;
+  return (Math.floor(Number(deadlineDay)) - Math.floor(Number(state.day) || 1)) <= 3;
 }
 
 function getWorldNewsFactionShort(id) {
@@ -61692,11 +61721,13 @@ function getHudStateKey() {
   const noticeLay = getHudNoticeLayout();
   const noticeLines = noticeLay ? noticeLay.lines.length : 0;
   const digPrompt = isDigPromptVisible() ? 1 : 0;
-  const missionKey = state.mission && state.mission.status === "ACTIVE"
-    ? `${state.mission.id || ""}:${state.mission.toPort || ""}:${state.mission.lastSeenPort || ""}:${state.mission.deadlineDay || 0}`
+  const mForHud = state.mission;
+  const missionKey = mForHud && mForHud.status === "ACTIVE"
+    ? `${mForHud.id || ""}:${mForHud.type || ""}:${mForHud.status || ""}:${mForHud.toPort || ""}:${mForHud.lastSeenPort || ""}:${mForHud.deadlineDay || 0}:${mForHud.titleKey || ""}:${mForHud.descKey || ""}:${mForHud.cargo ? `${mForHud.cargo.id || ""}/${mForHud.cargo.units || 0}` : ""}`
     : "";
-  const storyKey = state.storyMission && state.storyMission.status === "ACTIVE"
-    ? `${state.storyMission.id || ""}:${state.storyMission.toPort || ""}`
+  const smForHud = state.storyMission;
+  const storyKey = smForHud && smForHud.status === "ACTIVE"
+    ? `${smForHud.id || ""}:${smForHud.status || ""}:${smForHud.toPort || ""}:${smForHud.descKey || ""}`
     : "";
   return [
     s, hs, state.lang, state.day, todPhase, state.gold, getCargoUsed(), getCargoCapacity(),
@@ -61791,8 +61822,10 @@ function drawHUDUncached() {
   const cargoCap = getCargoCapacity();
   const todPhase = getTimeOfDayInfo().phase;
   const todIcon = todPhase === "night" ? "moon" : "sun";
+  const dateFull = formatWorldDayDate(state.day, true);
+  const dateNoYear = formatWorldDayDate(state.day, true, false);
   const segs = [
-    { icon: todIcon, text: `${t("DAY")} ${formatNumber(state.day)}`, col: CPC.INK_BROWN },
+    { icon: todIcon, text: dateFull, col: CPC.INK_BROWN },
     { icon: "coin",  text: `${t("GOLD")} ${formatNumber(state.gold)}`, col: CPC.INK_BROWN },
     { icon: "cargo", text: `${t("CARGO_HELD")}:${formatNumber(cargoUsed)}/${formatNumber(cargoCap)}`, col: CPC.INK_BROWN },
     { icon: "crew",  text: `${t("CREW")}:${formatNumber(state.crew)}/${formatNumber(getPlayerMaxCrew())}`, col: CPC.INK_BROWN },
@@ -61814,6 +61847,10 @@ function drawHUDUncached() {
     return wSum;
   };
   let rawStatusW = measureSegs(fStat);
+  if (rawStatusW > maxHudW) {
+    segs[0].text = dateNoYear;
+    rawStatusW = measureSegs(fStat);
+  }
   if (rawStatusW > maxHudW) {
     fStat = Math.max(3.85, fStat * ((maxHudW - padX * 2 - segs.length * icW) / Math.max(20, rawStatusW - padX * 2 - segs.length * icW)));
     rawStatusW = measureSegs(fStat);
@@ -62004,23 +62041,35 @@ function drawHUDUncached() {
     const m = state.mission;
     const mp = PORTS.find((p) => p.id === (m.type === "hunt" ? (m.lastSeenPort || m.toPort) : m.toPort));
     const destName = mp ? getPortDisplayName(mp, false) : String(m.toPort || "");
-    const mDate = formatWorldDayDate(m.deadlineDay, true);
     const hudPort = m.type === "hunt" ? `${getMissionTargetName(m)} (${destName})` : destName;
-    const mMsg = t("HUD_MISSION").replace("{port}", hudPort).replace("{date}", mDate);
-    const overdue = state.day > state.mission.deadlineDay;
+    const mTimed = isTimedDeadline(m.deadlineDay);
+    const mLeft = mTimed ? formatDaysLeftText(m.deadlineDay) : "";
+    const buildMissionMsg = (incYear) => {
+      if (!mTimed) return t("HUD_MISSION_NO_DATE").replace("{port}", hudPort);
+      return t("HUD_MISSION")
+        .replace("{port}", hudPort)
+        .replace("{date}", formatWorldDayDate(m.deadlineDay, true, incYear))
+        .replace("{left}", mLeft);
+    };
+    let mMsg = buildMissionMsg(true);
+    const urgent = mTimed && isDeadlineRed(m.deadlineDay);
     const mY = nextLeftHudY;
     let fMiss = fSub;
     const measureMiss = (fs) => padX * 2 + icW + icGap + measureTextWidth(ctx, mMsg, fs);
     let rawMissW = measureMiss(fMiss);
     if (rawMissW > maxHudW) {
+      mMsg = buildMissionMsg(false);
+      rawMissW = measureMiss(fMiss);
+    }
+    if (rawMissW > maxHudW) {
       fMiss = Math.max(3.6, fMiss * ((maxHudW - padX * 2 - icW - icGap) / Math.max(20, rawMissW - padX * 2 - icW - icGap)));
       rawMissW = measureMiss(fMiss);
     }
     const mW = Math.min(maxHudW, Math.ceil(rawMissW));
-    drawRoundedPanel(3, mY, mW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, overdue ? CPC.FADED_RED : CPC.MUTED_GOLD, hs);
+    drawRoundedPanel(3, mY, mW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, urgent ? CPC.FADED_RED : CPC.MUTED_GOLD, hs);
     g4RecordHudBox("mission", 3, mY, mW, warnH);
     drawUiIcon("compass", 3 + padX + icW * 0.5, mY + warnH * 0.5, icMult);
-    drawText(ctx, fitTextEllipsis(ctx, mMsg, mW - padX * 2 - icW - icGap, fMiss), 3 + padX + icW + icGap, mY + (warnH - fMiss) * 0.5 - 0.35, overdue ? CPC.FADED_RED : CPC.INK_BROWN, null, fMiss);
+    drawText(ctx, fitTextEllipsis(ctx, mMsg, mW - padX * 2 - icW - icGap, fMiss), 3 + padX + icW + icGap, mY + (warnH - fMiss) * 0.5 - 0.35, urgent ? CPC.FADED_RED : CPC.INK_BROWN, null, fMiss);
     nextLeftHudY = mY + warnH + Math.max(1.5, 2.5 * hs);
   }
   if (state.storyMission && state.storyMission.status === "ACTIVE") {
@@ -70837,7 +70886,12 @@ function drawGovernorScreen() {
       const am = mOffer.mission;
       const toP = PORTS.find((q) => q.id === am.toPort);
       const destName = toP ? getPortDisplayName(toP, false) : String(am.toPort || "");
-      const msg = t("GOV_MISSION_ACTIVE").replace("{port}", destName).replace("{date}", formatWorldDayDate(am.deadlineDay, true));
+      const msg = isTimedDeadline(am.deadlineDay)
+        ? t("GOV_MISSION_ACTIVE")
+          .replace("{port}", destName)
+          .replace("{date}", formatWorldDayDate(am.deadlineDay, true))
+          .replace("{left}", formatDaysLeftText(am.deadlineDay))
+        : t("HUD_MISSION_NO_DATE").replace("{port}", destName);
       drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(am), 252, 5.6, true), 34, 107.0, CPC.FADED_RED, null, 5.6, true);
       drawWrappedText(ctx, msg, 34, 115.5, 252, 6.8, CPC.INK_BROWN, null, 5.1);
     } else if (mOffer.state === "LOW_REL") {
@@ -72120,11 +72174,13 @@ function drawLoanScreen() {
     drawHeadingRule(58, boxY + 32.0, 204, CPC.SEPIA);
     const pct = Math.round((offer.rate || 0) * 100);
     const projTotal = projectLoanTotalDue(amt, offer.rate, offer.termMonths);
-    const dueStr = formatWorldDayDate(state.day + offer.termMonths * monthDays, true);
+    const dueDay = state.day + offer.termMonths * monthDays;
+    const dueStr = formatWorldDayDate(dueDay, true);
     drawText(ctx, t("LOAN_RATE_FMT").replace("{pct}", String(pct)), 58, boxY + 36.0, CPC.INK_BROWN, null, fSmall);
     drawText(ctx, t("LOAN_TERM_FMT").replace("{months}", String(offer.termMonths)), 58, boxY + 44.5, CPC.INK_BROWN, null, fSmall);
     drawText(ctx, t("LOAN_TOTAL_FMT").replace("{total}", formatNumber(projTotal)), 58, boxY + 53.5, CPC.FADED_RED, null, fBody, true);
-    drawText(ctx, t("LOAN_DUE_FMT").replace("{date}", dueStr), 58, boxY + 63.5, CPC.SEPIA, null, fSmall, true);
+    const dueLine = t("LOAN_DUE_FMT").replace("{date}", dueStr).replace("{left}", formatDaysLeftText(dueDay));
+    drawText(ctx, fitTextEllipsis(ctx, dueLine, 204, fSmall, true), 58, boxY + 63.5, CPC.SEPIA, null, fSmall, true);
   } else if (offer.mode === "repay" && offer.loan) {
     const loan = offer.loan;
     const stMap = t("LOG_DEBT_STATUS") || {};
@@ -72133,7 +72189,8 @@ function drawLoanScreen() {
     drawText(ctx, `${t("LOAN_STATUS_LBL")}: ${stLabel}`, 58, boxY + 4.5, stCol, null, fSmall, true);
     drawText(ctx, t("LOAN_REMAINING_FMT").replace("{rem}", formatNumber(loan.remaining)).replace("{orig}", formatNumber(loan.principal)), 58, boxY + 14.5, CPC.FADED_RED, null, fBody, true);
     const pct = Math.round((loan.monthlyRate || 0) * 100);
-    drawText(ctx, `${t("LOAN_RATE_FMT").replace("{pct}", String(pct))}  ·  ${t("LOAN_DUE_FMT").replace("{date}", formatWorldDayDate(loan.dueDay, true))}`, 58, boxY + 24.5, CPC.SEPIA, null, fSmall);
+    const repayDueLine = `${t("LOAN_RATE_FMT").replace("{pct}", String(pct))}  ·  ${t("LOAN_DUE_FMT").replace("{date}", formatWorldDayDate(loan.dueDay, true)).replace("{left}", formatDaysLeftText(loan.dueDay))}`;
+    drawText(ctx, fitTextEllipsis(ctx, repayDueLine, 204, fSmall), 58, boxY + 24.5, CPC.SEPIA, null, fSmall);
 
     drawHeadingRule(58, boxY + 33.5, 204, CPC.SEPIA);
     drawText(ctx, t("LOAN_REPAY_AMT_LBL") + ":", 58, boxY + 39.5, CPC.INK_BROWN, null, fBody, true);

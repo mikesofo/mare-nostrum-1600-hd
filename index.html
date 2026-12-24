@@ -1908,6 +1908,18 @@ const CONFIG = {
   NOON_CLOCK_MAX: 0.415,
   NOON_CUE_BLINK_MS: 450,     // HUD noon cue blink half-period
   NOON_CUE_Y: 42,             // top-centre HUD noon cue panel y
+  HUD_NOTICE_FS: 6.6,         // HUD notice font size (never shrunk below this)
+  HUD_NOTICE_MIN_W: 48,       // minimum HUD notice panel width
+  HUD_NOTICE_PAD_X: 8,        // HUD notice left/right text padding
+  HUD_NOTICE_H: 15,           // single-line HUD notice panel height
+  HUD_NOTICE_LINE_STEP: 8.4,  // extra height/vertical step per wrapped notice line
+  HUD_NOTICE_TEXT_TOP: 2.0,   // first notice line top offset inside panel
+  HUD_NOTICE_MAP_Y: 21,       // MAP notice top y, below the two top HUD bars
+  HUD_NOTICE_MAP_X_MIN: 64,   // MAP notice left limit, clear of rank/story boxes
+  HUD_NOTICE_MAP_X_MAX: 284,  // MAP notice right limit, clear of compass/minimap
+  HUD_NOTICE_CHART_Y: 22,     // CHART notice top y, below the title cartouche
+  HUD_NOTICE_SNEAK_Y: 21,     // SNEAK notice top y, below its top bars
+  HUD_NOTICE_NOON_GAP: 2.0,   // gap below a two-line notice for the noon cue
   SUN_SIGHT_DURATION_SEC: 6.0,
   SUN_SIGHT_SPEED_BY_DIFF: { EASY: 0.85, NORMAL: 1.0, HARD: 1.18, HARDEST: 1.35 },
   SUN_SIGHT_MIN_ERR_KM: 0.5,
@@ -58329,6 +58341,7 @@ function drawWindWidget() {
   const wh = Math.ceil(Math.max(dialR * 2 + 4 * hs, (compact ? fTitle + fSub + 5 : 44 * hs)));
   const wx = 320 - 3 - ww;
   const wy = 2;
+  G4_HUD_LAYOUT.wind = { x: wx, y: wy, w: ww, h: wh };
 
   drawRoundedPanel(wx, wy, ww, wh, Math.max(1.8, 4 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
 
@@ -58380,22 +58393,120 @@ function drawWindWidget() {
   }
 }
 
+const G4_HUD_LAYOUT = { boxes: [], wind: null, minimap: null, notice: null, noonCue: null };
+
+function g4RecordHudBox(name, x, y, w, h) {
+  G4_HUD_LAYOUT.boxes.push({ name, x, y, w, h });
+}
+
+function g4HudNoticeScreenStyle() {
+  if (state.screen === "MAP") {
+    return {
+      y: Number(CONFIG.HUD_NOTICE_MAP_Y) || 21,
+      minX: Number(CONFIG.HUD_NOTICE_MAP_X_MIN) || 64,
+      maxX: Number(CONFIG.HUD_NOTICE_MAP_X_MAX) || 284
+    };
+  }
+  if (state.screen === "CHART") {
+    return { y: Number(CONFIG.HUD_NOTICE_CHART_Y) || 22, minX: 4, maxX: VIEW.W - 4 };
+  }
+  if (state.screen === "SNEAK") {
+    return { y: Number(CONFIG.HUD_NOTICE_SNEAK_Y) || 21, minX: 4, maxX: VIEW.W - 4 };
+  }
+  return { y: 3, minX: 4, maxX: VIEW.W - 4 };
+}
+
+function g4WrapNoticeLines(text, maxW, fs) {
+  const fits = (s) => measureTextWidth(ctx, s, fs) <= maxW;
+  const words = String(text).trim().split(/\s+/);
+  const lines = [];
+  let cur = "";
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    if (!word) continue;
+    const test = cur ? cur + " " + word : word;
+    if (fits(test)) {
+      cur = test;
+      continue;
+    }
+    if (cur) {
+      lines.push(cur);
+      cur = "";
+    }
+    if (fits(word)) {
+      cur = word;
+    } else {
+      const chars = Array.from(word);
+      let part = "";
+      for (let j = 0; j < chars.length; j++) {
+        const next = part + chars[j];
+        if (part && !fits(next)) {
+          lines.push(part);
+          part = chars[j];
+        } else {
+          part = next;
+        }
+      }
+      cur = part;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [String(text)];
+}
+
+function getHudNoticeLayout(nowMs = performance.now()) {
+  if (!state.hudNoticeText || nowMs > state.hudNoticeUntil) return null;
+  if (isModalScreen() && !state.hudNoticeAllowModal) return null;
+  const text = String(state.hudNoticeText);
+  const fs = Number(CONFIG.HUD_NOTICE_FS) || 6.6;
+  const padX = Number(CONFIG.HUD_NOTICE_PAD_X) || 8;
+  const minW = Number(CONFIG.HUD_NOTICE_MIN_W) || 48;
+  const baseH = Number(CONFIG.HUD_NOTICE_H) || 15;
+  const lineStep = Number(CONFIG.HUD_NOTICE_LINE_STEP) || 8.4;
+  const style = g4HudNoticeScreenStyle();
+  const maxPanelW = Math.max(minW, style.maxX - style.minX);
+  const maxTextW = Math.max(16, maxPanelW - padX * 2);
+  let lines = [text];
+  if (measureTextWidth(ctx, text, fs) > maxTextW) {
+    lines = g4WrapNoticeLines(text, maxTextW, fs);
+  }
+  let maxLineW = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const lw = measureTextWidth(ctx, lines[i], fs);
+    if (lw > maxLineW) maxLineW = lw;
+  }
+  const w = Math.max(minW, Math.ceil(maxLineW) + padX * 2);
+  const h = baseH + Math.max(0, lines.length - 1) * lineStep;
+  let x = Math.round((VIEW.W - w) / 2);
+  x = Math.max(style.minX, Math.min(style.maxX - w, x));
+  return { lines, fs, padX, w, h, x, y: style.y, lineStep, maxTextW };
+}
+
 // Brief centred notice for preference toggles (e.g. port name labels)
 function drawHudNotice() {
-  if (isModalScreen() && !state.hudNoticeAllowModal) return;
-  if (!state.hudNoticeText || performance.now() > state.hudNoticeUntil) {
-    state.hudNoticeAllowModal = false;
+  if (isModalScreen() && !state.hudNoticeAllowModal) {
+    G4_HUD_LAYOUT.notice = null;
     return;
   }
-  const fs = 6.6;
-  const tw = measureTextWidth(ctx, state.hudNoticeText, fs);
-  const w = Math.max(48, Math.ceil(tw) + 16);
-  const h = 15;
-  const x = Math.round((VIEW.W - w) / 2);
-  const y = 3;
+  if (!state.hudNoticeText || performance.now() > state.hudNoticeUntil) {
+    state.hudNoticeAllowModal = false;
+    G4_HUD_LAYOUT.notice = null;
+    return;
+  }
+  const lay = getHudNoticeLayout();
+  if (!lay) {
+    G4_HUD_LAYOUT.notice = null;
+    return;
+  }
+  const { x, y, w, h, fs, lines, lineStep } = lay;
+  const textTop = Number(CONFIG.HUD_NOTICE_TEXT_TOP) || 2.0;
   drawRoundedPanel(x, y, w, h, 3, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, 0.8, true);
-  drawText(ctx, state.hudNoticeText, x + (w - tw) * 0.5, y + 2.0, CPC.FADED_RED, null, fs);
+  for (let i = 0; i < lines.length; i++) {
+    const lw = measureTextWidth(ctx, lines[i], fs);
+    drawText(ctx, lines[i], x + (w - lw) * 0.5, y + textTop + i * lineStep, CPC.FADED_RED, null, fs);
+  }
   drawHeadingRule(x + 8, y + h - 3.4, w - 16, CPC.FADED_RED);
+  G4_HUD_LAYOUT.notice = { x, y, w, h, fs, maxTextW: lay.maxTextW, lines: lines.slice(), twoLine: lines.length > 1 };
 }
 
 // === G9b: Portolan Chart Basin Tier + Lazy 512x512 Detail Tile Cache ===
@@ -60402,6 +60513,7 @@ function g9bGetMinimapCoastBake(cw, ch, vc, zoom = "coast", fine = true) {
 }
 
 function drawMinimap() {
+  G4_HUD_LAYOUT.minimap = null;
   if (!state.showMinimap) return;
   g9bResetFrameBakeBudget();
   const hs = getHudScale();
@@ -60420,6 +60532,7 @@ function drawMinimap() {
   const mw0 = cw * pxUnit, mh0 = ch * pxUnit;
   const fx0 = mx0 - pad, fy0 = my0 - pad;
   const fw0 = mw0 + pad * 2, fh0 = mh0 + pad * 2;
+  G4_HUD_LAYOUT.minimap = { x: fx0, y: fy0, w: fw0, h: fh0 };
   ctx.fillStyle = CPC.PARCHMENT;
   ctx.fillRect(fx0, fy0, fw0, fh0);
 
@@ -61273,6 +61386,7 @@ function drawHudDigPrompt() {
   const maxW = pw - 6;
   const tw = measureTextWidth(ctx, label, pf);
   if (tw > maxW) pf = Math.max(3.35, pf * (maxW / tw));
+  g4RecordHudBox("digPrompt", px, py, pw, ph);
   drawRoundedPanel(px, py, pw, ph, Math.max(1.8, 3.5 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
   const tx = px + (pw - measureTextWidth(ctx, label, pf)) * 0.5;
   drawText(ctx, label, tx, py + (ph - pf) * 0.5 - 0.3, CPC.INK_BROWN, null, pf);
@@ -61336,6 +61450,7 @@ function drawNoonHelpPage() {
 
 // Small noon sun-sight prompt at bottom-left on the MAP HUD when eligible
 function drawNoonSightPrompt() {
+  G4_HUD_LAYOUT.noonCue = null;
   if (state.screen !== "MAP" || state.paused) return;
   const windowOpen = isNoonSightWindow();
   if (!windowOpen && !canTakeNoonSight()) return;
@@ -61349,7 +61464,12 @@ function drawNoonSightPrompt() {
   if (tw > maxW) pf = Math.max(3.35, pf * (maxW / tw));
   const ph = 13.5;
   const px = Math.round((VIEW.W - pw) * 0.5);
-  const py = Number(CONFIG.NOON_CUE_Y) || 42;
+  let py = Number(CONFIG.NOON_CUE_Y) || 42;
+  const noticeLay = getHudNoticeLayout();
+  if (noticeLay && noticeLay.lines.length > 1) {
+    py = noticeLay.y + noticeLay.h + (Number(CONFIG.HUD_NOTICE_NOON_GAP) || 2.0);
+  }
+  G4_HUD_LAYOUT.noonCue = { x: px, y: py, w: pw, h: ph };
   ctx.save();
   ctx.globalAlpha = windowOpen && !isNoonCueBlinkOn() ? 0.28 : 1.0;
   drawRoundedPanel(px, py, pw, ph, Math.max(1.8, 3.5 * hs), CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs, true);
@@ -61387,11 +61507,13 @@ function getHudStateKey() {
   else if (state.ship.riverWarningTimer > 0) warnKind = 4;
   else if (state.ship.openSeaWarningTimer > 0) warnKind = 5;
   else if (state.chartMode) warnKind = 6;
+  const noticeLay = getHudNoticeLayout();
+  const noticeLines = noticeLay ? noticeLay.lines.length : 0;
   return [
     s, hs, state.lang, state.day, todPhase, state.gold, getCargoUsed(), getCargoCapacity(),
     state.crew, getPlayerMaxCrew(), state.ship.hull, state.ship.maxHull, state.food, state.debt,
     state.ship.type, (getFlagship() && getFlagship().culture) || "", getActiveFleet().length, state.ship.sailLevel, state.ship.pointOfSailKey, knots, state.morale,
-    state.nation, state.rank, warnKind, navUncertain, noonSightReady, noonWindow, noonBlink, state.nearPort ? state.nearPort.id : "", showHint
+    state.nation, state.rank, warnKind, navUncertain, noonSightReady, noonWindow, noonBlink, state.nearPort ? state.nearPort.id : "", showHint, noticeLines
   ].join("|");
 }
 
@@ -61450,6 +61572,7 @@ function drawHUD() {
 }
 
 function drawHUDUncached() {
+  G4_HUD_LAYOUT.boxes.length = 0;
   const s = gfxScale();
   const fine = s >= 1;
   const vs = VIEW_SCALE * s;
@@ -61510,6 +61633,7 @@ function drawHUDUncached() {
   const statusW = Math.min(maxHudW, Math.ceil(rawStatusW));
 
   drawRoundedPanel(3, 2, statusW, statusH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
+  g4RecordHudBox("status", 3, 2, statusW, statusH);
 
   let cx = 3 + padX;
   const cy = 2 + statusH * 0.5;
@@ -61563,6 +61687,7 @@ function drawHUDUncached() {
   const speedW = Math.min(maxHudW, Math.ceil(rawSpeedW));
   const speedY = 2 + statusH + Math.max(1.5, 2.5 * hs);
   drawRoundedPanel(3, speedY, speedW, speedH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
+  g4RecordHudBox("speed", 3, speedY, speedW, speedH);
 
   let sx = 3 + padX;
   const scy = speedY + speedH * 0.5;
@@ -61593,6 +61718,7 @@ function drawHUDUncached() {
   const rankW = Math.min(maxHudW, Math.ceil(rawRankW));
   const rankY = speedY + speedH + Math.max(1.5, 2.5 * hs);
   drawRoundedPanel(3, rankY, rankW, rankH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.MUTED_GOLD, hs, true);
+  g4RecordHudBox("rank", 3, rankY, rankW, rankH);
   drawPeriodFlag(3 + padX, rankY + (rankH - hudFlagH) * 0.5, {
     nationId: state.nation,
     w: 48,
@@ -61629,6 +61755,7 @@ function drawHUDUncached() {
       navH = Math.max(Math.ceil(fNav + padY * 2), Math.ceil(roseDim + 2.0));
     }
     drawRoundedPanel(navX, navY, navW, navH, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.FADED_RED, hs);
+    g4RecordHudBox("nav", navX, navY, navW, navH);
     const prevSmHud = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
@@ -61672,6 +61799,7 @@ function drawHUDUncached() {
   if (warnMsg) {
     const boxW = Math.min(maxHudW, Math.ceil(icW + icGap + measureTextWidth(ctx, warnMsg, fSub) + padX * 2));
     drawRoundedPanel(3, warnY, boxW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, warnTrim, hs);
+    g4RecordHudBox("warning", 3, warnY, boxW, warnH);
     drawUiIcon(warnIcon, 3 + padX + icW * 0.5, warnY + warnH * 0.5, icMult);
     drawText(ctx, fitTextEllipsis(ctx, warnMsg, boxW - padX * 2 - icW - icGap, fSub), 3 + padX + icW + icGap, warnY + (warnH - fSub) * 0.5 - 0.35, warnTrim === CPC.FADED_RED ? CPC.FADED_RED : CPC.INK_BROWN, null, fSub);
   }
@@ -61701,6 +61829,7 @@ function drawHUDUncached() {
     }
     const mW = Math.min(maxHudW, Math.ceil(rawMissW));
     drawRoundedPanel(3, mY, mW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, overdue ? CPC.FADED_RED : CPC.MUTED_GOLD, hs);
+    g4RecordHudBox("mission", 3, mY, mW, warnH);
     drawUiIcon("compass", 3 + padX + icW * 0.5, mY + warnH * 0.5, icMult);
     drawText(ctx, fitTextEllipsis(ctx, mMsg, mW - padX * 2 - icW - icGap, fMiss), 3 + padX + icW + icGap, mY + (warnH - fMiss) * 0.5 - 0.35, overdue ? CPC.FADED_RED : CPC.INK_BROWN, null, fMiss);
     nextLeftHudY = mY + warnH + Math.max(1.5, 2.5 * hs);
@@ -61720,6 +61849,7 @@ function drawHUDUncached() {
     }
     const smW = Math.min(maxHudW, Math.ceil(rawSmW));
     drawRoundedPanel(3, smY, smW, warnH, r, CPC.PARCHMENT, CPC.AGED_PAPER, PALETTE[185], hs);
+    g4RecordHudBox("story", 3, smY, smW, warnH);
     drawUiIcon("compass", 3 + padX + icW * 0.5, smY + warnH * 0.5, icMult);
     drawText(ctx, fitTextEllipsis(ctx, smMsg, smW - padX * 2 - icW - icGap, fStoryHud), 3 + padX + icW + icGap, smY + (warnH - fStoryHud) * 0.5 - 0.35, PALETTE[180], null, fStoryHud);
   }
@@ -61747,6 +61877,7 @@ function drawHUDUncached() {
     const py = 200 - 2 - ph;
     portPanelY = py;
     drawRoundedPanel(3, py, 314, ph, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
+    g4RecordHudBox("port", 3, py, 314, ph);
     const flagPadX = compact ? (3 + padX) : 8;
     drawPeriodFlag(flagPadX, py + (ph - pFlagH) * 0.5, { port: p, w: 48, h: 32, border: !isHideoutPort(p) });
 
@@ -61773,6 +61904,7 @@ function drawHUDUncached() {
       const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, hintFont) + padX * 2));
       const hy = portPanelY - Math.max(1.5, 2.5 * hs) - hh;
       drawRoundedPanel(3, hy, hw, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
+      g4RecordHudBox("hint", 3, hy, hw, hh);
       drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, hintFont);
     }
   } else if (showHint) {
@@ -61782,11 +61914,13 @@ function drawHUDUncached() {
       const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, hintFont) + padX * 2));
       const hy = 200 - 2 - hh;
       drawRoundedPanel(3, hy, hw, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs);
+      g4RecordHudBox("hint", 3, hy, hw, hh);
       drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, CPC.INK_BROWN, null, hintFont);
     } else {
       const hh = Math.ceil(fMain + fSub + padY * 2.8 + 2.0);
       const hy = 200 - 2 - hh;
       drawRoundedPanel(3, hy, 314, hh, r, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, hs, true);
+      g4RecordHudBox("hint", 3, hy, 314, hh);
       drawText(ctx, `${t("TITLE")}  —  ${t("SUBTITLE")}`, 3 + padX, hy + padY - 0.3, CPC.FADED_RED, null, fMain, true);
       drawHeadingRule(3 + padX, hy + padY + fMain + 0.9, 314 - padX * 2, CPC.SEPIA);
       drawText(ctx, hintStr, 3 + padX, hy + padY + fMain + 2.8, CPC.INK_BROWN, null, hintFont);

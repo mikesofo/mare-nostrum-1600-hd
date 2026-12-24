@@ -45175,9 +45175,6 @@ function clearLandTiles() {
 }
 
 function getLandTile(tx, ty, cache = getLandTileCache()) {
-  if (TERRAIN && TERRAIN.loading) {
-    return buildLandTile(tx, ty, cache);
-  }
   const key = tx + "," + ty;
   let tile = cache.tiles.get(key);
   if (tile) {
@@ -93258,7 +93255,7 @@ function findNearestPortWithinRadius(maxRadius) {
 function stepStartupIdlePrebakes(budgetMs) {
   if (budgetMs <= 0) return;
   const t0 = performance.now();
-  if (terrainDecodeTask) {
+  if (terrainDecodeTask && state.screen === "TITLE") {
     stepTerrainDecodeBuild(Math.min(budgetMs, 4.0));
     if (performance.now() - t0 >= budgetMs) return;
   }
@@ -93356,6 +93353,9 @@ function loop(now) {
     syncMusicForState(now);
   }
   render();
+  if (terrainDecodeTask && state.screen !== "TITLE") {
+    stepTerrainDecodeBuild(8.0);
+  }
   const afterRenderMs = performance.now() - frameStart;
   const onMap = state.screen === "MAP";
   const mapTod = onMap ? getTimeOfDayInfo() : null;

@@ -1019,6 +1019,18 @@ const CONFIG = {
   BATTLE_LOOT_CARGO: 0.7,     // share of enemy cargo captured
   BATTLE_LOSS_GOLD: 0.35,     // share of gold lost when defeated
   BATTLE_LOSS_CARGO: 0.4,     // share of cargo lost when defeated
+  BATTLE_RESULT_FLOW: {
+    START_Y: 93.0,            // top of optional result lines below the first two rows
+    MAX_BOTTOM: 129.4,        // lowest allowed ink edge inside the inner box
+    GAP: 2.0,                 // normal gap between optional lines
+    MIN_GAP: 0.4,             // tightest gap before shrinking fonts
+    MIN_FONT: 4.2,            // optional lines never shrink below this size
+    LINE_STEP: 1.2,           // wrapped-line spacing multiplier
+    TIGHT_LINE_STEP: 1.0,     // wrapped-line spacing when extra tight
+    SCALE_MIN: 0.4,           // lowest font scale tried before tightening
+    ROW_FONT: 5.9,            // stats/date row base font
+    ROW_MIN_FONT: 4.4         // stats/date row minimum font
+  },
   BATTLE_ESCAPE_COOLDOWN: 6.0, // seconds before an escaped ship can engage again
   BATTLE_STEER_TRACK: 0.75,    // base carriage traverse toward off-broadside targets
   BATTLE_VOLLEY_SPREAD: 0.055, // angular spacing between cannonballs in a broadside
@@ -83949,6 +83961,45 @@ function drawBattleResultModal() {
 
   const todPhase = getTimeOfDayInfo().phase;
   const todIcon = todPhase === "night" ? "moon" : "sun";
+  const flowCfg = CONFIG.BATTLE_RESULT_FLOW || {};
+  const flowMinFont = Number(flowCfg.MIN_FONT) || 4.2;
+  const drawStatsRow = (color, crewPart, hullPart) => {
+    const rowMaxRight = 262;
+    const dateStr = formatWorldDayDate(state.day, true);
+    const fixedW = 3 * (icW + 1.0) + 2 * 3.2;
+    const rowMinFs = Number(flowCfg.ROW_MIN_FONT) || 4.4;
+    let rowFs = Number(flowCfg.ROW_FONT) || 5.9;
+    const measureRow = (fs) => ({
+      c: measureTextWidth(ctx, crewPart, fs),
+      h: measureTextWidth(ctx, hullPart, fs),
+      d: measureTextWidth(ctx, dateStr, fs)
+    });
+    let m = measureRow(rowFs);
+    while (rowFs > rowMinFs && 58 + fixedW + m.c + m.h + m.d > rowMaxRight) {
+      rowFs = Math.max(rowMinFs, rowFs - 0.2);
+      m = measureRow(rowFs);
+    }
+    let datePart = dateStr;
+    const availDate = Math.max(24, rowMaxRight - (58 + fixedW + m.c + m.h));
+    if (m.d > availDate) datePart = fitTextEllipsis(ctx, dateStr, availDate, rowFs);
+    let hullText = hullPart;
+    const dateW = measureTextWidth(ctx, datePart, rowFs);
+    const availHull = Math.max(20, rowMaxRight - (58 + fixedW + m.c + dateW));
+    if (m.h > availHull) hullText = fitTextEllipsis(ctx, hullPart, availHull, rowFs);
+    let cx2 = 58;
+    const cy2 = 88.0;
+    drawUiIcon("crew", cx2 + icW * 0.5, cy2, icMult);
+    cx2 += icW + 1.0;
+    drawText(ctx, crewPart, cx2, 84.4, color, null, rowFs);
+    cx2 += measureTextWidth(ctx, crewPart, rowFs) + 3.2;
+    drawUiIcon("hull", cx2 + icW * 0.5, cy2, icMult);
+    cx2 += icW + 1.0;
+    drawText(ctx, hullText, cx2, 84.4, color, null, rowFs);
+    cx2 += measureTextWidth(ctx, hullText, rowFs) + 3.2;
+    drawUiIcon(todIcon, cx2 + icW * 0.5, cy2, icMult);
+    cx2 += icW + 1.0;
+    drawText(ctx, datePart, cx2, 84.4, color, null, rowFs);
+  };
 
   if (res.outcome === "WIN") {
     const cargoText = res.cargoDelta > 0 ? `+${res.cargoDelta} ${getGoodName(res.cargoGood)}` : "0";
@@ -83968,21 +84019,9 @@ function drawBattleResultModal() {
     const cgPart = fitTextEllipsis(ctx, `${t("CARGO_HELD")}: ${cargoText} (${getCargoUsed()}/${getCargoCapacity()})`, Math.max(30, 262 - cx), fs);
     drawText(ctx, cgPart, cx, 73.2, CPC.INK_BROWN, null, fs);
 
-    let cx2 = 58;
-    const cy2 = 88.0;
-    drawUiIcon("crew", cx2 + icW * 0.5, cy2, icMult);
-    cx2 += icW + 1.0;
     const crPart = `${t("CREW")}: +${res.crewDelta}`;
-    drawText(ctx, crPart, cx2, 84.4, CPC.INK_BROWN, null, fs);
-    cx2 += measureTextWidth(ctx, crPart, fs) + 3.2;
-    drawUiIcon("hull", cx2 + icW * 0.5, cy2, icMult);
-    cx2 += icW + 1.0;
     const hlPart = `${t("HULL")}: ${res.fightingHull != null ? res.fightingHull : state.ship.hull}/${res.fightingMaxHull != null ? res.fightingMaxHull : state.ship.maxHull}`;
-    drawText(ctx, hlPart, cx2, 84.4, CPC.INK_BROWN, null, fs);
-    cx2 += measureTextWidth(ctx, hlPart, fs) + 3.2;
-    drawUiIcon(todIcon, cx2 + icW * 0.5, cy2, icMult);
-    cx2 += icW + 1.0;
-    drawText(ctx, `${t("DAY")} ${state.day}`, cx2, 84.4, CPC.INK_BROWN, null, fs);
+    drawStatsRow(CPC.INK_BROWN, crPart, hlPart);
   } else if (isLose) {
     const lossLbl = `${t("LOSS_LINE")}: `;
     const fs = 5.9;
@@ -83995,25 +84034,22 @@ function drawBattleResultModal() {
     const line1 = fitTextEllipsis(ctx, `${res.goldDelta} ${t("GOLD")}  |  ${t("CARGO_HELD")}: ${res.cargoDelta} (${getCargoUsed()}/${getCargoCapacity()})`, Math.max(30, 262 - cx), fs);
     drawText(ctx, line1, cx, 73.2, CPC.FADED_RED, null, fs);
 
-    let cx2 = 58;
-    const cy2 = 88.0;
-    drawUiIcon("crew", cx2 + icW * 0.5, cy2, icMult);
-    cx2 += icW + 1.0;
     const crPart = `${t("CREW")}: ${res.crewDelta < 0 ? "-" + formatMen(-res.crewDelta) : formatMen(res.crewDelta)}`;
-    drawText(ctx, crPart, cx2, 84.4, CPC.FADED_RED, null, fs);
-    cx2 += measureTextWidth(ctx, crPart, fs) + 3.2;
-    drawUiIcon("hull", cx2 + icW * 0.5, cy2, icMult);
-    cx2 += icW + 1.0;
     const hlPart = `${t("HULL")}: ${res.fightingHull != null ? res.fightingHull : state.ship.hull}/${res.fightingMaxHull != null ? res.fightingMaxHull : state.ship.maxHull}`;
-    drawText(ctx, hlPart, cx2, 84.4, CPC.FADED_RED, null, fs);
-    cx2 += measureTextWidth(ctx, hlPart, fs) + 3.2;
-    drawUiIcon(todIcon, cx2 + icW * 0.5, cy2, icMult);
-    cx2 += icW + 1.0;
-    drawText(ctx, `${t("DAY")} ${state.day}`, cx2, 84.4, CPC.FADED_RED, null, fs);
+    drawStatsRow(CPC.FADED_RED, crPart, hlPart);
   } else {
     drawUiIcon("sail", 58 + icW * 0.5, 81.2, icMult);
     drawText(ctx, t("ESCAPE_LINE"), 58 + icW + 1.4, 77.5, CPC.INK_BROWN, null, 6.2);
   }
+
+  const flowMaxW = 204;
+  const flowStartY = Number(flowCfg.START_Y) || 93.0;
+  const flowMaxBottom = Number(flowCfg.MAX_BOTTOM) || 129.4;
+  const flowEntries = [];
+  const addFlowEntry = (text, font, color, italic, wrap = false) => {
+    if (!text) return;
+    flowEntries.push({ text: String(text), font, color, italic, wrap });
+  };
 
   if (res.famous) {
     const trophyDef = getFamousCaptain(res.famous);
@@ -84021,8 +84057,8 @@ function drawBattleResultModal() {
       const trophyStr = `${t("FAMOUS_TROPHY").replace("{name}", trophyDef.name[state.lang])}  ${t("FAMOUS_REWARD").replace("{gold}", String(res.famousGold || 0))}`;
       let fTrophy = 5.9;
       const trophyW = measureTextWidth(ctx, trophyStr, fTrophy);
-      if (trophyW > 204) fTrophy = Math.max(4.5, fTrophy * (204 / trophyW));
-      drawText(ctx, trophyStr, 58, 93.5, CPC.SEPIA, null, fTrophy, true);
+      if (trophyW > flowMaxW) fTrophy = Math.max(4.5, fTrophy * (flowMaxW / trophyW));
+      addFlowEntry(trophyStr, fTrophy, CPC.SEPIA, true);
     }
   }
   if (res.pirateRelic) {
@@ -84031,36 +84067,33 @@ function drawBattleResultModal() {
     const rLine = t("RELIC_WON_BATTLE").replace("{name}", rName).replace("{bonus}", rBonus);
     let fRelic = 4.9;
     const rW = measureTextWidth(ctx, rLine, fRelic, true);
-    if (rW > 204) fRelic = Math.max(3.8, fRelic * (204 / rW));
-    drawText(ctx, fitTextEllipsis(ctx, rLine, 204, fRelic, true), 58, res.famous ? 100.0 : 94.0, CPC.FADED_RED, null, fRelic, true);
-  }
-  if (res.storyNotice && !res.prize) {
-    drawText(ctx, fitTextEllipsis(ctx, res.storyNotice, 204, 4.7, true), 58, 126.5, CPC.SEPIA, null, 4.7, true);
+    if (rW > flowMaxW) fRelic = Math.max(flowMinFont, fRelic * (flowMaxW / rW));
+    addFlowEntry(fitTextEllipsis(ctx, rLine, flowMaxW, fRelic, true), fRelic, CPC.FADED_RED, true);
   }
 
   const ownFaction = getPlayerFactionId();
   const ownDelta = res.ownDelta || 0;
   const relSign = ownDelta >= 0 ? "+" : "";
   const relLabel = ownFaction === "venice" ? t("REL_VENICE") : t("REL_OWN");
-  drawText(
-    ctx,
-    `${relLabel}: ${state.relations[ownFaction] || 0} (${relSign}${ownDelta})`,
-    58, res.pirateRelic ? 106.5 : (res.prize ? 101.0 : 102.5), ownDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, null, 5.9
+  addFlowEntry(
+    fitTextEllipsis(ctx, `${relLabel}: ${state.relations[ownFaction] || 0} (${relSign}${ownDelta})`, flowMaxW, 5.9),
+    5.9, ownDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, false
   );
 
+  let prizeBtnInfo = null;
   if (res.prize) {
     const pr = res.prize;
     const statusParts = [];
     if (res.duel) statusParts.push(t(res.duel === "WON" ? "DUEL_WON" : "DUEL_LOST"));
     if (res.mapFound) statusParts.push(t("TREASURE_MAP_FOUND"));
     if (statusParts.length) {
-      drawText(ctx, fitTextEllipsis(ctx, statusParts.join("  ·  "), 204, 5.2, true), 58, 108.8, CPC.SEPIA, null, 5.2, true);
+      addFlowEntry(fitTextEllipsis(ctx, statusParts.join("  ·  "), flowMaxW, 5.2, true), 5.2, CPC.SEPIA, true);
     }
     const prizeLine = t("PRIZE_HEADER")
       .replace("{ship}", `${pr.name} (${getShipTypeName(pr.type, pr.culture || pr.faction || res.enemyFaction)})`)
       .replace("{hull}", String(pr.hull))
       .replace("{max}", String(pr.maxHull));
-    drawText(ctx, fitTextEllipsis(ctx, prizeLine, 204, 5.3, true), 58, 116.5, CPC.INK_BROWN, null, 5.3, true);
+    addFlowEntry(fitTextEllipsis(ctx, prizeLine, flowMaxW, 5.3, true), 5.3, CPC.INK_BROWN, true);
 
     const ks = getPrizeKeepStatus(pr);
     const sellDisabled = !!state.towedPrize;
@@ -84069,8 +84102,112 @@ function drawBattleResultModal() {
     if (!ks.allowed) notes.push(`${t("PRIZE_BTN_KEEP")}: ${t(ks.reasonKey)}`);
     if (sellDisabled) notes.push(t("PRIZE_ERR_TOW_FULL"));
     else notes.push(t("PRIZE_SELL_EST").replace("{gold}", String(estGold)));
-    drawText(ctx, fitTextEllipsis(ctx, notes.join("  |  "), 204, 4.4), 58, 123.8, (!ks.allowed || sellDisabled) ? CPC.FADED_RED : CPC.SEPIA, null, 4.4);
+    addFlowEntry(
+      fitTextEllipsis(ctx, notes.join("  |  "), flowMaxW, 4.4), 4.4,
+      (!ks.allowed || sellDisabled) ? CPC.FADED_RED : CPC.SEPIA, false
+    );
+    prizeBtnInfo = { ks, sellDisabled };
+  } else {
+    if (res.duel) {
+      const duelWon = res.duel === "WON";
+      addFlowEntry(
+        fitTextEllipsis(ctx, t(duelWon ? "DUEL_WON" : "DUEL_LOST"), flowMaxW, 5.9),
+        5.9, duelWon ? CPC.SEPIA : CPC.FADED_RED, false
+      );
+    }
+    if (res.storyNotice) {
+      addFlowEntry(fitTextEllipsis(ctx, res.storyNotice, flowMaxW, 4.7, true), 4.7, CPC.SEPIA, true);
+    }
+    if (res.shipLost) {
+      const slMsg = t("SHIP_LOST_ESCAPE")
+        .replace("{ship}", res.shipLost.lostName)
+        .replace("{ship2}", res.shipLost.escapeName);
+      addFlowEntry(slMsg, 5.1, CPC.FADED_RED, true, true);
+    }
+    if (res.mapFound) {
+      const chartStr = t("TREASURE_MAP_FOUND");
+      let fChart = 5.9;
+      const chartW = measureTextWidth(ctx, chartStr, fChart);
+      if (chartW > flowMaxW) fChart = Math.max(4.5, fChart * (flowMaxW / chartW));
+      addFlowEntry(fitTextEllipsis(ctx, chartStr, flowMaxW, fChart, true), fChart, CPC.SEPIA, true);
+    }
+  }
 
+  const wrapFlowLines = (text, font, italic) => {
+    const words = String(text).split(" ");
+    const lines = [];
+    let line = "";
+    for (let i = 0; i < words.length; i++) {
+      const testLine = line ? line + " " + words[i] : words[i];
+      if (measureTextWidth(ctx, testLine, font, italic) > flowMaxW && line) {
+        lines.push(line);
+        line = words[i];
+      } else {
+        line = testLine;
+      }
+    }
+    if (line) lines.push(line);
+    if (!lines.length) lines.push("");
+    return lines.map((ln) => fitTextEllipsis(ctx, ln, flowMaxW, font, italic));
+  };
+  const buildFlowLayout = (gap, scale, lineStepMult) => {
+    let sumH = 0;
+    const items = [];
+    for (let i = 0; i < flowEntries.length; i++) {
+      const e = flowEntries[i];
+      const font = e.font <= flowMinFont ? e.font : Math.max(flowMinFont, e.font * scale);
+      const lines = e.wrap ? wrapFlowLines(e.text, font, e.italic) : [e.text];
+      const step = font * lineStepMult;
+      const height = font + Math.max(0, lines.length - 1) * step;
+      sumH += height;
+      items.push({ e, font, lines, step, height });
+    }
+    return { items, sumH, total: sumH + gap * Math.max(0, items.length - 1) };
+  };
+  const flowAvail = flowMaxBottom - flowStartY;
+  const flowMinGap = Number(flowCfg.MIN_GAP) || 0.4;
+  let flowGap = Number(flowCfg.GAP) || 2.0;
+  let flowScale = 1.0;
+  let flowStepMult = Number(flowCfg.LINE_STEP) || 1.2;
+  let flowLay = buildFlowLayout(flowGap, flowScale, flowStepMult);
+  if (flowLay.total > flowAvail && flowEntries.length > 1) {
+    flowGap = Math.min(flowGap, Math.max(flowMinGap, (flowAvail - flowLay.sumH) / (flowEntries.length - 1)));
+    flowLay = buildFlowLayout(flowGap, flowScale, flowStepMult);
+  }
+  if (flowLay.total > flowAvail) {
+    let lo = Number(flowCfg.SCALE_MIN) || 0.4;
+    let hi = 1.0;
+    for (let it = 0; it < 14; it++) {
+      const mid = (lo + hi) * 0.5;
+      if (buildFlowLayout(flowGap, mid, flowStepMult).total <= flowAvail) lo = mid;
+      else hi = mid;
+    }
+    flowScale = lo;
+    flowLay = buildFlowLayout(flowGap, flowScale, flowStepMult);
+  }
+  if (flowLay.total > flowAvail) {
+    const tightStep = Number(flowCfg.TIGHT_LINE_STEP) || 1.0;
+    const tight = buildFlowLayout(0, flowScale, tightStep);
+    if (tight.sumH <= flowAvail) {
+      flowStepMult = tightStep;
+      flowGap = flowEntries.length > 1 ? Math.max(0, (flowAvail - tight.sumH) / (flowEntries.length - 1)) : 0;
+      flowLay = buildFlowLayout(flowGap, flowScale, flowStepMult);
+    }
+  }
+  let flowY = flowStartY;
+  for (let i = 0; i < flowLay.items.length; i++) {
+    const it = flowLay.items[i];
+    let ly = flowY;
+    for (let j = 0; j < it.lines.length; j++) {
+      if (it.lines[j]) drawText(ctx, it.lines[j], 58, ly, it.e.color, null, it.font, it.e.italic);
+      ly += it.step;
+    }
+    flowY += it.height + flowGap;
+  }
+
+  if (prizeBtnInfo) {
+    const ks = prizeBtnInfo.ks;
+    const sellDisabled = prizeBtnInfo.sellDisabled;
     const labels = [t("PRIZE_BTN_KEEP"), t("PRIZE_BTN_SELL"), t("PRIZE_BTN_LET_GO")];
     const disabledArr = [!ks.allowed, sellDisabled, false];
     for (let i = 0; i < BATTLE_RESULT_PRIZE_BTN_RECTS.length; i++) {
@@ -84084,27 +84221,6 @@ function drawBattleResultModal() {
       }
     }
     return;
-  }
-
-  if (res.duel) {
-    const duelWon = res.duel === "WON";
-    drawText(ctx, t(duelWon ? "DUEL_WON" : "DUEL_LOST"), 58, 112.5, duelWon ? CPC.SEPIA : CPC.FADED_RED, null, 5.9);
-  }
-
-  if (res.shipLost) {
-    const slMsg = t("SHIP_LOST_ESCAPE")
-      .replace("{ship}", res.shipLost.lostName)
-      .replace("{ship2}", res.shipLost.escapeName);
-    drawWrappedText(ctx, slMsg, 58, res.duel ? 120.5 : 112.5, 204, 6.2, CPC.FADED_RED, null, 5.1, true);
-  }
-
-  if (res.mapFound) {
-    const chartStr = t("TREASURE_MAP_FOUND");
-    let fChart = 5.9;
-    const chartW = measureTextWidth(ctx, chartStr, fChart);
-    if (chartW > 204) fChart = Math.max(4.5, fChart * (204 / chartW));
-    const chartText = fitTextEllipsis(ctx, chartStr, 204, fChart, true);
-    drawText(ctx, chartText, 58, 121.5, CPC.SEPIA, null, fChart, true);
   }
 
   // Continue button

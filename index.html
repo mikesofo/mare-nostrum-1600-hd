@@ -19289,7 +19289,9 @@ function saveGame() {
     gold: state.gold,
     debt: state.debt,
     food: state.food,
-    crew: state.crew,
+    crew: state.battleShipCtx
+      ? Math.max(0, Math.round((Number(state.crew) || 0) + Math.max(0, Math.round(Number(state.battleShipCtx.otherCrew) || 0))))
+      : state.crew,
     morale: state.morale,
     nation: state.nation,
     homePortId: state.homePortId,
@@ -19347,6 +19349,12 @@ function saveGame() {
     })),
     flagshipUid: state.flagshipUid,
     nextShipUid: state.nextShipUid,
+    battleShipUid: state.battleShipUid || null,
+    battleShipCtx: state.battleShipCtx
+      ? Object.assign({}, clonePlainData(state.battleShipCtx), {
+          battleCrewNow: Math.max(0, Math.round(Number(state.crew) || 0))
+        })
+      : null,
     monthWagesPaid: state.monthWagesPaid,
     nextFleetUpkeepDay: state.nextFleetUpkeepDay,
     lastUpkeepLog: state.lastUpkeepLog,
@@ -20687,8 +20695,20 @@ function restoreLoadedUiAndEncounter(data) {
         if (ship) {
           state.aiShips.push(ship);
           state.encounterShip = ship;
-          if (Number.isFinite(Number(pe.crewBeforeBattle))) state.crew = Math.max(0, Math.round(Number(pe.crewBeforeBattle)));
-          startSeaBattle(ship, pe.chosenShipUid || null, { fromRestore: true, skipShipSelect: true, ownDelta: pe.ownDelta || 0, pursuit: Boolean(pe.pursuit) });
+          const bUid = pe.chosenShipUid || data.battleShipUid || null;
+          const savedCtx = data.battleShipCtx && (!bUid || data.battleShipCtx.shipUid === bUid) ? data.battleShipCtx : null;
+          if (savedCtx && Number.isFinite(Number(savedCtx.battleCrewNow))) {
+            const bCrew = Math.max(0, Math.round(Number(savedCtx.battleCrewNow)));
+            const oCrew = Math.max(0, Math.round(Number(savedCtx.otherCrew) || 0));
+            state.crew = bCrew + oCrew;
+            startSeaBattle(ship, bUid, {
+              fromRestore: true, skipShipSelect: true, ownDelta: pe.ownDelta || 0,
+              pursuit: Boolean(pe.pursuit), restoreBattleCrew: bCrew, restoreOtherCrew: oCrew
+            });
+          } else {
+            if (Number.isFinite(Number(pe.crewBeforeBattle))) state.crew = Math.max(0, Math.round(Number(pe.crewBeforeBattle)));
+            startSeaBattle(ship, pe.chosenShipUid || null, { fromRestore: true, skipShipSelect: true, ownDelta: pe.ownDelta || 0, pursuit: Boolean(pe.pursuit) });
+          }
           state.pendingEncounter = clonePlainData(pe);
         } else {
           state.pendingEncounter = null;
@@ -20696,9 +20716,20 @@ function restoreLoadedUiAndEncounter(data) {
       } else if (pe.kind === "ASSAULT" && pe.portId) {
         const port = resolvePortById(pe.portId);
         if (port) {
-          if (Number.isFinite(Number(pe.crewBeforeBattle))) state.crew = Math.max(0, Math.round(Number(pe.crewBeforeBattle)));
+          const aUid = pe.chosenShipUid || data.battleShipUid || null;
+          const savedCtx = data.battleShipCtx && (!aUid || data.battleShipCtx.shipUid === aUid) ? data.battleShipCtx : null;
           state.pendingEncounter = clonePlainData(pe);
-          startAssaultBombardment(port, pe.chosenShipUid || null, { fromRestore: true, skipShipSelect: true });
+          if (savedCtx && Number.isFinite(Number(savedCtx.battleCrewNow))) {
+            const bCrew = Math.max(0, Math.round(Number(savedCtx.battleCrewNow)));
+            const oCrew = Math.max(0, Math.round(Number(savedCtx.otherCrew) || 0));
+            state.crew = bCrew + oCrew;
+            startAssaultBombardment(port, aUid, {
+              fromRestore: true, skipShipSelect: true, restoreBattleCrew: bCrew, restoreOtherCrew: oCrew
+            });
+          } else {
+            if (Number.isFinite(Number(pe.crewBeforeBattle))) state.crew = Math.max(0, Math.round(Number(pe.crewBeforeBattle)));
+            startAssaultBombardment(port, pe.chosenShipUid || null, { fromRestore: true, skipShipSelect: true });
+          }
           state.pendingEncounter = clonePlainData(pe);
         } else {
           state.pendingEncounter = null;
@@ -20711,6 +20742,21 @@ function restoreLoadedUiAndEncounter(data) {
           if (bship) {
             state.aiShips.push(bship);
             dref = bship;
+            const dUid = pe.battle.chosenShipUid || data.battleShipUid || null;
+            const savedCtx = (data.battleShipCtx && (!dUid || data.battleShipCtx.shipUid === dUid))
+              ? data.battleShipCtx
+              : (pe.battle.battleShipCtx || null);
+            if (dUid || savedCtx) {
+              const targetUid = dUid || (savedCtx && savedCtx.shipUid) || null;
+              if (savedCtx && Number.isFinite(Number(savedCtx.battleCrewNow))) {
+                const bCrew = Math.max(0, Math.round(Number(savedCtx.battleCrewNow)));
+                const oCrew = Math.max(0, Math.round(Number(savedCtx.otherCrew) || 0));
+                state.crew = bCrew + oCrew;
+                prepareBattleShipForCombat(targetUid, { restoreBattleCrew: bCrew, restoreOtherCrew: oCrew });
+              } else {
+                prepareBattleShipForCombat(targetUid);
+              }
+            }
             state.battle = {
               ownDelta: Number(pe.battle.ownDelta) || 0,
               mode: pe.battle.mode || null,
@@ -20919,7 +20965,8 @@ function syncFlagshipToShip() {
   const spec = SHIP_TYPES[fs.type] || SHIP_TYPES.brigantine;
   fs.type = spec.id;
   fs.maxHull = getPlayerShipMaxHull(spec);
-  fs.hull = Math.max(0, Math.min(fs.maxHull, Math.round(Number(fs.hull) || fs.maxHull)));
+  const rawHull = Number(fs.hull);
+  fs.hull = Math.max(0, Math.min(fs.maxHull, Math.round(Number.isFinite(rawHull) ? rawHull : fs.maxHull)));
   fs.guns = Math.max(2, Math.round(Number(fs.guns) || spec.cannons || ((spec.cannonsPerSide || 3) * 2)));
   state.ship.type = fs.type;
   state.ship.maxHull = fs.maxHull;
@@ -20929,6 +20976,16 @@ function syncFlagshipToShip() {
 function syncShipToFlagship() {
   if (!state || !state.ship) return;
   if (!Array.isArray(state.fleet)) state.fleet = [];
+  const battleUid = state.battleShipUid || (state.battleShipCtx && state.battleShipCtx.shipUid);
+  if (battleUid) {
+    const entry = state.fleet.find((s) => s && s.uid === battleUid);
+    if (entry) {
+      const eSpec = SHIP_TYPES[entry.type] || SHIP_TYPES.brigantine;
+      const eMaxHull = Math.max(1, Math.round(Number(entry.maxHull) || getPlayerShipMaxHull(eSpec)));
+      entry.hull = Math.max(0, Math.min(eMaxHull, Math.round(Number(state.ship.hull) || 0)));
+    }
+    return;
+  }
   let fs = getFlagship();
   if (!fs) {
     fs = createFleetShip(state.ship.type, {
@@ -20939,12 +20996,9 @@ function syncShipToFlagship() {
   }
   if (fs.laidUpPortId) fs.laidUpPortId = null;
   state.flagshipUid = fs.uid;
-  const spec = SHIP_TYPES[state.ship.type] || SHIP_TYPES.brigantine;
-  fs.type = spec.id;
-  fs.maxHull = getPlayerShipMaxHull(spec);
-  fs.hull = Math.max(0, Math.min(fs.maxHull, Math.round(Number(state.ship.hull) || 0)));
-  fs.guns = spec.cannons || ((spec.cannonsPerSide || 3) * 2);
-  state.ship.maxHull = fs.maxHull;
+  const spec = SHIP_TYPES[fs.type] || SHIP_TYPES.brigantine;
+  const maxHull = Math.max(1, Math.round(Number(fs.maxHull) || getPlayerShipMaxHull(spec)));
+  fs.hull = Math.max(0, Math.min(maxHull, Math.round(Number(state.ship.hull) || 0)));
 }
 
 function getFleetMax() {
@@ -22349,7 +22403,7 @@ function confirmBattleShipChoice(useFlagship = false) {
   return startSeaBattle(pending.aiShip, uid, pending.opts || null);
 }
 
-function prepareBattleShipForCombat(chosenShipUid) {
+function prepareBattleShipForCombat(chosenShipUid, opts = null) {
   const active = getActiveFleet();
   const fs = getFlagship();
   const chosen = (chosenShipUid && active.find((s) => s && s.uid === chosenShipUid)) || fs || active[0] || null;
@@ -22359,8 +22413,13 @@ function prepareBattleShipForCombat(chosenShipUid) {
   const hull = chosen ? Math.max(1, Math.min(maxHull, Math.round(Number(chosen.hull) || maxHull))) : state.ship.hull;
   const shipMaxCrew = Math.max(1, Number(spec.maxCrew) || 30);
   const totalCrewBefore = Math.max(0, Math.round(Number(state.crew) || 0));
-  const battleCrew = Math.min(totalCrewBefore, shipMaxCrew);
-  const otherCrew = Math.max(0, totalCrewBefore - battleCrew);
+  const hasRestoreCrew = opts && Number.isFinite(Number(opts.restoreBattleCrew)) && Number.isFinite(Number(opts.restoreOtherCrew));
+  const battleCrew = hasRestoreCrew
+    ? Math.max(0, Math.min(shipMaxCrew, Math.round(Number(opts.restoreBattleCrew))))
+    : Math.min(totalCrewBefore, shipMaxCrew);
+  const otherCrew = hasRestoreCrew
+    ? Math.max(0, Math.round(Number(opts.restoreOtherCrew)))
+    : Math.max(0, totalCrewBefore - battleCrew);
   state.battleShipUid = chosen ? chosen.uid : null;
   const chosenCulture = (chosen && chosen.culture) || resolveShipBuilderCulture(state.nation);
   state.battleShipCtx = {
@@ -22371,7 +22430,7 @@ function prepareBattleShipForCombat(chosenShipUid) {
     battleCrewStart: battleCrew,
     otherCrew,
     shipMaxCrew,
-    totalCrewBefore
+    totalCrewBefore: hasRestoreCrew ? (battleCrew + otherCrew) : totalCrewBefore
   };
   state.ship.type = shipType;
   state.ship.maxHull = maxHull;
@@ -22386,9 +22445,11 @@ function syncBattleShipToFleet() {
   if (uid && Array.isArray(state.fleet)) {
     const entry = state.fleet.find((s) => s && s.uid === uid);
     if (entry) {
-      entry.hull = Math.max(0, Math.min(entry.maxHull, Math.round(Number(state.ship.hull) || 0)));
-      return;
+      const eSpec = SHIP_TYPES[entry.type] || SHIP_TYPES.brigantine;
+      const eMaxHull = Math.max(1, Math.round(Number(entry.maxHull) || getPlayerShipMaxHull(eSpec)));
+      entry.hull = Math.max(0, Math.min(eMaxHull, Math.round(Number(state.ship.hull) || 0)));
     }
+    return;
   }
   syncShipToFlagship();
 }
@@ -30431,7 +30492,7 @@ function startAssaultBombardment(port, chosenShipUid = null, opts = null) {
     return openBattleShipSelectModal("ASSAULT", { portId: p.id });
   }
   const crewBeforeBattle = Math.max(0, Math.round(Number(state.crew) || 0));
-  prepareBattleShipForCombat(chosenShipUid);
+  prepareBattleShipForCombat(chosenShipUid, opts);
   const portFac = getPortFaction(p);
   const def = getPortDefenceInfo(p);
   const fortCulture = getFortCultureForPort(p, portFac);
@@ -30546,7 +30607,7 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
     return;
   }
   const crewBeforeBattle = Math.max(0, Math.round(Number(state.crew) || 0));
-  prepareBattleShipForCombat(chosenShipUid);
+  prepareBattleShipForCombat(chosenShipUid, opts);
   const eSpec = SHIPS[target.type] || SHIPS.nave;
 
   const ownDelta = (opts && opts.fromRestore)
@@ -30689,10 +30750,22 @@ function cycleDebugTestBattle() {
   state.battleShipUid = null;
   state.battleShipCtx = null;
   state.pendingBattleChoice = null;
-  state.ship.type = pair.pType;
-  state.ship.maxHull = getPlayerShipMaxHull(pSpec);
-  state.ship.hull = state.ship.maxHull;
-  syncShipToFlagship();
+  const pMaxHull = getPlayerShipMaxHull(pSpec);
+  const pGuns = pSpec.cannons || ((pSpec.cannonsPerSide || 3) * 2);
+  let fs = getFlagship();
+  if (!fs) {
+    fs = createFleetShip(pSpec.id, { hull: pMaxHull, maxHull: pMaxHull, guns: pGuns, culture: pair.pNation });
+    if (!Array.isArray(state.fleet)) state.fleet = [];
+    state.fleet.push(fs);
+    state.flagshipUid = fs.uid;
+  } else {
+    fs.type = pSpec.id;
+    fs.maxHull = pMaxHull;
+    fs.hull = pMaxHull;
+    fs.guns = pGuns;
+    fs.culture = resolveShipBuilderCulture(pair.pNation);
+  }
+  syncFlagshipToShip();
   state.crew = Math.max(CONFIG.MIN_CREW_TO_FIGHT + 6, Math.round(pSpec.maxCrew * 0.85));
 
   const { w: bw, h: bh } = getBattleWorldDims();
@@ -30945,8 +31018,9 @@ function surrenderAtSea() {
     const rIdx = state.aiShips.indexOf(ref);
     if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
   }
-  if (state.battleShipCtx) finalizeBattleShipReturn();
+  if (state.battleShipCtx || state.battleShipUid) finalizeBattleShipReturn();
   loseCargoAndGold(CONFIG.BATTLE_LOSS_GOLD, CONFIG.BATTLE_LOSS_CARGO);
+  if (state.battle && state.battle.mode === "ASSAULT") state.assault = null;
   state.battle = null;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
@@ -31721,6 +31795,8 @@ function startDuel(enemyRef, opts = null) {
       pe.battle = {
         ownDelta: state.battle.ownDelta || 0,
         mode: state.battle.mode || null,
+        chosenShipUid: state.battleShipUid || (state.battleShipCtx && state.battleShipCtx.shipUid) || null,
+        battleShipCtx: state.battleShipCtx ? clonePlainData(state.battleShipCtx) : null,
         enemy: {
           ref: clonePlainData(be.ref) || enemySnap,
           faction: be.faction,
@@ -95298,12 +95374,16 @@ function startMainLoop() {
           state.wind.targetAngle = state.wind.angle;
           state.wind.strength = 0.75;
           state.wind.targetStrength = 0.75;
-          state.ship.type = m.pType;
           const pSpec = SHIPS[m.pType];
-          state.ship.maxHull = pSpec.maxHull;
-          state.ship.hull = pSpec.maxHull;
+          const fs = getFlagship();
+          if (fs) {
+            fs.type = pSpec.id;
+            fs.maxHull = pSpec.maxHull;
+            fs.hull = pSpec.maxHull;
+            fs.guns = pSpec.cannons || ((pSpec.cannonsPerSide || 3) * 2);
+          }
+          syncFlagshipToShip();
           state.crew = Math.round(pSpec.maxCrew * 0.9);
-          syncShipToFlagship();
           const eSpec = SHIPS[m.eType];
           const ai = {
             id: 9000 + m.seed, faction: m.isMerchant ? "dutch" : "corsairs", type: m.eType,

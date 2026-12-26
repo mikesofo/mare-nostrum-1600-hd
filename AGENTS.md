@@ -77,3 +77,9 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - `isBattleOpenSea(b)` distinguishes unbounded open-sea ship battles (`true`) from fort assaults (`false`, which keep the `640x400` arena, corner ornaments, edge escape, and arena radar).
 - Open-sea escape triggers after `CONFIG.BATTLE_ESCAPE_SECONDS` (5 s) at separation `>= CONFIG.BATTLE_ESCAPE_DIST` (or `CONFIG.BATTLE_STALEMATE_SECONDS` = 60 s beyond `CONFIG.BATTLE_PLAYER_GUN_RANGE` without hits).
 - Live battle state (`battleState`) is serialized by `serializeBattleForSave()` and restored by `restoreBattleFromSave()` alongside `pendingEncounter`.
+
+## Baltic Sea Ice (Step K3)
+- `getSeaIce(x, y, day)` returns `0..1` for Baltic water/coast (`0` during the first spring of a new career; `~15`-day smooth growth and melt from north to south and coast outwards; winter severity `"mild" | "normal" | "severe"` per career `saveSeed` + winter year via `getWinterSeverity(winterYear)`).
+- `isPortFrozen(portOrId, day)` is `true` when `getPortSeaIce(portOrId, day) >= CONFIG.ICE_PORT_CLOSE_LIMIT` (`0.50`). Closed ports block entry (`openPortScreen`), exit (`leavePortToMap`), and town assault (`getAssaultBlockReason`).
+- `getPortIceWindow(portOrId, day)` returns `{ portId, day, frozen, ice, limit, winterType, closeDay, openDay, nextCloseDay, nextOpenDay, daysUntilOpen, daysUntilClose }`: when open, `closeDay` / `openDay` give the next closing and opening day (`null` if port never freezes); when frozen, `openDay` is the upcoming opening day (`daysUntilOpen = openDay - day`), `closeDay` is when the current closure began, and `nextCloseDay` / `nextOpenDay` give the following cycle.
+- `getWinteringQuote(portId)` returns `{ frozen, portId, days, food, gold, openDay, winterType }` using `CONFIG.ICE_WINTER_WAGE_MULT` (`0.5`); `winterInPort(portId)` advances with `advanceOneGameDay({ winter: true, inPort: true, skipAutoSave: true })` until the port opens.

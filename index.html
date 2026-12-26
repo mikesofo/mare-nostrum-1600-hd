@@ -3564,7 +3564,13 @@ const CONFIG = {
         { el: "Ντζιαλίνσκι", elF: "Ντζιαλίνσκα", en: "Działyński", enF: "Działyńska" }
       ]
     }
-  }
+  },
+
+  // Step J7: Fine-mode smooth paper/leather & gradients
+  J7_PAPER_TILE_FINE: 64,
+  J7_PAPER_SPOT_LIGHT_STEP: 6,
+  J7_LEATHER_SPOT_DARK_STEP: 15,
+  J7_WIND_DIAL_SPOT_STEP: 5
 };
 
 // === SECTION: STRINGS ===
@@ -13196,22 +13202,24 @@ function clearSpriteCache() {
     for (const c of G6_BANNER_CANVASES.values()) zeroCanvasBackingStore(c);
     G6_BANNER_CANVASES.clear();
   }
-  if (typeof G6_SHIP_SPRITE_CACHE !== "undefined") {
-    for (const e of G6_SHIP_SPRITE_CACHE.values()) {
+  if (typeof g6BannerPrebakeTask !== "undefined") g6BannerPrebakeTask = null;
+  if (typeof G6_BANNER_CACHE !== "undefined") {
+    for (const e of G6_BANNER_CACHE.values()) {
       if (e && e.frames) { zeroCanvasBackingStore(e.frames[0]); zeroCanvasBackingStore(e.frames[1]); }
     }
-    G6_SHIP_SPRITE_CACHE.clear();
+    G6_BANNER_CACHE.clear();
   }
-  if (typeof G6_ANIM_SPRITE_CACHE !== "undefined") {
-    for (const b of G6_ANIM_SPRITE_CACHE.values()) {
-      if (!b) continue;
-      for (const arr of [b.gullSmall, b.gullLarge, b.puffs, b.wisps]) {
-        if (arr) for (const c of arr) zeroCanvasBackingStore(c);
-      }
+  if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();
+  if (typeof G6_PORT_SHIP_SPRITE_CACHE !== "undefined") G6_PORT_SHIP_SPRITE_CACHE.clear();
+  if (typeof G6_GULL_SMOKE_SPRITE_CACHE !== "undefined") {
+    for (const arr of G6_GULL_SMOKE_SPRITE_CACHE.values()) {
+      if (arr) for (const c of arr) zeroCanvasBackingStore(c);
     }
-    G6_ANIM_SPRITE_CACHE.clear();
+    G6_GULL_SMOKE_SPRITE_CACHE.clear();
   }
+  if (typeof releaseAllG6BannerCaches === "function") releaseAllG6BannerCaches();
   if (typeof G8A_FENCER_CACHE !== "undefined") releaseAllG8aFencerCache();
+  if (typeof g8bStageBakeTask !== "undefined") g8bStageBakeTask = null;
   if (typeof G8B_STAGE_CACHE !== "undefined") G8B_STAGE_CACHE.clear();
   if (typeof clearMapCloudCache === "function") clearMapCloudCache();
   if (typeof G8B_STORM_REMAP_U32 !== "undefined") {
@@ -13225,6 +13233,7 @@ function clearSpriteCache() {
     for (const e of G8C1_FORT_CACHE.values()) if (e) zeroCanvasBackingStore(e.can);
     G8C1_FORT_CACHE.clear();
   }
+  if (typeof g8c2BakeTask !== "undefined") g8c2BakeTask = null;
   if (typeof G8C2_TOWN_CACHE !== "undefined") {
     for (const e of G8C2_TOWN_CACHE.values()) if (e) zeroCanvasBackingStore(e.can);
     G8C2_TOWN_CACHE.clear();
@@ -28590,7 +28599,16 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
   for (let y = 0; y < ph; y++) cosY[y] = Math.cos(y * 0.063 + s1);
   for (let k = 0; k < pw + ph; k++) diag[k] = Math.sin(k * 0.027 + s2) * 0.10;
 
+  const smooth = gfxSmoothEnabled();
   const useDither = gfxDitherEnabled();
+  const mixLM = smooth ? new Uint32Array(33) : null;
+  const mixMD = smooth ? new Uint32Array(33) : null;
+  if (smooth) {
+    for (let s = 0; s <= 32; s++) {
+      mixLM[s] = gfxMixU32(pLight, pMid, s);
+      mixMD[s] = gfxMixU32(pMid, pDark, s);
+    }
+  }
   for (let y = 0; y < ph; y++) {
     const ny = (y - ph * 0.5) * invH;
     const nyAbs = Math.abs(ny) * 0.92;
@@ -28607,7 +28625,15 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
       const r2 = (nx * nx + ny2) * 0.58;
       if (r2 > edge) edge = r2;
       const v = edge * 0.88 + sinX[x] * cyM + diag[x + y] + 0.16;
-      if (!useDither) {
+      if (smooth) {
+        if (v < 0.52) {
+          const s32 = Math.max(0, Math.min(32, Math.round(v * 1.5 * 32)));
+          u32[idx] = mixLM[s32];
+        } else {
+          const s32 = Math.max(0, Math.min(32, Math.round((v - 0.52) * 1.375 * 32)));
+          u32[idx] = mixMD[s32];
+        }
+      } else if (!useDither) {
         u32[idx] = v < 0.34 ? pLight : (v < 0.84 ? pMid : pDark);
       } else {
         const b = BAYER_4X4[bRow | (x & 3)];
@@ -28616,7 +28642,7 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
     }
   }
 
-  // Round water stain: pale interior + 2 px tide ring with Bayer dither (flat bands in Retro)
+  // Round water stain: pale interior + 2 px tide ring (smooth in Fine, Bayer in non-smooth, flat in Retro)
   if (damage.stain) {
     const { cx, cy, r } = damage.stain;
     const x0 = Math.max(0, Math.floor(cx - r - 4)), x1 = Math.min(pw - 1, Math.ceil(cx + r + 4));
@@ -28632,7 +28658,19 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
         const dx = x - cx;
         const wob = (((((x >> 2) * 13 + (y >> 2) * 29 + seed) & 7) - 3.5) * (0.28 * vs));
         const d = Math.sqrt(dx * dx + dy * dy) + wob;
-        if (!useDither) {
+        if (smooth) {
+          if (Math.abs(d - r) <= ringW) {
+            const c = u32[idx];
+            const cr = c & 255, cg = (c >>> 8) & 255, cb = (c >>> 16) & 255;
+            const tr = pStainRg & 255, tg = (pStainRg >>> 8) & 255, tb = (pStainRg >>> 16) & 255;
+            u32[idx] = 0xff000000 | ((cb + (((tb - cb) * 22 + 16) >> 5)) << 16) | ((cg + (((tg - cg) * 22 + 16) >> 5)) << 8) | (cr + (((tr - cr) * 22 + 16) >> 5));
+          } else if (d < r - ringW) {
+            const c = u32[idx];
+            const cr = c & 255, cg = (c >>> 8) & 255, cb = (c >>> 16) & 255;
+            const tr = pStainIn & 255, tg = (pStainIn >>> 8) & 255, tb = (pStainIn >>> 16) & 255;
+            u32[idx] = 0xff000000 | ((cb + (((tb - cb) * 20 + 16) >> 5)) << 16) | ((cg + (((tg - cg) * 20 + 16) >> 5)) << 8) | (cr + (((tr - cr) * 20 + 16) >> 5));
+          }
+        } else if (!useDither) {
           if (Math.abs(d - r) <= ringW) u32[idx] = pStainRg;
           else if (d < r - ringW) u32[idx] = pStainIn;
         } else {
@@ -28682,9 +28720,18 @@ function g9aRenderPaper(u32, pw, ph, vs, sheet, damage, seed) {
     u32[idx] = ((x + y) & 3) === 0 ? pRimDk : pRim;
   }
   const burnIdx = sheet.burnIdx || [];
+  const burn3 = smooth ? gfxMixU32(pCore, pDarkBr, 16) : pDarkBr;
+  const burn2 = smooth ? gfxMixU32(pDarkBr, pChar, 22) : pChar;
   for (let k = 0; k < burnIdx.length; k++) {
     const idx = burnIdx[k];
     const bState = burn[idx];
+    if (smooth) {
+      if (bState >= 4) u32[idx] = pCore;
+      else if (bState === 3) u32[idx] = burn3;
+      else if (bState === 2) u32[idx] = burn2;
+      else if (bState === 1) u32[idx] = gfxMixU32(u32[idx], pSinge, 20);
+      continue;
+    }
     if (!useDither) {
       if (bState >= 4) u32[idx] = pCore;
       else if (bState === 3) u32[idx] = pDarkBr;
@@ -29368,10 +29415,17 @@ function g9aDrawCartoucheFrame(u32, pw, ph, vs, sheet, cart) {
   const x0 = Math.max(2, Math.round(cart.x)), y0 = Math.max(2, Math.round(cart.y));
   const x1 = Math.min(pw - 3, Math.round(cart.x + cart.w)), y1 = Math.min(ph - 3, Math.round(cart.y + cart.h));
   const gap = vs >= 2.5 ? 2 : 1;
+  const smoothCart = gfxSmoothEnabled();
+  const cartSpot = smoothCart ? g10aGetPaperSpotField(64) : null;
+  const cartPaperLut = smoothCart ? new Uint32Array(7) : null;
+  if (smoothCart) {
+    for (let s = 0; s <= 6; s++) cartPaperLut[s] = gfxMixU32(pLight, pMid, s);
+  }
 
   for (let y = y0; y <= y1; y++) {
     const ro = y * pw;
     const bRow = (y & 3) << 2;
+    const fy = smoothCart ? ((y & 63) * 64) : 0;
     for (let x = x0; x <= x1; x++) {
       const idx = ro + x;
       if (!mask[idx] || burn[idx] >= 2) continue;
@@ -29380,6 +29434,7 @@ function g9aDrawCartoucheFrame(u32, pw, ph, vs, sheet, cart) {
         (x === x0 + gap || x === x1 - gap || y === y0 + gap || y === y1 - gap);
       if (onOuter) u32[idx] = cDark;
       else if (onInner) u32[idx] = cSepia;
+      else if (smoothCart) u32[idx] = cartPaperLut[Math.round(cartSpot[fy + (x & 63)] * 5)];
       else u32[idx] = (gfxDitherEnabled() && BAYER_4X4[bRow | (x & 3)] < 3) ? pMid : pLight;
     }
   }
@@ -59564,6 +59619,66 @@ function g10aPanelVariantForPx(pw, ph, fine) {
   return 3;               // full modal / book page
 }
 
+let G10A_PAPER_SPOT_CACHE = null;
+
+function g10aGetPaperSpotField(tile = 64) {
+  if (G10A_PAPER_SPOT_CACHE && G10A_PAPER_SPOT_CACHE.length === tile * tile) {
+    return G10A_PAPER_SPOT_CACHE;
+  }
+  const out = new Float32Array(tile * tile);
+  const hash = (ix, iy, seed) => {
+    let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const samplePeriodic = (x, y, cell, periodCells, seed) => {
+    const gx = x / cell;
+    const gy = y / cell;
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const tx = gx - x0;
+    const ty = gy - y0;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const ix0 = ((x0 % periodCells) + periodCells) % periodCells;
+    const iy0 = ((y0 % periodCells) + periodCells) % periodCells;
+    const ix1 = (ix0 + 1) % periodCells;
+    const iy1 = (iy0 + 1) % periodCells;
+    const v00 = hash(ix0, iy0, seed);
+    const v10 = hash(ix1, iy0, seed);
+    const v01 = hash(ix0, iy1, seed);
+    const v11 = hash(ix1, iy1, seed);
+    const a = v00 + (v10 - v00) * sx;
+    const b = v01 + (v11 - v01) * sx;
+    return a + (b - a) * sy;
+  };
+  const p4 = Math.max(2, tile >> 4);
+  const p8 = Math.max(2, tile >> 3);
+  let lo = 1, hi = 0;
+  for (let y = 0; y < tile; y++) {
+    const ro = y * tile;
+    for (let x = 0; x < tile; x++) {
+      // Three non-aligned periodic octaves -> organic 6-20 px spots with zero grid lines
+      const o1 = samplePeriodic(x, y, 16, p4, 17);
+      const u = (x + y) & (tile - 1);
+      const v = (x - y) & (tile - 1);
+      const o2 = samplePeriodic(u, v, 8, p8, 53);
+      const o3 = samplePeriodic((x + 3) & (tile - 1), (y + 5) & (tile - 1), 8, p8, 97);
+      const val = o1 * 0.40 + o2 * 0.36 + o3 * 0.24;
+      out[ro + x] = val;
+      if (val < lo) lo = val;
+      if (val > hi) hi = val;
+    }
+  }
+  const span = Math.max(1e-5, hi - lo);
+  for (let i = 0; i < out.length; i++) {
+    const t = (out[i] - lo) / span;
+    out[i] = t * t * (3 - 2 * t);
+  }
+  G10A_PAPER_SPOT_CACHE = out;
+  return out;
+}
+
 function g10aGetPanelNineSlice(fine, variant, style, goldLeaf) {
   const key = `${fine ? 1 : 0}|${variant}|${style}|${goldLeaf ? 1 : 0}`;
   let entry = G10A_PANEL_SLICE_CACHE.get(key);
@@ -59571,7 +59686,8 @@ function g10aGetPanelNineSlice(fine, variant, style, goldLeaf) {
 
   const t0 = performance.now();
   const cs = fine ? [6, 9, 13, 17][variant] : [3, 5, 7, 9][variant];
-  const tile = 32; // multiple of 4x4 Bayer period for seamless 1 px paper tiling
+  const smooth = fine && gfxSmoothEnabled();
+  const tile = smooth ? (CONFIG.J7_PAPER_TILE_FINE || 64) : 32;
   const sw = cs * 2 + tile;
   const sh = cs * 2 + tile;
   const c = document.createElement("canvas");
@@ -59601,20 +59717,38 @@ function g10aGetPanelNineSlice(fine, variant, style, goldLeaf) {
   const cRubric = GFX_PALETTE_U32[isDark ? (style === "dark_red" ? 124 : 255) : 253];
   const cSepia  = GFX_PALETTE_U32[isDark ? 255 : 252];
 
-  // 1) Smooth mottled parchment in Fine (Step J6); clean flat in Retro
-  const smooth = fine && gfxSmoothEnabled();
+  // 1) Soft irregular spot paper/leather texture in Fine (Step J7); clean flat in Retro
   const useDither = fine && gfxDitherEnabled();
   const cham = variant >= 2 ? (fine ? 2 : 1) : (fine ? 1 : 0);
   const basePaper = style === "disabled" ? pDisA : pLight;
   const altPaper = style === "disabled" ? pDisB : pMid;
+  const baseS = style === "warm" ? 7 : (style === "selected" ? 9 : 4);
   const paperMix = smooth ? new Uint32Array(33) : null;
+  const spotLut = smooth ? new Uint32Array(33) : null;
+  const spotField = smooth ? g10aGetPaperSpotField(tile) : null;
   if (smooth) {
     for (let s = 0; s <= 32; s++) paperMix[s] = gfxMixU32(basePaper, altPaper, s);
+    let spotHi, spotLo;
+    if (isDark) {
+      spotHi = paperMix[4];
+      spotLo = paperMix[Math.min(24, 4 + (CONFIG.J7_LEATHER_SPOT_DARK_STEP || 9))];
+    } else if (style === "disabled") {
+      spotHi = basePaper;
+      spotLo = paperMix[4];
+    } else {
+      const hiCol = GFX_PALETTE_U32[style === "selected" ? 62 : 61];
+      const hiStep = style === "selected" ? 4 : (CONFIG.J7_PAPER_SPOT_LIGHT_STEP || 6);
+      spotHi = gfxMixU32(basePaper, hiCol, hiStep);
+      spotLo = paperMix[baseS];
+    }
+    for (let s = 0; s <= 32; s++) spotLut[s] = gfxMixU32(spotHi, spotLo, s);
   }
+  const tileMask = tile - 1;
   for (let y = 0; y < sh; y++) {
     const bRow = (y & 3) << 2;
     const ro = y * sw;
     const dyEdge = Math.min(y, sh - 1 - y);
+    const fy = smooth ? (((y - cs) & tileMask) * tile) : 0;
     for (let x = 0; x < sw; x++) {
       const dxEdge = Math.min(x, sw - 1 - x);
       if (cham > 0 && (dxEdge + dyEdge) < cham) continue;
@@ -59624,9 +59758,14 @@ function g10aGetPanelNineSlice(fine, variant, style, goldLeaf) {
       }
       const edgeDark = (dxEdge < (fine ? 5 : 3) || dyEdge < (fine ? 5 : 3)) ? 3 : 0;
       if (smooth) {
+        const si = Math.round(spotField[fy + ((x - cs) & tileMask)] * 32);
         const edgeGrad = (dxEdge < 5 ? (5 - dxEdge) : 0) + (dyEdge < 5 ? (5 - dyEdge) : 0);
-        const s32 = Math.min(18, (style === "warm" ? 7 : (style === "selected" ? 9 : 4)) + edgeGrad * 2);
-        u32[ro + x] = paperMix[s32];
+        if (edgeGrad > 0) {
+          const edgeCol = paperMix[Math.min(18, baseS + edgeGrad * 2)];
+          u32[ro + x] = gfxMixU32(spotLut[si], edgeCol, Math.min(32, edgeGrad * 6));
+        } else {
+          u32[ro + x] = spotLut[si];
+        }
         continue;
       }
       const b = BAYER_4X4[bRow | (x & 3)];
@@ -59770,8 +59909,11 @@ function g10aGetBakedPanel(pw, ph, fine, style, goldLeaf) {
   const midW = w - cs * 2;
   const midH = h - cs * 2;
   if (midW > 0 && midH > 0) {
+    cc.save();
+    cc.translate(cs, cs);
     cc.fillStyle = cc.createPattern(ns.tileCanvas, "repeat");
-    cc.fillRect(cs, cs, midW, midH);
+    cc.fillRect(0, 0, midW, midH);
+    cc.restore();
   }
   // Top & bottom edges tiled 1:1
   for (let tx = 0; tx < midW; tx += tile) {
@@ -60812,8 +60954,12 @@ function g10aGetWindDialSprite(fine, theme = "parchment") {
   const rIn  = fine ? 14 : 6;
   const put = (x, y, col) => { if (x >= 0 && x < dim && y >= 0 && y < dim) u32[y * dim + x] = col; };
 
-  // Bayer-mottled circular rose disc + double ink ring (flat in Retro)
+  // Soft irregular paper/leather spot texture in Fine (Step J7); flat in Retro
+  const smooth = fine && gfxSmoothEnabled();
   const useDither = fine && gfxDitherEnabled();
+  const windSpot = smooth ? g10aGetPaperSpotField(64) : null;
+  const windHi = smooth ? (isDark ? pMid : gfxMixU32(pLit, GFX_PALETTE_U32[61], CONFIG.J7_WIND_DIAL_SPOT_STEP || 5)) : pLit;
+  const windLo = smooth ? (isDark ? pLit : gfxMixU32(pLit, pMid, 4)) : pLit;
   for (let dy = -rOut; dy <= rOut; dy++) {
     for (let dx = -rOut; dx <= rOut; dx++) {
       const d = Math.hypot(dx, dy);
@@ -60821,6 +60967,12 @@ function g10aGetWindDialSprite(fine, theme = "parchment") {
       const px = mid + dx, py = cy + dy;
       if (d >= rOut - 0.65) put(px, py, cOut);
       else if (Math.abs(d - rIn) <= 0.55) put(px, py, cSep);
+      else if (smooth) {
+        const n = windSpot[(py & 63) * 64 + (px & 63)];
+        const rimT = Math.min(1, (d / rOut) * (d / rOut));
+        const baseCol = gfxMixU32(windHi, windLo, Math.round(n * 32));
+        put(px, py, rimT > 0.45 ? gfxMixU32(baseCol, pMid, Math.round((rimT - 0.45) * 14)) : baseCol);
+      }
       else if (!useDither) put(px, py, pLit);
       else {
         const b = BAYER_4X4[((py & 3) << 2) | (px & 3)];
@@ -65139,6 +65291,18 @@ function g10bGetTitleScene(fine) {
   }
 
   // 2) Cretan mountain silhouettes: western Psiloritis ridge + low central saddle hills partly masking the setting sun
+  const farHillMix = smooth ? new Uint32Array(33) : null;
+  const nearHillMix = smooth ? new Uint32Array(33) : null;
+  const farTopArr = smooth ? new Int16Array(pw) : null;
+  const nearTopArr = smooth ? new Int16Array(pw) : null;
+  if (smooth) {
+    farTopArr.fill(waterTopPx);
+    nearTopArr.fill(waterTopPx);
+    for (let s = 0; s <= 32; s++) {
+      farHillMix[s] = gfxMixU32(GFX_PALETTE_U32[223], GFX_PALETTE_U32[225], s);
+      nearHillMix[s] = gfxMixU32(GFX_PALETTE_U32[66], GFX_PALETTE_U32[65], s);
+    }
+  }
   for (let px = 0; px < pw; px++) {
     const u = px / sc;
     // Far hazy purple-slate Cretan ridge (reaches ~11 u high at sunUX = 0.45*unitW so the lower ~35% of the sun sets behind it)
@@ -65147,10 +65311,15 @@ function g10bGetTitleScene(fine) {
       + 6.5 * Math.exp(-Math.pow((u - unitW * 0.48) / 58, 2))
       + 14 * Math.exp(-Math.pow((u - unitW * 0.04) / 48, 2));
     const farTop = Math.round((waterTopU - 5 - farH) * sc);
+    if (smooth) farTopArr[px] = farTop;
+    const farSpan = Math.max(1, waterTopPx - farTop);
     const nearSunRim = Math.abs(u - sunUX) < 26;
     for (let py = farTop; py < waterTopPx; py++) {
       if (py === farTop) {
         setPx(px, py, nearSunRim ? 196 : 222);
+      } else if (smooth) {
+        const s32 = Math.min(32, Math.round(((py - farTop) / farSpan) * 24 + 8));
+        u32[py * pw + px] = farHillMix[s32];
       } else {
         setPx(px, py, (useDither && BAYER_4X4[((py & 3) << 2) | (px & 3)] < 6) ? 223 : 225);
       }
@@ -65160,8 +65329,17 @@ function g10bGetTitleScene(fine) {
       const nearH = 17 * Math.exp(-Math.pow((u - unitW * 0.09) / 68, 2))
         + 11 * Math.exp(-Math.pow((u - unitW * 0.27) / 56, 2));
       const nearTop = Math.round((waterTopU - 2 - nearH) * sc);
+      if (smooth) nearTopArr[px] = nearTop;
+      const nearSpan = Math.max(1, waterTopPx - nearTop);
       for (let py = nearTop; py < waterTopPx; py++) {
-        setPx(px, py, py === nearTop ? 113 : ((!useDither || BAYER_4X4[((py & 3) << 2) | (px & 3)] < 8) ? 65 : 66));
+        if (py === nearTop) {
+          setPx(px, py, 113);
+        } else if (smooth) {
+          const s32 = Math.min(32, Math.round(((py - nearTop) / nearSpan) * 20 + 6));
+          u32[py * pw + px] = nearHillMix[s32];
+        } else {
+          setPx(px, py, (!useDither || BAYER_4X4[((py & 3) << 2) | (px & 3)] < 8) ? 65 : 66);
+        }
       }
     }
   }
@@ -65277,12 +65455,13 @@ function g10bGetTitleScene(fine) {
   for (let py = waterTopPx; py < ph; py++) {
     const wt = (py - waterTopPx) / Math.max(1, seaH);
     const bRow = (py & 3) << 2;
-    let cA = 203, cB = 17, dens = 8;
-    if (wt < 0.16) { cA = 225; cB = 22; dens = Math.round((wt / 0.16) * 14); }
-    else if (wt < 0.42) { cA = 22; cB = 17; dens = Math.round(((wt - 0.16) / 0.26) * 15); }
-    else if (wt < 0.74) { cA = 17; cB = 16; dens = Math.round(((wt - 0.42) / 0.32) * 15); }
-    else { cA = 16; cB = 18; dens = Math.round(((wt - 0.74) / 0.26) * 14); }
-    const smoothBaseU32 = smooth ? gfxMixU32(GFX_PALETTE_U32[cA], GFX_PALETTE_U32[cB], Math.min(32, dens * 2)) : 0;
+    let cA = 203, cB = 17, frac = 0.5;
+    if (wt < 0.16) { cA = 225; cB = 22; frac = wt / 0.16; }
+    else if (wt < 0.42) { cA = 22; cB = 17; frac = (wt - 0.16) / 0.26; }
+    else if (wt < 0.74) { cA = 17; cB = 16; frac = (wt - 0.42) / 0.32; }
+    else { cA = 16; cB = 18; frac = (wt - 0.74) / 0.26; }
+    const dens = Math.round(frac * 15);
+    const smoothBaseU32 = smooth ? gfxMixU32(GFX_PALETTE_U32[cA], GFX_PALETTE_U32[cB], Math.max(0, Math.min(32, Math.round(frac * 32)))) : 0;
 
     for (let px = 0; px < pw; px++) {
       // Do not overwrite Koules rock base pixels already drawn below waterTopPx
@@ -65299,8 +65478,12 @@ function g10bGetTitleScene(fine) {
         const wavX = Math.max(0, Math.min(pw - 1, px + Math.round(Math.sin(dy * 0.55) * 1.8 * sc)));
         const srcY = waterTopPx - 1 - Math.round(dy * 1.1);
         if (srcY >= 0) {
-          const sv = u32[srcY * pw + wavX];
-          const sIdx = gfxU32ToIdxFast(sv);
+          const sp = srcY * pw + wavX;
+          const sv = u32[sp];
+          let sIdx = gfxU32ToIdxFast(sv);
+          if (sIdx < 0 && smooth && srcY < waterTopPx && srcY >= farTopArr[wavX]) {
+            sIdx = srcY >= nearTopArr[wavX] ? 65 : 225;
+          }
           // Only reflect non-sky architecture/hills
           if (sIdx >= 0 && sIdx !== 198 && sIdx !== 155 && sIdx !== 196 && sIdx !== 140 && sIdx !== 230) {
             const rThresh = Math.round(13 * (1 - dy / maxRef));
@@ -68038,7 +68221,10 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
   const unitW = pw / sc, unitH = ph / sc;
   const waterTopU = Math.round(unitH * 0.56);
   const waterTopPx = Math.round(waterTopU * sc);
+  const smooth = fine && gfxSmoothEnabled();
   const u32 = new Uint32Array(pw * ph);
+  const palIdx = smooth ? new Uint8Array(pw * ph) : null;
+  const palMix = smooth ? new Uint16Array(pw * ph) : null;
   const rimMask = new Uint8Array(pw * ph);
   const reflectMask = new Uint8Array(pw);
   const shoreWaterY = new Int16Array(pw);
@@ -68047,8 +68233,8 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
     shoreWaterY[x] = waterTopPx;
     refOriginY[x] = waterTopPx - 1;
   }
-  const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask);
-  const { setPx, fillRectPx, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU } = ops;
+  const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask, null, palIdx, palMix);
+  const { setPx, setMixPx, fillRectPx, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU } = ops;
 
   let seed = (portHash("g6_hideout_" + hideoutId) ^ 0x9e3779b9) >>> 0;
   const rng = () => {
@@ -68076,16 +68262,26 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
       const y0 = Math.max(2, Math.round(dyTop * sc));
       setPx(px, y0, 68);
       const midR = Math.round((y0 + waterTopPx) * 0.55);
+      const span = Math.max(1, waterTopPx - y0);
       for (let py = y0 + 1; py <= waterTopPx; py++) {
-        const c = !useDither ? (py < midR ? 72 : 70) : (py < midR - 1 ? 72 : (py > midR + 1 ? 70 : (BAYER_4X4[((py & 3) << 2) | (px & 3)] < 8 ? 70 : 72)));
-        setPx(px, py, c);
+        if (smooth) {
+          setMixPx(px, py, 72, 70, Math.round(((py - y0) / span) * 32));
+        } else {
+          const c = !useDither ? (py < midR ? 72 : 70) : (py < midR - 1 ? 72 : (py > midR + 1 ? 70 : (BAYER_4X4[((py & 3) << 2) | (px & 3)] < 8 ? 70 : 72)));
+          setPx(px, py, c);
+        }
       }
     }
   }
 
   // 2. Flat inlet water surface: crisp horizontal horizon at waterTopPx across the back mouth,
-  // horizontal depth bands (deep sea at mouth -> teal mid-inlet -> turquoise shallows near sand margins)
+  // smooth depth ramp in Fine (Step J7); banded/dithered in Retro/non-smooth
   fillLineFlat: {
+    if (smooth) {
+      for (let px = 0; px < pw; px++) setPx(px, waterTopPx, 17);
+      ops.fillSmoothSpanY(0, waterTopPx + 1, pw, Math.max(1, ph - 1 - waterTopPx), [17, 21, 22, 36, 38, 53], [0.0, 0.14, 0.30, 0.52, 0.78, 1.0]);
+      break fillLineFlat;
+    }
     for (let py = waterTopPx; py < ph; py++) {
       const t = (py - waterTopPx) / Math.max(1, ph - 1 - waterTopPx);
       const bRow = (py & 3) << 2;
@@ -68113,19 +68309,35 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
   }
 
   // 3. Perspective sandy shorelines on BOTH sides of the flat inlet:
-  // Inlet is narrow at the back sea mouth (x ~204..234 u at waterTopU) and widens steadily all the way
-  // to the foreground cliff bases (x ~78 u on left, x ~400 u on right at the bottom), with flat water throughout!
   const drawBankCol = (px, sandTopU, sandWaterU) => {
     const y0 = Math.round(sandTopU * sc), y1 = Math.round(sandWaterU * sc);
     if (y1 <= y0) return;
     setPx(px, y0, 65);
+    const wetStart = y1 - sc * 2;
     for (let py = y0 + 1; py <= y1; py++) {
       const bRow = (py & 3) << 2;
-      const wet = py >= y1 - sc * 2;
-      setPx(px, py, !useDither ? (wet ? 54 : 59) : (wet ? (BAYER_4X4[bRow | (px & 3)] < 8 ? 54 : 56) : (py < y0 + sc * 4 ? 59 : (BAYER_4X4[bRow | (px & 3)] < 4 ? 57 : 59))));
+      const wet = py >= wetStart;
+      if (smooth) {
+        if (wet) {
+          const wt = Math.max(0, Math.min(1, (py - wetStart) / Math.max(1, y1 - wetStart)));
+          setMixPx(px, py, 56, 54, Math.round(wt * 26 + 4));
+        } else {
+          const dt = Math.max(0, Math.min(1, (py - (y0 + sc * 2)) / Math.max(1, wetStart - y0 - sc * 2)));
+          setMixPx(px, py, 59, 57, Math.round(dt * 12));
+        }
+      } else {
+        setPx(px, py, !useDither ? (wet ? 54 : 59) : (wet ? (BAYER_4X4[bRow | (px & 3)] < 8 ? 54 : 56) : (py < y0 + sc * 4 ? 59 : (BAYER_4X4[bRow | (px & 3)] < 4 ? 57 : 59))));
+      }
     }
     if (y1 + 1 < ph) setPx(px, y1 + 1, (px & 1) ? 46 : 41);
-    if (useDither) {
+    if (smooth) {
+      for (let sh = 2; sh <= sc * 3; sh++) {
+        if (y1 + sh < ph) {
+          const curIdx = palIdx ? palIdx[(y1 + sh) * pw + px] : 38;
+          setMixPx(px, y1 + sh, curIdx, 53, Math.max(0, Math.round(((12 - sh * 2) / 16) * 32)));
+        }
+      }
+    } else if (useDither) {
       for (let sh = 2; sh <= sc * 3; sh++) {
         if (y1 + sh < ph && BAYER_4X4[(((y1 + sh) & 3) << 2) | (px & 3)] < (12 - sh * 2)) {
           setPx(px, y1 + sh, 53);
@@ -68298,12 +68510,13 @@ function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {
     }
   }
 
-  return { u32, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng, ops, markSpan };
+  return { u32, palIdx, palMix, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng, ops, markSpan };
 }
 
 function finishG6HideoutDayScene(stCove, pw, ph, sc, fine) {
-  const { u32, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng, ops, markSpan } = stCove;
-  const { setPx, fillRectPx, drawLine1Px } = ops;
+  const { u32, palIdx, palMix, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng, ops, markSpan } = stCove;
+  const { setPx, setMixPx, fillRectPx, drawLine1Px } = ops;
+  const smooth = fine && gfxSmoothEnabled();
   const unitW = pw / sc, unitH = ph / sc;
 
   // 8. Steep craggy rock cliffs framing both sides so the cove takes >= 61% of width:
@@ -68358,26 +68571,36 @@ function finishG6HideoutDayScene(stCove, pw, ph, sc, fine) {
       if (y0 + 1 < rockBot) setPx(px, y0 + 1, isLeft ? 75 : 75); // crisp sunlit top rim
 
       for (let py = y0 + 2; py < rockBot; py++) {
-        let c;
-        if (py < s1Px - transHalfPx) {
-          c = bands[0]; // SOLID band 0
-        } else if (py < s1Px + transHalfPx) {
-          const d = Math.round(((py - (s1Px - transHalfPx)) / (2 * transHalfPx)) * 16);
-          c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[1] : bands[0];
-        } else if (py < s2Px - transHalfPx) {
-          c = bands[1]; // SOLID band 1
-        } else if (py < s2Px + transHalfPx) {
-          const d = Math.round(((py - (s2Px - transHalfPx)) / (2 * transHalfPx)) * 16);
-          c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[2] : bands[1];
-        } else if (py < s3Px - transHalfPx) {
-          c = bands[2]; // SOLID band 2
-        } else if (py < s3Px + transHalfPx) {
-          const d = Math.round(((py - (s3Px - transHalfPx)) / (2 * transHalfPx)) * 16);
-          c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[3] : bands[2];
+        if (smooth && transHalfPx > 0) {
+          if (py < s1Px - transHalfPx) setPx(px, py, bands[0]);
+          else if (py < s1Px + transHalfPx) setMixPx(px, py, bands[0], bands[1], Math.round(((py - (s1Px - transHalfPx)) / (2 * transHalfPx)) * 32));
+          else if (py < s2Px - transHalfPx) setPx(px, py, bands[1]);
+          else if (py < s2Px + transHalfPx) setMixPx(px, py, bands[1], bands[2], Math.round(((py - (s2Px - transHalfPx)) / (2 * transHalfPx)) * 32));
+          else if (py < s3Px - transHalfPx) setPx(px, py, bands[2]);
+          else if (py < s3Px + transHalfPx) setMixPx(px, py, bands[2], bands[3], Math.round(((py - (s3Px - transHalfPx)) / (2 * transHalfPx)) * 32));
+          else setPx(px, py, bands[3]);
         } else {
-          c = bands[3]; // SOLID band 3
+          let c;
+          if (py < s1Px - transHalfPx) {
+            c = bands[0]; // SOLID band 0
+          } else if (py < s1Px + transHalfPx) {
+            const d = Math.round(((py - (s1Px - transHalfPx)) / (2 * transHalfPx)) * 16);
+            c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[1] : bands[0];
+          } else if (py < s2Px - transHalfPx) {
+            c = bands[1]; // SOLID band 1
+          } else if (py < s2Px + transHalfPx) {
+            const d = Math.round(((py - (s2Px - transHalfPx)) / (2 * transHalfPx)) * 16);
+            c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[2] : bands[1];
+          } else if (py < s3Px - transHalfPx) {
+            c = bands[2]; // SOLID band 2
+          } else if (py < s3Px + transHalfPx) {
+            const d = Math.round(((py - (s3Px - transHalfPx)) / (2 * transHalfPx)) * 16);
+            c = BAYER_4X4[((py & 3) << 2) | (px & 3)] < d ? bands[3] : bands[2];
+          } else {
+            c = bands[3]; // SOLID band 3
+          }
+          setPx(px, py, c);
         }
-        setPx(px, py, c);
         if (!isLeft && px <= xStart + sc * 2) ops.markWestRimPx(px, py, py + 1);
       }
 
@@ -68471,7 +68694,7 @@ function finishG6HideoutDayScene(stCove, pw, ph, sc, fine) {
   const fpX = Math.round((lx + 2.2) * sc);
   for (let py = Math.round((ly - 12.2) * sc); py <= Math.round((ly - 2.4) * sc); py++) setPx(fpX, py, 113);
   return {
-    u32, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng,
+    u32, palIdx, palMix, rimMask, reflectMask, shoreWaterY, refOriginY, waterTopU, waterTopPx, rng,
     flagPole: { x: fpX, y: Math.round((ly - 12.0) * sc) },
     // Campfire on the dry right-bank sand directly in front of the right hut (shoreWaterY here is ~waterTopU + 15.2 u)
     campfire: { x: Math.round(284 * sc), y: Math.round((waterTopU + 10.2) * sc) },
@@ -68524,12 +68747,15 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
       const wy = base.waterTopU + 2.8 + base.rng() * 32;
       waveAnchors.push({ x: Math.round(wx * sc), y: Math.round(wy * sc), len: Math.max(2, Math.round((3 + base.rng() * 4) * (fine ? 1 : 0.7))), col: wy > base.waterTopU + 16 ? 46 : 42 });
     }
-    const f0 = bakeG6HarbourWaveFrame(base.u32, pw, ph, sc, fine, base.waterTopPx, base.reflectMask, base.shoreWaterY, base.refOriginY, waveAnchors, 0);
-    const f1 = bakeG6HarbourWaveFrame(base.u32, pw, ph, sc, fine, base.waterTopPx, base.reflectMask, base.shoreWaterY, base.refOriginY, waveAnchors, 1);
+    const smooth = fine && gfxSmoothEnabled();
+    const f0Mix = smooth ? base.palMix.slice() : null;
+    const f1Mix = smooth ? base.palMix.slice() : null;
+    const f0 = bakeG6HarbourWaveFrame(base.u32, pw, ph, sc, fine, base.waterTopPx, base.reflectMask, base.shoreWaterY, base.refOriginY, waveAnchors, 0, base.palIdx, f0Mix);
+    const f1 = bakeG6HarbourWaveFrame(base.u32, pw, ph, sc, fine, base.waterTopPx, base.reflectMask, base.shoreWaterY, base.refOriginY, waveAnchors, 1, base.palIdx, f1Mix);
     // Bake 2-frame fluttering tiny black pirate flag on cliff lookout (dark charcoal/black, 1 px outline, no text)
     for (let fi = 0; fi < 2; fi++) {
       const buf = fi === 0 ? f0 : f1;
-      const fOps = makeG6PixelOps(buf, pw, ph, sc, fine);
+      const fOps = makeG6PixelOps(buf, pw, ph, sc, fine, null, null, base.palIdx, fi === 0 ? f0Mix : f1Mix);
       const fx = base.flagPole.x + 1, fy = base.flagPole.y;
       const fw = Math.round(6.5 * sc), fh = Math.round(3.6 * sc);
       for (let dx = 0; dx < fw; dx++) {
@@ -68557,7 +68783,7 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
         large: fine ? (gi !== 2) : (gi === 0)
       });
     }
-    dayScene = { frames: [f0, f1], rimMask: base.rimMask, shoreWaterY: base.shoreWaterY, waterTopPx: base.waterTopPx, campfire: base.campfire, lanterns: base.lanterns, coveShips, gulls, pw, ph, sc };
+    dayScene = { frames: [f0, f1], palIdx: base.palIdx, frameMix: [f0Mix, f1Mix], rimMask: base.rimMask, shoreWaterY: base.shoreWaterY, waterTopPx: base.waterTopPx, campfire: base.campfire, lanterns: base.lanterns, coveShips, gulls, pw, ph, sc };
     lruSet(G6_BANNER_DAY_SCENES, sceneKey, dayScene, G6_BANNER_PORT_MAX, evictG6BannerScene);
   }
 
@@ -68567,6 +68793,8 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
   const rimTbl = lutInfo ? lutInfo.rim : null;
   const isNightActive = phase === "night" || (tr && ((tr.toPhase === "night" && tr.t >= 0.55) || (tr.fromPhase === "night" && tr.t <= 0.45)));
   const canSlot = isTrans ? "_trans" : key;
+  const srcIdxArr = dayScene.palIdx;
+  const smooth = fine && gfxSmoothEnabled();
   for (let fIdx = 0; fIdx < 2; fIdx++) {
     const fCan = acquireG6BannerCanvas(fIdx === 0 ? canSlot : (canSlot + "|1"), pw, ph);
     const g = fCan.getContext("2d");
@@ -68576,6 +68804,7 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
     drawG6HarbourSky(fOps, pw, dayScene.waterTopPx, sc, fine, unitW, "greek", phase, hideoutId);
 
     const srcU32 = dayScene.frames[fIdx];
+    const srcMixArr = dayScene.frameMix ? dayScene.frameMix[fIdx] : null;
     if (phase === "day") {
       for (let i = 0; i < srcU32.length; i++) if (srcU32[i] !== 0) outU32[i] = srcU32[i];
     } else {
@@ -68583,24 +68812,28 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
       for (let i = 0; i < srcU32.length; i++) {
         const v = srcU32[i];
         if (v === 0) continue;
+        if (srcMixArr && srcMixArr[i] !== 0) {
+          const mv = srcMixArr[i];
+          outU32[i] = gfxMixU32(outTbl[srcIdxArr[i]], outTbl[mv & 255], mv >>> 8);
+          continue;
+        }
         if (v !== lastIn) {
           lastIn = v;
-          const idx = GFX_U32_TO_IDX.get(v);
-          lastOut = idx !== undefined ? outTbl[idx] : v;
+          const idx = srcIdxArr ? srcIdxArr[i] : gfxU32ToIdxFast(v);
+          lastOut = idx >= 0 ? outTbl[idx] : v;
         }
         outU32[i] = lastOut;
       }
       if (rimTbl) {
         for (let i = 0; i < dayScene.rimMask.length; i++) {
           if (dayScene.rimMask[i]) {
-            const idx = GFX_U32_TO_IDX.get(srcU32[i]);
-            if (idx !== undefined) outU32[i] = rimTbl[idx];
+            const idx = srcIdxArr ? srcIdxArr[i] : gfxU32ToIdxFast(srcU32[i]);
+            if (idx >= 0) outU32[i] = rimTbl[idx];
           }
         }
       }
       if (isNightActive) {
-        // Campfire on the beach in front of the huts: warm glow disc dithered strictly on the sand
-        // (never bleeding onto the water!), 3x4 px flickering 2-frame fire, and warm water reflection streaks below
+        // Campfire on the beach in front of the huts: smooth warm glow disc in Fine (Bayer in non-smooth)
         const cf = dayScene.campfire;
         const rHaloY = fine ? 10 : 6;
         const rHaloX = fine ? 18 : 10;
@@ -68615,9 +68848,16 @@ function getG6HideoutBannerEntry(hideoutId, vw, vh) {
             if (py >= dayScene.shoreWaterY[px] - 1) continue;
             const dist = Math.hypot(dx / rHaloX, dy / rHaloY);
             if (dist > 1) continue;
-            const dens = Math.round((1 - dist) * 14);
-            if (BAYER_4X4[bRow | (px & 3)] < dens) {
-              fOps.setPx(px, py, dist < 0.36 ? 200 : (dist < 0.68 ? 198 : 196));
+            if (smooth) {
+              const p = py * pw + px;
+              const glowIdx = dist < 0.36 ? 200 : (dist < 0.68 ? 198 : 196);
+              const s32 = Math.max(0, Math.min(32, Math.round((1 - dist) * 28)));
+              outU32[p] = gfxMixU32(outU32[p], GFX_PALETTE_U32[glowIdx], s32);
+            } else {
+              const dens = Math.round((1 - dist) * 14);
+              if (BAYER_4X4[bRow | (px & 3)] < dens) {
+                fOps.setPx(px, py, dist < 0.36 ? 200 : (dist < 0.68 ? 198 : 196));
+              }
             }
           }
         }
@@ -68854,19 +69094,19 @@ function ensureG6HarbourLuts() {
 
 // Dusk sea: reflect deep dusk sky (warm amber-coral near horizon -> darker twilight indigo-slate
 // in the foreground) with a long golden sun-glitter column.
-function g6DuskSeaColor(idx, t, px, py, sunPx, sc) {
+function g6DuskSeaU32(idx, t, px, py, sunPx, sc, smooth) {
   if (idx === 42 || idx === 46 || idx === 26) {
-    return t < 0.42 ? 199 : 197; // warm amber-gold wave crest highlights
+    return GFX_PALETTE_U32[t < 0.42 ? 199 : 197]; // warm amber-gold wave crest highlights
   }
   const useDither = gfxDitherEnabled();
   const dx = Math.abs(px - sunPx);
   const colHalf = (3.5 + t * 14) * sc;
   if (dx < colHalf) {
     if (!useDither) {
-      if (dx < colHalf * 0.46 && (py & 1) === 0) return t < 0.35 ? 154 : (t < 0.70 ? 199 : 197);
+      if (dx < colHalf * 0.46 && (py & 1) === 0) return GFX_PALETTE_U32[t < 0.35 ? 154 : (t < 0.70 ? 199 : 197)];
     } else {
       const dens = Math.max(0, 14 - Math.round(dx / Math.max(1, sc * 1.4)));
-      if (BAYER_4X4[((py & 3) << 2) | (px & 3)] < dens) return t < 0.35 ? 154 : (t < 0.70 ? 199 : 197);
+      if (BAYER_4X4[((py & 3) << 2) | (px & 3)] < dens) return GFX_PALETTE_U32[t < 0.35 ? 154 : (t < 0.70 ? 199 : 197)];
     }
   }
   let depth;
@@ -68877,10 +69117,15 @@ function g6DuskSeaColor(idx, t, px, py, sunPx, sc) {
   const tt = Math.max(0, Math.min(1, t * 0.76 + depth * 0.24));
   const ramp = [199, 197, 139, 226, 224, 203, 202];
   const p = tt * (ramp.length - 1);
-  if (!useDither) return ramp[Math.min(ramp.length - 1, Math.round(p))];
+  if (smooth) {
+    const i0 = Math.min(ramp.length - 2, Math.floor(p));
+    const frac = p - i0;
+    return gfxMixU32(GFX_PALETTE_U32[ramp[i0]], GFX_PALETTE_U32[ramp[i0 + 1]], Math.max(0, Math.min(32, Math.round(frac * 32))));
+  }
+  if (!useDither) return GFX_PALETTE_U32[ramp[Math.min(ramp.length - 1, Math.round(p))]];
   const i0 = Math.min(ramp.length - 2, Math.floor(p));
   const frac = p - i0;
-  return BAYER_4X4[((py & 3) << 2) | (px & 3)] < Math.round(frac * 16) ? ramp[i0 + 1] : ramp[i0];
+  return GFX_PALETTE_U32[BAYER_4X4[((py & 3) << 2) | (px & 3)] < Math.round(frac * 16) ? ramp[i0 + 1] : ramp[i0]];
 }
 
 function g6DuskHillColor(idx) {
@@ -68892,21 +69137,34 @@ function g6DuskHillColor(idx) {
   return 224;                  // dark slate-violet (#47506A)
 }
 
-function applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, hillMask, pw, ph, waterTopPx, unitW, sc) {
+function applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, hillMask, pw, ph, waterTopPx, unitW, sc, srcIdxArr = null, srcMixArr = null, smooth = false) {
   const waterH = Math.max(1, ph - waterTopPx);
   const sunPx = Math.round(unitW * 0.30 * sc);
   const isWaterIdx = (idx) => (idx >= 16 && idx <= 26) || idx === 33 || idx === 42 || idx === 46;
   for (let i = 0; i < srcU32.length; i++) {
     const v = srcU32[i];
     if (v === 0) continue;
-    const idx = gfxU32ToIdxFast(v);
+    if (srcMixArr && srcMixArr[i] !== 0) {
+      const idxA = srcIdxArr[i], mv = srcMixArr[i], idxB = mv & 255, s32 = mv >>> 8;
+      if (hillMask && hillMask[i]) {
+        outU32[i] = gfxMixU32(GFX_PALETTE_U32[g6DuskHillColor(idxA)], GFX_PALETTE_U32[g6DuskHillColor(idxB)], s32);
+      } else if (isWaterIdx(idxA) && i >= waterTopPx * pw) {
+        const px = i % pw, py = (i / pw) | 0;
+        const t = Math.max(0, Math.min(1, (py - waterTopPx) / waterH));
+        outU32[i] = gfxMixU32(g6DuskSeaU32(idxA, t, px, py, sunPx, sc, smooth), g6DuskSeaU32(idxB, t, px, py, sunPx, sc, smooth), s32);
+      } else {
+        outU32[i] = gfxMixU32(outTbl[idxA], outTbl[idxB], s32);
+      }
+      continue;
+    }
+    const idx = srcIdxArr ? srcIdxArr[i] : gfxU32ToIdxFast(v);
     if (idx < 0) { outU32[i] = v; continue; }
     if (hillMask && hillMask[i]) {
       outU32[i] = GFX_PALETTE_U32[g6DuskHillColor(idx)];
     } else if (isWaterIdx(idx) && i >= waterTopPx * pw) {
       const px = i % pw, py = (i / pw) | 0;
       const t = Math.max(0, Math.min(1, (py - waterTopPx) / waterH));
-      outU32[i] = GFX_PALETTE_U32[g6DuskSeaColor(idx, t, px, py, sunPx, sc)];
+      outU32[i] = g6DuskSeaU32(idx, t, px, py, sunPx, sc, smooth);
     } else {
       outU32[i] = outTbl[idx];
     }
@@ -68914,7 +69172,7 @@ function applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, hillMask, pw, ph, w
   if (rimMask) {
     for (let i = 0; i < rimMask.length; i++) {
       if (!rimMask[i]) continue;
-      const idx = gfxU32ToIdxFast(srcU32[i]);
+      const idx = srcIdxArr ? srcIdxArr[i] : gfxU32ToIdxFast(srcU32[i]);
       if (idx >= 0) outU32[i] = G6_DUSK_RIM_LUT[idx];
     }
   }
@@ -69483,12 +69741,28 @@ function getG6GullAndSmokeSprites(mode, phase, sc, fine) {
   return bundle;
 }
 
-function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) {
+function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null, palIdx = null, palMix = null) {
   const setPx = (x, y, idx) => {
     const ix = x | 0, iy = y | 0;
     if (ix < 0 || ix >= pw || iy < 0 || iy >= ph) return;
     const p = iy * pw + ix;
-    u32[p] = GFX_PALETTE_U32[idx & 255];
+    const ci = idx & 255;
+    u32[p] = GFX_PALETTE_U32[ci];
+    if (palIdx) { palIdx[p] = ci; palMix[p] = 0; }
+    if (rimMask) rimMask[p] = 0;
+    if (hillMask) hillMask[p] = 0;
+  };
+  const setMixPx = (x, y, idxA, idxB, s32) => {
+    const ix = x | 0, iy = y | 0;
+    if (ix < 0 || ix >= pw || iy < 0 || iy >= ph) return;
+    const s = s32 < 0 ? 0 : (s32 > 32 ? 32 : s32 | 0);
+    if (s === 0) { setPx(ix, iy, idxA); return; }
+    if (s === 32) { setPx(ix, iy, idxB); return; }
+    const a = idxA & 255, b = idxB & 255;
+    if (a === b) { setPx(ix, iy, a); return; }
+    const p = iy * pw + ix;
+    u32[p] = gfxMixU32(GFX_PALETTE_U32[a], GFX_PALETTE_U32[b], s);
+    if (palIdx) { palIdx[p] = a; palMix[p] = (s << 8) | b; }
     if (rimMask) rimMask[p] = 0;
     if (hillMask) hillMask[p] = 0;
   };
@@ -69503,17 +69777,21 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) 
     const rx0 = Math.max(0, Math.round(x0)), ry0 = Math.max(0, Math.round(y0));
     const rx1 = Math.min(pw, Math.round(x0 + w)), ry1 = Math.min(ph, Math.round(y0 + h));
     if (rx1 <= rx0 || ry1 <= ry0) return;
-    const c = GFX_PALETTE_U32[idx & 255];
+    const ci = idx & 255;
+    const c = GFX_PALETTE_U32[ci];
     for (let y = ry0; y < ry1; y++) {
       const ro = y * pw;
       for (let x = rx0; x < rx1; x++) {
-        u32[ro + x] = c;
-        if (rimMask) rimMask[ro + x] = 0;
-        if (hillMask) hillMask[ro + x] = 0;
+        const p = ro + x;
+        u32[p] = c;
+        if (palIdx) { palIdx[p] = ci; palMix[p] = 0; }
+        if (rimMask) rimMask[p] = 0;
+        if (hillMask) hillMask[p] = 0;
       }
     }
   };
   const useDither = fine && gfxDitherEnabled();
+  const useSmooth = fine && gfxSmoothEnabled();
   const fillBayerRectPx = (x0, y0, w, h, idxA, idxB, dens16) => {
     if (!useDither) {
       if (dens16 === 8) return;
@@ -69523,13 +69801,44 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) 
     const rx0 = Math.max(0, Math.round(x0)), ry0 = Math.max(0, Math.round(y0));
     const rx1 = Math.min(pw, Math.round(x0 + w)), ry1 = Math.min(ph, Math.round(y0 + h));
     if (rx1 <= rx0 || ry1 <= ry0) return;
-    const cA = GFX_PALETTE_U32[idxA & 255], cB = GFX_PALETTE_U32[idxB & 255];
+    const ciA = idxA & 255, ciB = idxB & 255;
+    const cA = GFX_PALETTE_U32[ciA], cB = GFX_PALETTE_U32[ciB];
     for (let y = ry0; y < ry1; y++) {
       const bRow = (y & 3) << 2, ro = y * pw;
       for (let x = rx0; x < rx1; x++) {
-        u32[ro + x] = BAYER_4X4[bRow | (x & 3)] < dens16 ? cB : cA;
-        if (rimMask) rimMask[ro + x] = 0;
-        if (hillMask) hillMask[ro + x] = 0;
+        const useB = BAYER_4X4[bRow | (x & 3)] < dens16;
+        const p = ro + x;
+        u32[p] = useB ? cB : cA;
+        if (palIdx) { palIdx[p] = useB ? ciB : ciA; palMix[p] = 0; }
+        if (rimMask) rimMask[p] = 0;
+        if (hillMask) hillMask[p] = 0;
+      }
+    }
+  };
+  const fillSmoothSpanY = (x0, y0, w, h, stops, stopTs) => {
+    const rx0 = Math.max(0, Math.round(x0)), ry0 = Math.max(0, Math.round(y0));
+    const rx1 = Math.min(pw, Math.round(x0 + w)), ry1 = Math.min(ph, Math.round(y0 + h));
+    if (rx1 <= rx0 || ry1 <= ry0) return;
+    const spanY = Math.max(1, ry1 - ry0 - 1);
+    const nLast = stops.length - 1;
+    for (let y = ry0; y < ry1; y++) {
+      const t = (y - ry0) / spanY;
+      let si = 0;
+      while (si < nLast - 1 && t > stopTs[si + 1]) si++;
+      const t0 = stopTs[si], t1 = stopTs[si + 1];
+      const frac = t1 > t0 ? Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) : 0;
+      const a = stops[si] & 255, b = stops[si + 1] & 255;
+      const s32 = Math.round(frac * 32);
+      const col = (s32 <= 0 || a === b) ? GFX_PALETTE_U32[a] : (s32 >= 32 ? GFX_PALETTE_U32[b] : gfxMixU32(GFX_PALETTE_U32[a], GFX_PALETTE_U32[b], s32));
+      const mixVal = (s32 > 0 && s32 < 32 && a !== b) ? ((s32 << 8) | b) : 0;
+      const idxVal = s32 >= 32 ? b : a;
+      const ro = y * pw;
+      for (let x = rx0; x < rx1; x++) {
+        const p = ro + x;
+        u32[p] = col;
+        if (palIdx) { palIdx[p] = idxVal; palMix[p] = mixVal; }
+        if (rimMask) rimMask[p] = 0;
+        if (hillMask) hillMask[p] = 0;
       }
     }
   };
@@ -69554,7 +69863,7 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) 
       if (e2 <= dx) { err += dx; iy0 += sy; }
     }
   };
-  const drawBoxU = (ux, uy, uw, uh, litIdx, shdIdx, outIdx, ditherSeam = true, warmRim = true) => {
+  const drawBoxU = (ux, uy, uw, uh, litIdx, shdIdx, outIdx, ditherSeam = true, warmRim = true, smoothSeam = false) => {
     const x0 = Math.round(ux * sc), y0 = Math.round(uy * sc);
     const w = Math.max(3, Math.round(uw * sc)), h = Math.max(3, Math.round(uh * sc));
     const split = Math.max(1, Math.round(w * 0.56));
@@ -69562,7 +69871,18 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) 
     fillRectPx(x0, y0, split, h, litIdx);
     if (ditherSeam && w >= 6) {
       const dw = Math.max(2, sc * 2);
-      fillBayerRectPx(x0 + split - (dw >> 1), y0 + 1, dw, h - 2, litIdx, shdIdx, 8);
+      if (smoothSeam && useSmooth) {
+        const sx0 = Math.max(0, x0 + split - (dw >> 1));
+        const sx1 = Math.min(pw, sx0 + dw);
+        for (let x = sx0; x < sx1; x++) {
+          const s32 = Math.round(((x - sx0 + 0.5) / Math.max(1, dw)) * 32);
+          for (let y = Math.max(0, y0 + 1); y < Math.min(ph, y0 + h - 1); y++) {
+            setMixPx(x, y, litIdx, shdIdx, s32);
+          }
+        }
+      } else {
+        fillBayerRectPx(x0 + split - (dw >> 1), y0 + 1, dw, h - 2, litIdx, shdIdx, 8);
+      }
     }
     strokeRect1Px(x0, y0, w, h, outIdx);
     if (rimMask && warmRim && w >= 4 && h >= 4) {
@@ -69618,7 +69938,7 @@ function makeG6PixelOps(u32, pw, ph, sc, fine, rimMask = null, hillMask = null) 
       for (let k = 1; k <= fh; k++) setPx(cx, baseY - ry - k, finialIdx);
     }
   };
-  return { setPx, markWestRimPx, fillRectPx, fillBayerRectPx, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU };
+  return { setPx, setMixPx, markWestRimPx, fillRectPx, fillBayerRectPx, fillSmoothSpanY, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU };
 }
 
 function getG6BannerStyleId(port, culture) {
@@ -69648,29 +69968,34 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
   const isNorthSky = culture === "northern" || culture === "french";
   const skyH = waterTopPx;
   const ditherH = Math.max(3, sc * 3);
+  const smooth = fine && gfxSmoothEnabled();
   const tr = parseLightTransitionLutKey(phase);
   const skyDuskT = phase === "dusk" ? 1 : (tr ? (tr.toPhase === "dusk" ? tr.t : (tr.fromPhase === "dusk" ? 1 - tr.t : 0)) : 0);
   const skyNightT = phase === "night" ? 1 : (tr ? (tr.toPhase === "night" ? tr.t : (tr.fromPhase === "night" ? 1 - tr.t : 0)) : 0);
   if (phase === "dusk") {
     // Rich sunset sky: deep twilight navy zenith -> dusk violet-plum -> warm rose-coral -> golden-amber horizon
-    const s1 = Math.round(skyH * 0.22);
-    const s2 = Math.round(skyH * 0.42);
-    const s3 = Math.round(skyH * 0.60);
-    const s4 = Math.round(skyH * 0.76);
-    const s5 = Math.round(skyH * 0.89);
-    const tH = ditherH * 2;
-    ops.fillRectPx(0, 0, pw, skyH, 199);            // warm amber horizon (#FFD08A)
-    ops.fillRectPx(0, 0, pw, s5, 197);              // warm sunset orange (#FFA752)
-    ops.fillRectPx(0, 0, pw, s4, 139);              // warm coral-rose (#FF966D)
-    ops.fillRectPx(0, 0, pw, s3, 224);              // twilight slate-plum (#47506A)
-    ops.fillRectPx(0, 0, pw, s2, 203);              // deep dusk indigo (#25335C)
-    ops.fillRectPx(0, 0, pw, s1, 202);              // darkest twilight zenith (#1A2442)
-    ops.fillBayerRectPx(0, s1 - (tH >> 1), pw, tH, 202, 203, 8);
-    ops.fillBayerRectPx(0, s2 - (tH >> 1), pw, tH, 203, 224, 8);
-    ops.fillBayerRectPx(0, s3 - (tH >> 1), pw, tH, 224, 139, 8);
-    ops.fillBayerRectPx(0, s4 - (tH >> 1), pw, tH, 139, 197, 8);
-    ops.fillBayerRectPx(0, s5 - (tH >> 1), pw, tH, 197, 199, 8);
-    // Low western sun: dithered golden glow just above the horizon
+    if (smooth) {
+      ops.fillSmoothSpanY(0, 0, pw, skyH, [202, 203, 224, 139, 197, 199], [0.0, 0.22, 0.42, 0.60, 0.78, 1.0]);
+    } else {
+      const s1 = Math.round(skyH * 0.22);
+      const s2 = Math.round(skyH * 0.42);
+      const s3 = Math.round(skyH * 0.60);
+      const s4 = Math.round(skyH * 0.76);
+      const s5 = Math.round(skyH * 0.89);
+      const tH = ditherH * 2;
+      ops.fillRectPx(0, 0, pw, skyH, 199);            // warm amber horizon (#FFD08A)
+      ops.fillRectPx(0, 0, pw, s5, 197);              // warm sunset orange (#FFA752)
+      ops.fillRectPx(0, 0, pw, s4, 139);              // warm coral-rose (#FF966D)
+      ops.fillRectPx(0, 0, pw, s3, 224);              // twilight slate-plum (#47506A)
+      ops.fillRectPx(0, 0, pw, s2, 203);              // deep dusk indigo (#25335C)
+      ops.fillRectPx(0, 0, pw, s1, 202);              // darkest twilight zenith (#1A2442)
+      ops.fillBayerRectPx(0, s1 - (tH >> 1), pw, tH, 202, 203, 8);
+      ops.fillBayerRectPx(0, s2 - (tH >> 1), pw, tH, 203, 224, 8);
+      ops.fillBayerRectPx(0, s3 - (tH >> 1), pw, tH, 224, 139, 8);
+      ops.fillBayerRectPx(0, s4 - (tH >> 1), pw, tH, 139, 197, 8);
+      ops.fillBayerRectPx(0, s5 - (tH >> 1), pw, tH, 197, 199, 8);
+    }
+    // Low western sun: drawn detail just above the horizon
     const sunUX = unitW * 0.30;
     const cxp = Math.round(sunUX * sc), cyp = Math.round(waterTopPx - 5.5 * sc);
     const rr = Math.max(2, Math.round(6.5 * sc));
@@ -69709,17 +70034,21 @@ function drawG6HarbourSky(ops, pw, waterTopPx, sc, fine, unitW, culture, phase, 
         ? [208, 210, 212, 215]
         : [209, 211, 212, 215];       // day: pale sky blue -> very pale warm haze at horizon
     }
-    const band1 = Math.round(skyH * b1Frac);
-    const band2 = Math.round(skyH * b2Frac);
-    const band3 = Math.round(skyH * b3Frac);
-    ops.fillRectPx(0, 0, pw, skyH, skyCols[3]);
-    ops.fillRectPx(0, 0, pw, band3, skyCols[2]);
-    ops.fillRectPx(0, 0, pw, band2, skyCols[1]);
-    ops.fillRectPx(0, 0, pw, band1, skyCols[0]);
-    if (!tr) {
-      ops.fillBayerRectPx(0, band1 - (ditherH >> 1), pw, ditherH, skyCols[0], skyCols[1], 8);
-      ops.fillBayerRectPx(0, band2 - (ditherH >> 1), pw, ditherH, skyCols[1], skyCols[2], 8);
-      ops.fillBayerRectPx(0, band3 - (ditherH >> 1), pw, ditherH, skyCols[2], skyCols[3], 8);
+    if (smooth) {
+      ops.fillSmoothSpanY(0, 0, pw, skyH, skyCols, [0.0, b1Frac, b2Frac, 1.0]);
+    } else {
+      const band1 = Math.round(skyH * b1Frac);
+      const band2 = Math.round(skyH * b2Frac);
+      const band3 = Math.round(skyH * b3Frac);
+      ops.fillRectPx(0, 0, pw, skyH, skyCols[3]);
+      ops.fillRectPx(0, 0, pw, band3, skyCols[2]);
+      ops.fillRectPx(0, 0, pw, band2, skyCols[1]);
+      ops.fillRectPx(0, 0, pw, band1, skyCols[0]);
+      if (!tr) {
+        ops.fillBayerRectPx(0, band1 - (ditherH >> 1), pw, ditherH, skyCols[0], skyCols[1], 8);
+        ops.fillBayerRectPx(0, band2 - (ditherH >> 1), pw, ditherH, skyCols[1], skyCols[2], 8);
+        ops.fillBayerRectPx(0, band3 - (ditherH >> 1), pw, ditherH, skyCols[2], skyCols[3], 8);
+      }
     }
   }
 
@@ -69849,11 +70178,14 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     ops.markWestRimPx(px, topPx, topPx + 1);
     for (let py = topPx + 1; py <= waterTopPx; py++) {
       const bRow = (py & 3) << 2;
-      const dens = Math.max(0, Math.min(16, Math.round(7 + slopeDer * 5.0 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 4)));
+      const densRaw = 7 + slopeDer * 5.0 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 4;
+      const dens = Math.max(0, Math.min(16, Math.round(densRaw)));
       if (culture === "greek") {
         // Coherent banded hazed shading (no Bayer mesh on Candia's broad back hill)
         const band = (py - topPx) / Math.max(6, waterTopPx - topPx);
         ops.setPx(px, py, band + Math.sin(px * 0.11 + py * 0.42) * 0.03 > 0.70 ? farShd : farLit);
+      } else if (fine && gfxSmoothEnabled()) {
+        ops.setMixPx(px, py, farLit, farShd, Math.max(0, Math.min(32, Math.round(densRaw * 2))));
       } else if (!gfxDitherEnabled()) {
         const band = (py - topPx) / Math.max(6, waterTopPx - topPx);
         ops.setPx(px, py, band + slopeDer * 0.25 > 0.56 ? farShd : farLit);
@@ -69875,10 +70207,13 @@ function drawG6HarbourHills(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     ops.markWestRimPx(px, topPx, topPx + (fine ? 2 : 1));
     for (let py = topPx + 1; py <= waterTopPx; py++) {
       const bRow = (py & 3) << 2;
-      const dens = Math.max(0, Math.min(16, Math.round(5 + slopeDer * 5.5 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 5)));
+      const densRaw = 5 + slopeDer * 5.5 + ((py - topPx) / Math.max(6, waterTopPx - topPx)) * 5;
+      const dens = Math.max(0, Math.min(16, Math.round(densRaw)));
       if (culture === "greek") {
         const band = (py - topPx) / Math.max(6, waterTopPx - topPx);
         ops.setPx(px, py, band + Math.sin(px * 0.09 + py * 0.38) * 0.04 > 0.62 ? midShd : midLit);
+      } else if (fine && gfxSmoothEnabled()) {
+        ops.setMixPx(px, py, midLit, midShd, Math.max(0, Math.min(32, Math.round(densRaw * 2))));
       } else if (!gfxDitherEnabled()) {
         const band = (py - topPx) / Math.max(6, waterTopPx - topPx);
         ops.setPx(px, py, band + slopeDer * 0.25 > 0.52 ? midShd : midLit);
@@ -70788,16 +71123,21 @@ function drawG6HarbourQuay(ops, pw, sc, fine, culture, isMalta, isVillage, st, w
     const faceY0 = y0 + 1 + copeH;
     const midCourseY = Math.round((faceY0 + y1) * 0.5);
     const jointStep = fine ? 12 : 7;
+    const smooth = fine && gfxSmoothEnabled();
     const useDither = fine && gfxDitherEnabled();
     for (let py = faceY0; py < y1; py++) {
       const bRow = (py & 3) << 2;
       const footShade = py >= y1 - Math.max(1, sc) ? 5 : (py >= y1 - sc * 2 ? 2 : 0);
       for (let px = 0; px < xEnd; px++) {
-        // Gradual Bayer shading only toward outer right mole tip & wet foot (clean band in Retro)
         const xFrac = px / Math.max(1, xEnd);
-        const gradDens = footShade + (xFrac > 0.62 ? Math.round(((xFrac - 0.62) / 0.38) * 7) : 0);
-        const useShd = useDither ? (gradDens > 0 && BAYER_4X4[bRow | (px & 3)] < gradDens) : (gradDens >= 5);
-        setPx(px, py, useShd ? shdIdx : faceIdx);
+        const gradDens = footShade + (xFrac > 0.62 ? ((xFrac - 0.62) / 0.38) * 7 : 0);
+        if (smooth) {
+          ops.setMixPx(px, py, faceIdx, shdIdx, Math.min(32, Math.round(gradDens * 2)));
+        } else {
+          const gd = Math.round(gradDens);
+          const useShd = useDither ? (gd > 0 && BAYER_4X4[bRow | (px & 3)] < gd) : (gd >= 5);
+          setPx(px, py, useShd ? shdIdx : faceIdx);
+        }
       }
     }
     if (fine && y1 - faceY0 >= 5) {
@@ -70882,7 +71222,8 @@ function drawG6HarbourQuay(ops, pw, sc, fine, culture, isMalta, isVillage, st, w
 }
 
 function drawG6RiverFarBank(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, culture, pop, st, rng, recordWin, markSpan, portId = "") {
-  const { setPx, fillRectPx, drawLine1Px, drawBoxU, drawPitchedRoofU } = ops;
+  const { setPx, setMixPx, fillRectPx, drawLine1Px, drawBoxU, drawPitchedRoofU } = ops;
+  const smooth = fine && gfxSmoothEnabled();
   const useDither = fine && gfxDitherEnabled();
   const isNorthBank = culture === "northern" || culture === "french";
   const farLit = isNorthBank ? 232 : (culture === "barbary" ? 59 : 231);
@@ -70895,8 +71236,11 @@ function drawG6RiverFarBank(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     const fh = 8.8 + Math.sin(nx * 6.8 + pSeed) * 2.4 + Math.cos(nx * 13.5 + 1.1) * 1.1;
     const topPx = Math.max(2, Math.round((waterTopU - fh) * sc));
     setPx(px, topPx, farOut);
+    const span = Math.max(1, waterTopPx - topPx);
     for (let py = topPx + 1; py <= waterTopPx; py++) {
-      if (!useDither) {
+      if (smooth) {
+        setMixPx(px, py, farLit, farShd, Math.round(((py - topPx) / span) * 22 + 4));
+      } else if (!useDither) {
         setPx(px, py, py > topPx + (waterTopPx - topPx) * 0.55 ? farShd : farLit);
       } else {
         const bRow = (py & 3) << 2;
@@ -70921,8 +71265,11 @@ function drawG6RiverFarBank(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     if (sy >= waterTopU) continue;
     const topPx = Math.max(3, Math.round(sy * sc));
     setPx(px, topPx, bankOut);
+    const span = Math.max(1, waterTopPx - topPx);
     for (let py = topPx + 1; py <= waterTopPx; py++) {
-      if (!useDither) {
+      if (smooth) {
+        setMixPx(px, py, bankLit, bankShd, Math.round(((py - topPx) / span) * 20 + 4));
+      } else if (!useDither) {
         setPx(px, py, py > topPx + (waterTopPx - topPx) * 0.55 ? bankShd : bankLit);
       } else {
         const bRow = (py & 3) << 2;
@@ -70939,9 +71286,11 @@ function drawG6RiverFarBank(ops, pw, sc, fine, unitW, waterTopU, waterTopPx, cul
     const ux = px / sc;
     const stripTop = Math.round((fbTopU - Math.sin(ux * 0.07 + pSeed) * 0.9) * sc);
     setPx(px, stripTop, 85);
-    const patch = ((Math.floor(ux / 18) + (useDither ? (px & 1) : 0)) % 3 === 0);
+    const patch = ((Math.floor(ux / 18) + (useDither && !smooth ? (px & 1) : 0)) % 3 === 0);
     for (let py = stripTop + 1; py < waterTopPx - Math.max(1, sc); py++) {
-      if (!useDither) {
+      if (smooth) {
+        setMixPx(px, py, fGrassA, fGrassB, patch ? 22 : 8);
+      } else if (!useDither) {
         setPx(px, py, patch ? fGrassB : fGrassA);
       } else {
         const bRow = (py & 3) << 2;
@@ -71143,12 +71492,14 @@ function drawG6RiverQuayAndDefence(ops, pw, sc, fine, unitW, unitH, vw, vh, wate
     if (sx1 <= sx0 + 2) return;
     drawLine1Px(sx0, y0, sx1 - 1, y0, 64);
     fillRectPx(sx0, y0 + 1, sx1 - sx0, copeH, qTop);
+    const smooth = fine && gfxSmoothEnabled();
     const useDither = fine && gfxDitherEnabled();
     for (let py = faceY0; py < y1; py++) {
       const bRow = (py & 3) << 2;
       const foot = py >= y1 - Math.max(1, sc) ? 6 : 0;
       for (let px = sx0; px < sx1; px++) {
-        setPx(px, py, useDither && foot > 0 && BAYER_4X4[bRow | (px & 3)] < foot ? qShd : qFace);
+        if (smooth && foot > 0) ops.setMixPx(px, py, qFace, qShd, 12);
+        else setPx(px, py, useDither && foot > 0 && BAYER_4X4[bRow | (px & 3)] < foot ? qShd : qFace);
       }
     }
     for (let jx = sx0 + jStep; jx < sx1 - 2; jx += jStep) {
@@ -71365,7 +71716,7 @@ function drawG6RiverQuayAndDefence(ops, pw, sc, fine, unitW, unitH, vw, vh, wate
   return { quayEndU, lantern: { x: Math.round(lanternUX * sc), y: Math.round(lanternUY * sc) } };
 }
 
-function bakeG6HarbourWaveFrame(baseU32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, frameIdx) {
+function bakeG6HarbourWaveFrame(baseU32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, frameIdx, srcPalIdx = null, outPalMix = null) {
   const dst = baseU32.slice();
   const maxRefH = fine ? 34 : 17;
   const stripShift = fine ? 2 : 1; // 4 px horizontal strips in Fine, 2 px in Retro
@@ -71383,25 +71734,37 @@ function bakeG6HarbourWaveFrame(baseU32, pw, ph, sc, fine, waterTopPx, reflectMa
       const sx = Math.max(0, Math.min(pw - 1, px + dxWave));
       const srcY = origY - Math.round(dy * 1.15);
       if (srcY < 1 || srcY >= ph) continue;
-      const sv = baseU32[srcY * pw + sx];
+      const sp = srcY * pw + sx;
+      const sv = baseU32[sp];
       if (sv === 0) continue;
       const thresh = Math.round(14 * (1 - t * 0.78));
       const stripX = ((px + (rStep & 1) * (fine ? 4 : 2) + frameIdx * (fine ? 3 : 2)) >> stripShift) & 3;
       if (BAYER_4X4[((rStep & 3) << 2) | stripX] >= thresh) continue;
-      const srcIdx = GFX_U32_TO_IDX.get(sv);
+      let srcIdx = GFX_U32_TO_IDX.get(sv);
+      if (srcIdx === undefined && srcPalIdx) srcIdx = srcPalIdx[sp];
       if (srcIdx === undefined) continue;
-      dst[py * pw + px] = GFX_PALETTE_U32[G6_REFLECT_LUT[srcIdx]];
+      const refIdx = G6_REFLECT_LUT[srcIdx];
+      const dp = py * pw + px;
+      dst[dp] = GFX_PALETTE_U32[refIdx];
+      if (srcPalIdx) srcPalIdx[dp] = refIdx;
+      if (outPalMix) outPalMix[dp] = 0;
     }
   }
   // Bake 1 px sea wave highlight ticks into the two alternating wave frames
   for (let i = 0; i < waveAnchors.length; i++) {
     const w = waveAnchors[i];
     const shift = ((i + frameIdx) & 1) ? (fine ? 2 : 1) : 0;
-    const c = GFX_PALETTE_U32[w.col & 255];
+    const wi = w.col & 255;
+    const c = GFX_PALETTE_U32[wi];
     if (w.y >= 0 && w.y < ph) {
       for (let k = 0; k < w.len; k++) {
         const wx = w.x + shift + k;
-        if (wx >= 0 && wx < pw && wx >= 0 && w.y > shoreWaterY[wx] + 1) dst[w.y * pw + wx] = c;
+        if (wx >= 0 && wx < pw && w.y > shoreWaterY[wx] + 1) {
+          const dp = w.y * pw + wx;
+          dst[dp] = c;
+          if (srcPalIdx) srcPalIdx[dp] = wi;
+          if (outPalMix) outPalMix[dp] = 0;
+        }
       }
     }
   }
@@ -71452,9 +71815,12 @@ function getG6HarbourBannerEntry(p, vw, vh) {
   const culture = getPortCulture(p);
   const bannerStyle = getG6BannerStyleId(p, culture);
 
+  const smooth = fine && gfxSmoothEnabled();
   let dayScene = lruGet(G6_BANNER_DAY_SCENES, sceneKey);
   if (!dayScene || dayScene.pw !== pw || dayScene.ph !== ph) {
     const u32 = new Uint32Array(pw * ph); // 0 = unpainted sky pixels
+    const palIdx = smooth ? new Uint8Array(pw * ph) : null;
+    const palMix = smooth ? new Uint16Array(pw * ph) : null;
     const rimMask = new Uint8Array(pw * ph);
     const hillMask = new Uint8Array(pw * ph);
     const reflectMask = new Uint8Array(pw);
@@ -71465,8 +71831,8 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       refOriginY[x] = waterTopPx - 1;
     }
 
-    const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask, hillMask);
-    const { setPx, fillRectPx, fillBayerRectPx, drawLine1Px } = ops;
+    const ops = makeG6PixelOps(u32, pw, ph, sc, fine, rimMask, hillMask, palIdx, palMix);
+    const { setPx, fillRectPx, fillBayerRectPx, fillSmoothSpanY, drawLine1Px } = ops;
 
     const faction = getPortFaction(p);
     const isMalta = faction === "malta" || portId === "malta" || (p && p.mdId === "malta");
@@ -71545,11 +71911,15 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       const wBand1 = waterTopPx + Math.round(waterH * 0.34);
       const wBand2 = waterTopPx + Math.round(waterH * 0.70);
       const rTop = (bannerStyle === "northern" || bannerStyle === "french") ? 33 : 24, rMid = 22, rDeep = 21;
-      fillRectPx(0, waterTopPx, pw, waterH, rDeep);
-      fillRectPx(0, waterTopPx, pw, wBand2 - waterTopPx, rMid);
-      fillRectPx(0, waterTopPx, pw, wBand1 - waterTopPx, rTop);
-      fillBayerRectPx(0, wBand1 - sc * 2, pw, sc * 4, rTop, rMid, 8);
-      fillBayerRectPx(0, wBand2 - sc * 2, pw, sc * 4, rMid, rDeep, 8);
+      if (smooth) {
+        fillSmoothSpanY(0, waterTopPx, pw, waterH, [rTop, rMid, rDeep], [0.0, 0.34, 1.0]);
+      } else {
+        fillRectPx(0, waterTopPx, pw, waterH, rDeep);
+        fillRectPx(0, waterTopPx, pw, wBand2 - waterTopPx, rMid);
+        fillRectPx(0, waterTopPx, pw, wBand1 - waterTopPx, rTop);
+        fillBayerRectPx(0, wBand1 - sc * 2, pw, sc * 4, rTop, rMid, 8);
+        fillBayerRectPx(0, wBand2 - sc * 2, pw, sc * 4, rMid, rDeep, 8);
+      }
 
       if (pop >= 40) {
         drawG6RiverBridge(
@@ -71616,11 +71986,15 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       const wBand1 = waterTopPx + Math.round(waterH * 0.28);
       const wBand2 = waterTopPx + Math.round(waterH * 0.64);
       const seaTop = (bannerStyle === "northern" || bannerStyle === "french") ? 22 : 24, seaMid = 21, seaDeep = 17;
-      fillRectPx(0, waterTopPx, pw, waterH, seaDeep);
-      fillRectPx(0, waterTopPx, pw, wBand2 - waterTopPx, seaMid);
-      fillRectPx(0, waterTopPx, pw, wBand1 - waterTopPx, seaTop);
-      fillBayerRectPx(0, wBand1 - sc * 2, pw, sc * 4, seaTop, seaMid, 8);
-      fillBayerRectPx(0, wBand2 - sc * 2, pw, sc * 4, seaMid, seaDeep, 8);
+      if (smooth) {
+        fillSmoothSpanY(0, waterTopPx, pw, waterH, [seaTop, seaMid, seaDeep], [0.0, 0.28, 1.0]);
+      } else {
+        fillRectPx(0, waterTopPx, pw, waterH, seaDeep);
+        fillRectPx(0, waterTopPx, pw, wBand2 - waterTopPx, seaMid);
+        fillRectPx(0, waterTopPx, pw, wBand1 - waterTopPx, seaTop);
+        fillBayerRectPx(0, wBand1 - sc * 2, pw, sc * 4, seaTop, seaMid, 8);
+        fillBayerRectPx(0, wBand2 - sc * 2, pw, sc * 4, seaMid, seaDeep, 8);
+      }
 
       // Continuous stone quay / mole (no ~40% tone seam)
       const moleW = drawG6HarbourQuay(
@@ -71687,9 +72061,11 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     }
 
     const mooredShips = buildG6PortShipList(p, portId, isRiver, isVillage, waterTopU, unitH, sceneWaterfrontRightU, sceneMoleW, sc);
-    const frame0 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 0);
-    const frame1 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 1);
-    dayScene = { frames: [frame0, frame1], rimMask, hillMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, mooredShips, chimneys, gulls, sc };
+    const f0Mix = smooth ? palMix.slice() : null;
+    const f1Mix = smooth ? palMix.slice() : null;
+    const frame0 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 0, palIdx, f0Mix);
+    const frame1 = bakeG6HarbourWaveFrame(u32, pw, ph, sc, fine, waterTopPx, reflectMask, shoreWaterY, refOriginY, waveAnchors, 1, palIdx, f1Mix);
+    dayScene = { frames: [frame0, frame1], palIdx, frameMix: [f0Mix, f1Mix], rimMask, hillMask, shoreWaterY, fortLantern, pw, ph, nightWindows, windmillHubs, mooredShips, chimneys, gulls, sc };
     lruSet(G6_BANNER_DAY_SCENES, sceneKey, dayScene, G6_BANNER_PORT_MAX, evictG6BannerScene);
   }
 
@@ -71703,6 +72079,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
   const isNightActive = phase === "night" || (tr && ((tr.toPhase === "night" && tr.t >= 0.55) || (tr.fromPhase === "night" && tr.t <= 0.45)));
   const isDuskActive = phase === "dusk" || (tr && ((tr.toPhase === "dusk" && tr.t >= 0.45) || (tr.fromPhase === "dusk" && tr.t <= 0.55)));
   const canSlot = isTrans ? "_trans" : key;
+  const srcIdxArr = dayScene.palIdx;
 
   for (let fIdx = 0; fIdx < 2; fIdx++) {
     const fCan = acquireG6BannerCanvas(fIdx === 0 ? canSlot : (canSlot + "|1"), pw, ph);
@@ -71713,13 +72090,14 @@ function getG6HarbourBannerEntry(p, vw, vh) {
     drawG6HarbourSky(fOps, pw, waterTopPx, sc, fine, unitW, bannerStyle, phase, portId);
 
     const srcU32 = dayScene.frames[fIdx];
+    const srcMixArr = dayScene.frameMix ? dayScene.frameMix[fIdx] : null;
     if (phase === "day") {
       for (let i = 0; i < srcU32.length; i++) {
         const v = srcU32[i];
         if (v !== 0) outU32[i] = v;
       }
     } else if (phase === "dusk") {
-      applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, dayScene.hillMask, pw, ph, waterTopPx, unitW, sc);
+      applyG6DuskToFrame(outU32, srcU32, outTbl, rimMask, dayScene.hillMask, pw, ph, waterTopPx, unitW, sc, srcIdxArr, srcMixArr, smooth);
       const wins = dayScene.nightWindows;
       for (let i = 0; i < wins.length; i += 2) {
         const w = wins[i];
@@ -71732,9 +72110,14 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       for (let i = 0; i < srcU32.length; i++) {
         const v = srcU32[i];
         if (v === 0) continue;
+        if (srcMixArr && srcMixArr[i] !== 0) {
+          const mv = srcMixArr[i];
+          outU32[i] = gfxMixU32(outTbl[srcIdxArr[i]], outTbl[mv & 255], mv >>> 8);
+          continue;
+        }
         if (v !== lastIn) {
           lastIn = v;
-          const idx = gfxU32ToIdxFast(v);
+          const idx = srcIdxArr ? srcIdxArr[i] : gfxU32ToIdxFast(v);
           lastOut = idx >= 0 ? outTbl[idx] : v;
         }
         outU32[i] = lastOut;
@@ -71742,7 +72125,7 @@ function getG6HarbourBannerEntry(p, vw, vh) {
       if (rimTbl) {
         for (let i = 0; i < rimMask.length; i++) {
           if (!rimMask[i]) continue;
-          const idx = gfxU32ToIdxFast(srcU32[i]);
+          const idx = srcIdxArr ? srcIdxArr[i] : gfxU32ToIdxFast(srcU32[i]);
           if (idx >= 0) outU32[i] = rimTbl[idx];
         }
       }
@@ -76283,6 +76666,21 @@ function makeG8c1FortOps(u32, pw, ph, palIdx = null, palMix = null) {
     const ix = x | 0, iy = y | 0;
     if (ix >= 0 && ix < pw && iy >= 0 && iy < ph) writePx(iy * pw + ix, idx);
   };
+  const setMixPx = (x, y, idxA, idxB, s32) => {
+    const ix = x | 0, iy = y | 0;
+    if (ix < 0 || ix >= pw || iy < 0 || iy >= ph) return;
+    const s = s32 < 0 ? 0 : (s32 > 32 ? 32 : s32 | 0);
+    if (s === 0) { writePx(iy * pw + ix, idxA); return; }
+    if (s === 32) { writePx(iy * pw + ix, idxB); return; }
+    const a = idxA & 255, b = idxB & 255;
+    if (a === b) { writePx(iy * pw + ix, a); return; }
+    const p = iy * pw + ix;
+    u32[p] = gfxMixU32(GFX_PALETTE_U32[a], GFX_PALETTE_U32[b], s);
+    if (palIdx) {
+      palIdx[p] = a;
+      if (palMix) palMix[p] = (s << 8) | b;
+    }
+  };
   const useDither = gfxDitherEnabled();
   const setBayerPx = (x, y, idxA, idxB, dens16) => {
     const ix = x | 0, iy = y | 0;
@@ -76304,6 +76702,29 @@ function makeG8c1FortOps(u32, pw, ph, palIdx = null, palMix = null) {
         if (palIdx) {
           palIdx[i] = c;
           if (palMix) palMix[i] = 0;
+        }
+      }
+    }
+  };
+  const fillSmoothRectPx = (x0, y0, w, h, idxA, idxB, s32) => {
+    const s = s32 < 0 ? 0 : (s32 > 32 ? 32 : s32 | 0);
+    if (s === 0) { fillRectPx(x0, y0, w, h, idxA); return; }
+    if (s === 32) { fillRectPx(x0, y0, w, h, idxB); return; }
+    const a = idxA & 255, b = idxB & 255;
+    if (a === b) { fillRectPx(x0, y0, w, h, a); return; }
+    const rx0 = Math.max(0, Math.round(x0)), ry0 = Math.max(0, Math.round(y0));
+    const rx1 = Math.min(pw, Math.round(x0 + w)), ry1 = Math.min(ph, Math.round(y0 + h));
+    if (rx1 <= rx0 || ry1 <= ry0) return;
+    const col = gfxMixU32(GFX_PALETTE_U32[a], GFX_PALETTE_U32[b], s);
+    const mv = (s << 8) | b;
+    for (let y = ry0; y < ry1; y++) {
+      const ro = y * pw;
+      for (let x = rx0; x < rx1; x++) {
+        const i = ro + x;
+        u32[i] = col;
+        if (palIdx) {
+          palIdx[i] = a;
+          if (palMix) palMix[i] = mv;
         }
       }
     }
@@ -76430,7 +76851,7 @@ function makeG8c1FortOps(u32, pw, ph, palIdx = null, palMix = null) {
       }
     }
   };
-  return { setPx, setBayerPx, fillRectPx, strokeRect1Px, drawLine1Px, fillPolyPx, drawDiscPx };
+  return { setPx, setMixPx, setBayerPx, fillRectPx, fillSmoothRectPx, strokeRect1Px, drawLine1Px, fillPolyPx, drawDiscPx };
 }
 
 function g8c1DrawCharredRoof(ops, x0, y0, w, h, fine, seed) {
@@ -77267,6 +77688,12 @@ function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf
     }
     ops.fillPolyPx(grassPts, 87, 83, (x, y) => {
       const nw = ((x - gMinX) / Math.max(1, gMaxX - gMinX)) * 0.5 + ((y - gMinY) / Math.max(1, gMaxY - gMinY)) * 0.5;
+      if (smooth) {
+        if (nw <= 0.42) return 87;
+        if (nw >= 0.62) return 85;
+        const s32 = Math.max(0, Math.min(32, Math.round(((nw - 0.42) / 0.20) * 32)));
+        return (1 << 24) | (s32 << 16) | (85 << 8) | 87;
+      }
       if (!useDither) return nw > 0.52 ? 85 : 87;
       if (nw < 0.42) return 87;
       if (nw > 0.62) return 85;
@@ -77291,6 +77718,12 @@ function drawG8c1FortTrace(ops, st, culture, sz, dmg, isTop, toV, toP, coastProf
     const ty = (y - cMinY) / Math.max(1, cMaxY - cMinY);
     const g = tx * 0.55 + ty * 0.45;
     const cob = (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 24) & 31;
+    if (smooth) {
+      if (g <= 0.38) return cob === 0 ? st.courtShd : st.courtLit;
+      if (g >= 0.66) return cob === 0 ? st.courtLit : st.courtShd;
+      const s32 = Math.max(0, Math.min(32, Math.round(((g - 0.38) / 0.28) * 32)));
+      return (1 << 24) | (s32 << 16) | (st.courtShd << 8) | st.courtLit;
+    }
     if (!useDither) return g > 0.52 ? st.courtShd : st.courtLit;
     if (g < 0.38) return cob === 0 ? st.courtShd : st.courtLit;
     if (g > 0.66) return cob === 0 ? st.courtLit : st.courtShd;
@@ -83425,7 +83858,7 @@ function acquireG8bCanvas(key, pw, ph) {
   return c;
 }
 
-function putG8bU32ToCanvas(can, srcU32, pw, ph, lut) {
+function putG8bU32ToCanvas(can, srcU32, pw, ph, lut, palIdx = null, palMix = null) {
   const g = can.getContext("2d");
   const img = g.createImageData(pw, ph);
   const dst = new Uint32Array(img.data.buffer);
@@ -83435,8 +83868,13 @@ function putG8bU32ToCanvas(can, srcU32, pw, ph, lut) {
     for (let i = 0; i < srcU32.length; i++) {
       const v = srcU32[i];
       if (v === 0) continue;
-      const idx = GFX_U32_TO_IDX.get(v);
-      dst[i] = idx !== undefined ? lut[idx] : v;
+      if (palMix && palMix[i] !== 0) {
+        const mv = palMix[i];
+        dst[i] = gfxMixU32(lut[palIdx[i]], lut[mv & 255], mv >>> 8);
+      } else {
+        const idx = palIdx ? palIdx[i] : GFX_U32_TO_IDX.get(v);
+        dst[i] = idx !== undefined ? lut[idx] : v;
+      }
     }
   }
   g.putImageData(img, 0, 0);
@@ -83488,7 +83926,8 @@ function bakeG8bSkyAndSea(u32, pw, skyH, sc, fine, st) {
   const horPx = Math.min(skyH, Math.round(horU * sc));
   const dH = Math.max(3, sc * 4);
 
-  // 1) 5-band pixel-art sky with 4x4 Bayer transitions ONLY on band seams (no smooth gradients!)
+  // 1) Sky: smooth vertical gradient in Fine (Step J7); 5-band pixel-art + Bayer seams in non-smooth/Retro
+  const smooth = fine && gfxSmoothEnabled();
   let bands;
   if (st.isStorm) {
     bands = st.phase === "night" ? [216, 217, 218, 219, 221] : [217, 219, 221, 223, 226];
@@ -83502,15 +83941,21 @@ function bakeG8bSkyAndSea(u32, pw, skyH, sc, fine, st) {
     const north = st.culture === "northern" || st.culture === "french";
     bands = north ? [208, 210, 211, 213, 215] : [207, 209, 211, 212, 215];
   }
-  const cuts = [0, Math.round(horPx * 0.22), Math.round(horPx * 0.46), Math.round(horPx * 0.70), Math.round(horPx * 0.87), horPx];
-  for (let bi = 0; bi < 5; bi++) fillRectPx(0, cuts[bi], pw, cuts[bi + 1] - cuts[bi], bands[bi]);
-  for (let bi = 1; bi < 5; bi++) fillBayerRectPx(0, cuts[bi] - (dH >> 1), pw, dH, bands[bi - 1], bands[bi], 8);
+  if (smooth) {
+    ops.fillSmoothSpanY(0, 0, pw, horPx, bands, [0.0, 0.22, 0.46, 0.70, 1.0]);
+  } else {
+    const cuts = [0, Math.round(horPx * 0.22), Math.round(horPx * 0.46), Math.round(horPx * 0.70), Math.round(horPx * 0.87), horPx];
+    for (let bi = 0; bi < 5; bi++) fillRectPx(0, cuts[bi], pw, cuts[bi + 1] - cuts[bi], bands[bi]);
+    for (let bi = 1; bi < 5; bi++) fillBayerRectPx(0, cuts[bi] - (dH >> 1), pw, dH, bands[bi - 1], bands[bi], 8);
+  }
 
   // 2) Celestial body (rising East sun at dawn, setting West/right-gap sun at dusk, crescent/full moon + stars at night)
   const useDither = fine && gfxDitherEnabled();
   const fillDiscU = (cxU, cyU, rU, idx, maxYU, bayerDens = 16, baseIdx = -1) => {
-    if (!useDither && bayerDens < 8) return;
+    if (!useDither && !smooth && bayerDens < 8) return;
     const rPx = Math.round(rU * sc), cx = Math.round(cxU * sc), cy = Math.round(cyU * sc), limY = Math.round(maxYU * sc);
+    const colU32 = GFX_PALETTE_U32[idx & 255];
+    const s32 = Math.max(0, Math.min(32, Math.round((bayerDens / 16) * 32)));
     for (let dy = -rPx; dy <= rPx; dy++) {
       const py = cy + dy;
       if (py < 0 || py >= limY) continue;
@@ -83519,7 +83964,12 @@ function bakeG8bSkyAndSea(u32, pw, skyH, sc, fine, st) {
       for (let dx = -hw; dx <= hw; dx++) {
         const px = cx + dx;
         if (px < 0 || px >= pw) continue;
-        if (!useDither || bayerDens >= 16 || BAYER_4X4[bRow | (px & 3)] < bayerDens) setPx(px, py, idx);
+        if (smooth && bayerDens < 16) {
+          const p = py * pw + px;
+          const distT = 1 - Math.hypot(dx, dy) / Math.max(1, rPx);
+          const mixS = Math.max(1, Math.round(s32 * (0.4 + 0.6 * distT)));
+          u32[p] = gfxMixU32(u32[p], colU32, mixS);
+        } else if (!useDither || bayerDens >= 16 || BAYER_4X4[bRow | (px & 3)] < bayerDens) setPx(px, py, idx);
         else if (baseIdx >= 0) setPx(px, py, baseIdx);
       }
     }
@@ -83584,10 +84034,14 @@ function bakeG8bSkyAndSea(u32, pw, skyH, sc, fine, st) {
     : (st.phase === "night" ? [203, 19, 18, 219, 217]
       : (st.phase === "dusk" ? [228, 22, 17, 16, 18]
         : (st.phase === "dawn" ? [51, 22, 21, 17, 19] : [24, 22, 21, 17, 16])));
-  const sCuts = [horPx, horPx + Math.round(seaH * 0.16), horPx + Math.round(seaH * 0.38), horPx + Math.round(seaH * 0.64), horPx + Math.round(seaH * 0.84), skyH];
-  for (let si = 0; si < 5; si++) fillRectPx(0, sCuts[si], pw, sCuts[si + 1] - sCuts[si], sBands[si]);
-  const sdH = Math.max(2, sc * 3);
-  for (let si = 1; si < 5; si++) fillBayerRectPx(0, sCuts[si] - (sdH >> 1), pw, sdH, sBands[si - 1], sBands[si], 8);
+  if (smooth) {
+    ops.fillSmoothSpanY(0, horPx, pw, seaH, sBands, [0.0, 0.16, 0.38, 0.64, 1.0]);
+  } else {
+    const sCuts = [horPx, horPx + Math.round(seaH * 0.16), horPx + Math.round(seaH * 0.38), horPx + Math.round(seaH * 0.64), horPx + Math.round(seaH * 0.84), skyH];
+    for (let si = 0; si < 5; si++) fillRectPx(0, sCuts[si], pw, sCuts[si + 1] - sCuts[si], sBands[si]);
+    const sdH = Math.max(2, sc * 3);
+    for (let si = 1; si < 5; si++) fillBayerRectPx(0, sCuts[si] - (sdH >> 1), pw, sdH, sBands[si - 1], sBands[si], 8);
+  }
   const glintIdx = st.isStorm ? 225 : (st.phase === "night" ? 204 : (st.phase === "dusk" || st.phase === "dawn" ? 58 : 26));
   drawLine1Px(0, horPx, pw - 1, horPx, glintIdx);
 }
@@ -84514,9 +84968,10 @@ function getG8bCultureStyle(culture) {
 }
 
 // Step 7F backdrop: Town wall, bastion & arched gate by port culture (reusing G6 fortress/house styles), cannon smoke & defenders.
-function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
-  const ops = makeG6PixelOps(bgU32, pw, bgH, sc, fine);
-  const { setPx, fillRectPx, fillBayerRectPx, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU } = ops;
+function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st, bgPalIdx = null, bgPalMix = null) {
+  const ops = makeG6PixelOps(bgU32, pw, bgH, sc, fine, null, null, bgPalIdx, bgPalMix);
+  const { setPx, setMixPx, fillRectPx, fillBayerRectPx, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU, drawDomeU } = ops;
+  const smooth = fine && gfxSmoothEnabled();
   const cs = getG8bCultureStyle(st.culture);
   const cult = st.culture;
   const out = 216;
@@ -84550,7 +85005,7 @@ function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
   // 2) Main curtain wall (yU = 132..241) + flanking bastions/towers + stone ashlar courses
   const wLit = cult === "northern" ? 134 : (cult === "barbary" ? 76 : cs.wLit);
   const wShd = cult === "northern" ? 131 : (cult === "barbary" ? 71 : cs.wShd);
-  drawBoxU(0, 134, 576, floorU - 134, wLit, wShd, out, true, false);
+  drawBoxU(0, 134, 576, floorU - 134, wLit, wShd, out, true, false, true);
   if (fine) {
     for (let cy = 144; cy < floorU; cy += 10) {
       drawLine1Px(0, cy * sc, pw - 1, cy * sc, cs.wOut);
@@ -84569,15 +85024,22 @@ function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
       const bRow = (py & 3) << 2;
       for (let dx = -44 * sc; dx <= 44 * sc; dx++) {
         const nx = dx / (44 * sc);
-        const c = Math.abs(dx) === 44 * sc ? out : (nx < -0.1 ? 74 : (nx > 0.25 ? 68 : (!useDither ? (nx < 0.08 ? 74 : 68) : (BAYER_4X4[bRow | (dx & 3)] < 8 ? 68 : 74))));
-        setPx(Math.round(496 * sc) + dx, py, c);
+        if (Math.abs(dx) === 44 * sc) {
+          setPx(Math.round(496 * sc) + dx, py, out);
+        } else if (smooth) {
+          const s32 = nx < -0.1 ? 0 : (nx > 0.25 ? 32 : Math.round(((nx + 0.1) / 0.35) * 32));
+          setMixPx(Math.round(496 * sc) + dx, py, 74, 68, s32);
+        } else {
+          const c = nx < -0.1 ? 74 : (nx > 0.25 ? 68 : (!useDither ? (nx < 0.08 ? 74 : 68) : (BAYER_4X4[bRow | (dx & 3)] < 8 ? 68 : 74)));
+          setPx(Math.round(496 * sc) + dx, py, c);
+        }
       }
     }
     drawPitchedRoofU(450, 108, 92, 28, cs.dLit, cs.dShd, out, 2);
-    drawBoxU(18, 120, 112, floorU - 120, 74, 69, out, fine, false);
+    drawBoxU(18, 120, 112, floorU - 120, 74, 69, out, fine, false, true);
   } else {
-    drawBoxU(14, 118, 118, floorU - 118, wLit, wShd, out, fine, false);
-    drawBoxU(444, 118, 118, floorU - 118, wLit, wShd, out, fine, false);
+    drawBoxU(14, 118, 118, floorU - 118, wLit, wShd, out, fine, false, true);
+    drawBoxU(444, 118, 118, floorU - 118, wLit, wShd, out, fine, false, true);
     if (cult === "northern" || cult === "french") {
       drawPitchedRoofU(442, 118, 122, 26, cs.rLit, cs.rShd, out, 2);
     } else if (cult === "venetian") {
@@ -84605,7 +85067,7 @@ function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
   // 3) Central town gatehouse (stone masonry matching fortress!) & arched oak gate + iron portcullis
   const ghLit = cult === "northern" ? 73 : (cult === "iberian" || cult === "malta" ? 60 : 75);
   const ghShd = cult === "northern" ? 68 : (cult === "iberian" || cult === "malta" ? 56 : 70);
-  drawBoxU(216, 138, 144, floorU - 138, ghLit, ghShd, out, fine, false);
+  drawBoxU(216, 138, 144, floorU - 138, ghLit, ghShd, out, fine, false, true);
   for (let mx = 220; mx <= 344; mx += 20) drawBoxU(mx, 128, 12, 10, ghLit, ghShd, out, false, false);
   const gyTop = 166;
   for (let uy = gyTop; uy <= floorU; uy++) {
@@ -84633,7 +85095,20 @@ function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
     const cxU = canEmbrasures[ci].ux, cyU = canEmbrasures[ci].uy - 5;
     fillRectPx((cxU - 6) * sc, cyU * sc, 12 * sc, 12 * sc, 216);
     drawBoxU(cxU - 4, cyU + 4, 8, 9, 224, 218, out, false, false);
-    fillBayerRectPx((cxU - 9) * sc, (cyU + 12) * sc, 18 * sc, 11 * sc, wShd, 65, 6);
+    if (smooth) {
+      const sx0 = Math.round((cxU - 9) * sc), sy0 = Math.round((cyU + 12) * sc);
+      const sw = Math.round(18 * sc), sh = Math.round(11 * sc);
+      for (let py = sy0; py < sy0 + sh; py++) {
+        const vt = 1 - (py - sy0) / Math.max(1, sh);
+        for (let px = sx0; px < sx0 + sw; px++) {
+          const ht = 1 - Math.abs((px - (sx0 + sw * 0.5)) / Math.max(1, sw * 0.5));
+          const s32 = Math.max(0, Math.min(18, Math.round(vt * Math.max(0, ht) * 14)));
+          if (s32 > 0) setMixPx(px, py, wShd, 65, s32);
+        }
+      }
+    } else {
+      fillBayerRectPx((cxU - 9) * sc, (cyU + 12) * sc, 18 * sc, 11 * sc, wShd, 65, 6);
+    }
   }
   drawBoxU(286.5, 68, 3, 62, 121, 115, out, false, false);
 
@@ -84678,8 +85153,8 @@ function bakeG8bWallStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
   };
 }
 // Step 7H backdrop: Narrow night street by port culture, wrought-iron lanterns, closed shutters, cobbles & guard's halberd rack.
-function bakeG8bStreetStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
-  const ops = makeG6PixelOps(bgU32, pw, bgH, sc, fine);
+function bakeG8bStreetStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st, bgPalIdx = null, bgPalMix = null) {
+  const ops = makeG6PixelOps(bgU32, pw, bgH, sc, fine, null, null, bgPalIdx, bgPalMix);
   const { setPx, fillRectPx, strokeRect1Px, drawLine1Px, drawBoxU, drawPitchedRoofU } = ops;
   const cs = getG8bCultureStyle(st.culture);
   const cult = st.culture;
@@ -84712,12 +85187,12 @@ function bakeG8bStreetStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
     const wS = L.alt ? cs.altShd : cs.wShd;
     if (cult === "ottoman") {
       // Stone ground floor + cantilevered wooden cumba upper jetty + wide tiled eaves
-      drawBoxU(L.x + 2, 152, L.w - 4, floorU - 152, 70, 66, out, fine, false);
-      drawBoxU(L.x - 3, L.top, L.w + 6, 154 - L.top, wL, wS, out, fine, false);
+      drawBoxU(L.x + 2, 152, L.w - 4, floorU - 152, 70, 66, out, fine, false, true);
+      drawBoxU(L.x - 3, L.top, L.w + 6, 154 - L.top, wL, wS, out, fine, false, true);
       for (let kx = L.x + 14; kx <= L.x + L.w - 14; kx += 28) drawLine1Px(kx * sc, 154 * sc, (kx + 4) * sc, 166 * sc, 113);
       drawPitchedRoofU(L.x - 4, L.top, L.w + 8, 16, cs.rLit, cs.rShd, out, 4);
     } else if (cult === "northern") {
-      drawBoxU(L.x, L.top + 18, L.w, floorU - (L.top + 18), wL, wS, out, fine, false);
+      drawBoxU(L.x, L.top + 18, L.w, floorU - (L.top + 18), wL, wS, out, fine, false, true);
       // Tall Dutch/Hanseatic stepped brick gable with pale stone coping!
       for (let stp = 0; stp < 4; stp++) {
         const gw = L.w * (1 - stp * 0.21);
@@ -84727,13 +85202,13 @@ function bakeG8bStreetStage(bgU32, fgU32, pw, bgH, ph, sc, fine, st) {
         fillRectPx(gx * sc, gy * sc, gw * sc, sc, 75);
       }
     } else if (cult === "barbary" || cult === "greek" || cult === "malta") {
-      drawBoxU(L.x, L.top + 8, L.w, floorU - (L.top + 8), wL, wS, out, fine, false);
+      drawBoxU(L.x, L.top + 8, L.w, floorU - (L.top + 8), wL, wS, out, fine, false, true);
       drawBoxU(L.x - 2, L.top + 4, L.w + 4, 5, wL, wS, out, false, false);
       if (cult === "barbary" && (i & 1) === 0) {
         for (let mx = L.x + 6; mx < L.x + L.w - 8; mx += 16) drawBoxU(mx, L.top - 2, 8, 6, 14, 72, out, false, false);
       }
     } else {
-      drawBoxU(L.x, L.top + 10, L.w, floorU - (L.top + 10), wL, wS, out, fine, false);
+      drawBoxU(L.x, L.top + 10, L.w, floorU - (L.top + 10), wL, wS, out, fine, false, true);
       drawPitchedRoofU(L.x, L.top + 10, L.w, cult === "french" ? 24 : 15, cs.rLit, cs.rShd, out, 3);
       if (cult === "venetian" && (i & 1) === 0) {
         drawBoxU(L.x + 28, L.top - 12, 8, 16, cs.rLit, cs.rShd, out, false, false);
@@ -84841,7 +85316,8 @@ function stampG8bWarmLanterns(can, lanterns, sc, fine, phase) {
   const g = can.getContext("2d");
   const pw = can.width, ph = can.height;
   const lit = phase === "night" || phase === "dusk";
-  if (lit && fine && gfxDitherEnabled()) {
+  const smooth = fine && gfxSmoothEnabled();
+  if (lit && (smooth || (fine && gfxDitherEnabled()))) {
     const img = g.getImageData(0, 0, pw, ph);
     const u32 = new Uint32Array(img.data.buffer);
     for (let li = 0; li < lanterns.length; li++) {
@@ -84859,9 +85335,28 @@ function stampG8bWarmLanterns(can, lanterns, sc, fine, phase) {
           if (px < 0 || px >= pw) continue;
           const d = Math.hypot(dx, dy * yAspect) / Math.max(1, rPx);
           if (d >= 1) continue;
-          const cur = u32[py * pw + px];
+          const p = py * pw + px;
+          const cur = u32[p];
+          if (smooth) {
+            if (cur === 0) {
+              if (!L.groundOnly && d < 0.34) {
+                const a = Math.max(8, Math.min(96, Math.round((1 - d / 0.34) * 88)));
+                u32[p] = (a << 24) | (GFX_PALETTE_U32[152] & 0x00ffffff);
+              }
+              continue;
+            }
+            const fall = (1 - d);
+            const strength = fall * (d < 0.38 ? 0.68 : (d < 0.70 ? 0.44 : 0.24));
+            const s32 = Math.max(1, Math.min(28, Math.round(strength * 32)));
+            const cr = cur & 255, cg = (cur >>> 8) & 255, cb = (cur >>> 16) & 255;
+            const tr = Math.min(255, cr + 72);
+            const tg = Math.min(255, cg + 44);
+            const tb = Math.max(0, cb - 10);
+            u32[p] = 0xff000000 | ((cb + (((tb - cb) * s32 + 16) >> 5)) << 16) | ((cg + (((tg - cg) * s32 + 16) >> 5)) << 8) | (cr + (((tr - cr) * s32 + 16) >> 5));
+            continue;
+          }
           if (cur === 0) {
-            if (!L.groundOnly && d < 0.34 && BAYER_4X4[bRow | (px & 3)] < 6) u32[py * pw + px] = GFX_PALETTE_U32[152];
+            if (!L.groundOnly && d < 0.34 && BAYER_4X4[bRow | (px & 3)] < 6) u32[p] = GFX_PALETTE_U32[152];
             continue;
           }
           const dens = d < 0.38 ? 11 : (d < 0.70 ? 6 : 3);
@@ -84869,7 +85364,7 @@ function stampG8bWarmLanterns(can, lanterns, sc, fine, phase) {
             const r = Math.min(255, (cur & 255) + (d < 0.4 ? 72 : 40));
             const gr = Math.min(255, ((cur >>> 8) & 255) + (d < 0.4 ? 44 : 22));
             const b = Math.max(0, ((cur >>> 16) & 255) - 10);
-            u32[py * pw + px] = GFX_PALETTE_U32[nearestPaletteIndex(r, gr, b)];
+            u32[p] = GFX_PALETTE_U32[nearestPaletteIndex(r, gr, b)];
           }
         }
       }
@@ -84920,9 +85415,10 @@ function stepG8bDuelStageBake(duel, budgetMs) {
   const topLayerH = Math.round(145 * VIEW_SCALE * s);
   const lut = (st.phase === "day" && !st.isStorm) ? null : getG8bRemapLut(st.phase, st.isStorm);
   if (!g8bStageBakeTask || g8bStageBakeTask.key !== key) {
+    const smooth = fine && gfxSmoothEnabled();
     g8bStageBakeTask = {
-      key, pw, ph, topLayerH, sc, fine, st, lut, step: 0,
-      skySeaCan: null, bgCan: null, fgCan: null, bgU32: null, fgU32: null, bgMeta: null, fgMeta: null
+      key, pw, ph, topLayerH, sc, fine, smooth, st, lut, step: 0,
+      skySeaCan: null, bgCan: null, fgCan: null, bgU32: null, fgU32: null, bgPalIdx: null, bgPalMix: null, bgMeta: null, fgMeta: null
     };
   }
   const tk = g8bStageBakeTask;
@@ -84935,14 +85431,18 @@ function stepG8bDuelStageBake(duel, budgetMs) {
       putG8bU32ToCanvas(tk.skySeaCan, skyU32, pw, topLayerH, null);
       tk.bgU32 = new Uint32Array(pw * topLayerH);
       tk.fgU32 = new Uint32Array(pw * ph);
+      if (tk.smooth) {
+        tk.bgPalIdx = new Uint8Array(pw * topLayerH);
+        tk.bgPalMix = new Uint16Array(pw * topLayerH);
+      }
       tk.step = 1;
     } else if (tk.step === 1) {
       if (st.stage === "wall" && typeof bakeG8bWallStage === "function") {
-        const res = bakeG8bWallStage(tk.bgU32, tk.fgU32, pw, topLayerH, ph, sc, fine, st);
+        const res = bakeG8bWallStage(tk.bgU32, tk.fgU32, pw, topLayerH, ph, sc, fine, st, tk.bgPalIdx, tk.bgPalMix);
         tk.bgMeta = res.bgMeta; tk.fgMeta = res.fgMeta;
         tk.step = 3;
       } else if (st.stage === "street" && typeof bakeG8bStreetStage === "function") {
-        const res = bakeG8bStreetStage(tk.bgU32, tk.fgU32, pw, topLayerH, ph, sc, fine, st);
+        const res = bakeG8bStreetStage(tk.bgU32, tk.fgU32, pw, topLayerH, ph, sc, fine, st, tk.bgPalIdx, tk.bgPalMix);
         tk.bgMeta = res.bgMeta; tk.fgMeta = res.fgMeta;
         tk.step = 3;
       } else {
@@ -84954,7 +85454,7 @@ function stepG8bDuelStageBake(duel, budgetMs) {
       tk.step = 3;
     } else if (tk.step === 3) {
       tk.bgCan = acquireG8bCanvas("bg|" + key, pw, topLayerH);
-      putG8bU32ToCanvas(tk.bgCan, tk.bgU32, pw, topLayerH, lut);
+      putG8bU32ToCanvas(tk.bgCan, tk.bgU32, pw, topLayerH, lut, tk.bgPalIdx, tk.bgPalMix);
       if (tk.bgMeta && tk.bgMeta.lanterns) stampG8bWarmLanterns(tk.bgCan, tk.bgMeta.lanterns, sc, fine, st.phase);
       tk.step = 4;
     } else if (tk.step === 4) {
@@ -91565,16 +92065,17 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
   }
   const t0 = performance.now();
   const fine = mode !== "retro";
+  const smooth = fine && gfxSmoothEnabled();
   const ts = fine ? 16 : 8;
   if (!g8c2BakeTask || g8c2BakeTask.cacheKey !== cacheKey) {
     const lay = buildG8c2TownLayout(portObj, 0);
     const st = G8C2_TOWN_STYLE[lay.culture] || G8C2_TOWN_STYLE.venetian;
     const pw = lay.tw * ts, ph = lay.th * ts;
     g8c2BakeTask = {
-      cacheKey, portId, portObj, mode, fine, ts, lay, st, pw, ph, u32: null, ops: null,
+      cacheKey, portId, portObj, mode, fine, smooth, ts, lay, st, pw, ph, u32: null, ops: null,
       step: -1, rowCursor: 0, houseCursor: 0, winCursor: 0, accMs: performance.now() - t0,
       nightCan: null, nc: null, nImg: null, nU32: null, nOps: null,
-      dayIdxArr: null, nightBaseU32: null, roofBaseU32: null, lightMap: null
+      dayIdxArr: null, dayMixArr: null, nightBaseU32: null, roofBaseU32: null, lightMap: null
     };
   }
   const tk = g8c2BakeTask;
@@ -91583,12 +92084,16 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
     if (tk.step === -1) {
       tk.lay = populateG8c2TownFeatures(tk.lay, tk.portObj);
       tk.u32 = new Uint32Array(tk.pw * tk.ph);
-      tk.ops = makeG8c1FortOps(tk.u32, tk.pw, tk.ph);
+      if (tk.smooth) {
+        tk.dayIdxArr = new Uint8Array(tk.pw * tk.ph);
+        tk.dayMixArr = new Uint16Array(tk.pw * tk.ph);
+      }
+      tk.ops = makeG8c1FortOps(tk.u32, tk.pw, tk.ph, tk.dayIdxArr, tk.dayMixArr);
       tk.step = 0;
       tk.accMs += performance.now() - s0;
       continue;
     }
-    const { lay, st, ts: _ts, fine: _fine, pw, ph, u32, ops } = tk;
+    const { lay, st, ts: _ts, fine: _fine, smooth: _smooth, pw, ph, u32, ops } = tk;
     const { tw, th, grid, culture, tierInfo, doors, lanterns, squares, wallN, beachY, seaY, gateX } = lay;
     if (tk.step === 0) {
       const tyEnd = Math.min(th, tk.rowCursor + 8);
@@ -91609,7 +92114,12 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
                 const dS = dy;
                 const baseIdx = (nearLanding && dS < ts * 0.55) ? 21 : (ty === seaY ? 19 : 18);
                 const altIdx = (nearLanding && dS < ts * 0.55) ? 22 : (ty === seaY ? 18 : 17);
-                for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, nearLanding ? 7 : 6);
+                if (_smooth) {
+                  const s32 = nearLanding ? 14 : 12;
+                  ops.fillSmoothRectPx(px0, py, ts, 1, baseIdx, altIdx, s32);
+                } else {
+                  for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, nearLanding ? 7 : 6);
+                }
               }
               if (beachN && (tx & 1) === 0) ops.fillRectPx(px0 + 1, py0, Math.max(2, ts - 3), 1, 24);
             } else {
@@ -91618,13 +92128,25 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
                 const distShore = (ty - seaY) * ts + dy;
                 const baseIdx = distShore < ts * 0.8 ? 24 : (distShore < ts * 2.2 ? 21 : 17);
                 const altIdx = distShore < ts * 0.8 ? 26 : (distShore < ts * 2.2 ? 22 : 16);
-                for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, distShore < 3 ? 11 : 5);
+                if (_smooth) {
+                  const s32 = distShore < 3 ? 22 : 10;
+                  ops.fillSmoothRectPx(px0, py, ts, 1, baseIdx, altIdx, s32);
+                } else {
+                  for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py, baseIdx, altIdx, distShore < 3 ? 11 : 5);
+                }
               }
               if (ty === seaY && (tx & 1) === 0) ops.fillRectPx(px0 + 1, py0, Math.max(2, ts - 3), 1, 26);
             }
           } else if (t === G8C2_T_BEACH) {
             const wet = ty >= seaY - 1;
-            for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, wet ? st.sandShd : st.sandLit, st.sandShd, wet ? 10 : 4);
+            if (_smooth) {
+              for (let dy = 0; dy < ts; dy++) {
+                const s32 = wet ? Math.min(28, 12 + Math.round((dy / ts) * 14)) : Math.max(4, Math.round((dy / ts) * 10));
+                ops.fillSmoothRectPx(px0, py0 + dy, ts, 1, wet ? st.sandShd : st.sandLit, st.sandShd, s32);
+              }
+            } else {
+              for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, wet ? st.sandShd : st.sandLit, st.sandShd, wet ? 10 : 4);
+            }
             if ((thash & 7) === 0 && fine) ops.setPx(px0 + (thash & 11) + 2, py0 + ((thash >> 4) & 11) + 2, 70);
           } else if (t === G8C2_T_CANAL) {
             const nbW = tx > 0 ? grid[ty * tw + tx - 1] : G8C2_T_CANAL;
@@ -91633,9 +92155,13 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
             const nbS = ty + 1 < th ? grid[(ty + 1) * tw + tx] : G8C2_T_CANAL;
             const isLand = (nb) => nb !== G8C2_T_CANAL && nb !== G8C2_T_BRIDGE && nb !== G8C2_T_SEA;
             const deepCenter = !isLand(nbW) && !isLand(nbE) && !isLand(nbN) && !isLand(nbS);
-            for (let dy = 0; dy < ts; dy++) {
-              for (let dx = 0; dx < ts; dx++) {
-                ops.setBayerPx(px0 + dx, py0 + dy, deepCenter ? 20 : 19, 18, deepCenter ? 9 : 6);
+            if (_smooth) {
+              ops.fillSmoothRectPx(px0, py0, ts, ts, deepCenter ? 20 : 19, 18, deepCenter ? 18 : 12);
+            } else {
+              for (let dy = 0; dy < ts; dy++) {
+                for (let dx = 0; dx < ts; dx++) {
+                  ops.setBayerPx(px0 + dx, py0 + dy, deepCenter ? 20 : 19, 18, deepCenter ? 9 : 6);
+                }
               }
             }
             // Subtle house/wall shadow reflection along north bank + arch shadow under bridges
@@ -91741,10 +92267,18 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
             ops.fillRectPx(px0, py0, ts, ts, st.alleyBase);
             if (fine && (thash & 3) === 0) ops.setPx(px0 + (thash & 7) + 3, py0 + ((thash >> 3) & 7) + 3, st.alleyShd);
           } else if (t === G8C2_T_GARDEN) {
-            for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, 84, 82, 7);
+            if (_smooth) {
+              ops.fillSmoothRectPx(px0, py0, ts, ts, 84, 82, 14);
+            } else {
+              for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, 84, 82, 7);
+            }
           } else if (t === G8C2_T_OUT) {
             const isRoad = tx >= gateX && tx < gateX + 4 && ty <= wallN;
-            for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, isRoad ? 69 : 83, isRoad ? 67 : 81, 6);
+            if (_smooth) {
+              ops.fillSmoothRectPx(px0, py0, ts, ts, isRoad ? 69 : 83, isRoad ? 67 : 81, 12);
+            } else {
+              for (let dy = 0; dy < ts; dy++) for (let dx = 0; dx < ts; dx++) ops.setBayerPx(px0 + dx, py0 + dy, isRoad ? 69 : 83, isRoad ? 67 : 81, 6);
+            }
           } else {
             ops.fillRectPx(px0, py0, ts, ts, st.cobbleMid);
             if (fine) {
@@ -91813,7 +92347,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       tk.nImg = tk.nc.createImageData(pw, ph);
       tk.nU32 = new Uint32Array(tk.nImg.data.buffer);
       tk.nOps = makeG8c1FortOps(tk.nU32, pw, ph);
-      tk.dayIdxArr = new Uint8Array(pw * ph);
+      if (!tk.dayIdxArr) tk.dayIdxArr = new Uint8Array(pw * ph);
       const keepMask = new Uint8Array(256);
       const keepKeys = [
         "roofLit", "roofMid", "roofShd", "altRoofLit", "altRoofMid", "altRoofShd",
@@ -91833,36 +92367,41 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       tk.step = 2;
     } else if (tk.step === 2) {
       const pyEnd = Math.min(ph, tk.rowCursor + 24);
-      const eaveH = fine ? 3 : 2;
-      const { dayIdxArr, nU32, nightBaseU32, roofBaseU32 } = tk;
+      const { dayIdxArr, dayMixArr, nU32, nightBaseU32, roofBaseU32 } = tk;
       let lastU = 0xffffffff, lastI = 216;
       for (let py = tk.rowCursor; py < pyEnd; py++) {
         const ty = (py / ts) | 0;
         const gRow = ty * tw;
         const pRow = py * pw;
-        const isBottomEavePx = (py % ts) >= (ts - eaveH);
         for (let px = 0; px < pw; px++) {
           const p = pRow + px;
-          const v = u32[p];
-          let dIdx;
-          if (v === lastU) dIdx = lastI;
-          else { const hi = gfxU32ToIdxFast(v); dIdx = hi >= 0 ? hi : 216; lastU = v; lastI = dIdx; }
-          dayIdxArr[p] = dIdx;
           const tx = (px / ts) | 0;
           const tileT = grid[gRow + tx];
-          if (tileT === G8C2_T_HOUSE) {
-            nU32[p] = roofBaseU32[dIdx];
+          const tbl = tileT === G8C2_T_HOUSE ? roofBaseU32 : nightBaseU32;
+          if (_smooth && dayMixArr) {
+            const mv = dayMixArr[p];
+            if (mv !== 0) {
+              nU32[p] = gfxMixU32(tbl[dayIdxArr[p]], tbl[mv & 255], mv >>> 8);
+            } else {
+              nU32[p] = tbl[dayIdxArr[p]];
+            }
           } else {
-            nU32[p] = nightBaseU32[dIdx];
+            const v = u32[p];
+            let dIdx;
+            if (v === lastU) dIdx = lastI;
+            else { const hi = gfxU32ToIdxFast(v); dIdx = hi >= 0 ? hi : 216; lastU = v; lastI = dIdx; }
+            dayIdxArr[p] = dIdx;
+            nU32[p] = tbl[dIdx];
           }
         }
       }
       tk.rowCursor = pyEnd;
-      if (tk.rowCursor >= ph) { tk.rowCursor = 0; tk.step = 3; }
+      if (tk.rowCursor >= ph) { tk.u32 = null; tk.rowCursor = 0; tk.step = 3; }
     } else if (tk.step === 3) {
       const { nU32, dayIdxArr } = tk;
-      const { moonEdges, nightWins } = lay;
+      const { moonEdges } = lay;
       const colAlleyBase = GFX_PALETTE_U32[217], colAlleyEdge = GFX_PALETTE_U32[216], colAlleyStep = GFX_PALETTE_U32[218];
+      const colAlleyEdgeMix = _smooth ? gfxMixU32(colAlleyBase, colAlleyEdge, 20) : colAlleyEdge;
       const mouthFadePx = fine ? 8 : 4;
       const useDither = fine && gfxDitherEnabled();
       const tyEnd = Math.min(th, tk.rowCursor + 16);
@@ -91888,9 +92427,20 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
               if (stE) mouthDist = Math.min(mouthDist, ts - 1 - dx);
               if (stN) mouthDist = Math.min(mouthDist, dy);
               if (stS) mouthDist = Math.min(mouthDist, ts - 1 - dy);
+              const nearWall = (wallW2 && dx < 2) || (wallE2 && dx >= ts - 2) || (wallN2 && dy < 2) || (wallS2 && dy >= ts - 2);
+              if (_smooth) {
+                const alleyCol = nearWall ? colAlleyEdgeMix : ((!nearWall && (((px * 7 + py * 13) & 15) === 0)) ? colAlleyStep : colAlleyBase);
+                const p = py * pw + px;
+                if (mouthDist < mouthFadePx) {
+                  const s32 = Math.max(0, Math.min(32, Math.round(((mouthDist + 1) / (mouthFadePx + 1)) * 32)));
+                  nU32[p] = gfxMixU32(nU32[p], alleyCol, s32);
+                } else {
+                  nU32[p] = alleyCol;
+                }
+                continue;
+              }
               const bVal = useDither ? G8C2_BAYER_8X8[bRow | (px & 7)] : 32;
               if (mouthDist < mouthFadePx && (useDither ? bVal >= Math.round(((mouthDist + 1) / (mouthFadePx + 1)) * 64) : mouthDist < (mouthFadePx >> 1))) continue;
-              const nearWall = (wallW2 && dx < 2) || (wallE2 && dx >= ts - 2) || (wallN2 && dy < 2) || (wallS2 && dy >= ts - 2);
               if (nearWall && bVal < 40) nU32[py * pw + px] = colAlleyEdge;
               else if (!nearWall && (((px * 7 + py * 13) & 15) === 0)) nU32[py * pw + px] = colAlleyStep;
               else nU32[py * pw + px] = colAlleyBase;
@@ -91990,7 +92540,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       }
     } else if (tk.step === 4) {
       const pyEnd = Math.min(ph, tk.rowCursor + 32);
-      const { lightMap, nU32, dayIdxArr } = tk;
+      const { lightMap, nU32, dayIdxArr, dayMixArr } = tk;
       const useDither = fine && gfxDitherEnabled();
       for (let py = tk.rowCursor; py < pyEnd; py++) {
         const bRow = (py & 7) << 3, pRow = py * pw;
@@ -91998,6 +92548,38 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
           const p = pRow + px, lv = lightMap[p];
           if (lv === 0) continue;
           const pos = (lv / 255) * 6.0;
+          if (_smooth) {
+            const rLo = pos >= 6 ? 6 : (pos | 0);
+            const s32 = rLo >= 6 ? 0 : (((pos - rLo) * 32 + 0.5) | 0);
+            const mv = dayMixArr ? dayMixArr[p] : 0;
+            const dA = dayIdxArr[p];
+            let loCol;
+            if (rLo === 0) {
+              loCol = nU32[p];
+            } else if (mv === 0) {
+              loCol = G8C2_LIGHT_RING_U32[rLo][dA];
+            } else {
+              const ca = G8C2_LIGHT_RING_U32[rLo][dA], cb = G8C2_LIGHT_RING_U32[rLo][mv & 255], sm = mv >>> 8;
+              const ar = ca & 255, ag = (ca >>> 8) & 255, ab = (ca >>> 16) & 255;
+              loCol = 0xff000000 | ((ab + ((((cb >>> 16) & 255) - ab) * sm + 16 >> 5)) << 16) | ((ag + ((((cb >>> 8) & 255) - ag) * sm + 16 >> 5)) << 8) | (ar + (((cb & 255) - ar) * sm + 16 >> 5));
+            }
+            if (s32 <= 0) {
+              if (rLo > 0) nU32[p] = loCol;
+            } else {
+              const rHi = rLo + 1;
+              let hiCol;
+              if (mv === 0) {
+                hiCol = G8C2_LIGHT_RING_U32[rHi][dA];
+              } else {
+                const ca = G8C2_LIGHT_RING_U32[rHi][dA], cb = G8C2_LIGHT_RING_U32[rHi][mv & 255], sm = mv >>> 8;
+                const ar = ca & 255, ag = (ca >>> 8) & 255, ab = (ca >>> 16) & 255;
+                hiCol = 0xff000000 | ((ab + ((((cb >>> 16) & 255) - ab) * sm + 16 >> 5)) << 16) | ((ag + ((((cb >>> 8) & 255) - ag) * sm + 16 >> 5)) << 8) | (ar + (((cb & 255) - ar) * sm + 16 >> 5));
+              }
+              const lr = loCol & 255, lg = (loCol >>> 8) & 255, lb = (loCol >>> 16) & 255;
+              nU32[p] = 0xff000000 | ((lb + ((((hiCol >>> 16) & 255) - lb) * s32 + 16 >> 5)) << 16) | ((lg + ((((hiCol >>> 8) & 255) - lg) * s32 + 16 >> 5)) << 8) | (lr + (((hiCol & 255) - lr) * s32 + 16 >> 5));
+            }
+            continue;
+          }
           const rLo = pos >= 5 ? 5 : (pos | 0);
           const frac = ((pos - rLo) * 64) | 0;
           const ring = (useDither ? G8C2_BAYER_8X8[bRow | (px & 7)] : 32) < frac ? (rLo + 1) : rLo;
@@ -92042,6 +92624,7 @@ function stepG8c2TownBake(port, modeName, budgetMs) {
       nc.putImageData(nImg, 0, 0);
       tk.u32 = null;
       tk.dayIdxArr = null;
+      tk.dayMixArr = null;
       tk.accMs += performance.now() - s0;
       G8C2_BAKE_STATS[tierInfo.tier] = tk.accMs;
       G8C2_BAKE_STATS.lastMs = tk.accMs;
@@ -92977,6 +93560,8 @@ function bakeG8c2NightLighting(dayCan, dayU32, lay, st, ts, fine) {
   const colAlleyBase = GFX_PALETTE_U32[217];
   const colAlleyEdge = GFX_PALETTE_U32[216];
   const colAlleyStep = GFX_PALETTE_U32[218];
+  const smoothNight = fine && gfxSmoothEnabled();
+  const colAlleyEdgeMix = smoothNight ? gfxMixU32(colAlleyBase, colAlleyEdge, 20) : colAlleyEdge;
   const mouthFadePx = fine ? 8 : 4;
   for (let ty = 0; ty < th; ty++) {
     for (let tx = 0; tx < tw; tx++) {
@@ -93000,9 +93585,20 @@ function bakeG8c2NightLighting(dayCan, dayU32, lay, st, ts, fine) {
           if (stE) mouthDist = Math.min(mouthDist, ts - 1 - dx);
           if (stN) mouthDist = Math.min(mouthDist, dy);
           if (stS) mouthDist = Math.min(mouthDist, ts - 1 - dy);
+          const nearWall = (wallW2 && dx < 2) || (wallE2 && dx >= ts - 2) || (wallN2 && dy < 2) || (wallS2 && dy >= ts - 2);
+          if (smoothNight) {
+            const alleyCol = nearWall ? colAlleyEdgeMix : ((!nearWall && (((px * 7 + py * 13) & 15) === 0)) ? colAlleyStep : colAlleyBase);
+            const p = py * pw + px;
+            if (mouthDist < mouthFadePx) {
+              const s32 = Math.max(0, Math.min(32, Math.round(((mouthDist + 1) / (mouthFadePx + 1)) * 32)));
+              nU32[p] = gfxMixU32(nU32[p], alleyCol, s32);
+            } else {
+              nU32[p] = alleyCol;
+            }
+            continue;
+          }
           const bVal = (fine && gfxDitherEnabled()) ? G8C2_BAYER_8X8[bRow | (px & 7)] : 32;
           if (mouthDist < mouthFadePx && ((fine && gfxDitherEnabled()) ? bVal >= Math.round(((mouthDist + 1) / (mouthFadePx + 1)) * 64) : mouthDist < (mouthFadePx >> 1))) continue;
-          const nearWall = (wallW2 && dx < 2) || (wallE2 && dx >= ts - 2) || (wallN2 && dy < 2) || (wallS2 && dy >= ts - 2);
           if (nearWall && bVal < 40) {
             nU32[py * pw + px] = colAlleyEdge;
           } else if (!nearWall && (((px * 7 + py * 13) & 15) === 0)) {
@@ -93096,7 +93692,7 @@ function bakeG8c2NightLighting(dayCan, dayU32, lay, st, ts, fine) {
     }
   }
 
-  // Single 1 px 8x8 Bayer ordered dither pass across all 6 falloff rings (clean flat rings in Retro)
+  // Single pass across all 6 falloff rings (smooth in Fine, 1px 8x8 Bayer in non-smooth, flat rings in Retro)
   const useDither = fine && gfxDitherEnabled();
   for (let py = 0; py < ph; py++) {
     const bRow = (py & 7) << 3;
@@ -93106,6 +93702,18 @@ function bakeG8c2NightLighting(dayCan, dayU32, lay, st, ts, fine) {
       const lv = lightMap[p];
       if (lv === 0) continue;
       const pos = (lv / 255) * 6.0;
+      if (smoothNight) {
+        const rLo = pos >= 6 ? 6 : (pos | 0);
+        const s32 = rLo >= 6 ? 0 : Math.round((pos - rLo) * 32);
+        const dA = dayIdxArr[p];
+        const loCol = rLo === 0 ? nU32[p] : G8C2_LIGHT_RING_U32[rLo][dA];
+        if (s32 <= 0) {
+          if (rLo > 0) nU32[p] = loCol;
+        } else {
+          nU32[p] = gfxMixU32(loCol, G8C2_LIGHT_RING_U32[rLo + 1][dA], s32);
+        }
+        continue;
+      }
       const rLo = pos >= 5 ? 5 : (pos | 0);
       const frac = ((pos - rLo) * 64) | 0;
       const ring = (useDither ? G8C2_BAYER_8X8[bRow | (px & 7)] : 32) < frac ? (rLo + 1) : rLo;

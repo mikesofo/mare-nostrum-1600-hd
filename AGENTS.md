@@ -72,3 +72,8 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 
 ## End of Career & Debug Key (Step 9D-1)
 - `#debug` career-end key: `Shift+Quote` (`'`) triggers `triggerCareerEnd("retire")` immediately to open the end-of-career settle flow.
+
+## Open-sea battles (Step K1)
+- `isBattleOpenSea(b)` distinguishes unbounded open-sea ship battles (`true`) from fort assaults (`false`, which keep the `640x400` arena, corner ornaments, edge escape, and arena radar).
+- Open-sea escape triggers after `CONFIG.BATTLE_ESCAPE_SECONDS` (5 s) at separation `>= CONFIG.BATTLE_ESCAPE_DIST` (or `CONFIG.BATTLE_STALEMATE_SECONDS` = 60 s beyond `CONFIG.BATTLE_PLAYER_GUN_RANGE` without hits).
+- Live battle state (`battleState`) is serialized by `serializeBattleForSave()` and restored by `restoreBattleFromSave()` alongside `pendingEncounter`.

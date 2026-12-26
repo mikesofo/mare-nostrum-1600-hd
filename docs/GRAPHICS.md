@@ -28,6 +28,10 @@ session per part (G0 ... G10), screenshots in BOTH modes for every part.
   buildings and characters. Light comes from the north-west on everything.
 - Shading with 2-4 step colour ramps from PALETTE; gradients only with ordered 4x4 Bayer
   dithering. No canvas gradients, no blur, no shadowBlur.
+- **Step J6 rule (Fine smooth large areas):** Large areas (sea, land tint, sky, water,
+  backgrounds, panel paper) may use in-between colours mixed from two phase-remapped PALETTE
+  colours in Fine (`gfxSmoothEnabled()`); sprites, ships, buildings, portraits, glyphs, icons
+  and text still use PALETTE only; `PALETTE.length` stays 256; Retro does not change at all.
 - Detail levels: `s >= 1` draws the extra detail (individual oars, gunports, rigging lines, flag
   emblems, crew dots). `s < 1` skips it. One drawing function, two levels; no second sprite set.
 - Performance: sprite caches built lazily; whole frame under 8 ms JS average, no frame over

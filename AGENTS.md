@@ -26,7 +26,7 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 ## Look and language (decided)
 - Cartoon/arcade style with a 256-colour feel, like early-90s VGA arcade games, drawn in code.
 - 1280x720 canvas (720p), scaled to fit the window, keeping 16:9.
-- One fixed 256-colour PALETTE array; all drawing uses only these colours.
+- One fixed 256-colour PALETTE array; all drawing uses only these colours, EXCEPT (Step J6): large areas (sea, land tint, sky, water, backgrounds, panel paper) may use in-between colours in Fine (`gfxSmoothEnabled()`); sprites, ships, buildings, portraits, glyphs, icons and text still use PALETTE only; `PALETTE.length` stays 256; Retro does not change at all.
 - Bright saturated colours, thick dark outlines, chunky rounded shapes.
 - Bilingual Greek/English with a toggle (key L); all text in STRINGS.el / STRINGS.en; Greek is the default.
 ## Reading the code (saves credits)

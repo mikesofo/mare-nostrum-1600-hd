@@ -398,6 +398,9 @@ const CONFIG = {
   SHIP_SCALE: 0.5,            // ship sprites on the map
   BATTLE_SHIP_SCALE: 0.7,     // ship sprites and hitboxes in battle
   HUD_SCALE: 0.5,             // HUD sizing multiplier
+  HUD_HINT_FIT_INSET: 2.4,    // right-side safety inset (virtual px) when fitting the controls hint
+  HUD_HINT_MIN_SCALE: 0.8,    // shrink floor before wrapping the hint onto extra lines
+  HUD_HINT_LINE_STEP: 1.18,   // line spacing multiplier for wrapped hint lines
   MINIMAP_RADIUS_PX: 800,     // legacy local half-height; equals MINIMAP_ZOOM_WORLD_H.local / 2
   // Minimap zoom levels (Step 5F 7/7): world height in map pixels shown by the
   // fixed-size minimap. "local" keeps the original 1600 (MINIMAP_RADIUS_PX * 2).
@@ -12999,7 +13002,7 @@ function pickMonotonicTransitionIndex(iA, iB, prevIdx, t, forbidSet) {
   ];
   const curatedNight = [
     // J5: One clear blue sea family from deep to shallow, rising luminance, no violet/grey jumps
-    [18, 18], [19, 19], [16, 20], [17, 16], [21, 17], [22, 21], [24, 23], [26, 25],
+    [18, 18], [19, 19], [16, 20], [17, 16], [21, 17], [22, 21], [24, 22], [26, 24],
     // J5: Ship hull wood & moonlit sails slightly lighter at night for clear sea contrast (112 outline stays 112)
     [114, 113], [115, 114], [116, 114], [117, 115], [118, 116], [119, 116],
     [120, 117], [121, 118], [122, 118], [123, 119], [124, 120], [125, 121], [126, 122],
@@ -41517,11 +41520,11 @@ const SEA_DEPTH_COLOURS = [
 const SEA_BAYER_INDICES = [18, 19, 16, 17, 21, 22, 24, 26];
 // G4b: Darker slate-blue sea depth ramp for storms (day/dawn/dusk); J5: night storm uses the same blue family
 const SEA_STORM_BAYER_INDICES = [219, 202, 221, 16, 17, 21, 22, 226];
-const SEA_STORM_NIGHT_BAYER_INDICES = [18, 19, 20, 16, 17, 21, 23, 25];
+const SEA_STORM_NIGHT_BAYER_INDICES = [18, 19, 20, 16, 17, 21, 22, 24];
 // G2: Clean flat sea band ramps for Retro (no Bayer dots; intermediate palette colours keep transitions smooth)
 const SEA_FLAT_INDICES = [18, 19, 16, 17, 21, 22, 24, 26];
 const SEA_STORM_FLAT_INDICES = [219, 220, 202, 221, 16, 17, 21, 22, 226];
-const SEA_STORM_NIGHT_FLAT_INDICES = [18, 18, 19, 20, 16, 17, 21, 23, 25];
+const SEA_STORM_NIGHT_FLAT_INDICES = [18, 18, 19, 20, 16, 17, 21, 22, 24];
 const BAYER_4X4 = [
    0,  8,  2, 10,
   12,  4, 14,  6,
@@ -64244,11 +64247,114 @@ function drawChartScreen() {
   }
 }
 
-// Keep the long controls hint inside its 314 px bar without dropping entries.
-function fitHudHintFont(text, base, maxWidth) {
-  const w = measureTextWidth(ctx, text, base);
-  if (w <= maxWidth || w <= 0) return base;
-  return Math.max(2.95, base * (maxWidth / w));
+// Measure HUD hint text with the same font, size and view scale used when the text is replayed.
+const HUD_HINT_WIDTH_CACHE = new Map();
+let hudHintMeasureCtx = null;
+function measureHudHintTextWidth(text, sizePx) {
+  const str = String(text);
+  const key = sizePx + "|" + str;
+  const cached = HUD_HINT_WIDTH_CACHE.get(key);
+  if (cached !== undefined) return cached;
+  if (!hudHintMeasureCtx) {
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 8;
+    hudHintMeasureCtx = c.getContext("2d");
+  }
+  const c = hudHintMeasureCtx;
+  c.setTransform(VIEW_SCALE, 0, 0, VIEW_SCALE, 0, 0);
+  setFont(c, sizePx);
+  const w = c.measureText(str).width;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (HUD_HINT_WIDTH_CACHE.size > 512) HUD_HINT_WIDTH_CACHE.clear();
+  HUD_HINT_WIDTH_CACHE.set(key, w);
+  return w;
+}
+
+function fitHintLineSet(lines, maxWidth, baseFont, minScale) {
+  let widestBase = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const w = measureHudHintTextWidth(lines[i], baseFont);
+    if (w > widestBase) widestBase = w;
+  }
+  let font = baseFont;
+  if (widestBase > maxWidth && widestBase > 0) font = baseFont * (maxWidth / widestBase);
+  if (font < baseFont * minScale) return null;
+  let widest = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const w = measureHudHintTextWidth(lines[i], font);
+    if (w > widest) widest = w;
+  }
+  if (widest > maxWidth) return null;
+  return { font, widest };
+}
+
+// Balanced split of hint entries into `lineCount` lines (minimises the widest line).
+function getBestHintLineSplit(entries, lineCount, baseFont) {
+  const n = entries.length;
+  const makeLine = (from, to, isLast) => entries.slice(from, to + 1).join(", ") + (isLast ? "" : ",");
+  if (lineCount <= 1) return [makeLine(0, n - 1, true)];
+  if (lineCount > n) return null;
+  const INF = Infinity;
+  const dp = [];
+  const cut = [];
+  for (let k = 0; k <= lineCount; k++) {
+    dp.push(new Array(n + 1).fill(INF));
+    cut.push(new Array(n + 1).fill(-1));
+  }
+  dp[0][0] = 0;
+  for (let k = 1; k <= lineCount; k++) {
+    for (let j = 1; j <= n; j++) {
+      for (let i = k - 1; i < j; i++) {
+        const prev = dp[k - 1][i];
+        if (!Number.isFinite(prev)) continue;
+        const lineStr = makeLine(i, j - 1, k === lineCount);
+        const w = measureHudHintTextWidth(lineStr, baseFont);
+        const val = Math.max(prev, w);
+        if (val < dp[k][j]) { dp[k][j] = val; cut[k][j] = i; }
+      }
+    }
+  }
+  if (!Number.isFinite(dp[lineCount][n])) return null;
+  const lines = new Array(lineCount);
+  let j = n;
+  for (let k = lineCount; k >= 1; k--) {
+    const i = cut[k][j];
+    lines[k - 1] = makeLine(i, j - 1, k === lineCount);
+    j = i;
+  }
+  return lines;
+}
+
+// Keep the controls hint inside its 314 px bar: shrink at most to HUD_HINT_MIN_SCALE,
+// then wrap entries onto two or more balanced lines (never dropping entries).
+function getHudHintLayout(text, baseFont, maxWidth) {
+  const entries = String(text).split(/,\s+/).filter((s) => s.length > 0);
+  if (!entries.length) entries.push(String(text));
+  const minScale = Math.max(0.5, Math.min(1, Number(CONFIG.HUD_HINT_MIN_SCALE) || 0.8));
+  const lineStepMult = Math.max(1.0, Number(CONFIG.HUD_HINT_LINE_STEP) || 1.18);
+  for (let lineCount = 1; lineCount <= entries.length; lineCount++) {
+    const lines = getBestHintLineSplit(entries, lineCount, baseFont);
+    if (!lines) continue;
+    const fit = fitHintLineSet(lines, maxWidth, baseFont, minScale);
+    if (!fit) continue;
+    const lineStep = fit.font * lineStepMult;
+    const height = lines.length === 1 ? fit.font : (lines.length - 1) * lineStep + fit.font;
+    return { lines, font: fit.font, maxWidth: fit.widest, lineStep, height };
+  }
+  const font = baseFont * minScale;
+  let widest = 0;
+  for (let i = 0; i < entries.length; i++) {
+    widest = Math.max(widest, measureHudHintTextWidth(entries[i], font));
+  }
+  const lineStep = font * lineStepMult;
+  return { lines: entries.slice(), font, maxWidth: widest, lineStep, height: (entries.length - 1) * lineStep + font };
+}
+
+function drawHudHintLines(ctx, lay, x, y, color) {
+  for (let i = 0; i < lay.lines.length; i++) {
+    drawText(ctx, lay.lines[i], x, y + i * lay.lineStep, color, null, lay.font);
+  }
 }
 
 // Small landing-party prompt at the bottom-right; it never shows a site marker.
@@ -64777,7 +64883,9 @@ function drawHUDUncached() {
   // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
   const showHint = state.playTime < 60 || state.showControlsHint;
   const hintStr = t("CONTROLS_HINT");
-  const hintFont = fitHudHintFont(hintStr, fSub, 314 - padX * 2);
+  const hintInset = Math.max(0, Number(CONFIG.HUD_HINT_FIT_INSET) || 0);
+  const hintLay = getHudHintLayout(hintStr, fSub, Math.max(40, 314 - padX * 2 - hintInset));
+  const hintBlockH = hintLay.height;
 
   if (state.nearPort) {
     const p = state.nearPort;
@@ -64828,30 +64936,31 @@ function drawHUDUncached() {
     drawText(ctx, subLine, tx + icW + 1.4, subY, th.textMain, null, fSub);
 
     if (showHint) {
-      const hh = Math.ceil(hintFont + padY * 2);
-      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, hintFont) + padX * 2));
+      const hh = Math.ceil(hintBlockH + padY * 2);
+      const hw = Math.min(314, Math.ceil(hintLay.maxWidth + padX * 2));
       const hy = portPanelY - Math.max(1.5, 2.5 * hs) - hh;
       drawHudPanel(3, hy, hw, hh, r, th.trimSepia, hs);
       g4RecordHudBox("hint", 3, hy, hw, hh);
-      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, th.textMain, null, hintFont);
+      drawHudHintLines(ctx, hintLay, 3 + padX, hy + padY - 0.3, th.textMain);
     }
   } else if (showHint) {
     if (compact) {
-      // Single compact control-hints bar along bottom-left corner
-      const hh = Math.ceil(hintFont + padY * 2);
-      const hw = Math.min(314, Math.ceil(measureTextWidth(ctx, hintStr, hintFont) + padX * 2));
+      // Compact control-hints bar along bottom-left corner (wraps onto extra lines if needed)
+      const hh = Math.ceil(hintBlockH + padY * 2);
+      const hw = Math.min(314, Math.ceil(hintLay.maxWidth + padX * 2));
       const hy = 200 - 2 - hh;
       drawHudPanel(3, hy, hw, hh, r, th.trimSepia, hs);
       g4RecordHudBox("hint", 3, hy, hw, hh);
-      drawText(ctx, hintStr, 3 + padX, hy + padY - 0.3, th.textMain, null, hintFont);
+      drawHudHintLines(ctx, hintLay, 3 + padX, hy + padY - 0.3, th.textMain);
     } else {
-      const hh = Math.ceil(fMain + fSub + padY * 2.8 + 2.0);
+      const hintTopOff = padY + fMain + 2.8;
+      const hh = Math.ceil(hintTopOff + hintBlockH + padY * 1.2);
       const hy = 200 - 2 - hh;
       drawHudPanel(3, hy, 314, hh, r, th.trimSepia, hs, true);
       g4RecordHudBox("hint", 3, hy, 314, hh);
       drawText(ctx, `${t("TITLE")}  —  ${t("SUBTITLE")}`, 3 + padX, hy + padY - 0.3, th.textRed, null, fMain, true);
       drawHeadingRule(3 + padX, hy + padY + fMain + 0.9, 314 - padX * 2, th.rule, themeId);
-      drawText(ctx, hintStr, 3 + padX, hy + padY + fMain + 2.8, th.textMain, null, hintFont);
+      drawHudHintLines(ctx, hintLay, 3 + padX, hy + hintTopOff, th.textMain);
     }
   }
 

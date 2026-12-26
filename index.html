@@ -1993,6 +1993,7 @@ const CONFIG = {
   ICE_DAMAGE_MIN_LEVEL: 0.25,
   ICE_MIN_HULL_RATIO: 0.15,
   ICE_MISSION_OPEN_BUFFER_DAYS: 30,
+  ICE_WARN_DAYS: 15, // days before freeze-up for log / tavern warnings
   PATROL_WATER_RADIUS_KM: 420,
   PATROL_SIGHT_RADIUS: 105,
   PATROL_SEARCH_DAYS: 6,
@@ -4149,10 +4150,42 @@ const STRINGS = {
     HIDEOUT_RECRUITED: "Πρόχειροι ναύτες μπήκαν στο πλήρωμα. Το ηθικό έπεσε.",
     HIDEOUT_REP_LOST: "Οι δικοί σου έμαθαν για τη συναλλαγή με πειρατές: -5 φήμη με {faction}.",
     PORT_INACTIVE: "Αυτό το λιμάνι δεν υπάρχει ακόμη σε αυτά τα νερά.",
-    PORT_CLOSED_ICE: "Το λιμάνι {port} είναι κλειστό από πάγους.",
-    BTN_WINTER_PORT: "ΔΙΑΧΕΙΜΑΣΗ",
-    WINTER_DONE_NOTICE: "Διαχείμασες {days} ημέρες. Οι πάγοι έλιωσαν.",
-    ICE_DAMAGE_HUD: "Οι πάγοι χτυπούν το σκαρί!",
+    PORT_CLOSED_ICE: "Το λιμάνι {port} είναι κλειστό από πάγους. Ανοίγει στις {date}.",
+    BTN_WINTER_PORT: "ΞΕΧΕΙΜΩΝΙΑΣΜΑ",
+    BTN_SAIL_ICE: "ΑΠΟΠΛΟΥΣ — ΠΑΓΟΙ",
+    WINTER_DONE_NOTICE: "Διαχείμασες {days} ημέρες · κόστος {gold} χρ. · {date}",
+    ICE_DAMAGE_HUD: "Οι πάγοι χτυπούν το σκαρί! Άνοιγμα: {date}",
+    ICE_DAMAGE_HUD_NODATE: "Οι πάγοι χτυπούν το σκαρί!",
+    ICE_PORT_CLOSE_SOON: "Οι πάγοι κλείνουν το λιμάνι στις {date}.",
+    ICE_PORT_OPENS: "Το λιμάνι είναι κλειστό από πάγους. Ανοίγει στις {date}.",
+    ICE_NEAR_PORT_CLOSED: "ΚΛΕΙΣΤΟ ΑΠΟ ΠΑΓΟΥΣ · Ανοίγει {date}",
+    ICE_PORT_CLOSED_HINT: "ΚΛΕΙΣΤΟ",
+    ICE_WARN_HUD_CLOSED: "Πάγοι: το λιμάνι {port} είναι κλειστό ως τις {open}.",
+    ICE_WARN_HUD_CLOSED_SOON: "Πάγοι: το λιμάνι {port} κλείνει στις {date} (ανοίγει {open}).",
+    EV_ICE_WARNING: "ΠΑΓΟΙ: {region} — τα λιμάνια κλείνουν από {date}.",
+    ICE_TAVERN_RUMOUR: "Λένε πως οι πάγοι κλείνουν το {port} στις {date}.",
+    WINTER_TITLE: "ΞΕΧΕΙΜΩΝΙΑΣΜΑ",
+    WINTER_DAYS: "Ημέρες: {days}",
+    WINTER_OPEN_DATE: "Άνοιγμα λιμανιού: {date}",
+    WINTER_FOOD_NEED: "Τρόφιμα: {food}",
+    WINTER_GOLD_NEED: "Χρυσός: {gold}",
+    WINTER_MISSING_NONE: "Έχεις όλα όσα χρειάζονται.",
+    WINTER_MISSING: "Λείπουν: {parts}",
+    WINTER_MISSING_FOOD: "{n} τρόφιμα",
+    WINTER_MISSING_GOLD: "{n} χρυσά",
+    WINTER_WARN_MISSING: "Το πλήρωμα θα πεινάσει και το ηθικό θα πέσει.",
+    WINTER_BTN_YES: "ΝΑΙ",
+    WINTER_BTN_NO: "ΟΧΙ",
+    WINTER_BTN_OK: "ΕΝΤΑΞΕΙ",
+    WINTER_RESULT_TITLE: "Ο ΧΕΙΜΩΝΑΣ ΠΕΡΑΣΕ",
+    WINTER_RESULT_DAYS: "Ημέρες: {days}",
+    WINTER_RESULT_COST: "Κόστος: {gold} χρυσά, {food} τρόφιμα",
+    WINTER_RESULT_DATE: "Νέα ημερομηνία: {date}",
+    WINTER_HINT: "←/→: ΕΠΙΛΟΓΗ, ENTER: ΝΑΙ, ESC: ΟΧΙ",
+    WINTER_HINT_RESULT: "ENTER: ΕΠΙΣΤΡΟΦΗ ΣΤΟ ΛΙΜΑΝΙ",
+    GOV_MISSION_ICE_EXT: "Η προθεσμία παρατάθηκε λόγω πάγων (άνοιγμα {date}).",
+    LOG_MISSION_ICE_EXT: "παράταση λόγω πάγων (άνοιγμα {date})",
+    HELP_GROUP_ICE: "ΠΑΓΟΙ",
     HIDEOUT_FENCE_TITLE: "ΜΑΥΡΑΓΟΡΑ ΚΑΤΑΦΥΓΙΟΥ",
     FENCE_LOOT_SOLD: "Ξεφορτώθηκες το φορτίο στα κρυφά για {value} χρυσά.",
     HIDEOUT_RUMOUR: "Ψιθυρίζεται πως κουρσάροι ξεφορτώνουν λάφυρα στο {place}.",
@@ -5957,10 +5990,42 @@ const STRINGS = {
     HIDEOUT_RECRUITED: "Rough sailors joined the crew. Morale fell.",
     HIDEOUT_REP_LOST: "Your own faction learned of the pirate deal: -5 reputation with {faction}.",
     PORT_INACTIVE: "This harbour does not exist in these waters yet.",
-    PORT_CLOSED_ICE: "The port of {port} is closed by sea ice.",
-    BTN_WINTER_PORT: "WINTER",
-    WINTER_DONE_NOTICE: "Wintered {days} days. The sea ice has cleared.",
-    ICE_DAMAGE_HUD: "Sea ice batters the hull!",
+    PORT_CLOSED_ICE: "The port of {port} is closed by sea ice. It opens on {date}.",
+    BTN_WINTER_PORT: "WINTER HERE",
+    BTN_SAIL_ICE: "SAIL — ICE",
+    WINTER_DONE_NOTICE: "Wintered {days} days · cost {gold} g · {date}",
+    ICE_DAMAGE_HUD: "Sea ice batters the hull! Opens: {date}",
+    ICE_DAMAGE_HUD_NODATE: "Sea ice batters the hull!",
+    ICE_PORT_CLOSE_SOON: "Sea ice closes the harbour on {date}.",
+    ICE_PORT_OPENS: "The harbour is closed by ice. It opens on {date}.",
+    ICE_NEAR_PORT_CLOSED: "CLOSED BY ICE · Opens {date}",
+    ICE_PORT_CLOSED_HINT: "CLOSED",
+    ICE_WARN_HUD_CLOSED: "Ice: {port} is closed until {open}.",
+    ICE_WARN_HUD_CLOSED_SOON: "Ice: {port} closes on {date} (opens {open}).",
+    EV_ICE_WARNING: "ICE: {region} — harbours close from {date}.",
+    ICE_TAVERN_RUMOUR: "They say the ice will close {port} on {date}.",
+    WINTER_TITLE: "WINTERING",
+    WINTER_DAYS: "Days: {days}",
+    WINTER_OPEN_DATE: "Harbour opens: {date}",
+    WINTER_FOOD_NEED: "Food: {food}",
+    WINTER_GOLD_NEED: "Gold: {gold}",
+    WINTER_MISSING_NONE: "You have all that is needed.",
+    WINTER_MISSING: "Missing: {parts}",
+    WINTER_MISSING_FOOD: "{n} food",
+    WINTER_MISSING_GOLD: "{n} gold",
+    WINTER_WARN_MISSING: "The crew will go hungry and morale will fall.",
+    WINTER_BTN_YES: "YES",
+    WINTER_BTN_NO: "NO",
+    WINTER_BTN_OK: "OK",
+    WINTER_RESULT_TITLE: "WINTERING DONE",
+    WINTER_RESULT_DAYS: "Days: {days}",
+    WINTER_RESULT_COST: "Cost: {gold} gold, {food} food",
+    WINTER_RESULT_DATE: "New date: {date}",
+    WINTER_HINT: "←/→: SELECT, ENTER: YES, ESC: NO",
+    WINTER_HINT_RESULT: "ENTER: BACK TO PORT",
+    GOV_MISSION_ICE_EXT: "Deadline extended because of ice (opens {date}).",
+    LOG_MISSION_ICE_EXT: "extended for ice (opens {date})",
+    HELP_GROUP_ICE: "SEA ICE",
     HIDEOUT_FENCE_TITLE: "HIDEOUT FENCE",
     FENCE_LOOT_SOLD: "You quietly sold the cargo for {value} gold.",
     HIDEOUT_RUMOUR: "They whisper that corsairs land their plunder at {place}.",
@@ -7296,6 +7361,13 @@ const KEY_TABLE = [
       { keys: "O", el: "Αλλαγή δυσκολίας (λιμάνι)", en: "Change difficulty (port)" },
       { keys: { el: "Επισκευή", en: "Repair" }, el: "Παίρνει ημέρες (ζημιά, μέγεθος λιμανιού, δυσκολία)", en: "Takes days (damage, port size, difficulty)" },
       { keys: "Esc", el: "Πίσω / έξοδος από λιμάνι", en: "Back / leave port" }
+    ]
+  },
+  {
+    id: "ICE",
+    rows: [
+      { keys: { el: "ΠΑΓΟΙ", en: "ICE" }, el: "Τα βόρεια λιμάνια κλείνουν τον χειμώνα· τα πλοία κόβουν ταχύτητα και χάνουν κουφάρι.", en: "Northern harbours close in winter; ships slow down and lose hull." },
+      { keys: { el: "ΑΝΟΙΞΗ", en: "SPRING" }, el: "Η πρώτη άνοιξη κάθε καριέρας είναι χωρίς πάγους.", en: "The first spring of a career is free of ice." }
     ]
   },
   {
@@ -12319,6 +12391,255 @@ function getPortIceWindow(portOrId, day = (typeof state !== "undefined" && state
     daysUntilOpen: 0,
     daysUntilClose: nextClose ? (nextClose - d) : null
   };
+}
+
+// --- Step K4: ice warnings, texts and wintering UI helpers ---
+function getPortIceRegionId(port) {
+  if (!port) return null;
+  if (port.region) return port.region;
+  const mp = typeof getMapPortData === "function" ? getMapPortData(port) : null;
+  if (mp && Array.isArray(mp.town) && typeof getRegionForLonLat === "function") {
+    const reg = getRegionForLonLat(mp.town[0], mp.town[1]);
+    return reg ? reg.id : null;
+  }
+  return null;
+}
+
+function getPortCloseDayWithin(portOrId, day, maxDays) {
+  const p = typeof portOrId === "string" ? resolvePortById(portOrId) : portOrId;
+  if (!p || !p.id) return null;
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  const span = Math.max(1, Math.floor(Number(maxDays) || 1));
+  if (getFrozenPortSet(d).has(p.id)) return null;
+  for (let k = 1; k <= span; k++) {
+    const kd = d + k;
+    if (getFrozenPortSet(kd).has(p.id)) {
+      let b = kd;
+      while (b > d + 1 && getFrozenPortSet(b - 1).has(p.id)) b--;
+      return b;
+    }
+  }
+  return null;
+}
+
+function getPortOpenDayAfter(port, closeDay, maxSpan = 220) {
+  if (!port) return null;
+  const start = Math.max(1, Math.floor(Number(closeDay) || 1));
+  const limit = Number(CONFIG.ICE_PORT_CLOSE_LIMIT) || 0.50;
+  const span = Math.max(1, Math.floor(Number(maxSpan) || 220));
+  for (let k = 1; k <= span; k++) {
+    if (getPortSeaIce(port, start + k) < limit) return start + k;
+  }
+  return null;
+}
+
+const ICE_NOTICE_CACHE = new Map();
+function getPortIceNoticeInfo(portOrId) {
+  const p = typeof portOrId === "string" ? resolvePortById(portOrId) : portOrId;
+  if (!p || !p.id) return { kind: "none", frozen: false, closeDay: null, openDay: null };
+  const day = Math.max(1, Math.floor(Number(typeof state !== "undefined" && state ? state.day : 1) || 1));
+  const dbg = (typeof state !== "undefined" && state && state.debugWinterSeverity) ? state.debugWinterSeverity : "";
+  const key = `${p.id}|${day}|${getCareerCalendarOffset()}|${getCareerIceSeed()}|${dbg}`;
+  const hit = ICE_NOTICE_CACHE.get(key);
+  if (hit) return hit;
+  let info = { kind: "none", frozen: false, closeDay: null, openDay: null };
+  if (isPortFrozen(p, day)) {
+    info = { kind: "open", frozen: true, closeDay: null, openDay: getPortOpenDayAfter(p, day, 220) };
+  } else {
+    const warnDays = Math.max(1, Number(CONFIG.ICE_WARN_DAYS) || 15);
+    const closeDay = getPortCloseDayWithin(p, day, warnDays);
+    if (closeDay) {
+      info = { kind: "close", frozen: false, closeDay, openDay: getPortOpenDayAfter(p, closeDay, 220) };
+    }
+  }
+  if (ICE_NOTICE_CACHE.size > 128) ICE_NOTICE_CACHE.clear();
+  ICE_NOTICE_CACHE.set(key, info);
+  return info;
+}
+
+function getRegionIceWarning(regionId, day) {
+  if (!regionId) return null;
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  const warnDays = Math.max(1, Number(CONFIG.ICE_WARN_DAYS) || 15);
+  let best = null;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!p || !isPortActive(p) || isHideoutPort(p)) continue;
+    if (getPortIceRegionId(p) !== regionId) continue;
+    const cd = getPortCloseDayWithin(p, d, warnDays);
+    if (!cd) continue;
+    if (!best || cd < best.closeDay) best = { port: p, closeDay: cd };
+  }
+  if (!best) return null;
+  const calOff = getCareerCalendarOffset();
+  return {
+    regionId,
+    port: best.port,
+    closeDay: best.closeDay,
+    openDay: getPortOpenDayAfter(best.port, best.closeDay, 220),
+    winterYear: getWinterYear(best.closeDay, calOff)
+  };
+}
+
+function formatIceRegionName(regionId) {
+  const reg = REGIONS.find((r) => r && r.id === regionId);
+  if (!reg) return String(regionId || "");
+  return (reg.name && (reg.name[state.lang] || reg.name.en)) || regionId;
+}
+
+function estimateDaysToPort(port) {
+  if (!port || !state.ship) return 1;
+  const px = Number.isFinite(port.seaX) ? port.seaX : port.x;
+  const py = Number.isFinite(port.seaY) ? port.seaY : port.y;
+  const km = typeof worldKmBetween === "function" ? worldKmBetween(state.ship.x, state.ship.y, px, py) : 0;
+  const kmPerDay = Math.max(1, typeof getPlayerFleetKmPerDay === "function" ? getPlayerFleetKmPerDay() : 100);
+  return Math.max(1, Math.ceil(km / kmPerDay));
+}
+
+function getPortIceRiskForArrival(portOrId) {
+  const p = typeof portOrId === "string" ? resolvePortById(portOrId) : portOrId;
+  if (!p || !p.id) return null;
+  const day = Math.max(1, Math.floor(Number(state.day) || 1));
+  const estDays = estimateDaysToPort(p);
+  const arriveDay = day + estDays;
+  if (isPortFrozen(p, day)) {
+    const openDay = getPortOpenDayAfter(p, day, 220);
+    if (openDay && arriveDay < openDay) {
+      const info = getPortIceNoticeInfo(p);
+      return { port: p, frozenNow: true, closeDay: info ? info.closeDay : null, openDay };
+    }
+    return null;
+  }
+  const closeDay = getPortCloseDayWithin(p, day, Math.max(1, estDays));
+  if (!closeDay) return null;
+  const openDay = getPortOpenDayAfter(p, closeDay, 220);
+  if (arriveDay >= closeDay && (!openDay || arriveDay < openDay)) {
+    return { port: p, frozenNow: false, closeDay, openDay };
+  }
+  return null;
+}
+
+function checkIceWarningsDaily() {
+  if (typeof state === "undefined" || !state || state.finished) return;
+  if (!state.iceWarned || typeof state.iceWarned !== "object") state.iceWarned = Object.create(null);
+  const day = Math.max(1, Math.floor(Number(state.day) || 1));
+  const warnDays = Math.max(1, Number(CONFIG.ICE_WARN_DAYS) || 15);
+  if (!state.world) {
+    if (typeof initWorld === "function") initWorld();
+    else return;
+  }
+  if (!state.world || !Array.isArray(state.world.news)) return;
+  const doneRegions = new Set();
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!p || !isPortActive(p) || isHideoutPort(p)) continue;
+    const regId = getPortIceRegionId(p);
+    if (!regId || doneRegions.has(regId)) continue;
+    const cd = getPortCloseDayWithin(p, day, warnDays);
+    if (!cd) continue;
+    doneRegions.add(regId);
+    const info = getRegionIceWarning(regId, day);
+    if (!info) continue;
+    const key = `${info.winterYear}|${regId}`;
+    if (state.iceWarned[key]) continue;
+    state.iceWarned[key] = day;
+    state.world.news.push({
+      day,
+      a: "",
+      b: "",
+      from: "ice",
+      to: "ice",
+      key: "EV_ICE_WARNING",
+      historic: false,
+      ice: true,
+      iceRegion: regId,
+      iceCloseDay: info.closeDay,
+      iceOpenDay: info.openDay,
+      winterYear: info.winterYear
+    });
+    const cap = Math.max(1, Math.floor(Number(CONFIG.WORLD_NEWS_MAX) || 40));
+    if (state.world.news.length > cap) state.world.news.splice(0, state.world.news.length - cap);
+  }
+}
+
+function checkIceMissionWarningsDaily() {
+  if (typeof state === "undefined" || !state || state.finished) return;
+  if (state.screen && state.screen !== "MAP") return;
+  const checkOne = (m) => {
+    if (!m || m.status !== "ACTIVE") return false;
+    const pid = m.type === "hunt" ? (m.roamPortId || m.lastSeenPort || m.toPort)
+      : (m.type === "blockade" ? (m.siegePortId || m.toPort) : m.toPort);
+    const p = resolvePortById(pid);
+    if (!p) return false;
+    const risk = getPortIceRiskForArrival(p);
+    if (!risk) return false;
+    if (risk.frozenNow && risk.openDay) {
+      setNavHudNotice("ICE_WARN_HUD_CLOSED", { portId: p.id, open: formatWorldDayDate(risk.openDay, true) }, 5200);
+    } else if (!risk.frozenNow && risk.closeDay && risk.openDay) {
+      setNavHudNotice("ICE_WARN_HUD_CLOSED_SOON", { portId: p.id, date: formatWorldDayDate(risk.closeDay, true), open: formatWorldDayDate(risk.openDay, true) }, 5200);
+    } else {
+      return false;
+    }
+    return true;
+  };
+  if (checkOne(state.mission)) return;
+  checkOne(state.storyMission);
+}
+
+function maybeWarnIceForClickTarget(wpt) {
+  if (!wpt || !state || !state.ship) return false;
+  let best = null, bestD = 28;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!p || !isPortActive(p)) continue;
+    const d = Math.hypot(wpt.x - p.x, wpt.y - p.y);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  if (!best) return false;
+  const risk = getPortIceRiskForArrival(best);
+  if (!risk) return false;
+  if (risk.frozenNow && risk.openDay) {
+    setNavHudNotice("ICE_WARN_HUD_CLOSED", { portId: best.id, open: formatWorldDayDate(risk.openDay, true) }, 4600);
+  } else if (!risk.frozenNow && risk.closeDay && risk.openDay) {
+    setNavHudNotice("ICE_WARN_HUD_CLOSED_SOON", { portId: best.id, date: formatWorldDayDate(risk.closeDay, true), open: formatWorldDayDate(risk.openDay, true) }, 4600);
+  }
+  return true;
+}
+
+function getNearestFrozenPortOpenDay(x, y) {
+  if (typeof state === "undefined" || !state) return null;
+  const day = Math.max(1, Math.floor(Number(state.day) || 1));
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < PORTS.length; i++) {
+    const p = PORTS[i];
+    if (!p || !isPortActive(p)) continue;
+    if (!isPortFrozen(p, day)) continue;
+    const px = Number.isFinite(p.seaX) ? p.seaX : p.x;
+    const py = Number.isFinite(p.seaY) ? p.seaY : p.y;
+    const d = Math.hypot((Number(x) || 0) - px, (Number(y) || 0) - py);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  if (!best) return null;
+  const info = getPortIceNoticeInfo(best);
+  return info && info.openDay ? info.openDay : null;
+}
+
+function getIceDamageHudText() {
+  const openDay = state.ship ? getNearestFrozenPortOpenDay(state.ship.x, state.ship.y) : null;
+  if (openDay) return t("ICE_DAMAGE_HUD").replace("{date}", formatWorldDayDate(openDay, true));
+  return t("ICE_DAMAGE_HUD_NODATE");
+}
+
+function formatPortClosedIceNotice(port) {
+  const info = getPortIceNoticeInfo(port);
+  let openDay = info && info.openDay ? info.openDay : null;
+  if (!openDay && port) {
+    const win = getPortIceWindow(port, state.day);
+    if (win && win.openDay) openDay = win.openDay;
+  }
+  return t("PORT_CLOSED_ICE")
+    .replace("{port}", getPortDisplayName(port, false))
+    .replace("{date}", openDay ? formatWorldDayDate(openDay, true) : "—");
 }
 
 function getMapPortData(portOrId) {
@@ -20761,6 +21082,7 @@ function saveGame() {
     storyMission: state.storyMission ? { ...state.storyMission } : null,
     story: state.story ? { ...state.story } : null,
     spouse: state.spouse ? { ...state.spouse } : null,
+    iceWarned: state.iceWarned ? { ...state.iceWarned } : null,
     portMissionOffers: state.portMissionOffers,
     ruinDays: Math.max(0, Math.floor(Number(state.ruinDays) || 0)),
     loans: (typeof cloneLoansForSave === "function") ? cloneLoansForSave(state.loans) : null,
@@ -21198,6 +21520,24 @@ function loadGame() {
       const cap = Math.max(1, Number(CONFIG.WORLD_NEWS_MAX) || 40);
       for (let i = 0; i < data.world.news.length && state.world.news.length < cap; i++) {
         const it = data.world.news[i];
+        if (it && (it.ice || it.key === "EV_ICE_WARNING")) {
+          if (!it.iceRegion) continue;
+          state.world.news.push({
+            day: Math.max(1, Math.floor(Number(it.day) || 1)),
+            a: "",
+            b: "",
+            from: "ice",
+            to: "ice",
+            key: "EV_ICE_WARNING",
+            historic: false,
+            ice: true,
+            iceRegion: String(it.iceRegion),
+            iceCloseDay: Math.max(1, Math.floor(Number(it.iceCloseDay) || it.day || 1)),
+            iceOpenDay: Number.isFinite(Number(it.iceOpenDay)) ? Math.floor(Number(it.iceOpenDay)) : null,
+            winterYear: Math.floor(Number(it.winterYear) || 1600)
+          });
+          continue;
+        }
         if (!it || !FACTIONS[it.a] || !FACTIONS[it.b] || it.key === "EV_SNEAK_JAIL") continue;
         const rpNews = it.portId ? resolvePortById(it.portId) : null;
         state.world.news.push({
@@ -21883,6 +22223,13 @@ function loadGame() {
       silverAmbush: Boolean(m.silverAmbush),
       ambushChecked: Boolean(m.ambushChecked),
       seaDistKm: Number(m.seaDistKm) > 0 ? Math.round(Number(m.seaDistKm)) : 0,
+      iceExtended: (m.iceExtended && typeof m.iceExtended === "object" && Number.isFinite(Number(m.iceExtended.openDay)))
+        ? {
+            openDay: Math.floor(Number(m.iceExtended.openDay)),
+            prevDeadline: Math.max(1, Math.floor(Number(m.iceExtended.prevDeadline) || 1)),
+            day: Math.max(1, Math.floor(Number(m.iceExtended.day) || 1))
+          }
+        : null,
       isStory: Boolean(m.isStory || mType === "story"),
       status: "ACTIVE"
     };
@@ -21930,6 +22277,15 @@ function loadGame() {
     };
   }
   if (typeof syncStoryOnLoad === "function") syncStoryOnLoad(data);
+  state.iceWarned = Object.create(null);
+  if (data.iceWarned && typeof data.iceWarned === "object") {
+    for (const ik in data.iceWarned) {
+      const iv = data.iceWarned[ik];
+      if (iv) state.iceWarned[String(ik)] = Math.max(1, Math.floor(Number(iv) || 1));
+    }
+  }
+  state.winterModal = null;
+  state.winterBtnIndex = 0;
   state.portMissionOffers = Object.create(null);
   if (data.portMissionOffers && typeof data.portMissionOffers === "object") {
     for (const pId in data.portMissionOffers) {
@@ -25571,6 +25927,9 @@ const state = {
   governorMsgFree: 0,
   mission: null,
   storyMission: null,
+  iceWarned: Object.create(null), // Step K4: region+winter keys already warned in the log
+  winterModal: null,              // Step K4: transient wintering dialog state
+  winterBtnIndex: 0,
   whiteFlagPortId: null,
   story: null,
   storyCargo: Object.create(null),
@@ -26017,6 +26376,7 @@ function factionOwnsSeaPort(factionId) {
 
 function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
+  if (item.ice || item.key === "EV_ICE_WARNING") return CPC.FADED_RED;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
   if (item.key === "EV_SIEGE_FALL" || item.key === "EV_HIDEOUT_FALL" || item.key === "EV_SACK" || item.key === "EV_RAID") return CPC.FADED_RED;
@@ -26038,6 +26398,11 @@ const FEM_NEWS_FACTIONS = new Set([
 
 function formatWorldNewsText(item) {
   if (!item) return "";
+  if (item.ice || item.key === "EV_ICE_WARNING") {
+    return t("EV_ICE_WARNING")
+      .replace("{region}", formatIceRegionName(item.iceRegion))
+      .replace("{date}", formatWorldDayDate(item.iceCloseDay || item.day, true));
+  }
   const templates = t("WORLD_NEWS") || {};
   let key = item.key;
   const nomInfo = typeof getFactionNomEl === "function"
@@ -27197,7 +27562,7 @@ function getUnseenWorldNews() {
   const unseen = [];
   for (let i = state.world.news.length - 1; i >= 0; i--) {
     const it = state.world.news[i];
-    if (it && it.day > seen) unseen.push(it);
+    if (it && it.day > seen && !it.ice && it.key !== "EV_ICE_WARNING") unseen.push(it);
   }
   return unseen;
 }
@@ -36719,8 +37084,9 @@ function openPortScreen(port) {
   }
   if (isPortFrozen(port, state.day)) {
     state.hudNoticeKey = "PORT_CLOSED_ICE";
-    state.hudNoticeText = t("PORT_CLOSED_ICE").replace("{port}", getPortDisplayName(port, false));
-    state.hudNoticeUntil = noticeNow(3200);
+    state.hudNoticeText = formatPortClosedIceNotice(port);
+    state.hudNoticeArgs = { portId: port.id, date: (getPortIceNoticeInfo(port) || {}).openDay ? formatWorldDayDate(getPortIceNoticeInfo(port).openDay, true) : "—" };
+    state.hudNoticeUntil = noticeNow(3600);
     clearHeldKeys();
     playArcadeSound("warning");
     return false;
@@ -37011,20 +37377,87 @@ function winterInPort(portId) {
   const p = resolvePortById(portId || (state.currentPort && state.currentPort.id) || (state.nearPort && state.nearPort.id));
   if (!p || !isPortFrozen(p, state.day)) return { ok: false, days: 0, portId: p ? p.id : null };
   state.currentPort = p;
+  const beforeGold = Math.max(0, Number(state.gold) || 0);
+  const beforeFood = Math.max(0, Number(state.food) || 0);
   let daysRun = 0;
   const maxDays = 365;
   while (isPortFrozen(p, state.day) && daysRun < maxDays && !state.finished) {
     advanceOneGameDay({ winter: true, inPort: true, skipAutoSave: true });
     daysRun++;
   }
+  const goldSpent = Math.max(0, beforeGold - Math.max(0, Number(state.gold) || 0));
+  const foodUsed = Math.max(0, beforeFood - Math.max(0, Number(state.food) || 0));
   if (!state.finished) {
     const btns = getPortButtonRects(isHideoutPort(p), p);
     state.portBtnIndex = Math.max(0, btns.length - 1);
-    setPortNotice("WINTER_DONE_NOTICE", t("WINTER_DONE_NOTICE").replace("{days}", String(daysRun)));
+    setPortNotice("WINTER_DONE_NOTICE", t("WINTER_DONE_NOTICE")
+      .replace("{days}", String(daysRun))
+      .replace("{gold}", formatNumber(goldSpent))
+      .replace("{food}", formatNumber(foodUsed))
+      .replace("{date}", formatWorldDayDate(state.day, true)));
     saveGame();
     playArcadeSound("portArrive");
   }
-  return { ok: true, days: daysRun, portId: p.id, day: state.day };
+  return { ok: true, days: daysRun, portId: p.id, day: state.day, goldSpent, foodUsed };
+}
+
+function openWinterModal(portId) {
+  const p = resolvePortById(portId || (state.currentPort && state.currentPort.id) || (state.nearPort && state.nearPort.id));
+  if (!p) return false;
+  const quote = getWinteringQuote(p.id);
+  if (!quote || !quote.frozen) return false;
+  state.winterModal = { portId: p.id, phase: "CONFIRM", quote, result: null };
+  state.winterBtnIndex = 0;
+  state.screen = "WINTER";
+  clearHeldKeys();
+  playBeep(520, 0.06, 660);
+  return true;
+}
+
+function closeWinterModal() {
+  state.winterModal = null;
+  state.winterBtnIndex = 0;
+  state.screen = "PORT";
+  clearHeldKeys();
+  playBeep(440, 0.05);
+}
+
+function confirmWinterModal() {
+  const wm = state.winterModal;
+  if (!wm || wm.phase !== "CONFIRM") return false;
+  const beforeGold = Math.max(0, Number(state.gold) || 0);
+  const beforeFood = Math.max(0, Number(state.food) || 0);
+  const res = winterInPort(wm.portId);
+  if (!res || !res.ok) {
+    closeWinterModal();
+    return false;
+  }
+  wm.phase = "RESULT";
+  wm.result = {
+    days: Math.max(0, Number(res.days) || 0),
+    gold: Math.max(0, beforeGold - Math.max(0, Number(state.gold) || 0)),
+    food: Math.max(0, beforeFood - Math.max(0, Number(state.food) || 0)),
+    day: state.day,
+    openDay: wm.quote && wm.quote.openDay ? wm.quote.openDay : state.day
+  };
+  state.winterBtnIndex = 0;
+  if (state.finished) {
+    state.winterModal = null;
+    state.screen = "PORT";
+    return true;
+  }
+  state.screen = "WINTER";
+  clearHeldKeys();
+  playArcadeSound("portArrive");
+  return true;
+}
+
+function getWinterModalBtnRects(phase) {
+  if (phase === "RESULT") return [{ x: 120, y: 128, w: 80, h: 16 }];
+  return [
+    { x: 70, y: 128, w: 78, h: 16 },
+    { x: 172, y: 128, w: 78, h: 16 }
+  ];
 }
 
 function getProvisionsPrice(port) {
@@ -39583,6 +40016,17 @@ function buildHideoutRumour() {
 
 function generateTavernRumours(portOverride = null) {
   const gathered = [];
+  const rumourPort = portOverride || state.currentPort || state.nearPort;
+  if (rumourPort && !isHideoutPort(rumourPort) && typeof getPortIceRegionId === "function" && typeof getRegionIceWarning === "function") {
+    const regId = getPortIceRegionId(rumourPort);
+    const iceWarn = regId ? getRegionIceWarning(regId, state.day) : null;
+    if (iceWarn && iceWarn.port) {
+      const iceTxt = t("ICE_TAVERN_RUMOUR")
+        .replace("{port}", getPortDisplayName(iceWarn.port, false))
+        .replace("{date}", formatWorldDayDate(iceWarn.closeDay, true));
+      gathered.push({ text: iceTxt, ports: [] });
+    }
+  }
   const hm = state.mission;
   if (hm && hm.status === "ACTIVE" && hm.type === "hunt") {
     const hintDays = Number(CONFIG.HUNT_HINT_DAYS) || 10;
@@ -40917,6 +41361,7 @@ function acceptPortMission() {
     routeId: off.routeId || null,
     silverAmbush: Boolean(off.silverAmbush),
     ambushChecked: false,
+    iceExtended: null,
     status: "ACTIVE"
   };
   if (state.mission.type === "escort") {
@@ -41024,6 +41469,11 @@ function syncActiveMissionIceDeadline() {
         const curDeadline = Number(m.deadlineDay);
         if (Number.isFinite(curDeadline) && curDeadline < 900000 && minDeadline > curDeadline) {
           m.deadlineDay = minDeadline;
+          m.iceExtended = {
+            openDay: win.openDay,
+            prevDeadline: (m.iceExtended && Number.isFinite(Number(m.iceExtended.prevDeadline))) ? Number(m.iceExtended.prevDeadline) : curDeadline,
+            day: curDay
+          };
         }
       }
     }
@@ -41843,7 +42293,7 @@ function activateGovernorButton(idx) {
 function leavePortToMap() {
   const depPort = state.currentPort || state.nearPort;
   if (depPort && isPortFrozen(depPort, state.day)) {
-    setPortNotice("PORT_CLOSED_ICE", t("PORT_CLOSED_ICE").replace("{port}", getPortDisplayName(depPort, false)));
+    setPortNotice("PORT_CLOSED_ICE", formatPortClosedIceNotice(depPort));
     clearHeldKeys();
     playArcadeSound("warning");
     return false;
@@ -41878,7 +42328,7 @@ function activatePortButton(idx) {
   if (hideout) {
     state.portBtnIndex = idx;
     if (frozenNow && idx === 4) {
-      winterInPort(port.id);
+      openWinterModal(port.id);
       return;
     }
     if (idx === 0) openFenceScreen();
@@ -41900,7 +42350,7 @@ function activatePortButton(idx) {
   }
   state.portBtnIndex = idx;
   if (frozenNow && idx === winterIdx) {
-    winterInPort(port.id);
+    openWinterModal(port.id);
     return;
   }
   if (port && port.noGovernor) {
@@ -42014,6 +42464,9 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.careerConfirm = null;
   state.careerSettle = null;
   state.careerEnd = null;
+  state.iceWarned = Object.create(null);
+  state.winterModal = null;
+  state.winterBtnIndex = 0;
   if (typeof G6_BANNER_CACHE !== "undefined") G6_BANNER_CACHE.clear();
   if (typeof G6_BANNER_DAY_SCENES !== "undefined") G6_BANNER_DAY_SCENES.clear();
   if (typeof venetianGoodsCache !== "undefined") venetianGoodsCache = null;
@@ -42274,6 +42727,12 @@ function formatHudNotice(key, args) {
     msg = msg.replace("{place}", pl);
   } else if (args && args.name) {
     msg = msg.replace("{name}", args.name);
+  }
+  if (args) {
+    if (args.date !== undefined) msg = msg.replace(/\{date\}/g, String(args.date));
+    if (args.open !== undefined) msg = msg.replace(/\{open\}/g, String(args.open));
+    if (args.region !== undefined) msg = msg.replace(/\{region\}/g, String(args.region));
+    if (args.portName !== undefined) msg = msg.replace(/\{port\}/g, String(args.portName));
   }
   return msg;
 }
@@ -46092,6 +46551,10 @@ window.addEventListener("keydown", (e) => {
       closeNewsPanel();
       return;
     }
+    if (state.screen === "WINTER") {
+      closeWinterModal();
+      return;
+    }
     if (state.screen === "TOLL") {
       activateTollButton(1); // Esc refuses toll
       return;
@@ -46398,6 +46861,29 @@ window.addEventListener("keydown", (e) => {
 
   if (state.screen === "NEWS") {
     if (isEnter || code === "Space") closeNewsPanel();
+    return;
+  }
+
+  if (state.screen === "WINTER") {
+    const wm = state.winterModal;
+    if (!wm) {
+      state.screen = "PORT";
+      return;
+    }
+    if (wm.phase === "RESULT") {
+      if (isEnter || code === "Space") closeWinterModal();
+      return;
+    }
+    if (code === "ArrowLeft" || code === "KeyA" || code === "ArrowUp" || code === "KeyW") {
+      state.winterBtnIndex = 0;
+      playBeep(520, 0.04);
+    } else if (code === "ArrowRight" || code === "KeyD" || code === "ArrowDown" || code === "KeyS") {
+      state.winterBtnIndex = 1;
+      playBeep(520, 0.04);
+    } else if (isEnter || code === "Space") {
+      if ((state.winterBtnIndex || 0) === 0) confirmWinterModal();
+      else closeWinterModal();
+    }
     return;
   }
 
@@ -48432,6 +48918,8 @@ function settleDailyUpkeep(opts = {}) {
   if (typeof updateDailyAiTraffic === "function") updateDailyAiTraffic();
   if (typeof evacuateFrozenPortAiShips === "function") evacuateFrozenPortAiShips();
   if (typeof updateMissionsDaily === "function") updateMissionsDaily();
+  if (typeof checkIceWarningsDaily === "function") checkIceWarningsDaily();
+  if (typeof checkIceMissionWarningsDaily === "function") checkIceMissionWarningsDaily();
   if (typeof checkSpouseDaily === "function") checkSpouseDaily();
   checkLetterRevocations();
   if (state.day - (Number(state.lastLetterCheckDay) || 1) >= (Number(CONFIG.LETTER_DISCOVER_INTERVAL_DAYS) || 30)) {
@@ -62326,7 +62814,7 @@ function drawUiButton(x, y, w, h, label, selected, fontSize = 6.2, minFont = 5.0
   const maxTw = Math.max(8, w - padSide);
   let tw = measureTextWidth(ctx, text, fs);
   if (tw > maxTw && fs > minFs) {
-    fs = Math.max(minFs, fs * (maxTw / tw));
+    fs = Math.max(minFs, fs * (maxTw / tw) * 0.98);
     tw = measureTextWidth(ctx, text, fs);
   }
   if (tw > maxTw) {
@@ -66670,6 +67158,7 @@ function getHudStateKey() {
   else if (state.ship.landWarningTimer > 0) warnKind = 3;
   else if (state.ship.riverWarningTimer > 0) warnKind = 4;
   else if (state.ship.openSeaWarningTimer > 0) warnKind = 5;
+  else if (state.ship.iceWarningTimer > 0) warnKind = 7;
   else if (state.chartMode) warnKind = 6;
   const noticeLay = getHudNoticeLayout();
   const noticeLines = noticeLay ? noticeLay.lines.length : 0;
@@ -66975,6 +67464,9 @@ function drawHUDUncached() {
   } else if (state.ship.openSeaWarningTimer > 0) {
     warnMsg = t("OPEN_SEA_WARNING");
     warnIcon = "compass";
+  } else if (state.ship.iceWarningTimer > 0) {
+    warnMsg = typeof getIceDamageHudText === "function" ? getIceDamageHudText() : t("ICE_DAMAGE_HUD_NODATE");
+    warnIcon = "hull";
   } else if (state.chartMode) {
     warnMsg = t("CHART_MODE");
     warnTrim = th.trimSepia;
@@ -67074,10 +67566,14 @@ function drawHUDUncached() {
     const p = state.nearPort;
     const portPrefix = `${t("NEAR_PORT")}: `;
     const portNameStr = getPortDisplayName(p, true);
-    const showAttackHint = canAssaultPort(p) && !(typeof getRiverAt === "function" && getRiverAt(state.ship.x, state.ship.y));
-    const enterHint = showAttackHint
-      ? `${t("ENTER_PORT_HINT")}   ${t("ATTACK_PORT_HINT")}`
-      : t("ENTER_PORT_HINT");
+    const nearFrozen = isPortFrozen(p, state.day);
+    const nearIceInfo = nearFrozen ? getPortIceNoticeInfo(p) : null;
+    const showAttackHint = !nearFrozen && canAssaultPort(p) && !(typeof getRiverAt === "function" && getRiverAt(state.ship.x, state.ship.y));
+    const enterHint = nearFrozen
+      ? t("ICE_PORT_CLOSED_HINT")
+      : (showAttackHint
+        ? `${t("ENTER_PORT_HINT")}   ${t("ATTACK_PORT_HINT")}`
+        : t("ENTER_PORT_HINT"));
     const factionName = t("FACTIONS")[getPortFaction(p)];
     const prodNames = p.produces.map((g) => t("GOODS")[g]).join(", ");
 
@@ -67114,9 +67610,16 @@ function drawHUDUncached() {
     drawHeadingRule(tx, ruleY, 317 - padX - tx, th.rule, themeId);
 
     const subY = ruleY + 2.6;
-    drawUiIcon("cargo", tx + icW * 0.5, subY + fSub * 0.5 + 0.2, icMult * 0.92, themeId);
-    const subLine = fitTextEllipsis(ctx, `${t("OWNER")}: ${factionName}  •  ${t("PRODUCES")}: ${prodNames}`, 317 - padX - (tx + icW + 1.4), fSub);
-    drawText(ctx, subLine, tx + icW + 1.4, subY, th.textMain, null, fSub);
+    if (nearFrozen) {
+      drawUiIcon("compass", tx + icW * 0.5, subY + fSub * 0.5 + 0.2, icMult * 0.92, themeId);
+      const iceDate = nearIceInfo && nearIceInfo.openDay ? formatWorldDayDate(nearIceInfo.openDay, true) : "—";
+      const iceSub = fitTextEllipsis(ctx, t("ICE_NEAR_PORT_CLOSED").replace("{date}", iceDate), 317 - padX - (tx + icW + 1.4), fSub, true);
+      drawText(ctx, iceSub, tx + icW + 1.4, subY, th.textRed, null, fSub, true);
+    } else {
+      drawUiIcon("cargo", tx + icW * 0.5, subY + fSub * 0.5 + 0.2, icMult * 0.92, themeId);
+      const subLine = fitTextEllipsis(ctx, `${t("OWNER")}: ${factionName}  •  ${t("PRODUCES")}: ${prodNames}`, 317 - padX - (tx + icW + 1.4), fSub);
+      drawText(ctx, subLine, tx + icW + 1.4, subY, th.textMain, null, fSub);
+    }
 
     if (showHint) {
       const hh = Math.ceil(hintBlockH + padY * 2);
@@ -69525,6 +70028,18 @@ canvas.addEventListener("mousemove", (e) => {
     return;
   }
 
+  if (state.screen === "WINTER" && state.winterModal) {
+    const rects = getWinterModalBtnRects(state.winterModal.phase);
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        state.winterBtnIndex = i;
+        return;
+      }
+    }
+    return;
+  }
+
   if (state.screen === "TOLL") {
     const rects = getTollBtnRects(state.tollModal);
     for (let i = 0; i < rects.length; i++) {
@@ -69990,6 +70505,25 @@ canvas.addEventListener("click", (e) => {
 
   if (state.screen === "NEWS") {
     closeNewsPanel();
+    return;
+  }
+
+  if (state.screen === "WINTER") {
+    const wm = state.winterModal;
+    if (!wm) {
+      state.screen = "PORT";
+      return;
+    }
+    const rects = getWinterModalBtnRects(wm.phase);
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+        if (wm.phase === "RESULT") closeWinterModal();
+        else if (i === 0) confirmWinterModal();
+        else closeWinterModal();
+        return;
+      }
+    }
     return;
   }
 
@@ -70474,6 +71008,7 @@ canvas.addEventListener("click", (e) => {
       } else {
         if (state.riverAuto) stopRiverAuto(false);
         state.navTarget = { x: mwx, y: mwy };
+        if (typeof maybeWarnIceForClickTarget === "function") maybeWarnIceForClickTarget(state.navTarget);
       }
       playBeep(520, 0.03);
       return;
@@ -70489,6 +71024,7 @@ canvas.addEventListener("click", (e) => {
         x: Math.max(8, Math.min(WORLD.WIDTH - 8, wpt.x)),
         y: Math.max(8, Math.min(WORLD.HEIGHT - 8, wpt.y))
       };
+      if (typeof maybeWarnIceForClickTarget === "function") maybeWarnIceForClickTarget(state.navTarget);
     }
   }
 });
@@ -75137,7 +75673,9 @@ function drawPortScreen() {
   }
 
   // 3. Description & Dossier Panel: tightened to fit the text + heading rule + compact icons row (goods produced, port size pips, faction relation bar) so there is zero empty dead space!
-  drawRoundedPanel(28, 94, 264, 59, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
+  const iceNotice = getPortIceNoticeInfo(p);
+  const showIceLine = Boolean(iceNotice && (iceNotice.kind === "open" || iceNotice.kind === "close"));
+  drawRoundedPanel(28, 94, 264, showIceLine ? 62 : 59, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
   const noGov = !!(p && p.noGovernor);
   const nk = state.portNoticeKey || "";
   const isShipyardCtx = !hideout && (
@@ -75249,7 +75787,7 @@ function drawPortScreen() {
     drawText(ctx, relValStr, barX + barW + 2.0, r2Y + 0.1, relVal < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.8);
 
     // Dossier Row 3 (y ~ 144.8): Port population (rounded to thousands) + Plague warning
-    const r3Y = 144.8;
+    const r3Y = showIceLine ? 143.2 : 144.8;
     const popVal = portPopVal;
     const plagued = isPortPlagued(p);
     if (popVal > 0) {
@@ -75260,6 +75798,17 @@ function drawPortScreen() {
       const plagueText = t("PORT_PLAGUE");
       const pw = measureTextWidth(ctx, plagueText, 4.8, true);
       drawText(ctx, plagueText, infoX + infoW - pw, r3Y - 0.1, CPC.FADED_RED, null, 4.8, true);
+    }
+  }
+  if (showIceLine) {
+    let iceLine = "";
+    if (iceNotice.kind === "open" && iceNotice.openDay) {
+      iceLine = t("ICE_PORT_OPENS").replace("{date}", formatWorldDayDate(iceNotice.openDay, true));
+    } else if (iceNotice.kind === "close" && iceNotice.closeDay) {
+      iceLine = t("ICE_PORT_CLOSE_SOON").replace("{date}", formatWorldDayDate(iceNotice.closeDay, true));
+    }
+    if (iceLine) {
+      drawText(ctx, fitTextEllipsis(ctx, iceLine, 256, 4.15, true), 32, 149.6, CPC.FADED_RED, null, 4.15, true);
     }
   }
 
@@ -75285,6 +75834,7 @@ function drawPortScreen() {
         t("BTN_LEAVE")
       ]);
   if (frozenPort) btnLabels.push(t("BTN_WINTER_PORT"));
+  if (frozenPort) btnLabels[btnRects.length - 2] = t("BTN_SAIL_ICE");
   const btnFont = frozenPort ? 4.4 : (hideout ? 5.6 : (noGov ? 5.1 : 4.7));
   const btnMinFont = frozenPort ? 2.5 : (hideout ? 3.8 : 2.9);
   const leaveIdx = frozenPort ? (btnRects.length - 2) : (btnRects.length - 1);
@@ -76142,6 +76692,10 @@ function drawGovernorScreen() {
         : t("HUD_MISSION_NO_DATE").replace("{port}", destName);
       drawText(ctx, fitTextEllipsis(ctx, getMissionTitleText(am), 252, 5.6, true), 34, 107.0, CPC.FADED_RED, null, 5.6, true);
       drawWrappedText(ctx, msg, 34, 115.5, 252, 6.8, CPC.INK_BROWN, null, 5.1);
+      if (am.iceExtended && am.iceExtended.openDay) {
+        const iceExt = t("GOV_MISSION_ICE_EXT").replace("{date}", formatWorldDayDate(am.iceExtended.openDay, true));
+        drawText(ctx, fitTextEllipsis(ctx, iceExt, 252, 4.7, true), 34, 131.0, CPC.FADED_RED, null, 4.7, true);
+      }
     } else if (mOffer.state === "LOW_REL") {
       const rMsg = t("GOV_MISSION_REL")
         .replace("{min}", String(mOffer.minRel))
@@ -76687,12 +77241,15 @@ function drawLogScreen() {
         while (fTitleLine > 3.6 && measureTextWidth(ctx, titleLine, fTitleLine, true) > mMaxW) fTitleLine -= 0.1;
         drawText(ctx, fitTextEllipsis(ctx, titleLine, mMaxW, fTitleLine, true), 30, missionBoxY + 2.0, CPC.FADED_RED, null, fTitleLine, true);
         const metaKey = m.type === "hunt" ? "LOG_MISSION_META_NEAR" : "LOG_MISSION_META";
-        const metaLine = t(metaKey)
+        let metaLine = t(metaKey)
           .replace("{port}", destName)
           .replace("{date}", formatWorldDayDate(m.deadlineDay, true))
           .replace("{days}", daysTxt)
           .replace("{gold}", formatNumber(m.reward.gold))
           .replace("{rep}", String(m.reward.rep));
+        if (m.iceExtended && m.iceExtended.openDay) {
+          metaLine += "  ·  " + t("LOG_MISSION_ICE_EXT").replace("{date}", formatWorldDayDate(m.iceExtended.openDay, true));
+        }
         let fMeta = fSmall - 0.7;
         while (fMeta > 3.5 && measureTextWidth(ctx, metaLine, fMeta) > mMaxW) fMeta -= 0.1;
         drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fMeta), 30, missionBoxY + 9.2, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fMeta);
@@ -77048,15 +77605,18 @@ function drawLogScreen() {
         drawBookRule(rowY + 9.2);
         const dateStr = formatWorldDayDate(item.day);
         drawText(ctx, dateStr, 25, rowY + 1.0, CPC.SEPIA, null, fRow - 0.4, true);
+        const isIceNews = Boolean(item.ice || item.key === "EV_ICE_WARNING");
         const f1X = 56;
         const f2X = f1X + flagW + 2.0;
-        if (item.a === item.b) {
-          drawPeriodFlag(f1X + (flagW + 2.0) * 0.5, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
-        } else {
-          drawPeriodFlag(f1X, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
-          drawPeriodFlag(f2X, rowY + 0.6, { factionId: item.b, news: true, w: 24, h: 16, border: true });
+        if (!isIceNews) {
+          if (item.a === item.b) {
+            drawPeriodFlag(f1X + (flagW + 2.0) * 0.5, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
+          } else {
+            drawPeriodFlag(f1X, rowY + 0.6, { factionId: item.a, news: true, w: 24, h: 16, border: true });
+            drawPeriodFlag(f2X, rowY + 0.6, { factionId: item.b, news: true, w: 24, h: 16, border: true });
+          }
         }
-        const textX = f2X + flagW + 3.6;
+        const textX = isIceNews ? f1X : (f2X + flagW + 3.6);
         const textAvail = 297 - textX;
         const lineCol = getWorldNewsLineColour(item);
         let msg = formatWorldNewsText(item);
@@ -78013,14 +78573,17 @@ function drawNewsPanelModal() {
 
       const f1X = innerX + 31.5;
       const f2X = f1X + flagW + 2.2;
-      if (it.a === it.b) {
-        drawPeriodFlag(f1X + (flagW + 2.2) * 0.5, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
-      } else {
-        drawPeriodFlag(f1X, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
-        drawPeriodFlag(f2X, ry + 0.8, { factionId: it.b, news: true, w: 24, h: 16, border: true });
+      const isIceItem = Boolean(it.ice || it.key === "EV_ICE_WARNING");
+      if (!isIceItem) {
+        if (it.a === it.b) {
+          drawPeriodFlag(f1X + (flagW + 2.2) * 0.5, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
+        } else {
+          drawPeriodFlag(f1X, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
+          drawPeriodFlag(f2X, ry + 0.8, { factionId: it.b, news: true, w: 24, h: 16, border: true });
+        }
       }
 
-      const textX = f2X + flagW + 3.8;
+      const textX = isIceItem ? f1X : (f2X + flagW + 3.8);
       const textAvail = px + pw - 10 - textX;
       const col = getWorldNewsLineColour(it);
       const msg = formatWorldNewsText(it);
@@ -78040,6 +78603,70 @@ function drawNewsPanelModal() {
   const hintStr = t("NEWS_CONTINUE");
   const hintW = measureTextWidth(ctx, hintStr, 4.5);
   drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, py + ph - 9.8, CPC.INK_BROWN, null, 4.5);
+}
+
+function drawWinterModal() {
+  const wm = state.winterModal;
+  if (!wm) return;
+  const p = resolvePortById(wm.portId) || state.currentPort || state.nearPort;
+  const px = 44, py = 32, pw = 232, ph = 126;
+  drawRoundedPanel(px, py, pw, ph, 5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
+  const isResult = wm.phase === "RESULT";
+  const titleStr = t(isResult ? "WINTER_RESULT_TITLE" : "WINTER_TITLE");
+  const titleMaxW = pw - 52;
+  const titleFit = fitTextEllipsis(ctx, titleStr, titleMaxW, 7.0, true);
+  const titleW = measureTextWidth(ctx, titleFit, 7.0, true);
+  drawText(ctx, titleFit, px + (pw - titleW) * 0.5, py + 7.2, CPC.FADED_RED, null, 7.0, true);
+  if (p && !isHideoutPort(p)) drawPeriodFlag(px + pw - 26, py + 6.5, { port: p, w: 24, h: 16, border: true });
+  drawHeadingRule(px + 10, py + 18.0, pw - 20, CPC.SEPIA);
+  const portName = p ? getPortDisplayName(p, true) : "";
+  drawText(ctx, fitTextEllipsis(ctx, portName, pw - 24, 6.0, true), px + 12, py + 22.0, CPC.INK_BROWN, null, 6.0, true);
+  if (!isResult) {
+    const q = wm.quote || getWinteringQuote(wm.portId);
+    const daysStr = t("WINTER_DAYS").replace("{days}", String(q.days));
+    const openStr = t("WINTER_OPEN_DATE").replace("{date}", formatWorldDayDate(q.openDay, true));
+    const foodStr = t("WINTER_FOOD_NEED").replace("{food}", formatNumber(q.food));
+    const goldStr = t("WINTER_GOLD_NEED").replace("{gold}", formatNumber(q.gold));
+    drawText(ctx, fitTextEllipsis(ctx, daysStr, pw - 24, 5.6, true), px + 12, py + 34.0, CPC.INK_BROWN, null, 5.6, true);
+    drawText(ctx, fitTextEllipsis(ctx, openStr, pw - 24, 5.6, true), px + 12, py + 45.0, CPC.INK_BROWN, null, 5.6, true);
+    drawText(ctx, fitTextEllipsis(ctx, foodStr, pw - 24, 5.6), px + 12, py + 56.0, CPC.INK_BROWN, null, 5.6);
+    drawText(ctx, fitTextEllipsis(ctx, goldStr, pw - 24, 5.6), px + 12, py + 67.0, CPC.INK_BROWN, null, 5.6);
+    const missFood = Math.max(0, Number(q.food) - Math.max(0, Number(state.food) || 0));
+    const missGold = Math.max(0, Number(q.gold) - Math.max(0, Number(state.gold) || 0));
+    if (missFood <= 0 && missGold <= 0) {
+      drawText(ctx, fitTextEllipsis(ctx, t("WINTER_MISSING_NONE"), pw - 24, 5.0, true), px + 12, py + 79.0, PALETTE[84], null, 5.0, true);
+    } else {
+      const parts = [];
+      if (missFood > 0) parts.push(t("WINTER_MISSING_FOOD").replace("{n}", formatNumber(missFood)));
+      if (missGold > 0) parts.push(t("WINTER_MISSING_GOLD").replace("{n}", formatNumber(missGold)));
+      const missTxt = t("WINTER_MISSING").replace("{parts}", parts.join(", "));
+      drawText(ctx, fitTextEllipsis(ctx, missTxt, pw - 24, 5.0, true), px + 12, py + 79.0, CPC.FADED_RED, null, 5.0, true);
+      drawText(ctx, fitTextEllipsis(ctx, t("WINTER_WARN_MISSING"), pw - 24, 4.3, true), px + 12, py + 88.0, CPC.FADED_RED, null, 4.3, true);
+    }
+    const rects = getWinterModalBtnRects("CONFIRM");
+    const labels = [t("WINTER_BTN_YES"), t("WINTER_BTN_NO")];
+    for (let i = 0; i < rects.length; i++) {
+      const b = rects[i];
+      drawUiButton(b.x, b.y, b.w, b.h, labels[i], (state.winterBtnIndex || 0) === i, 5.6, 3.8);
+    }
+    const hintStr = fitTextEllipsis(ctx, t("WINTER_HINT"), pw - 16, 4.2);
+    const hw = measureTextWidth(ctx, hintStr, 4.2);
+    drawText(ctx, hintStr, px + (pw - hw) * 0.5, py + 116.5, CPC.INK_BROWN, null, 4.2);
+  } else {
+    const res = wm.result || { days: 0, gold: 0, food: 0, day: state.day, openDay: state.day };
+    const daysStr = t("WINTER_RESULT_DAYS").replace("{days}", String(res.days));
+    const costStr = t("WINTER_RESULT_COST").replace("{gold}", formatNumber(res.gold)).replace("{food}", formatNumber(res.food));
+    const dateStr = t("WINTER_RESULT_DATE").replace("{date}", formatWorldDayDate(res.day, true));
+    drawText(ctx, fitTextEllipsis(ctx, daysStr, pw - 24, 5.8, true), px + 12, py + 36.0, CPC.INK_BROWN, null, 5.8, true);
+    drawText(ctx, fitTextEllipsis(ctx, costStr, pw - 24, 5.8, true), px + 12, py + 50.0, CPC.INK_BROWN, null, 5.8, true);
+    drawText(ctx, fitTextEllipsis(ctx, dateStr, pw - 24, 5.8, true), px + 12, py + 64.0, CPC.FADED_RED, null, 5.8, true);
+    const rects = getWinterModalBtnRects("RESULT");
+    const b = rects[0];
+    drawUiButton(b.x, b.y, b.w, b.h, t("WINTER_BTN_OK"), true, 5.6, 3.8);
+    const hintStr = fitTextEllipsis(ctx, t("WINTER_HINT_RESULT"), pw - 16, 4.2);
+    const hw = measureTextWidth(ctx, hintStr, 4.2);
+    drawText(ctx, hintStr, px + (pw - hw) * 0.5, py + 116.5, CPC.INK_BROWN, null, 4.2);
+  }
 }
 
 function drawTollModal() {
@@ -99172,7 +99799,7 @@ function isModalScreen() {
     state.screen === "NEWS" || state.screen === "TOLL" ||
     state.screen === "PORT_REFUSAL" || state.screen === "JAIL" ||
     state.screen === "ASSAULT_CONFIRM" || state.screen === "ASSAULT_LANDING" ||
-    state.screen === "ASSAULT_RESULT" || state.screen === "ASSAULT_RAID";
+    state.screen === "ASSAULT_RESULT" || state.screen === "ASSAULT_RAID" || state.screen === "WINTER";
 }
 
 // Modal background: map art at scene scale, upscaled into a 1280x720 sheet,
@@ -99718,6 +100345,8 @@ function drawModalContent() {
     drawNewsPanelModal();
   } else if (state.screen === "TOLL") {
     drawTollModal();
+  } else if (state.screen === "WINTER") {
+    drawWinterModal();
   } else if (state.screen === "PORT_REFUSAL") {
     drawPortRefusalModal();
   } else if (state.screen === "JAIL") {

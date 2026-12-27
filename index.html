@@ -403,6 +403,9 @@ const CONFIG = {
     STOP_SKIP_PX: 36,         // distance to clear before the same port/toll can stop again
     LOOKAHEAD_MIN_PX: 10,     // centerline look-ahead floor
     LOOKAHEAD_MAX_PX: 20,     // centerline look-ahead ceiling
+    CHANNEL_BANK_PX: 20,      // bank proximity on both sides defining real river mouth
+    NEAR_RIVER_PX: 40,        // distance within which U warns "move closer to river"
+    TOO_BIG_STOP_PX: 16,      // stand-off before seaBelowDist for non-river ships
     NOTICE_MS: 5200
   },
   SEA_DEPTH_COLOURS: true,    // depth-tinted sea from TERRAIN_DATA (false = old gradient)
@@ -3741,6 +3744,8 @@ const STRINGS = {
     RIVER_AUTO_STOP_TOLL: "ΤΕΛΩΝΕΙΟ: {place} — πάτα U για συνέχεια",
     RIVER_AUTO_STOP_END: "ΤΕΛΟΣ ΠΟΤΑΜΟΥ: {river}",
     RIVER_AUTO_STOP_MOUTH: "ΕΚΒΟΛΕΣ ΣΤΗ ΘΑΛΑΣΣΑ: {river}",
+    RIVER_AUTO_TOO_BIG: "ΠΟΛΥ ΜΕΓΑΛΟ ΠΛΟΙΟ για αυτό το ποτάμι ({river})",
+    RIVER_AUTO_NEAR_RIVER: "Πλησίασε το ποτάμι ({river}) για αυτ. τιμόνι",
     RIVER_BANDITS_EVENT: "ΠΟΤΑΜΙΟΙ ΛΗΣΤΕΣ! ΠΗΡΑΝ {gold} ΧΡΥΣΑ ΚΑΙ ΕΣΠΑΣΑΝ ΤΗ ΓΑΣΤΡΑ ({hull}).",
     RIVER_BANDITS_EMPTY: "ΠΟΤΑΜΙΟΙ ΛΗΣΤΕΣ! ΔΕΝ ΒΡΗΚΑΝ ΧΡΥΣΑΦΙ, ΕΣΠΑΣΑΝ ΤΗ ΓΑΣΤΡΑ ({hull}).",
     CHART_MODE: "ΕΛΕΥΘΕΡΟΣ ΧΑΡΤΗΣ: ΒΕΛΗ ΚΙΝΟΥΝ ΚΑΜΕΡΑ, C: ΕΝΑΛΛΑΓΗ",
@@ -5602,6 +5607,8 @@ const STRINGS = {
     RIVER_AUTO_STOP_TOLL: "TOLL POST: {place} — press U to continue",
     RIVER_AUTO_STOP_END: "END OF RIVER: {river}",
     RIVER_AUTO_STOP_MOUTH: "RIVER MOUTH: {river}",
+    RIVER_AUTO_TOO_BIG: "SHIP TOO BIG for this river ({river})",
+    RIVER_AUTO_NEAR_RIVER: "Move closer to the {river} for auto-steer",
     RIVER_BANDITS_EVENT: "RIVER BANDITS! THEY TOOK {gold} GOLD AND HOLED THE HULL ({hull}).",
     RIVER_BANDITS_EMPTY: "RIVER BANDITS! NO GOLD ABOARD, BUT THEY HOLED THE HULL ({hull}).",
     CHART_MODE: "FREE CHART: ARROWS SCROLL CAMERA, C: TOGGLE",
@@ -13597,6 +13604,26 @@ function findRiverCrossings(rv, x, y, radiusSq, maxS = Infinity) {
   return out;
 }
 
+function computeRiverRealMouthS(rv) {
+  const cfg = CONFIG.RIVER_AUTO || {};
+  const bankR = Number(cfg.CHANNEL_BANK_PX) || 20;
+  const minS = (rv.seaBelowDist < Infinity) ? rv.seaBelowDist : 0;
+  const step = 4;
+  for (let s = rv.totalLen; s >= minS; s -= step) {
+    const pt = getPointAtRiverS(rv, s);
+    if (!pt) continue;
+    if (isPointOnLandPrecise(pt.x, pt.y)) return Math.max(minS, s);
+    const nx = -pt.ty, ny = pt.tx;
+    let hasL = false, hasR = false;
+    for (let d = 2; d <= bankR; d += 2) {
+      if (!hasL && isPointOnLandPrecise(pt.x + nx * d, pt.y + ny * d)) hasL = true;
+      if (!hasR && isPointOnLandPrecise(pt.x - nx * d, pt.y - ny * d)) hasR = true;
+      if (hasL && hasR) return Math.max(minS, s);
+    }
+  }
+  return minS;
+}
+
 function buildRiverNavData() {
   RIVER_JUNCTIONS = [];
   const cfg = CONFIG.RIVER_AUTO || {};
@@ -13606,7 +13633,7 @@ function buildRiverNavData() {
   for (let i = 0; i < rivers.length; i++) {
     const rv = rivers[i];
     if (rv.seaBelowDist < Infinity) {
-      rv.navMaxS = rv.seaBelowDist;
+      rv.navMaxS = computeRiverRealMouthS(rv);
     } else if (rv.hasDelta && Number.isFinite(rv.mouthX) && Number.isFinite(rv.mouthY)) {
       rv.navMaxS = projectPointOntoRiver(rv, rv.mouthX, rv.mouthY).s;
     } else {
@@ -13682,7 +13709,7 @@ function buildRiverNavData() {
     if (!hasStartJunc) {
       stops.push({ kind: "end", id: "end_" + rv.id, riverId: rv.id, s: 0, x: rv.points[0][0], y: rv.points[0][1] });
     }
-    const hasEndJunc = !rv.hasDelta && rv.seaBelowDist === Infinity && stops.some((st) => st.kind === "junction" && Math.abs(st.s - rv.navMaxS) <= 15);
+    const hasEndJunc = !rv.hasDelta && stops.some((st) => st.kind === "junction" && Math.abs(st.s - rv.navMaxS) <= 15);
     if (!hasEndJunc) {
       const mPt = getPointAtRiverS(rv, rv.navMaxS);
       stops.push({ kind: "mouth", id: "mouth_" + rv.id, riverId: rv.id, s: rv.navMaxS, x: mPt.x, y: mPt.y });
@@ -13722,6 +13749,7 @@ function computeRiverStopTargetS(rv, stop, dir) {
   else if (stop.kind === "toll") stand = Number(cfg.TOLL_STOP_PX) || 26;
   else if (stop.kind === "end") stand = Number(cfg.END_STOP_PX) || 20;
   else if (stop.kind === "mouth") stand = Number(cfg.MOUTH_STOP_PX) || 28;
+  else if (stop.kind === "toobig") stand = Number(cfg.TOO_BIG_STOP_PX) || 16;
   return clampS(stop.s - dir * stand);
 }
 
@@ -13739,6 +13767,8 @@ function showRiverAutoStopNotice(stop) {
     setNavHudNotice("RIVER_AUTO_STOP_END", { riverId: stop.riverId }, ms);
   } else if (stop.kind === "mouth") {
     setNavHudNotice("RIVER_AUTO_STOP_MOUTH", { riverId: stop.riverId }, ms);
+  } else if (stop.kind === "toobig") {
+    setNavHudNotice("RIVER_AUTO_TOO_BIG", { riverId: stop.riverId }, ms);
   }
 }
 
@@ -13788,20 +13818,113 @@ function findRiverAutoCandidate(x, y, bowAngle) {
   return best;
 }
 
+function findNearRiverChannel(x, y, maxDistPx = null) {
+  const cfg = CONFIG.RIVER_AUTO || {};
+  const maxD = maxDistPx !== null ? maxDistPx : (Number(cfg.NEAR_RIVER_PX) || 40);
+  const maxDSq = maxD * maxD;
+  let best = null;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (rv.kind !== "river" || rv.points.length < 2) continue;
+    const capS = Number.isFinite(rv.navMaxS) ? rv.navMaxS : rv.totalLen;
+    if (x < rv.minX - maxD || x > rv.maxX + maxD || y < rv.minY - maxD || y > rv.maxY + maxD) continue;
+    const segs = rv.segments;
+    for (let j = 0; j < segs.length; j += 4) {
+      const idx = j >> 2;
+      const d0 = rv.segDists[idx];
+      if (d0 > capS) break;
+      const ax = segs[j], ay = segs[j + 1], bx = segs[j + 2], by = segs[j + 3];
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      const len = Math.sqrt(lenSq) || 1;
+      let tFrac = lenSq > 0 ? ((x - ax) * dx + (y - ay) * dy) / lenSq : 0;
+      tFrac = Math.max(0, Math.min(1, tFrac));
+      let segS = d0 + len * tFrac;
+      if (segS > capS) {
+        segS = capS;
+        tFrac = Math.max(0, Math.min(1, (capS - d0) / len));
+      }
+      const px = ax + dx * tFrac, py = ay + dy * tFrac;
+      const dSq = (x - px) * (x - px) + (y - py) * (y - py);
+      if (dSq <= maxDSq && dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = { line: rv, s: segS, distSq: dSq };
+      }
+    }
+  }
+  return best;
+}
+
 function toggleRiverAutoSteer() {
   if (!state || state.screen !== "MAP" || state.paused || state.noonHelpOpen) return false;
   if (state.riverAuto) {
     stopRiverAuto(false);
     return true;
   }
-  const rvHit = getRiverAt(state.ship.x, state.ship.y);
-  if (!rvHit || !canShipEnterRiver(state.ship.type)) return false;
+  const cfg = CONFIG.RIVER_AUTO || {};
+  const ms = Number(cfg.NOTICE_MS) || 5200;
+  const tooBigStand = Number(cfg.TOO_BIG_STOP_PX) || 16;
+  const rvHit = getRiverChannelAt(state.ship.x, state.ship.y);
+  if (!rvHit) {
+    const nearRv = findNearRiverChannel(state.ship.x, state.ship.y);
+    if (nearRv) {
+      setNavHudNotice("RIVER_AUTO_NEAR_RIVER", { riverId: nearRv.line.id }, ms);
+      playBeep(440, 0.05);
+    }
+    return false;
+  }
+  const canRiver = canShipEnterRiver(state.ship.type);
+  const rvH = rvHit.line;
+  if (!canRiver && !canUseRiverAutoOnChannel(rvH, state.ship.type, rvHit.s)) {
+    setNavHudNotice("RIVER_AUTO_TOO_BIG", { riverId: rvH.id }, ms);
+    playBeep(440, 0.05);
+    return false;
+  }
+  const dotDown = Math.cos(state.ship.angle) * rvHit.flowX + Math.sin(state.ship.angle) * rvHit.flowY;
+  const stopsH = rvH._navStops || [];
+  if (rvHit.s <= 22 && dotDown <= -0.35) {
+    const endSt = stopsH.find((st) => st.kind === "end" && st.s <= 5) || stopsH.find((st) => st.kind === "junction" && st.s <= 15);
+    if (endSt) {
+      showRiverAutoStopNotice(endSt);
+      playBeep(440, 0.05);
+      return false;
+    }
+  }
+  if (rvHit.s >= rvH.navMaxS - 30 && dotDown >= 0.35) {
+    const mSt = stopsH.find((st) => st.kind === "mouth" && Math.abs(st.s - rvH.navMaxS) <= 5) || stopsH.find((st) => st.kind === "junction" && Math.abs(st.s - rvH.navMaxS) <= 15);
+    if (mSt) {
+      showRiverAutoStopNotice(mSt);
+      playBeep(440, 0.05);
+      return false;
+    }
+  }
   const cand = findRiverAutoCandidate(state.ship.x, state.ship.y, state.ship.angle);
-  if (!cand) return false;
+  if (!cand) {
+    const rvFallback = rvHit.line;
+    if (!canRiver && !canUseRiverAutoOnChannel(rvFallback, state.ship.type, rvHit.s)) {
+      setNavHudNotice("RIVER_AUTO_TOO_BIG", { riverId: rvFallback.id }, ms);
+    } else if (rvHit.s <= 25) {
+      setNavHudNotice("RIVER_AUTO_STOP_END", { riverId: rvFallback.id }, ms);
+    } else {
+      setNavHudNotice("RIVER_AUTO_STOP_MOUTH", { riverId: rvFallback.id }, ms);
+    }
+    playBeep(440, 0.05);
+    return false;
+  }
   const rv = cand.rv;
+  if (!canRiver) {
+    const aboveLimit = (rv.seaBelowDist === Infinity) || (cand.s < rv.seaBelowDist - 4);
+    const blockedUpstream = cand.dir === -1 && rv.seaBelowDist < Infinity && rv.seaBelowDist > 6 && cand.s <= rv.seaBelowDist + tooBigStand + 8;
+    if (aboveLimit || blockedUpstream) {
+      setNavHudNotice("RIVER_AUTO_TOO_BIG", { riverId: rv.id }, ms);
+      playBeep(440, 0.05);
+      return false;
+    }
+  }
   const stops = rv._navStops || [];
   if (cand.dir === -1 && cand.s <= 22) {
-    const endSt = stops.find((st) => st.kind === "end" && st.s <= 5);
+    const endSt = stops.find((st) => st.kind === "end" && st.s <= 5) || stops.find((st) => st.kind === "junction" && st.s <= 15);
     if (endSt) {
       showRiverAutoStopNotice(endSt);
       playBeep(440, 0.05);
@@ -13809,7 +13932,7 @@ function toggleRiverAutoSteer() {
     }
   }
   if (cand.dir === 1 && cand.s >= rv.navMaxS - 30) {
-    const mSt = stops.find((st) => st.kind === "mouth" && Math.abs(st.s - rv.navMaxS) <= 5);
+    const mSt = stops.find((st) => st.kind === "mouth" && Math.abs(st.s - rv.navMaxS) <= 5) || stops.find((st) => st.kind === "junction" && Math.abs(st.s - rv.navMaxS) <= 15);
     if (mSt) {
       showRiverAutoStopNotice(mSt);
       playBeep(440, 0.05);
@@ -13850,13 +13973,20 @@ function toggleRiverAutoSteer() {
 function stepRiverAutoSteer(dt) {
   const auto = state && state.riverAuto;
   if (!auto) return null;
-  if (state.screen !== "MAP" || state.noonHelpOpen || !canShipEnterRiver(state.ship.type)) {
+  if (state.screen !== "MAP" || state.noonHelpOpen) {
     stopRiverAuto(true);
     return null;
   }
   const rv = auto.rv;
+  const canRiver = canShipEnterRiver(state.ship.type);
   const proj = projectPointOntoRiver(rv, state.ship.x, state.ship.y, auto.s, 70, rv.navMaxS);
-  if (proj.distSq > 16 * 16 || !getRiverAt(state.ship.x, state.ship.y)) {
+  if (proj.distSq > 16 * 16 || !getRiverChannelAt(state.ship.x, state.ship.y, 9)) {
+    stopRiverAuto(true);
+    return null;
+  }
+  if (!canRiver && (rv.seaBelowDist === Infinity || (rv.seaBelowDist > 6 && proj.s < rv.seaBelowDist - 4))) {
+    setNavHudNotice("RIVER_AUTO_TOO_BIG", { riverId: rv.id }, (CONFIG.RIVER_AUTO && CONFIG.RIVER_AUTO.NOTICE_MS) || 5200);
+    playBeep(440, 0.05);
     stopRiverAuto(true);
     return null;
   }
@@ -13879,8 +14009,18 @@ function stepRiverAutoSteer(dt) {
   let nextStopTargetS = 0;
   let nextDistToTarget = Infinity;
   const stops = rv._navStops || [];
-  for (let i = 0; i < stops.length; i++) {
-    const st = stops[i];
+  const checkStops = (!canRiver && auto.dir === -1 && rv.seaBelowDist < Infinity && rv.seaBelowDist > 6)
+    ? stops.concat([{
+        kind: "toobig",
+        id: "toobig_" + rv.id,
+        riverId: rv.id,
+        s: rv.seaBelowDist,
+        x: (getPointAtRiverS(rv, rv.seaBelowDist) || { x: state.ship.x }).x,
+        y: (getPointAtRiverS(rv, rv.seaBelowDist) || { y: state.ship.y }).y
+      }])
+    : stops;
+  for (let i = 0; i < checkStops.length; i++) {
+    const st = checkStops[i];
     if (auto.skipIds[st.id]) continue;
     if (st.kind === "toll" && state.autoPayRiverTolls) continue;
     if (st.kind === "port") {
@@ -45803,6 +45943,47 @@ function getRiverAt(x, y) {
   return best;
 }
 
+// Full auto-steer river channel (ignores seaBelowDist; stops at navMaxS, the real open-sea mouth).
+// getRiverAt() keeps its narrower meaning for currents, wind, tolls, battles and ship-size blocking.
+function getRiverChannelAt(x, y, extraHalf = 0) {
+  const half = CONFIG.RIVER_WIDTH_PX * 0.5 + extraHalf;
+  const rSq = half * half;
+  let bestDist = Infinity;
+  let best = null;
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (rv.kind !== "river" || rv.points.length < 2) continue;
+    if (x < rv.minX - half || x > rv.maxX + half || y < rv.minY - half || y > rv.maxY + half) continue;
+    const capS = Number.isFinite(rv.navMaxS) ? rv.navMaxS : rv.totalLen;
+    const segs = rv.segments;
+    for (let j = 0; j < segs.length; j += 4) {
+      const idx = j >> 2;
+      const d0 = rv.segDists[idx];
+      if (d0 > capS + extraHalf + 1) break;
+      const d = distanceSqToSegment(x, y, segs[j], segs[j + 1], segs[j + 2], segs[j + 3]);
+      if (d > rSq || d >= bestDist) continue;
+      const dx = segs[j + 2] - segs[j];
+      const dy = segs[j + 3] - segs[j + 1];
+      const lenSq = dx * dx + dy * dy;
+      const len = Math.sqrt(lenSq) || 1;
+      let t = lenSq > 0 ? ((x - segs[j]) * dx + (y - segs[j + 1]) * dy) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const s = d0 + len * t;
+      if (s > capS + 0.5) continue;
+      bestDist = d;
+      best = { line: rv, s, flowX: dx / len, flowY: dy / len };
+    }
+  }
+  return best;
+}
+
+function canUseRiverAutoOnChannel(rv, shipType, sVal) {
+  if (!rv) return false;
+  if (canShipEnterRiver(shipType)) return true;
+  if (!(rv.seaBelowDist < Infinity)) return false;
+  return sVal >= rv.seaBelowDist - 4;
+}
+
 function canShipEnterRiver(type) {
   return CONFIG.RIVER_SHIPS.indexOf(type) !== -1;
 }
@@ -49739,7 +49920,8 @@ function updateSimulation(dt) {
   }
 
   const riverHere = getRiverAt(state.ship.x, state.ship.y);
-  if (riverHere && !state.riverAutoHintSeen && !state.riverAuto && canShipEnterRiver(state.ship.type)) {
+  const riverChannelHere = typeof getRiverChannelAt === "function" ? getRiverChannelAt(state.ship.x, state.ship.y) : riverHere;
+  if (riverChannelHere && !state.riverAutoHintSeen && !state.riverAuto && canUseRiverAutoOnChannel(riverChannelHere.line, state.ship.type, riverChannelHere.s)) {
     state.riverAutoHintSeen = true;
     setNavHudNotice("RIVER_AUTO_FIRST_HINT", null, (CONFIG.RIVER_AUTO && CONFIG.RIVER_AUTO.NOTICE_MS) || 5200);
   }
@@ -68059,7 +68241,7 @@ function getHudStateKey() {
   const noticeLines = noticeLay ? noticeLay.lines.length : 0;
   const digPrompt = isDigPromptVisible() ? 1 : 0;
   const riverAutoOn = state.riverAuto ? 1 : 0;
-  const inRiverHud = (typeof getRiverAt === "function" && getRiverAt(state.ship.x, state.ship.y)) ? 1 : 0;
+  const inRiverHud = (typeof getRiverChannelAt === "function" && getRiverChannelAt(state.ship.x, state.ship.y)) ? 1 : 0;
   const mForHud = state.mission;
   const missionKey = mForHud && mForHud.status === "ACTIVE"
     ? `${mForHud.id || ""}:${mForHud.type || ""}:${mForHud.status || ""}:${mForHud.toPort || ""}:${mForHud.lastSeenPort || ""}:${mForHud.deadlineDay || 0}:${mForHud.titleKey || ""}:${mForHud.descKey || ""}:${mForHud.cargo ? `${mForHud.cargo.id || ""}/${mForHud.cargo.units || 0}` : ""}`
@@ -68451,7 +68633,7 @@ function drawHUDUncached() {
 
   // 5. Bottom Edge Widget (Port Prompt and/or Control Hints during first 60s or when H is toggled)
   const showHint = state.playTime < 60 || state.showControlsHint;
-  const inRiverBottom = Boolean(typeof getRiverAt === "function" && getRiverAt(state.ship.x, state.ship.y));
+  const inRiverBottom = Boolean(typeof getRiverChannelAt === "function" && getRiverChannelAt(state.ship.x, state.ship.y));
   const hintStr = inRiverBottom ? `${t("CONTROLS_HINT")}, ${t("RIVER_AUTO_BOTTOM_HINT")}` : t("CONTROLS_HINT");
   const hintInset = Math.max(0, Number(CONFIG.HUD_HINT_FIT_INSET) || 0);
   const hintLay = getHudHintLayout(hintStr, fSub, Math.max(40, 314 - padX * 2 - hintInset));

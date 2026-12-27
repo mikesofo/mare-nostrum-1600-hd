@@ -838,7 +838,8 @@ const CONFIG = {
   MISSION_CARGO_GOLD_PER_KM: 0.084,
   MISSION_CARGO_GOLD_PER_UNIT: 3,
   MISSION_CARGO_REP: 7,
-  MISSION_CARGO_MIN_DELIVER_RATIO: 0.75, // must deliver >= 75% of cargo units
+  MISSION_CARGO_MIN_DELIVER_RATIO: 0.40, // must deliver >= 40% of cargo units (reward scaled by share)
+  MISSION_COURIER_SAVE_CHANCE: 0.50,     // chance courier dispatches survive a defeat at sea (one roll per defeat)
   MISSION_SILVER_GOLD_MULT: 1.5,         // higher reward for Seville -> Antwerp silver
   MISSION_SILVER_AMBUSH: 0.5,            // forced privateer encounter chance on Seville -> Antwerp
   ESCORT_MIN_KM: 200,
@@ -4080,13 +4081,21 @@ const STRINGS = {
     LOG_MISSION_META_NEAR: "Κοντά σε: {port}, {date} ({days} ημ.), {gold}χρ./+{rep}φ.",
     LOG_MISSION_OVERDUE: "ΕΚΠΡΟΘΕΣΜΗ",
     MISSION_COMPLETE_NOTICE: "Αποστολή εξετελέσθη! +{gold} χρ., +{rep} φήμη ({faction}).",
+    MISSION_COMPLETE_PARTIAL_NOTICE: "Αποστολή εξετελέσθη ({pct}% φορτίου)! +{gold} χρ., +{rep} φήμη ({faction}).",
     MISSION_FAIL_LATE: "Εκπρόθεσμη αποστολή! -{rep} φήμη με {faction}.",
     MISSION_FAIL_LOST_LETTER: "Τα έγγραφα χάθηκαν στη μάχη! -{rep} φήμη με {faction}.",
     MISSION_FAIL_LOST_CARGO: "Χάθηκε μεγάλο μέρος του φορτίου! -{rep} φήμη με {faction}.",
     MISSION_FAIL_ABANDON: "Εγκατέλειψες την αποστολή! -{rep} φήμη με {faction}.",
+    MISSION_RESULT_LOST_FMT: "Αποστολή χάθηκε: {msg}",
+    MISSION_RESULT_KEPT_COURIER: "Αποστολή συνεχίζεται: τα έγγραφα σώθηκαν!",
+    MISSION_RESULT_KEPT_CARGO: "Αποστολή συνεχίζεται: απομένουν {units}/{start} μον. ({pct}%).",
+    MISSION_RESULT_KEPT_ESCORT_ENEMY: "Αποστολή συνεχίζεται: ο εχθρός έφυγε, το εμπορικό είναι ασφαλές!",
+    MISSION_RESULT_KEPT_ESCORT_STALE: "Αποστολή συνεχίζεται: η μάχη έληξε, το εμπορικό είναι ασφαλές!",
+    MISSION_RESULT_KEPT_GENERIC: "Αποστολή συνεχίζεται.",
     MISSION_SILVER_AMBUSH_NOTICE: "Ενέδρα κουρσάρου! Εχθρικό πλοίο κυνηγά το φορτίο ασημιού!",
     MISSION_ESCORT_AMBUSH_NOTICE: "ΕΝΕΔΡΑ ΣΤΗ ΣΥΝΟΔΕΙΑ! Εχθρικό πλοίο επιτίθεται στο εμπορικό!",
     MISSION_ESCORT_AMBUSH_WON: "Απέκρουσες την ενέδρα! Το εμπορικό είναι ασφαλές.",
+    MISSION_ESCORT_AMBUSH_STALE: "Η μάχη έληξε ισόπαλη! Το εμπορικό είναι ασφαλές.",
     MISSION_ESCORT_FAR_WARN: "Απομακρύνθηκες από το εμπορικό ({km} χλμ.)! Γύρνα πίσω!",
     MISSION_ESCORT_WAIT: "Περίμενε έξω από το λιμάνι να φτάσει και το εμπορικό!",
     MISSION_FAIL_ESCORT_CAPTURED: "Το εμπορικό έπεσε στα χέρια εχθρών! -{rep} φήμη με {faction}.",
@@ -4206,6 +4215,7 @@ const STRINGS = {
     CREW_FULL: "Το πλήρωμα είναι ήδη πλήρες.",
     ERR_NEED_CREW: "Χρειάζονται τουλάχιστον 6 ναύτες για να επιτεθείς!",
     SURRENDERED: "ΠΑΡΑΔΟΘΗΚΕΣ! Έχασες φορτίο και χρυσό.",
+    SURRENDERED_MISSION_LOST: "ΠΑΡΑΔΟΘΗΚΕΣ! {msg}",
     DEBT: "ΧΡΕΟΣ",
     DEBT_REPAID: "Το χρέος εξοφλήθηκε από τις πωλήσεις.",
     RESULT_WIN: "ΝΙΚΗ ΣΤΗ ΝΑΥΜΑΧΙΑ!",
@@ -4534,6 +4544,7 @@ const STRINGS = {
       maniots: "Μανιάτες", corsairs: "Κουρσάροι", georgia: "Γεωργία", cossacks: "Κοζάκοι", swiss: "Ελβετία"
     },
     WORLD_NEWS: {
+      EV_MISSION_LOST: "Αποστολή χάθηκε: {reason}",
       HIST_LYON: "Συνθήκη της Λυών: {a} & {b} σε ειρήνη.",
       HIST_CROWNS: "Ένωση των Στεμμάτων: {a} & {b} σε συμμαχία.",
       HIST_LONDON: "Συνθήκη του Λονδίνου: {a} & {b} σε ειρήνη.",
@@ -5920,13 +5931,21 @@ const STRINGS = {
     LOG_MISSION_META_NEAR: "Near: {port}  ·  {date} ({days}d)  ·  {gold}g/+{rep}rep",
     LOG_MISSION_OVERDUE: "OVERDUE",
     MISSION_COMPLETE_NOTICE: "Mission complete! +{gold}g, +{rep} rep ({faction}).",
+    MISSION_COMPLETE_PARTIAL_NOTICE: "Mission complete ({pct}% cargo)! +{gold}g, +{rep} rep ({faction}).",
     MISSION_FAIL_LATE: "Mission overdue! -{rep} rep with {faction}.",
     MISSION_FAIL_LOST_LETTER: "Dispatches lost in defeat! -{rep} rep with {faction}.",
     MISSION_FAIL_LOST_CARGO: "Too much mission cargo lost! -{rep} rep with {faction}.",
     MISSION_FAIL_ABANDON: "Mission abandoned! -{rep} rep with {faction}.",
+    MISSION_RESULT_LOST_FMT: "Mission lost: {msg}",
+    MISSION_RESULT_KEPT_COURIER: "Mission continues: dispatches saved!",
+    MISSION_RESULT_KEPT_CARGO: "Mission continues: {units}/{start} u. left ({pct}%).",
+    MISSION_RESULT_KEPT_ESCORT_ENEMY: "Mission continues: enemy fled, the merchant is safe!",
+    MISSION_RESULT_KEPT_ESCORT_STALE: "Mission continues: standoff ended, the merchant is safe!",
+    MISSION_RESULT_KEPT_GENERIC: "Mission continues.",
     MISSION_SILVER_AMBUSH_NOTICE: "Privateer ambush! An enemy warship hunts your silver cargo!",
     MISSION_ESCORT_AMBUSH_NOTICE: "ESCORT AMBUSH! An enemy vessel attacks the merchant!",
     MISSION_ESCORT_AMBUSH_WON: "Ambush repelled! The merchant sails on safely.",
+    MISSION_ESCORT_AMBUSH_STALE: "Standoff ended! The merchant sails on safely.",
     MISSION_ESCORT_FAR_WARN: "You drifted too far from the merchant ({km} km)! Turn back!",
     MISSION_ESCORT_WAIT: "Wait outside harbour until the merchant reaches port too!",
     MISSION_FAIL_ESCORT_CAPTURED: "The merchant was captured! -{rep} rep with {faction}.",
@@ -6046,6 +6065,7 @@ const STRINGS = {
     CREW_FULL: "Your crew is already at full strength.",
     ERR_NEED_CREW: "You need at least 6 sailors to attack!",
     SURRENDERED: "YOU SURRENDERED! Cargo and gold lost.",
+    SURRENDERED_MISSION_LOST: "YOU SURRENDERED! {msg}",
     DEBT: "DEBT",
     DEBT_REPAID: "Debt repaid from sales.",
     RESULT_WIN: "VICTORY AT SEA!",
@@ -6371,6 +6391,7 @@ const STRINGS = {
       maniots: "Maniots", corsairs: "Corsairs", georgia: "Georgia", cossacks: "Cossacks", swiss: "Swiss"
     },
     WORLD_NEWS: {
+      EV_MISSION_LOST: "Mission lost: {reason}",
       HIST_LYON: "Treaty of Lyon: {a} & {b} make peace.",
       HIST_CROWNS: "Union of the Crowns: {a} & {b} form an alliance.",
       HIST_LONDON: "Treaty of London: {a} & {b} make peace.",
@@ -21610,7 +21631,9 @@ function loadGame() {
           portId: rpNews ? rpNews.id : (it.portId ? String(it.portId) : undefined),
           gold: Number.isFinite(Number(it.gold)) ? Number(it.gold) : undefined,
           captain: it.captain ? String(it.captain) : undefined,
-          captainNation: it.captainNation ? String(it.captainNation) : undefined
+          captainNation: it.captainNation ? String(it.captainNation) : undefined,
+          reasonKey: it.reasonKey ? String(it.reasonKey) : undefined,
+          rep: Number.isFinite(Number(it.rep)) ? Number(it.rep) : undefined
         });
       }
     }
@@ -26436,6 +26459,7 @@ function factionOwnsSeaPort(factionId) {
 function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
   if (item.ice || item.key === "EV_ICE_WARNING") return CPC.FADED_RED;
+  if (item.key === "EV_MISSION_LOST") return CPC.FADED_RED;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
   if (item.key === "EV_SIEGE_FALL" || item.key === "EV_HIDEOUT_FALL" || item.key === "EV_SACK" || item.key === "EV_RAID") return CPC.FADED_RED;
@@ -26461,6 +26485,14 @@ function formatWorldNewsText(item) {
     return t("EV_ICE_WARNING")
       .replace("{region}", formatIceRegionName(item.iceRegion))
       .replace("{date}", formatWorldDayDate(item.iceCloseDay || item.day, true));
+  }
+  if (item.key === "EV_MISSION_LOST") {
+    const facShort = getWorldNewsFactionShort(item.a);
+    const reason = item.reasonKey
+      ? t(item.reasonKey).replace("{rep}", String(item.rep || 0)).replace("{faction}", facShort)
+      : "";
+    const tplM = (t("WORLD_NEWS") && t("WORLD_NEWS").EV_MISSION_LOST) || "{reason}";
+    return tplM.replace("{reason}", reason);
   }
   const templates = t("WORLD_NEWS") || {};
   let key = item.key;
@@ -26518,6 +26550,8 @@ function recordWorldNews(a, b, fromStatus, toStatus, key, historic, extra) {
   if (extra && extra.captainEl) entry.captainEl = String(extra.captainEl);
   if (extra && extra.captainEn) entry.captainEn = String(extra.captainEn);
   if (extra && extra.captainNation) entry.captainNation = String(extra.captainNation);
+  if (extra && extra.reasonKey) entry.reasonKey = String(extra.reasonKey);
+  if (extra && Number.isFinite(Number(extra.rep))) entry.rep = Number(extra.rep);
   state.world.news.push(entry);
   if (state.world.news.length > cap) {
     state.world.news.splice(0, state.world.news.length - cap);
@@ -27621,7 +27655,7 @@ function getUnseenWorldNews() {
   const unseen = [];
   for (let i = state.world.news.length - 1; i >= 0; i--) {
     const it = state.world.news[i];
-    if (it && it.day > seen && !it.ice && it.key !== "EV_ICE_WARNING") unseen.push(it);
+    if (it && it.day > seen && !it.ice && it.key !== "EV_ICE_WARNING" && it.key !== "EV_MISSION_LOST") unseen.push(it);
   }
   return unseen;
 }
@@ -33685,25 +33719,55 @@ function loseCargoAndGold(goldFraction, cargoFraction) {
   return { lostGold, totalLostCargo };
 }
 
-function checkMissionLossAfterDefeat(enemyRef = null) {
+function checkMissionLossAfterDefeat(enemyRef = null, opts = null) {
   const m = state.mission;
-  if (!m || m.status !== "ACTIVE") return false;
+  if (!m || m.status !== "ACTIVE" || m.isStory) return null;
+  const isSurrender = Boolean(opts && opts.surrender);
+  const silentNotice = Boolean(opts && opts.silentNotice);
+  const failOpts = silentNotice ? { silentNotice: true } : null;
   if (m.type === "escort" && enemyRef && enemyRef.escortAmbush) {
-    failActiveMission("MISSION_FAIL_ESCORT_CAPTURED");
-    return true;
+    failActiveMission("MISSION_FAIL_ESCORT_CAPTURED", failOpts);
+    return state._lastMissionLoss ? Object.assign({ status: "LOST" }, state._lastMissionLoss) : { status: "LOST", reasonKey: "MISSION_FAIL_ESCORT_CAPTURED" };
   }
   if (m.type === "courier") {
-    failActiveMission("MISSION_FAIL_LOST_LETTER");
-    return true;
+    if (!isSurrender) {
+      const saveRaw = Number(CONFIG.MISSION_COURIER_SAVE_CHANCE);
+      const saveChance = Number.isFinite(saveRaw) ? Math.max(0, Math.min(1, saveRaw)) : 0.50;
+      if (Math.random() < saveChance) {
+        return {
+          status: "KEPT",
+          reasonKey: "COURIER_SAVED",
+          msg: t("MISSION_RESULT_KEPT_COURIER")
+        };
+      }
+    }
+    failActiveMission("MISSION_FAIL_LOST_LETTER", failOpts);
+    return state._lastMissionLoss ? Object.assign({ status: "LOST" }, state._lastMissionLoss) : { status: "LOST", reasonKey: "MISSION_FAIL_LOST_LETTER" };
   }
   if (m.type === "cargo" && m.cargo) {
-    const minNeed = Math.ceil(m.cargo.startUnits * (Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO) || 0.75));
-    if (m.cargo.units < minNeed) {
-      failActiveMission("MISSION_FAIL_LOST_CARGO");
-      return true;
+    const startUnits = Math.max(1, Number(m.cargo.startUnits) || 1);
+    const units = Math.max(0, Math.floor(Number(m.cargo.units) || 0));
+    const ratioRaw = Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO);
+    const minRatio = Number.isFinite(ratioRaw) ? ratioRaw : 0.40;
+    const minNeed = Math.ceil(startUnits * minRatio);
+    if (isSurrender || units < minNeed) {
+      failActiveMission("MISSION_FAIL_LOST_CARGO", failOpts);
+      return state._lastMissionLoss ? Object.assign({ status: "LOST" }, state._lastMissionLoss) : { status: "LOST", reasonKey: "MISSION_FAIL_LOST_CARGO" };
     }
+    const pct = Math.max(0, Math.min(100, Math.round((units / startUnits) * 100)));
+    return {
+      status: "KEPT",
+      reasonKey: "CARGO_KEPT",
+      units,
+      startUnits,
+      pct,
+      msg: t("MISSION_RESULT_KEPT_CARGO")
+        .replace("{units}", String(units))
+        .replace("{start}", String(startUnits))
+        .replace("{pct}", String(pct))
+    };
   }
-  return false;
+  return null;
 }
 
 function surrenderAtSea() {
@@ -33718,20 +33782,26 @@ function surrenderAtSea() {
   state.battle = null;
   state.encounterShip = null;
   state.encounterNoticeKey = "";
-  state.hudNoticeKey = "SURRENDERED";
-  state.hudNoticeText = t("SURRENDERED");
-  state.hudNoticeUntil = noticeNow(2000);
   state.screen = "MAP";
   state.menuReturnScreen = "MAP";
   state.pendingEncounter = null;
+  const missionOut = checkMissionLossAfterDefeat(ref, { surrender: true, silentNotice: true });
+  if (missionOut && missionOut.status === "LOST" && missionOut.msg) {
+    state.hudNoticeKey = "SURRENDERED_MISSION_LOST";
+    state.hudNoticeText = t("SURRENDERED_MISSION_LOST").replace("{msg}", missionOut.msg);
+    state.hudNoticeUntil = noticeNow(4600);
+  } else {
+    state.hudNoticeKey = "SURRENDERED";
+    state.hudNoticeText = t("SURRENDERED");
+    state.hudNoticeUntil = noticeNow(2600);
+  }
   autosaveNow();
-  checkMissionLossAfterDefeat(ref);
   clearHeldKeys();
   playArcadeSound("warning");
   triggerMusicStinger("defeat", { maxSec: 8 });
 }
 
-function resolveSeaBattle(outcome) {
+function resolveSeaBattle(outcome, opts = null) {
   const b = state.battle;
   if (!b) return;
   if (b.mode === "ASSAULT" && !b.enemy && b.fort) {
@@ -33973,6 +34043,11 @@ function resolveSeaBattle(outcome) {
         state.hudNoticeKey = "MISSION_ESCORT_AMBUSH_WON";
         state.hudNoticeText = t("MISSION_ESCORT_AMBUSH_WON");
         state.hudNoticeUntil = noticeNow(3400);
+        summary.missionOutcome = {
+          status: "KEPT",
+          reasonKey: "ESCORT_REPELLED",
+          msg: t("MISSION_ESCORT_AMBUSH_WON")
+        };
       }
     } else if (ref) {
       // Replace defeated AI ship at a regional port outside the view
@@ -34106,15 +34181,38 @@ function resolveSeaBattle(outcome) {
       ref.hull = Math.max(20, b.enemy.hull);
       ref.crew = Math.max(10, b.enemy.crew);
     }
-    checkMissionLossAfterDefeat(ref);
+    const missionOut = checkMissionLossAfterDefeat(ref, { silentNotice: true });
+    if (missionOut) summary.missionOutcome = missionOut;
     playArcadeSound("warning");
   } else {
     // ESCAPE: nothing gained or lost
+    const escapeReason = (opts && opts.escapeReason) || (
+      b.enemy && b.enemy.aiMode === "FLEE" && (b.enemy.escapeTimer || 0) > 0 && (b.player.escapeTimer || 0) <= 0
+        ? "enemy"
+        : "player"
+    );
+    summary.escapeReason = escapeReason;
     finalizeBattleShipReturn();
     if (ref && ref.escortAmbush) {
       const rIdx = state.aiShips.indexOf(ref);
       if (rIdx >= 0) state.aiShips.splice(rIdx, 1);
-      checkMissionLossAfterDefeat(ref);
+      if (escapeReason === "enemy" || escapeReason === "stalemate") {
+        if (state.mission && state.mission.status === "ACTIVE" && state.mission.type === "escort" && state.mission.id === ref.escortMissionId) {
+          state.mission.ambushWon = (Number(state.mission.ambushWon) || 0) + 1;
+        }
+        const nKey = escapeReason === "enemy" ? "MISSION_ESCORT_AMBUSH_WON" : "MISSION_ESCORT_AMBUSH_STALE";
+        state.hudNoticeKey = nKey;
+        state.hudNoticeText = t(nKey);
+        state.hudNoticeUntil = noticeNow(3400);
+        summary.missionOutcome = {
+          status: "KEPT",
+          reasonKey: escapeReason === "enemy" ? "ESCORT_ENEMY_FLED" : "ESCORT_STALEMATE",
+          msg: t(escapeReason === "enemy" ? "MISSION_RESULT_KEPT_ESCORT_ENEMY" : "MISSION_RESULT_KEPT_ESCORT_STALE")
+        };
+      } else {
+        const missionOut = checkMissionLossAfterDefeat(ref, { silentNotice: true });
+        if (missionOut) summary.missionOutcome = missionOut;
+      }
     } else if (ref) {
       ref.cooldown = 7.0;
       ref.hull = b.enemy.hull;
@@ -34273,7 +34371,7 @@ function closeCondemnedModal() {
 }
 
 function escapeSeaBattle() {
-  resolveSeaBattle("ESCAPE");
+  resolveSeaBattle("ESCAPE", { escapeReason: "player" });
 }
 
 /* ==========================================================================
@@ -41464,19 +41562,37 @@ function declinePortMission() {
   return true;
 }
 
-function failActiveMission(reasonKey = "MISSION_FAIL_LATE") {
+function failActiveMission(reasonKey = "MISSION_FAIL_LATE", opts = null) {
   const m = state.mission;
   if (!m || m.isStory) return false;
+  const silentNotice = Boolean(opts && opts.silentNotice);
   const pen = Math.max(0, Number(CONFIG.MISSION_FAIL_REP) || 5);
   adjustRelation(m.issuer, -pen);
   const facName = (t("FACTIONS") && t("FACTIONS")[m.issuer]) || m.issuer;
   const msg = t(reasonKey).replace("{rep}", String(pen)).replace("{faction}", facName);
+  recordWorldNews(m.issuer, m.issuer, "neutral", "neutral", "EV_MISSION_LOST", false, {
+    reasonKey,
+    rep: pen
+  });
+  state._lastMissionLoss = {
+    reasonKey,
+    rep: pen,
+    faction: m.issuer,
+    factionName: facName,
+    msg,
+    type: m.type
+  };
   removeMissionAiShips(m.id);
   state.mission = null;
   state.portMissionOffers = Object.create(null);
-  state.hudNoticeKey = reasonKey;
-  state.hudNoticeText = msg;
-  state.hudNoticeUntil = noticeNow(4200);
+  if (!silentNotice) {
+    state.hudNoticeKey = reasonKey;
+    state.hudNoticeText = msg;
+    state.hudNoticeUntil = noticeNow(4200);
+    if (isModalScreen() && state.screen !== "PORT") {
+      state.hudNoticeAllowModal = true;
+    }
+  }
   if (state.screen === "PORT") setPortNotice(reasonKey, msg);
   playArcadeSound("warning");
   if (typeof syncStoryMission === "function") syncStoryMission();
@@ -41493,8 +41609,19 @@ function abandonActiveMission() {
 function completeActiveMission(opts = null) {
   const m = state.mission;
   if (!m || m.isStory) return false;
-  const gold = Math.max(0, Math.floor(Number(m.reward && m.reward.gold) || 0));
-  const rep = Math.max(0, Math.floor(Number(m.reward && m.reward.rep) || 0));
+  let gold = Math.max(0, Math.floor(Number(m.reward && m.reward.gold) || 0));
+  let rep = Math.max(0, Math.floor(Number(m.reward && m.reward.rep) || 0));
+  let partialPct = null;
+  if (m.type === "cargo" && m.cargo) {
+    const startUnits = Math.max(1, Number(m.cargo.startUnits) || 1);
+    const delivered = Math.max(0, Math.min(startUnits, Math.floor(Number(m.cargo.units) || 0)));
+    if (delivered < startUnits) {
+      const share = delivered / startUnits;
+      gold = Math.max(0, Math.round(gold * share));
+      rep = Math.max(1, Math.round(rep * share));
+      partialPct = Math.round(share * 100);
+    }
+  }
   const famousDef = opts && opts.famousDefeatedDef ? opts.famousDefeatedDef : null;
   const famousIssuerRep = (famousDef && famousDef.rep) ? Math.max(0, Number(famousDef.rep[m.issuer]) || 0) : 0;
   // When hunt target is also a famous captain, grant the larger of the two issuer rep rewards, not both.
@@ -41504,7 +41631,8 @@ function completeActiveMission(opts = null) {
   state.deeds.missionsDone = (Number(state.deeds.missionsDone) || 0) + 1;
   updateVeniceRank();
   const facName = (t("FACTIONS") && t("FACTIONS")[m.issuer]) || m.issuer;
-  const msg = t("MISSION_COMPLETE_NOTICE")
+  const msg = t(partialPct !== null ? "MISSION_COMPLETE_PARTIAL_NOTICE" : "MISSION_COMPLETE_NOTICE")
+    .replace("{pct}", String(partialPct !== null ? partialPct : 100))
     .replace("{gold}", String(gold))
     .replace("{rep}", String(rep))
     .replace("{faction}", facName);
@@ -41577,7 +41705,9 @@ function checkMissionOnPortEnter(port) {
     return true;
   }
   if (m.type === "cargo" && m.cargo) {
-    const minNeed = Math.ceil(m.cargo.startUnits * (Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO) || 0.75));
+    const ratioRaw = Number(CONFIG.MISSION_CARGO_MIN_DELIVER_RATIO);
+    const minRatio = Number.isFinite(ratioRaw) ? ratioRaw : 0.40;
+    const minNeed = Math.ceil(Math.max(1, Number(m.cargo.startUnits) || 1) * minRatio);
     if (m.cargo.units < minNeed) {
       failActiveMission("MISSION_FAIL_LOST_CARGO");
       if (state.screen !== "SNEAK") saveGame();
@@ -49184,7 +49314,7 @@ function updateBattleSimulation(dt) {
     if (isAtBattleEscapeEdge(b.player, seaRect, b.fort) && outOfFortRange) {
       b.player.escapeTimer = (b.player.escapeTimer || 0) + dt;
       if (b.player.escapeTimer >= escSec) {
-        resolveSeaBattle("ESCAPE");
+        resolveSeaBattle("ESCAPE", { escapeReason: "player" });
       }
     } else {
       b.player.escapeTimer = 0;
@@ -49256,7 +49386,7 @@ function updateBattleSimulation(dt) {
     if (shipDist >= escDist) {
       escUnit.escapeTimer = (escUnit.escapeTimer || 0) + dt;
       if (escUnit.escapeTimer >= escSec) {
-        resolveSeaBattle("ESCAPE");
+        resolveSeaBattle("ESCAPE", { escapeReason: enemyFleeing ? "enemy" : "player" });
         return;
       }
     } else if ((escUnit.escapeTimer || 0) > 0) {
@@ -49267,14 +49397,14 @@ function updateBattleSimulation(dt) {
     if (shipDist > pGunRange) {
       b.stalemateTimer = (b.stalemateTimer || 0) + dt;
       if (b.stalemateTimer >= staleSec) {
-        resolveSeaBattle("ESCAPE");
+        resolveSeaBattle("ESCAPE", { escapeReason: "stalemate" });
         return;
       }
     } else {
       b.stalemateTimer = 0;
     }
     if (b.noHitTimer >= staleSec * 2) {
-      resolveSeaBattle("ESCAPE");
+      resolveSeaBattle("ESCAPE", { escapeReason: "stalemate" });
       return;
     }
 
@@ -49283,7 +49413,7 @@ function updateBattleSimulation(dt) {
     if (isAtBattleEscapeEdge(b.player, seaRect, b.fort) && shipDist > eGunRange) {
       b.player.escapeTimer = (b.player.escapeTimer || 0) + dt;
       if (b.player.escapeTimer >= escSec) {
-        resolveSeaBattle("ESCAPE");
+        resolveSeaBattle("ESCAPE", { escapeReason: "player" });
         return;
       }
     } else {
@@ -49293,7 +49423,7 @@ function updateBattleSimulation(dt) {
     if (isAtBattleEscapeEdge(b.enemy, seaRect, b.fort) && shipDist > pGunRange) {
       b.enemy.escapeTimer = (b.enemy.escapeTimer || 0) + dt;
       if (b.enemy.escapeTimer >= escSec) {
-        resolveSeaBattle("ESCAPE");
+        resolveSeaBattle("ESCAPE", { escapeReason: "enemy" });
         return;
       }
     } else {
@@ -90112,6 +90242,32 @@ function drawBattleResultModal() {
     fitTextEllipsis(ctx, `${relLabel}: ${state.relations[ownFaction] || 0} (${relSign}${ownDelta})`, flowMaxW, 5.9),
     5.9, ownDelta >= 0 ? CPC.SEPIA : CPC.FADED_RED, false
   );
+
+  if (res.missionOutcome) {
+    const mo = res.missionOutcome;
+    let moText = "";
+    let moCol = CPC.SEPIA;
+    if (mo.status === "LOST") {
+      const mFac = (t("FACTIONS") && t("FACTIONS")[mo.faction]) || mo.faction || "";
+      const mReason = mo.reasonKey
+        ? t(mo.reasonKey).replace("{rep}", String(mo.rep || 0)).replace("{faction}", mFac)
+        : (mo.msg || "");
+      moText = t("MISSION_RESULT_LOST_FMT").replace("{msg}", mReason);
+      moCol = CPC.FADED_RED;
+    } else {
+      if (mo.reasonKey === "COURIER_SAVED") moText = t("MISSION_RESULT_KEPT_COURIER");
+      else if (mo.reasonKey === "CARGO_KEPT") moText = t("MISSION_RESULT_KEPT_CARGO")
+        .replace("{units}", String(mo.units != null ? mo.units : 0))
+        .replace("{start}", String(mo.startUnits != null ? mo.startUnits : 0))
+        .replace("{pct}", String(mo.pct != null ? mo.pct : 0));
+      else if (mo.reasonKey === "ESCORT_ENEMY_FLED") moText = t("MISSION_RESULT_KEPT_ESCORT_ENEMY");
+      else if (mo.reasonKey === "ESCORT_STALEMATE") moText = t("MISSION_RESULT_KEPT_ESCORT_STALE");
+      else if (mo.reasonKey === "ESCORT_REPELLED") moText = t("MISSION_ESCORT_AMBUSH_WON");
+      else moText = t("MISSION_RESULT_KEPT_GENERIC");
+      moCol = PALETTE[84];
+    }
+    if (moText) addFlowEntry(moText, 5.2, moCol, true, true);
+  }
 
   let prizeBtnInfo = null;
   if (res.prize) {

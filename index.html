@@ -1031,7 +1031,21 @@ const CONFIG = {
   PROVISIONS_FRACTION: 0.3,   // provisions cost as a share of grain price
   WAGE_CREW_DIVISOR: 9,       // daily wages = crew / this (long voyages cost real gold)
   FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
-  FOOD_GOLD_DIVISOR: 24,      // gold spent on food when provisions run low
+  FOOD_GOLD_DIVISOR: 24,      // small daily food-upkeep gold (never replaces rations at sea)
+
+  // Real hunger at sea (Step L3)
+  HUNGER: {
+    WARN_DAYS_10: 10,         // first low-food notice threshold (days left)
+    WARN_DAYS_5: 5,           // urgent low-food notice + HUD warning colour threshold
+    EDIBLE_GOODS: ["grain", "cheese"], // eaten in order when rations run out (1 unit = FOOD_PER_CARGO)
+    MORALE_DROP: 4,           // base morale loss per full hungry day (before diffMult + relics)
+    PARTIAL_MORALE_DROP: 2,   // base morale loss per partial-ration day (no crew loss, counter held)
+    CREW_LOSS_START_DAY: 4,   // consecutive hungry day on which crew begins leaving
+    CREW_LOSS_FRAC: 0.03,     // fraction of crew lost per hungry day from start day (min 1)
+    MIN_CREW: 5,              // hunger never reduces crew below this (never ends career alone)
+    LOOT_FOOD_DAYS_MIN: 3,    // min days of player's rations looted from a defeated ship
+    LOOT_FOOD_DAYS_MAX: 6     // max days of player's rations looted from a defeated ship
+  },
 
   // Dividing the plunder (Step L1)
   PLUNDER: {
@@ -3718,7 +3732,19 @@ const STRINGS = {
     PRODUCES: "ΠΑΡΑΓΕΙ",
     WANTS: "ΖΗΤΑ",
     LAND_AHOY: "ΞΗΡΑ ΜΠΡΟΣΤΑ!",
-    STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
+    STARVING: "ΕΛΛΕΙΨΗ ΤΡΟΦΗΣ! ΤΟ ΠΛΗΡΩΜΑ ΠΕΙΝΑΕΙ!",
+    STARVING_DESERT: "ΠΕΙΝΑ! ΤΟ ΠΛΗΡΩΜΑ ΜΕΙΩΝΕΤΑΙ!",
+    STARVING_PARTIAL: "ΛΙΓΕΣ ΜΕΡΙΔΕΣ! ΤΟ ΠΛΗΡΩΜΑ ΠΕΙΝΑΕΙ!",
+    STARVING_AND_BROKE: "ΠΕΙΝΑ & ΧΩΡΙΣ ΧΡΥΣΟ! ΤΟ ΗΘΙΚΟ ΠΕΦΤΕΙ!",
+    FOOD_WARN_10: "ΠΡΟΜΗΘΕΙΕΣ: Τροφή για {days} ημέρες ακόμα.",
+    FOOD_WARN_5: "ΧΑΜΗΛΗ ΤΡΟΦΗ: Μόνο {days} ημέρες απομένουν!",
+    FOOD_PORT_LOW_NOTE: "Λίγη τροφή ({days} ημέρες) — ανεφοδιάσου πριν τον απόπλου.",
+    FOOD_LEAVE_LOW_NOTE: "Απόπλους με λίγη τροφή ({days} ημέρες).",
+    FOOD_ATE_CARGO: "ΤΡΟΦΗ: Φαγώθηκε {qty} {good} από το φορτίο.",
+    LOOT_FOOD_LINE: "+{food} τροφή (+{days} μέρες)",
+    EV_HUNGER_START: "ΠΕΙΝΑ: Τελείωσε η τροφή! Το πλήρωμα πεινάει.",
+    EV_HUNGER_CREW_LOSS: "ΠΕΙΝΑ: {count} ναύτες έφυγαν (μέρα {days}).",
+    EV_HUNGER_CARGO: "ΤΡΟΦΗ: Φαγώθηκε {qty} {good} από το φορτίο.",
     OPEN_SEA_WARNING: "ΑΝΟΙΧΤΟ ΠΕΛΑΓΟΣ! ΘΥΕΛΛΕΣ ΧΤΥΠΟΥΝ ΤΟ ΣΚΑΦΟΣ ΣΟΥ!",
     RIVER_BIG_SHIP: "ΤΟ ΣΚΑΦΟΣ ΕΙΝΑΙ ΠΟΛΥ ΜΕΓΑΛΟ ΓΙΑ ΤΟ ΠΟΤΑΜΙ!",
     RIVER_NO_BATTLE: "ΟΧΙ ΝΑΥΜΑΧΙΑ ΣΤΟ ΠΟΤΑΜΙ!",
@@ -4233,7 +4259,9 @@ const STRINGS = {
     WINTER_MISSING: "Λείπουν: {parts}",
     WINTER_MISSING_FOOD: "{n} τρόφιμα",
     WINTER_MISSING_GOLD: "{n} χρυσά",
-    WINTER_WARN_MISSING: "Το πλήρωμα θα πεινάσει και το ηθικό θα πέσει.",
+    WINTER_WARN_MISSING: "Το πλήρωμα θα πεινάσει, το ηθικό θα πέσει και θα φύγουν ναύτες.",
+    WINTER_WARN_MISSING_GOLD: "Δεν φτάνει ο χρυσός: το ηθικό του πληρώματος θα πέσει.",
+    WINTER_CARGO_FOOD_NOTE: "(+{n} από φορτίο)",
     WINTER_BTN_YES: "ΝΑΙ",
     WINTER_BTN_NO: "ΟΧΙ",
     WINTER_BTN_OK: "ΕΝΤΑΞΕΙ",
@@ -5598,7 +5626,19 @@ const STRINGS = {
     PRODUCES: "EXPORTS",
     WANTS: "IMPORTS",
     LAND_AHOY: "SHOALS AHEAD!",
-    STARVING: "OUT OF FOOD! CREW DESERTING!",
+    STARVING: "OUT OF FOOD! CREW IS STARVING!",
+    STARVING_DESERT: "STARVING! CREW IS LEAVING!",
+    STARVING_PARTIAL: "SHORT RATIONS! CREW IS HUNGRY!",
+    STARVING_AND_BROKE: "STARVING & OUT OF GOLD! MORALE FALLING!",
+    FOOD_WARN_10: "PROVISIONS: {days} days of food left.",
+    FOOD_WARN_5: "LOW FOOD: Only {days} days left!",
+    FOOD_PORT_LOW_NOTE: "Low food ({days} days) — restock before sailing.",
+    FOOD_LEAVE_LOW_NOTE: "Sailing with low food ({days} days left).",
+    FOOD_ATE_CARGO: "FOOD: Crew ate {qty} {good} from the hold.",
+    LOOT_FOOD_LINE: "+{food} food (+{days} days)",
+    EV_HUNGER_START: "HUNGER: Out of food! The crew is starving.",
+    EV_HUNGER_CREW_LOSS: "HUNGER: {count} sailors left (day {days}).",
+    EV_HUNGER_CARGO: "FOOD: Crew ate {qty} {good} from the hold.",
     OPEN_SEA_WARNING: "OPEN OCEAN! STORMS ARE BATTERING THIS SHIP!",
     RIVER_BIG_SHIP: "THIS SHIP IS TOO LARGE FOR THE RIVER!",
     RIVER_NO_BATTLE: "NO SEA BATTLE ON A RIVER!",
@@ -6102,7 +6142,9 @@ const STRINGS = {
     WINTER_MISSING: "Missing: {parts}",
     WINTER_MISSING_FOOD: "{n} food",
     WINTER_MISSING_GOLD: "{n} gold",
-    WINTER_WARN_MISSING: "The crew will go hungry and morale will fall.",
+    WINTER_WARN_MISSING: "The crew will go hungry, morale will fall and sailors may leave.",
+    WINTER_WARN_MISSING_GOLD: "Not enough gold: crew morale will fall.",
+    WINTER_CARGO_FOOD_NOTE: "(+{n} from cargo)",
     WINTER_BTN_YES: "YES",
     WINTER_BTN_NO: "NO",
     WINTER_BTN_OK: "OK",
@@ -9659,6 +9701,184 @@ function checkPortDesertion(port) {
   pushPlunderLog("EV_PLUNDER_DESERT", { count: loss, portId: port ? port.id : undefined });
   playArcadeSound("warning");
   return loss;
+}
+
+// === Real hunger at sea (Step L3) ===
+function getStoryProtectedCargoUnits(goodId) {
+  if (!goodId || !state || !state.story || state.story.stage === "NONE" || state.story.stage === "COMPLETE") return 0;
+  let need = 0;
+  if (typeof getActiveStoryOptions === "function") {
+    const opts = getActiveStoryOptions();
+    for (let i = 0; i < opts.length; i++) {
+      const o = opts[i];
+      if (!o || o.type !== "DELIVER" || o.good !== goodId || !GOODS[goodId]) continue;
+      need = Math.max(need, Math.max(0, Math.floor(Number(o.qty) || 0)));
+    }
+  }
+  return need;
+}
+
+function getEdibleCargoUnits(goodId) {
+  if (!goodId || !state || !state.cargo || !GOODS[goodId]) return 0;
+  const held = Math.max(0, Math.floor(Number(state.cargo[goodId]) || 0));
+  const locked = getStoryProtectedCargoUnits(goodId);
+  return Math.max(0, held - locked);
+}
+
+function getFoodSupplyInfo() {
+  const cfg = CONFIG.HUNGER || {};
+  const edibleGoods = Array.isArray(cfg.EDIBLE_GOODS) ? cfg.EDIBLE_GOODS : ["grain", "cheese"];
+  const per = Math.max(1, Number(CONFIG.FOOD_PER_CARGO) || 10);
+  const food = Math.max(0, Number(state && state.food) || 0);
+  const daily = Math.max(1, typeof getDailyFoodRations === "function" ? getDailyFoodRations() : 1);
+  let edibleRations = 0;
+  const edibleItems = [];
+  for (let i = 0; i < edibleGoods.length; i++) {
+    const gId = edibleGoods[i];
+    const units = getEdibleCargoUnits(gId);
+    if (units > 0) {
+      edibleItems.push({ goodId: gId, units, rations: units * per });
+      edibleRations += units * per;
+    }
+  }
+  const totalRations = food + edibleRations;
+  return {
+    food,
+    edibleRations,
+    totalRations,
+    daily,
+    foodDays: food / daily,
+    cargoDays: edibleRations / daily,
+    totalDays: totalRations / daily,
+    edibleItems
+  };
+}
+
+function getFoodDaysLeft() {
+  return getFoodSupplyInfo().totalDays;
+}
+
+function getEdibleCargoRations() {
+  return getFoodSupplyInfo().edibleRations;
+}
+
+function resetFoodWarnAfterRestock() {
+  if (!state) return;
+  const cfg = CONFIG.HUNGER || {};
+  const w10 = Number(cfg.WARN_DAYS_10) || 10;
+  const w5 = Number(cfg.WARN_DAYS_5) || 5;
+  const daysLeft = getFoodDaysLeft();
+  if (daysLeft > w10) {
+    state.foodWarnLevel = 0;
+  } else if (daysLeft > w5 && (Number(state.foodWarnLevel) || 0) === 5) {
+    state.foodWarnLevel = 10;
+  }
+}
+
+function checkFoodSupplyWarnings(opts = null) {
+  if (!state || state.finished) return;
+  const cfg = CONFIG.HUNGER || {};
+  const w10 = Number(cfg.WARN_DAYS_10) || 10;
+  const w5 = Number(cfg.WARN_DAYS_5) || 5;
+  const daysLeft = getFoodDaysLeft();
+  const prev = Number(state.foodWarnLevel) || 0;
+  if (daysLeft > w10) {
+    state.foodWarnLevel = 0;
+    return;
+  }
+  const silent = Boolean(opts && opts.silent);
+  if (daysLeft > w5) {
+    if (prev === 0) {
+      state.foodWarnLevel = 10;
+      if (!silent) {
+        const dStr = String(Math.ceil(daysLeft));
+        state.hudNoticeKey = "FOOD_WARN_10";
+        state.hudNoticeText = t("FOOD_WARN_10").replace("{days}", dStr);
+        state.hudNoticeUntil = noticeNow(3600);
+        playArcadeSound("warning");
+      }
+    } else if (prev === 5) {
+      state.foodWarnLevel = 10;
+    }
+    return;
+  }
+  if (prev !== 5) {
+    state.foodWarnLevel = 5;
+    if (!silent && daysLeft > 0) {
+      const dStr = String(Math.max(0, Math.ceil(daysLeft)));
+      state.hudNoticeKey = "FOOD_WARN_5";
+      state.hudNoticeText = t("FOOD_WARN_5").replace("{days}", dStr);
+      state.hudNoticeUntil = noticeNow(4200);
+      playArcadeSound("warning");
+    }
+  }
+}
+
+function pushHungerLog(key, extra = {}) {
+  if (!state || !state.world || !Array.isArray(state.world.news)) return;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  state.world.news.push({
+    day: curDay,
+    a: "",
+    b: "",
+    from: "hunger",
+    to: "hunger",
+    key,
+    historic: false,
+    hunger: true,
+    hungerCount: Number.isFinite(Number(extra.count)) ? Math.floor(Number(extra.count)) : undefined,
+    hungerDays: Number.isFinite(Number(extra.days)) ? Math.floor(Number(extra.days)) : undefined,
+    hungerQty: Number.isFinite(Number(extra.qty)) ? Math.floor(Number(extra.qty)) : undefined,
+    hungerGood: extra.goodId ? String(extra.goodId) : undefined
+  });
+  const cap = Math.max(1, Number(CONFIG.WORLD_NEWS_MAX) || 40);
+  if (state.world.news.length > cap) {
+    state.world.news.splice(0, state.world.news.length - cap);
+  }
+}
+
+function consumeEdibleCargoForDay(dailyFood, opts = null) {
+  const ate = [];
+  if (!state || !state.cargo) return ate;
+  const cfg = CONFIG.HUNGER || {};
+  const edibleGoods = Array.isArray(cfg.EDIBLE_GOODS) ? cfg.EDIBLE_GOODS : ["grain", "cheese"];
+  const per = Math.max(1, Number(CONFIG.FOOD_PER_CARGO) || 10);
+  const need = Math.max(1, Number(dailyFood) || 1);
+  let curFood = Math.max(0, Number(state.food) || 0);
+  for (let i = 0; i < edibleGoods.length && curFood < need; i++) {
+    const gId = edibleGoods[i];
+    const avail = getEdibleCargoUnits(gId);
+    if (avail <= 0) continue;
+    const unitsNeed = Math.ceil((need - curFood) / per);
+    const take = Math.min(avail, unitsNeed);
+    if (take <= 0) continue;
+    const heldBefore = Math.max(0, Math.floor(Number(state.cargo[gId]) || 0));
+    const heldAfter = Math.max(0, heldBefore - take);
+    state.cargo[gId] = heldAfter;
+    if (state.cargoBasis && state.cargoBasis[gId] && heldBefore > 0) {
+      const b = state.cargoBasis[gId];
+      const share = heldAfter / heldBefore;
+      b.qty = Math.max(0, (Number(b.qty) || 0) * share);
+      b.totalCost = Math.max(0, (Number(b.totalCost) || 0) * share);
+      if (heldAfter <= 0 || b.qty <= 1e-6) delete state.cargoBasis[gId];
+    }
+    curFood += take * per;
+    ate.push({ goodId: gId, qty: take });
+    pushHungerLog("EV_HUNGER_CARGO", { goodId: gId, qty: take });
+  }
+  if (ate.length > 0) {
+    state.food = curFood;
+    if (typeof syncCargoBasisWithCargo === "function") syncCargoBasisWithCargo();
+    if (!(opts && opts.silent)) {
+      const first = ate[0];
+      const gName = typeof getGoodName === "function" ? getGoodName(first.goodId) : first.goodId;
+      state.hudNoticeKey = "FOOD_ATE_CARGO";
+      state.hudNoticeText = t("FOOD_ATE_CARGO").replace("{qty}", String(first.qty)).replace("{good}", gName);
+      state.hudNoticeUntil = noticeNow(4200);
+      playArcadeSound("warning");
+    }
+  }
+  return ate;
 }
 
 // Permanent relics & bonuses (Step 9B-1)
@@ -21612,6 +21832,8 @@ function saveGame() {
     gold: state.gold,
     debt: state.debt,
     food: state.food,
+    hungryDays: Math.max(0, Math.floor(Number(state.hungryDays) || 0)),
+    foodWarnLevel: Math.max(0, Math.floor(Number(state.foodWarnLevel) || 0)),
     crew: state.battleShipCtx
       ? Math.max(0, Math.round((Number(state.crew) || 0) + Math.max(0, Math.round(Number(state.battleShipCtx.otherCrew) || 0))))
       : state.crew,
@@ -21927,6 +22149,8 @@ function loadGame() {
   state.loans = (typeof normalizeLoansState === "function") ? normalizeLoansState(data.loans) : { moneylender: null, governor: null, moneylenderBanned: false };
   state.loanUi = null;
   state.food = Math.max(0, Number(data.food) || 0);
+  state.hungryDays = Math.max(0, Math.floor(Number(data.hungryDays) || 0));
+  state.foodWarnLevel = Math.max(0, Math.floor(Number(data.foodWarnLevel) || 0));
   state.crew = Math.max(0, Number(data.crew) || 0);
   state.morale = Math.max(0, Math.min(100, Number(data.morale) || 0));
   state.plunder = (typeof normalizePlunderState === "function")
@@ -22249,6 +22473,23 @@ function loadGame() {
             plunderCrew: Number.isFinite(Number(it.plunderCrew)) ? Math.round(Number(it.plunderCrew)) : undefined,
             plunderLetter: Number.isFinite(Number(it.plunderLetter)) ? Math.round(Number(it.plunderLetter)) : undefined,
             portId: it.portId ? String(it.portId) : undefined
+          });
+          continue;
+        }
+        if (it && (it.hunger || String(it.key || "").startsWith("EV_HUNGER_"))) {
+          state.world.news.push({
+            day: Math.max(1, Math.floor(Number(it.day) || 1)),
+            a: "",
+            b: "",
+            from: "hunger",
+            to: "hunger",
+            key: String(it.key || "EV_HUNGER_START"),
+            historic: false,
+            hunger: true,
+            hungerCount: Number.isFinite(Number(it.hungerCount)) ? Math.floor(Number(it.hungerCount)) : undefined,
+            hungerDays: Number.isFinite(Number(it.hungerDays)) ? Math.floor(Number(it.hungerDays)) : undefined,
+            hungerQty: Number.isFinite(Number(it.hungerQty)) ? Math.floor(Number(it.hungerQty)) : undefined,
+            hungerGood: it.hungerGood ? String(it.hungerGood) : undefined
           });
           continue;
         }
@@ -26712,6 +26953,8 @@ const state = {
   nextFleetUpkeepDay: 31,
   lastUpkeepLog: null,
   plunder: { value: 0, sinceDay: 1, lastWarnDay: 0, lastGrumbleDay: 0, lastLetterRelDay: 0, lastDesertDay: 0, noLootDays: 0, lastShareDay: 0, totalShared: 0, totalLetterPaid: 0 },
+  hungryDays: 0,
+  foodWarnLevel: 0,
   towedPrize: null,
   lastPrizeSaleLog: null,
   battleResultBtnIndex: 0,
@@ -27097,6 +27340,7 @@ function getWorldNewsLineColour(item) {
   if (item.plunder || String(item.key || "").startsWith("EV_PLUNDER_")) {
     return item.key === "EV_PLUNDER_SHARED" ? PALETTE[84] : CPC.FADED_RED;
   }
+  if (item.hunger || String(item.key || "").startsWith("EV_HUNGER_")) return CPC.FADED_RED;
   if (item.key === "EV_MISSION_LOST") return CPC.FADED_RED;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
@@ -27135,6 +27379,14 @@ function formatWorldNewsText(item) {
       .replace("{port}", portName)
       .replace("{crew}", formatNumber(item.plunderCrew || 0))
       .replace("{letter}", letterTxt);
+  }
+  if (item.hunger || String(item.key || "").startsWith("EV_HUNGER_")) {
+    const gName = item.hungerGood ? (typeof getGoodName === "function" ? getGoodName(item.hungerGood) : item.hungerGood) : "";
+    return t(item.key || "EV_HUNGER_START")
+      .replace("{count}", String(item.hungerCount || 0))
+      .replace("{days}", String(item.hungerDays || 0))
+      .replace("{qty}", String(item.hungerQty || 0))
+      .replace("{good}", gName);
   }
   if (item.key === "EV_MISSION_LOST") {
     const facShort = getWorldNewsFactionShort(item.a);
@@ -28305,7 +28557,7 @@ function getUnseenWorldNews() {
   const unseen = [];
   for (let i = state.world.news.length - 1; i >= 0; i--) {
     const it = state.world.news[i];
-    if (it && it.day > seen && !it.ice && !it.plunder && it.key !== "EV_ICE_WARNING" && it.key !== "EV_MISSION_LOST") unseen.push(it);
+    if (it && it.day > seen && !it.ice && !it.plunder && !it.hunger && it.key !== "EV_ICE_WARNING" && it.key !== "EV_MISSION_LOST") unseen.push(it);
   }
   return unseen;
 }
@@ -34574,7 +34826,26 @@ function resolveSeaBattle(outcome, opts = null) {
       state.cargo[summary.cargoGood] = (state.cargo[summary.cargoGood] || 0) + lootQty;
       lootCargoVal = lootQty * (Number(GOODS[summary.cargoGood] && GOODS[summary.cargoGood].basePrice) || 0);
     }
-    if (!b.isDebugBattle) addPlunder(lootGold + lootCargoVal);
+    let lootFood = 0;
+    let lootFoodDays = 0;
+    if (!b.isDebugBattle) {
+      const hCfg = CONFIG.HUNGER || {};
+      const fMinD = Math.max(1, Math.floor(Number(hCfg.LOOT_FOOD_DAYS_MIN) || 3));
+      const fMaxD = Math.max(fMinD, Math.floor(Number(hCfg.LOOT_FOOD_DAYS_MAX) || 6));
+      lootFoodDays = fMinD + Math.floor(Math.random() * (fMaxD - fMinD + 1));
+      const wantFood = lootFoodDays * getDailyFoodRations();
+      const perFood = Math.max(1, Number(CONFIG.FOOD_PER_CARGO) || 10);
+      const foodNow = Math.max(0, Number(state.food) || 0);
+      const usedWithoutFood = getCargoUsed() - getFoodCargoUnits();
+      const maxFoodUnits = Math.max(0, getCargoCapacity() - usedWithoutFood);
+      const maxFoodBySpace = Math.max(0, maxFoodUnits * perFood - foodNow);
+      lootFood = Math.max(0, Math.min(wantFood, maxFoodBySpace));
+      if (lootFood > 0) {
+        state.food = foodNow + lootFood;
+        if (typeof resetFoodWarnAfterRestock === "function") resetFoodWarnAfterRestock();
+      }
+      addPlunder(lootGold + lootCargoVal);
+    }
     state.crew += joinedCrew;
 
     // Deeds: every victory takes a prize; corsairs and Ottoman crews leave captives behind.
@@ -34591,6 +34862,8 @@ function resolveSeaBattle(outcome, opts = null) {
 
     summary.goldDelta = lootGold;
     summary.cargoDelta = lootQty;
+    summary.foodDelta = lootFood;
+    summary.foodDaysDelta = lootFood > 0 ? Math.max(1, Math.round(lootFood / Math.max(1, getDailyFoodRations()))) : 0;
     summary.crewDelta = joinedCrew;
     addGoldFloat(lootGold, 118, 70);
 
@@ -38159,9 +38432,7 @@ function getDailyFoodRations() {
 }
 
 function getDailyFoodGoldCost(foodAvail = state.food) {
-  return foodAvail >= getDailyFoodRations()
-    ? Math.max(1, Math.round(state.crew / CONFIG.FOOD_GOLD_DIVISOR))
-    : getDailyFoodRations() * 2;
+  return Math.max(1, Math.round(state.crew / CONFIG.FOOD_GOLD_DIVISOR));
 }
 
 function getDailyTotalGoldCost(opts = null) {
@@ -38170,27 +38441,19 @@ function getDailyTotalGoldCost(opts = null) {
 
 function getWinteringQuote(portId) {
   const p = resolvePortById(portId || (state.currentPort && state.currentPort.id) || (state.nearPort && state.nearPort.id));
-  if (!p) return { frozen: false, portId: null, days: 0, food: 0, gold: 0, openDay: state.day, winterType: null };
+  if (!p) return { frozen: false, portId: null, days: 0, food: 0, cargoFood: 0, gold: 0, openDay: state.day, winterType: null };
   const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
   const win = getPortIceWindow(p, curDay);
   if (!win || !win.frozen || !win.openDay) {
-    return { frozen: false, portId: p.id, days: 0, food: 0, gold: 0, openDay: curDay, winterType: win ? win.winterType : null };
+    return { frozen: false, portId: p.id, days: 0, food: 0, cargoFood: 0, gold: 0, openDay: curDay, winterType: win ? win.winterType : null };
   }
   const days = Math.max(1, win.openDay - curDay);
   const dailyFood = getDailyFoodRations();
   const dailyWage = getDailyWageCost({ winter: true });
+  const dailyFoodGold = getDailyFoodGoldCost();
   const totalFood = days * dailyFood;
-  let simFood = Math.max(0, Number(state.food) || 0);
-  let totalGold = 0;
-  for (let i = 0; i < days; i++) {
-    if (simFood >= dailyFood) {
-      simFood -= dailyFood;
-      totalGold += dailyWage + Math.max(1, Math.round(state.crew / CONFIG.FOOD_GOLD_DIVISOR));
-    } else {
-      simFood = 0;
-      totalGold += dailyWage + dailyFood * 2;
-    }
-  }
+  const cargoFood = typeof getEdibleCargoRations === "function" ? getEdibleCargoRations() : 0;
+  let totalGold = days * (dailyWage + dailyFoodGold);
   const monthDays = Math.max(1, Number(CONFIG.DAYS_PER_MONTH) || 30);
   let nextUp = Number.isFinite(Number(state.nextFleetUpkeepDay)) ? Number(state.nextFleetUpkeepDay) : (curDay + monthDays);
   const fleetUpkeep = typeof getFleetMonthlyUpkeep === "function" ? getFleetMonthlyUpkeep() : 0;
@@ -38205,6 +38468,7 @@ function getWinteringQuote(portId) {
     portId: p.id,
     days,
     food: totalFood,
+    cargoFood,
     gold: Math.max(0, Math.round(totalGold)),
     openDay: win.openDay,
     winterType: win.winterType
@@ -38386,6 +38650,7 @@ function buyProvisions(requestedQty = 1) {
   const spent = price * qty;
   state.gold -= spent;
   state.food += qty;
+  if (typeof resetFoodWarnAfterRestock === "function") resetFoodWarnAfterRestock();
   state.marketMsgKey = "";
   const layout = getMarketLayout(port);
   const rH = layout.rowH;
@@ -43197,6 +43462,13 @@ function leavePortToMap() {
   state.whiteFlagPortId = null;
   state.hudNoticeAllowModal = false;
   setPortNotice("");
+  const foodDaysLeave = typeof getFoodDaysLeft === "function" ? getFoodDaysLeft() : 99;
+  const warn10Leave = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_10)) || 10;
+  if (foodDaysLeave < warn10Leave) {
+    state.hudNoticeKey = "FOOD_LEAVE_LOW_NOTE";
+    state.hudNoticeText = t("FOOD_LEAVE_LOW_NOTE").replace("{days}", String(Math.max(0, Math.ceil(foodDaysLeave))));
+    state.hudNoticeUntil = noticeNow(4200);
+  }
   clearHeldKeys();
   if (typeof resetMapClouds === "function") resetMapClouds();
   autosaveNow();
@@ -43463,6 +43735,8 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.loans = (typeof createDefaultLoansState === "function") ? createDefaultLoansState() : { moneylender: null, governor: null, moneylenderBanned: false };
   state.loanUi = null;
   state.food = 60;
+  state.hungryDays = 0;
+  state.foodWarnLevel = 0;
   state.crew = 30;
   state.morale = CONFIG.START_MORALE;
   state.ship.type = shipSpec.id;
@@ -50314,27 +50588,77 @@ function settleDailyUpkeep(opts = {}) {
       playArcadeSound("warning");
     }
   } else {
+    const hCfg = CONFIG.HUNGER || {};
     const dailyGoldCost = getDailyTotalGoldCost(opts);
-    // Deduct food rations
-    if (state.food >= dailyFood) {
-      state.food -= dailyFood;
-    } else {
+    const silentHunger = Boolean(opts && opts.winter);
+    // Auto-eat edible cargo (grain, then cheese; never mission/story cargo) if rations are short
+    if ((Number(state.food) || 0) < dailyFood && typeof consumeEdibleCargoForDay === "function") {
+      consumeEdibleCargoForDay(dailyFood, { silent: silentHunger });
+    }
+    let hungerMoraleDrop = 0;
+    let hungerState = "fed";
+    if ((Number(state.food) || 0) >= dailyFood) {
+      state.food = Math.max(0, (Number(state.food) || 0) - dailyFood);
+      state.hungryDays = 0;
+    } else if ((Number(state.food) || 0) > 0) {
+      // Partial ration day: half morale loss, no crew loss, hungryDays neither rises nor resets
       state.food = 0;
-      if (state.crew > 5 && state.gold < dailyGoldCost) {
-        state.crew--;
-        state.ship.starveWarningTimer = 2.5;
-        playArcadeSound("warning");
+      hungerState = "partial";
+      upkeepPaidOk = false;
+      const pDrop = Number.isFinite(Number(hCfg.PARTIAL_MORALE_DROP)) ? Number(hCfg.PARTIAL_MORALE_DROP) : 2;
+      hungerMoraleDrop = Math.max(1, Math.round(pDrop * diffMult("moraleLoss") * moraleResist));
+    } else {
+      // Full hungry day
+      state.food = 0;
+      hungerState = "hungry";
+      upkeepPaidOk = false;
+      const prevHungry = Math.max(0, Math.floor(Number(state.hungryDays) || 0));
+      state.hungryDays = prevHungry + 1;
+      const hDrop = Number.isFinite(Number(hCfg.MORALE_DROP)) ? Number(hCfg.MORALE_DROP) : 4;
+      hungerMoraleDrop = Math.max(1, Math.round(hDrop * diffMult("moraleLoss") * moraleResist));
+      if (prevHungry === 0 && typeof pushHungerLog === "function") {
+        pushHungerLog("EV_HUNGER_START", { days: 1 });
+      }
+      const lossStart = Math.max(1, Math.floor(Number(hCfg.CREW_LOSS_START_DAY) || 4));
+      if (state.hungryDays >= lossStart) {
+        const minCrew = Math.max(1, Math.floor(Number(hCfg.MIN_CREW) || 5));
+        const curCrew = Math.max(0, Math.floor(Number(state.crew) || 0));
+        if (curCrew > minCrew) {
+          const frac = Number.isFinite(Number(hCfg.CREW_LOSS_FRAC)) ? Number(hCfg.CREW_LOSS_FRAC) : 0.03;
+          const loss = Math.min(curCrew - minCrew, Math.max(1, Math.round(curCrew * frac)));
+          state.crew = curCrew - loss;
+          if (typeof pushHungerLog === "function") {
+            pushHungerLog("EV_HUNGER_CREW_LOSS", { count: loss, days: state.hungryDays });
+          }
+        }
       }
     }
-    // Deduct crew wages & food upkeep from gold
+    // Deduct crew wages & small daily food upkeep (gold never replaces food at sea)
+    let wageMoraleDrop = 0;
+    let wageShortfall = false;
     if (state.gold >= dailyGoldCost) {
       state.gold -= dailyGoldCost;
     } else {
+      wageShortfall = true;
       upkeepPaidOk = false;
       state.gold = 0;
-      state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
-      state.ship.moraleWarningTimer = 2.8;
+      wageMoraleDrop = Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist));
+    }
+    // Same-day unpaid wages + hunger: apply only the larger morale loss, not both
+    const totalMoraleDrop = Math.max(hungerMoraleDrop, wageMoraleDrop);
+    if (totalMoraleDrop > 0) {
+      state.morale = Math.max(0, state.morale - totalMoraleDrop);
+    }
+    if (hungerState !== "fed") {
+      if (state.ship) state.ship.starveWarningTimer = 2.8;
       playArcadeSound("warning");
+    }
+    if (wageShortfall) {
+      if (state.ship) state.ship.moraleWarningTimer = 2.8;
+      if (hungerState === "fed") playArcadeSound("warning");
+    }
+    if (typeof checkFoodSupplyWarnings === "function") {
+      checkFoodSupplyWarnings({ silent: silentHunger });
     }
   }
   if (typeof checkPlunderDaily === "function") checkPlunderDaily(upkeepPaidOk, opts);
@@ -68839,13 +69163,16 @@ function getHudStateKey() {
   const noonWindow = state.screen === "MAP" && !state.paused && isNoonSightWindow() ? 1 : 0;
   const noonBlink = noonWindow ? (isNoonCueBlinkOn() ? 1 : 0) : 0;
   let warnKind = 0;
-  if (state.ship.moraleWarningTimer > 0) warnKind = 1;
+  if (state.ship.moraleWarningTimer > 0 && state.ship.starveWarningTimer > 0) warnKind = 8;
   else if (state.ship.starveWarningTimer > 0) warnKind = 2;
+  else if (state.ship.moraleWarningTimer > 0) warnKind = 1;
   else if (state.ship.landWarningTimer > 0) warnKind = 3;
   else if (state.ship.riverWarningTimer > 0) warnKind = 4;
   else if (state.ship.openSeaWarningTimer > 0) warnKind = 5;
   else if (state.ship.iceWarningTimer > 0) warnKind = 7;
   else if (state.chartMode) warnKind = 6;
+  const foodWarnLow = (typeof getFoodDaysLeft === "function" && getFoodDaysLeft() < ((CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_5)) || 5)) ? 1 : 0;
+  const hungryTier = (Number(state.hungryDays) || 0) >= ((CONFIG.HUNGER && Number(CONFIG.HUNGER.CREW_LOSS_START_DAY)) || 4) ? 2 : ((Number(state.hungryDays) || 0) > 0 ? 1 : 0);
   const noticeLay = getHudNoticeLayout();
   const noticeLines = noticeLay ? noticeLay.lines.length : 0;
   const digPrompt = isDigPromptVisible() ? 1 : 0;
@@ -68861,7 +69188,7 @@ function getHudStateKey() {
     : "";
   return [
     s, hs, getHudThemeId(), state.lang, state.day, todPhase, state.gold, getCargoUsed(), getCargoCapacity(),
-    state.crew, getPlayerMaxCrew(), state.ship.hull, state.ship.maxHull, state.food, state.debt,
+    state.crew, getPlayerMaxCrew(), state.ship.hull, state.ship.maxHull, state.food, foodWarnLow, hungryTier, state.debt,
     state.ship.type, (getFlagship() && getFlagship().culture) || "", getActiveFleet().length, state.ship.sailLevel, state.ship.pointOfSailKey, knots, state.morale,
     state.nation, state.rank, warnKind, navUncertain, noonSightReady, noonWindow, noonBlink, state.nearPort ? state.nearPort.id : "", showHint, noticeLines, digPrompt, riverAutoOn, inRiverHud, missionKey, storyKey
   ].join("|");
@@ -68962,7 +69289,7 @@ function drawHUDUncached() {
     { icon: "cargo", text: `${t("CARGO_HELD")}:${formatNumber(cargoUsed)}/${formatNumber(cargoCap)}`, col: th.textMain },
     { icon: "crew",  text: `${t("CREW")}:${formatNumber(state.crew)}/${formatNumber(getPlayerMaxCrew())}`, col: th.textMain },
     { icon: "hull",  text: `${t("HULL")}:${formatNumber(state.ship.hull)}/${formatNumber(state.ship.maxHull)}`, col: th.textMain },
-    { icon: "food",  text: `${t("FOOD")}:${formatNumber(state.food)}`, col: th.textMain }
+    { icon: "food",  text: `${t("FOOD")}:${formatNumber(state.food)}`, col: (typeof getFoodDaysLeft === "function" && getFoodDaysLeft() < ((CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_5)) || 5)) ? th.textRed : th.textMain }
   ];
   if (state.debt > 0) {
     segs.push({ icon: null, text: `${t("DEBT")}:${formatNumber(state.debt)}`, col: th.textRed });
@@ -69135,12 +69462,19 @@ function drawHUDUncached() {
   let warnMsg = "";
   let warnTrim = th.trimRed;
   let warnIcon = "hull";
-  if (state.ship.moraleWarningTimer > 0) {
+  const hasMoraleWarn = state.ship.moraleWarningTimer > 0;
+  const hasStarveWarn = state.ship.starveWarningTimer > 0;
+  if (hasMoraleWarn && hasStarveWarn) {
+    warnMsg = t("STARVING_AND_BROKE");
+    warnIcon = "food";
+  } else if (hasStarveWarn) {
+    const hDays = Math.max(0, Math.floor(Number(state.hungryDays) || 0));
+    const lossStart = (CONFIG.HUNGER && Math.floor(Number(CONFIG.HUNGER.CREW_LOSS_START_DAY))) || 4;
+    warnMsg = hDays >= lossStart ? t("STARVING_DESERT") : (hDays > 0 ? t("STARVING") : t("STARVING_PARTIAL"));
+    warnIcon = "food";
+  } else if (hasMoraleWarn) {
     warnMsg = t("LOW_MORALE_WARN");
     warnIcon = "crew";
-  } else if (state.ship.starveWarningTimer > 0) {
-    warnMsg = t("STARVING");
-    warnIcon = "food";
   } else if (state.ship.landWarningTimer > 0) {
     warnMsg = t("LAND_AHOY");
     warnIcon = "hull";
@@ -77496,6 +77830,14 @@ function drawPortScreen() {
     if (iceLine) {
       drawText(ctx, fitTextEllipsis(ctx, iceLine, 256, 4.15, true), 32, 149.6, CPC.FADED_RED, null, 4.15, true);
     }
+  } else if (typeof getFoodDaysLeft === "function") {
+    const fDaysPort = getFoodDaysLeft();
+    const w10Port = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_10)) || 10;
+    const w5Port = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_5)) || 5;
+    if (fDaysPort < w10Port) {
+      const fNote = t("FOOD_PORT_LOW_NOTE").replace("{days}", String(Math.max(0, Math.ceil(fDaysPort))));
+      drawText(ctx, fitTextEllipsis(ctx, fNote, 256, 4.15, true), 32, 149.6, fDaysPort < w5Port ? CPC.FADED_RED : CPC.SEPIA, null, 4.15, true);
+    }
   }
 
   // 4. Action Buttons (kit style: 4 in hideouts, 5 in ports without governor, 6 in regular ports; +1 Winter button when frozen)
@@ -79291,7 +79633,7 @@ function drawLogScreen() {
         drawBookRule(rowY + 9.2);
         const dateStr = formatWorldDayDate(item.day);
         drawText(ctx, dateStr, 25, rowY + 1.0, CPC.SEPIA, null, fRow - 0.4, true);
-        const isIceNews = Boolean(item.ice || item.plunder || item.key === "EV_ICE_WARNING" || String(item.key || "").startsWith("EV_PLUNDER_"));
+        const isIceNews = Boolean(item.ice || item.plunder || item.hunger || item.key === "EV_ICE_WARNING" || String(item.key || "").startsWith("EV_PLUNDER_") || String(item.key || "").startsWith("EV_HUNGER_"));
         const f1X = 56;
         const f2X = f1X + flagW + 2.0;
         if (!isIceNews) {
@@ -80259,7 +80601,7 @@ function drawNewsPanelModal() {
 
       const f1X = innerX + 31.5;
       const f2X = f1X + flagW + 2.2;
-      const isIceItem = Boolean(it.ice || it.plunder || it.key === "EV_ICE_WARNING" || String(it.key || "").startsWith("EV_PLUNDER_"));
+      const isIceItem = Boolean(it.ice || it.plunder || it.hunger || it.key === "EV_ICE_WARNING" || String(it.key || "").startsWith("EV_PLUNDER_") || String(it.key || "").startsWith("EV_HUNGER_"));
       if (!isIceItem) {
         if (it.a === it.b) {
           drawPeriodFlag(f1X + (flagW + 2.2) * 0.5, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });
@@ -80311,13 +80653,14 @@ function drawWinterModal() {
     const q = wm.quote || getWinteringQuote(wm.portId);
     const daysStr = t("WINTER_DAYS").replace("{days}", String(q.days));
     const openStr = t("WINTER_OPEN_DATE").replace("{date}", formatWorldDayDate(q.openDay, true));
-    const foodStr = t("WINTER_FOOD_NEED").replace("{food}", formatNumber(q.food));
+    const foodStr = t("WINTER_FOOD_NEED").replace("{food}", formatNumber(q.food)) + (q.cargoFood > 0 ? " " + t("WINTER_CARGO_FOOD_NOTE").replace("{n}", formatNumber(q.cargoFood)) : "");
     const goldStr = t("WINTER_GOLD_NEED").replace("{gold}", formatNumber(q.gold));
     drawText(ctx, fitTextEllipsis(ctx, daysStr, pw - 24, 5.6, true), px + 12, py + 34.0, CPC.INK_BROWN, null, 5.6, true);
     drawText(ctx, fitTextEllipsis(ctx, openStr, pw - 24, 5.6, true), px + 12, py + 45.0, CPC.INK_BROWN, null, 5.6, true);
     drawText(ctx, fitTextEllipsis(ctx, foodStr, pw - 24, 5.6), px + 12, py + 56.0, CPC.INK_BROWN, null, 5.6);
     drawText(ctx, fitTextEllipsis(ctx, goldStr, pw - 24, 5.6), px + 12, py + 67.0, CPC.INK_BROWN, null, 5.6);
-    const missFood = Math.max(0, Number(q.food) - Math.max(0, Number(state.food) || 0));
+    const availFoodW = Math.max(0, Number(state.food) || 0) + Math.max(0, Number(q.cargoFood) || 0);
+    const missFood = Math.max(0, Number(q.food) - availFoodW);
     const missGold = Math.max(0, Number(q.gold) - Math.max(0, Number(state.gold) || 0));
     if (missFood <= 0 && missGold <= 0) {
       drawText(ctx, fitTextEllipsis(ctx, t("WINTER_MISSING_NONE"), pw - 24, 5.0, true), px + 12, py + 79.0, PALETTE[84], null, 5.0, true);
@@ -80326,8 +80669,9 @@ function drawWinterModal() {
       if (missFood > 0) parts.push(t("WINTER_MISSING_FOOD").replace("{n}", formatNumber(missFood)));
       if (missGold > 0) parts.push(t("WINTER_MISSING_GOLD").replace("{n}", formatNumber(missGold)));
       const missTxt = t("WINTER_MISSING").replace("{parts}", parts.join(", "));
+      const warnTxt = missFood > 0 ? t("WINTER_WARN_MISSING") : t("WINTER_WARN_MISSING_GOLD");
       drawText(ctx, fitTextEllipsis(ctx, missTxt, pw - 24, 5.0, true), px + 12, py + 79.0, CPC.FADED_RED, null, 5.0, true);
-      drawText(ctx, fitTextEllipsis(ctx, t("WINTER_WARN_MISSING"), pw - 24, 4.3, true), px + 12, py + 88.0, CPC.FADED_RED, null, 4.3, true);
+      drawText(ctx, fitTextEllipsis(ctx, warnTxt, pw - 24, 4.3, true), px + 12, py + 88.0, CPC.FADED_RED, null, 4.3, true);
     }
     const rects = getWinterModalBtnRects("CONFIRM");
     const labels = [t("WINTER_BTN_YES"), t("WINTER_BTN_NO")];
@@ -91017,6 +91361,13 @@ function drawBattleResultModal() {
     flowEntries.push({ text: String(text), font, color, italic, wrap });
   };
 
+  if (res.outcome === "WIN" && res.foodDelta > 0) {
+    const fDays = Math.max(1, Number(res.foodDaysDelta) || Math.round(res.foodDelta / Math.max(1, getDailyFoodRations())));
+    const fLine = t("LOOT_FOOD_LINE")
+      .replace("{food}", formatNumber(res.foodDelta))
+      .replace("{days}", String(fDays));
+    addFlowEntry(fLine, 5.4, PALETTE[84], true);
+  }
   if (res.famous) {
     const trophyDef = getFamousCaptain(res.famous);
     if (trophyDef) {

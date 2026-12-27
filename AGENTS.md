@@ -88,3 +88,18 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - 15 days (`CONFIG.ICE_WARN_DAYS`) before a port freezes: one `EV_ICE_WARNING` captain's-log/news line per region+winter (`state.iceWarned` keyed `winterYear|regionId`), a tavern rumour in that region (`ICE_TAVERN_RUMOUR`), and a HUD notice when the active mission or map click target port will close before arrival.
 - Port page shows `ICE_PORT_CLOSE_SOON` in the last 15 days or `ICE_PORT_OPENS` when frozen; frozen port's leave button reads `BTN_SAIL_ICE` and the `BTN_WINTER_PORT` (`ΞΕΧΕΙΜΩΝΙΑΣΜΑ` / `WINTER HERE`) button opens the `WINTER` modal (`openWinterModal` -> confirm with days/open date/food/gold/missing, then result with days/cost/date; `winterInPort` runs on YES).
 - Mission deadlines extended by ice store `mission.iceExtended = { openDay, prevDeadline, day }` and show `GOV_MISSION_ICE_EXT` / `LOG_MISSION_ICE_EXT`.
+
+## Dividing the Plunder (Step L1)
+- Tuning lives in `CONFIG.PLUNDER` (`WAGE_MULT: 0.7`, `SHARES: { mean: 0.20, fair: 0.35, generous: 0.50 }`, `MORALE_GAINS: { mean: 8, fair: 20, generous: 35 }`, `LETTER_SHARE: 0.10`, `LETTER_REL_GAIN: 2`, `LETTER_REL_COOLDOWN_DAYS: 60`, `FEAST_DAYS: 3`, `FULL_GAIN_PER_MAN: 2.33`, `MIN_PER_MAN: 1.0`, `GRUMBLE_DAYS`, `GRUMBLE_WARN_DAYS: 30`, `GRUMBLE_INTERVAL_DAYS: 30`, `GRUMBLE_MORALE_DROP: 3`, `RELOAD_HIGH_MORALE: 80`, `RELOAD_HIGH_MULT: 0.92`, `RELOAD_LOW_MORALE: 40`, `RELOAD_LOW_MULT: 1.10`, `DESERT_MORALE: 25`, `DESERT_MIN_FRAC: 0.03`, `DESERT_MAX_FRAC: 0.08`, `DESERT_COOLDOWN_DAYS: 15`, `NO_LOOT_MORALE_CAP: 60`, `NO_LOOT_RECOVERY_DAYS: 10`, `NO_LOOT_RECOVERY_GAIN: 1`).
+- State lives in `state.plunder = { value, sinceDay, lastWarnDay, lastGrumbleDay, lastLetterRelDay, lastDesertDay, noLootDays, lastShareDay, totalShared, totalLetterPaid }` (old saves missing it load normalized with `value: 0, sinceDay: state.day`; fleet ships track `isPrize: true` when captured).
+- Helpers for Step L2 UI:
+  - `addPlunder(gold)` — records loot eligible for the crew's claim (sets `sinceDay` on first loot after a share-out).
+  - `getPlunderWaiting()` — returns `{ value, sinceDay, daysWaiting, perMan, minThreshold, aboveMin }`.
+  - `getPlunderGrumbleInfo()` — returns `{ active, warning, firstGrumbleDays, warnAtDays, daysWaiting, daysUntilGrumble }`.
+  - `getPlunderPortBlockReason(port)` — returns `null` when allowed (incl. hideouts), else `"NO_PORT" | "ICE_CLOSED" | "BESIEGED" | "WHITE_FLAG" | "HOSTILE"`.
+  - `getPlunderLetterIssuer(port)` — picks the port's faction if holding its letter, else held letter issuer with highest relation, else `null`.
+  - `getPlunderMissionExpiryInfo(days)` — returns `{ willExpire, days, deadlineDay, afterDay, missionId, missionType }`.
+  - `getPlunderQuote(choice, port)` / `getAllPlunderQuotes(port)` — returns `{ choice, pot, crew, shareFrac, crewShare, letterIssuer, letterShare, letterRelGain, totalCost, valuePerMan, potScale, baseMorale, moraleGain, feastDays, missionExpiry, allowed, reason, reasonKey }`.
+  - `divideThePlunder(choice, opts)` — deducts `totalCost`, pays issuer relation (`+2` / 60 d), boosts morale via `getMoraleGain()` (capped at 100), resets counter, logs `EV_PLUNDER_SHARED`, and runs `FEAST_DAYS` (3) via `advanceOneGameDay` unless `opts.skipFeast`.
+  - `getMoraleReloadMultiplier(morale)` — returns `0.92` (`>=80`), `1.0` (`40..79`), or `1.10` (`<40`).
+  - `getMoraleLevel(morale)` — returns `{ id, label, morale }` for `"ECSTATIC" | "GOOD" | "STEADY" | "GRUMBLING" | "DESERTING"`.

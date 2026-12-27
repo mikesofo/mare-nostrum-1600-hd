@@ -1033,6 +1033,34 @@ const CONFIG = {
   FOOD_CREW_DIVISOR: 10,      // daily food = crew / this (a 30-day voyage needs resupply)
   FOOD_GOLD_DIVISOR: 24,      // gold spent on food when provisions run low
 
+  // Dividing the plunder (Step L1)
+  PLUNDER: {
+    WAGE_MULT: 0.7,                       // daily wage multiplier so small wages + plunder shares coexist
+    SHARES: { mean: 0.20, fair: 0.35, generous: 0.50 },
+    MORALE_GAINS: { mean: 8, fair: 20, generous: 35 },
+    LETTER_SHARE: 0.10,                   // issuer takes 10% of counter first when holding a letter of marque
+    LETTER_REL_GAIN: 2,                   // relation gain with issuer on share-out
+    LETTER_REL_COOLDOWN_DAYS: 60,         // at most once per 60 days
+    FEAST_DAYS: 3,                        // feast advances 3 normal days
+    FULL_GAIN_PER_MAN: 2.33,              // ~30 days of one sailor's post-L1 wage for full morale gain
+    MIN_PER_MAN: 1.0,                     // grumbling only when counter > MIN_PER_MAN * crew
+    GRUMBLE_DAYS: { EASY: 270, NORMAL: 180, HARD: 135, HARDEST: 90 },
+    GRUMBLE_WARN_DAYS: 30,                // single warning 30 days before first grumble
+    GRUMBLE_INTERVAL_DAYS: 30,            // morale drop cadence after first grumble
+    GRUMBLE_MORALE_DROP: 3,               // base drop before diffMult("moraleLoss") and relic resistance
+    RELOAD_HIGH_MORALE: 80,               // >= this morale: faster reload
+    RELOAD_HIGH_MULT: 0.92,
+    RELOAD_LOW_MORALE: 40,                // < this morale: slower reload
+    RELOAD_LOW_MULT: 1.10,
+    DESERT_MORALE: 25,                    // < this morale: desertion on entering a port
+    DESERT_MIN_FRAC: 0.03,
+    DESERT_MAX_FRAC: 0.08,
+    DESERT_COOLDOWN_DAYS: 15,
+    NO_LOOT_MORALE_CAP: 60,               // poor captains with paid upkeep recover up to 60
+    NO_LOOT_RECOVERY_DAYS: 10,
+    NO_LOOT_RECOVERY_GAIN: 1
+  },
+
   // Encounters
   ENCOUNTER_MIN_DAYS: 3,      // guaranteed ocean encounter cadence: min days
   ENCOUNTER_MAX_DAYS: 6,      // ... max days (fewer, but a long voyage still meets several)
@@ -5517,7 +5545,24 @@ const STRINGS = {
     EXIT_CONFIRM_YES: "ΝΑΙ",
     EXIT_CONFIRM_NO: "ΟΧΙ",
     EXIT_CONFIRM_HINT: "ENTER: ΕΠΙΛΟΓΗ, ESC: ΠΙΣΩ",
-    EXIT_SAVED_MSG: "Η καριέρα σώθηκε. Μπορείς να κλείσεις το παράθυρο."
+    EXIT_SAVED_MSG: "Η καριέρα σώθηκε. Μπορείς να κλείσεις το παράθυρο.",
+    BTN_PLUNDER: "ΜΟΙΡΑΣΙΑ",
+    EV_PLUNDER_WARN: "ΠΛΗΡΩΜΑ: Ανυπομονεί για μοιρασιά ({days} μέρες).",
+    EV_PLUNDER_GRUMBLE: "ΠΛΗΡΩΜΑ: Γκρινιάζει για τη μοιρασιά (-{drop} ηθικό).",
+    EV_PLUNDER_DESERT: "ΛΙΠΟΤΑΞΙΑ: {count} ναύτες έφυγαν στο {port}.",
+    EV_PLUNDER_SHARED: "ΜΟΙΡΑΣΙΑ: {crew} χρ. στο πλήρωμα{letter}.",
+    PLUNDER_MSG_SHARED: "Μοιράστηκαν {crew} χρ. (ηθικό +{morale}).",
+    PLUNDER_MSG_SHARED_LETTER: "Μοιράστηκαν {crew} χρ., {letter} χρ. στον ηγεμόνα (ηθικό +{morale}).",
+    PLUNDER_MSG_EMPTY: "Δεν υπάρχει λάφυρο για μοιρασιά.",
+    PLUNDER_ERR_BLOCKED: "Δεν επιτρέπεται μοιρασιά εδώ.",
+    PLUNDER_ERR_NO_GOLD: "Δεν φτάνει ο χρυσός ({need} χρ.).",
+    PLUNDER_REASON_ICE: "Κλειστό από πάγους.",
+    PLUNDER_REASON_BESIEGED: "Το λιμάνι πολιορκείται.",
+    PLUNDER_REASON_WHITE_FLAG: "Υπό λευκή σημαία.",
+    PLUNDER_REASON_HOSTILE: "Εχθρικό λιμάνι.",
+    PLUNDER_MISSION_WARN: "Προσοχή: η αποστολή λήγει!",
+    PLUNDER_LEVELS: { mean: "Τσιγκούνικη", fair: "Δίκαιη", generous: "Γενναιόδωρη" },
+    MORALE_LEVELS: { ECSTATIC: "Ενθουσιώδες", GOOD: "Καλό", STEADY: "Ήρεμο", GRUMBLING: "Γκρίνια", DESERTING: "Λιποταξία" }
   },
   en: {
     TITLE: "MARE NOSTRUM 1600",
@@ -7360,7 +7405,24 @@ const STRINGS = {
     EXIT_CONFIRM_YES: "YES",
     EXIT_CONFIRM_NO: "NO",
     EXIT_CONFIRM_HINT: "ENTER: SELECT, ESC: BACK",
-    EXIT_SAVED_MSG: "Your career is saved. You can close the window."
+    EXIT_SAVED_MSG: "Your career is saved. You can close the window.",
+    BTN_PLUNDER: "PLUNDER",
+    EV_PLUNDER_WARN: "CREW: Growing restless for a share ({days} days).",
+    EV_PLUNDER_GRUMBLE: "CREW: Grumbles for a share (-{drop} morale).",
+    EV_PLUNDER_DESERT: "DESERTION: {count} sailors deserted at {port}.",
+    EV_PLUNDER_SHARED: "SHARE-OUT: {crew} gold to crew{letter}.",
+    PLUNDER_MSG_SHARED: "Shared {crew} gold (morale +{morale}).",
+    PLUNDER_MSG_SHARED_LETTER: "Shared {crew} gold, {letter} gold to crown (morale +{morale}).",
+    PLUNDER_MSG_EMPTY: "No plunder waiting to share.",
+    PLUNDER_ERR_BLOCKED: "Cannot share plunder in this port.",
+    PLUNDER_ERR_NO_GOLD: "Not enough gold ({need} gold).",
+    PLUNDER_REASON_ICE: "Harbour is closed by ice.",
+    PLUNDER_REASON_BESIEGED: "Port is under siege.",
+    PLUNDER_REASON_WHITE_FLAG: "Under a white flag.",
+    PLUNDER_REASON_HOSTILE: "Hostile port.",
+    PLUNDER_MISSION_WARN: "Warning: active mission will expire!",
+    PLUNDER_LEVELS: { mean: "Mean", fair: "Fair", generous: "Generous" },
+    MORALE_LEVELS: { ECSTATIC: "Eager", GOOD: "High", STEADY: "Steady", GRUMBLING: "Grumbling", DESERTING: "Deserting" }
   }
 };
 
@@ -9198,6 +9260,405 @@ function getMoraleGain(baseGain) {
   const relicMult = 1 + Math.max(0, getRelicStat("morale"));
   const base = hasPerk("fencing_1_morale") ? Math.round(gain * CONFIG.MANIOT_MORALE_GAIN_MULT) : gain;
   return Math.round(base * relicMult);
+}
+
+// === Dividing the plunder (Step L1) ===
+function normalizePlunderState(raw, curDay = 1) {
+  const d = Math.max(1, Math.floor(Number(curDay) || 1));
+  if (!raw || typeof raw !== "object") {
+    return {
+      value: 0,
+      sinceDay: d,
+      lastWarnDay: 0,
+      lastGrumbleDay: 0,
+      lastLetterRelDay: 0,
+      lastDesertDay: 0,
+      noLootDays: 0,
+      lastShareDay: 0,
+      totalShared: 0,
+      totalLetterPaid: 0
+    };
+  }
+  const value = Math.max(0, Math.round(Number(raw.value) || 0));
+  const sd = Math.floor(Number(raw.sinceDay) || 0);
+  return {
+    value,
+    sinceDay: sd >= 1 ? Math.min(d, sd) : d,
+    lastWarnDay: Math.max(0, Math.floor(Number(raw.lastWarnDay) || 0)),
+    lastGrumbleDay: Math.max(0, Math.floor(Number(raw.lastGrumbleDay) || 0)),
+    lastLetterRelDay: Math.max(0, Math.floor(Number(raw.lastLetterRelDay) || 0)),
+    lastDesertDay: Math.max(0, Math.floor(Number(raw.lastDesertDay) || 0)),
+    noLootDays: Math.max(0, Math.floor(Number(raw.noLootDays) || 0)),
+    lastShareDay: Math.max(0, Math.floor(Number(raw.lastShareDay) || 0)),
+    totalShared: Math.max(0, Math.round(Number(raw.totalShared) || 0)),
+    totalLetterPaid: Math.max(0, Math.round(Number(raw.totalLetterPaid) || 0))
+  };
+}
+
+function ensurePlunderState() {
+  const curDay = Math.max(1, Math.floor(Number(state && state.day) || 1));
+  if (!state.plunder || typeof state.plunder !== "object") {
+    state.plunder = normalizePlunderState(null, curDay);
+  }
+  return state.plunder;
+}
+
+function addPlunder(gold) {
+  const amt = Math.max(0, Math.round(Number(gold) || 0));
+  if (amt <= 0 || typeof state === "undefined" || !state) return 0;
+  const p = ensurePlunderState();
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  if (p.value <= 0) {
+    p.sinceDay = curDay;
+    p.lastWarnDay = 0;
+    p.lastGrumbleDay = 0;
+  }
+  p.value += amt;
+  return p.value;
+}
+
+function getPlunderWaiting() {
+  const p = ensurePlunderState();
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
+  const cfg = CONFIG.PLUNDER || {};
+  const minThreshold = Math.max(1, Math.round((Number(cfg.MIN_PER_MAN) || 1.0) * crew));
+  const sinceDay = p.value > 0 ? Math.max(1, p.sinceDay || curDay) : curDay;
+  const daysWaiting = p.value > 0 ? Math.max(0, curDay - sinceDay) : 0;
+  return {
+    value: p.value,
+    sinceDay,
+    daysWaiting,
+    perMan: Math.round((p.value / crew) * 100) / 100,
+    minThreshold,
+    aboveMin: p.value > minThreshold
+  };
+}
+
+function getPlunderGrumbleDays(diffId) {
+  const cfg = CONFIG.PLUNDER || {};
+  const table = cfg.GRUMBLE_DAYS || { EASY: 270, NORMAL: 180, HARD: 135, HARDEST: 90 };
+  const id = diffId || (typeof getDifficultyId === "function" ? getDifficultyId() : (state.difficulty || "NORMAL"));
+  return Math.max(1, Math.floor(Number(table[id]) || table.NORMAL || 180));
+}
+
+function getPlunderGrumbleInfo() {
+  const w = getPlunderWaiting();
+  const cfg = CONFIG.PLUNDER || {};
+  const firstDay = getPlunderGrumbleDays();
+  const warnLead = Math.max(1, Math.floor(Number(cfg.GRUMBLE_WARN_DAYS) || 30));
+  const warnAt = Math.max(0, firstDay - warnLead);
+  const active = w.aboveMin && w.daysWaiting >= firstDay;
+  const warning = w.aboveMin && !active && w.daysWaiting >= warnAt;
+  return {
+    active,
+    warning,
+    firstGrumbleDays: firstDay,
+    warnAtDays: warnAt,
+    daysWaiting: w.daysWaiting,
+    daysUntilGrumble: w.aboveMin ? Math.max(0, firstDay - w.daysWaiting) : null
+  };
+}
+
+function getPlunderPortBlockReason(port) {
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (!p) return "NO_PORT";
+  if (typeof isPortFrozen === "function" && isPortFrozen(p, state.day)) return "ICE_CLOSED";
+  if (typeof getActiveSiege === "function" && getActiveSiege(p.id)) return "BESIEGED";
+  if (typeof isPortUnderWhiteFlag === "function" && isPortUnderWhiteFlag(p)) return "WHITE_FLAG";
+  if (!isHideoutPort(p) && typeof isHostilePort === "function" && isHostilePort(p)) return "HOSTILE";
+  return null;
+}
+
+function getPlunderLetterIssuer(port) {
+  const held = typeof getHeldLetterIssuers === "function" ? getHeldLetterIssuers() : [];
+  if (!held.length) return null;
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (p && !isHideoutPort(p)) {
+    const pFac = getPortFaction(p);
+    if (pFac && held.includes(pFac)) return pFac;
+  }
+  let best = held[0];
+  let bestRel = typeof getRelation === "function" ? getRelation(best) : (Number(state.relations && state.relations[best]) || 0);
+  for (let i = 1; i < held.length; i++) {
+    const f = held[i];
+    const r = typeof getRelation === "function" ? getRelation(f) : (Number(state.relations && state.relations[f]) || 0);
+    if (r > bestRel) {
+      best = f;
+      bestRel = r;
+    }
+  }
+  return best;
+}
+
+function getPlunderMissionExpiryInfo(days) {
+  const cfg = CONFIG.PLUNDER || {};
+  const feastDays = Math.max(1, Math.floor(Number(days != null ? days : cfg.FEAST_DAYS) || 3));
+  const m = state && state.mission;
+  if (!m || m.status !== "ACTIVE" || !Number.isFinite(Number(m.deadlineDay)) || m.deadlineDay >= 900000) {
+    return { willExpire: false, days: feastDays, deadlineDay: null, afterDay: state.day + feastDays };
+  }
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const afterDay = curDay + feastDays;
+  return {
+    willExpire: afterDay > Number(m.deadlineDay),
+    days: feastDays,
+    deadlineDay: Math.floor(Number(m.deadlineDay)),
+    afterDay,
+    missionId: m.id || null,
+    missionType: m.type || null
+  };
+}
+
+function getPlunderQuote(choice, port) {
+  const cfg = CONFIG.PLUNDER || {};
+  const key = (choice === "mean" || choice === "fair" || choice === "generous") ? choice : "fair";
+  const shareFrac = Number((cfg.SHARES && cfg.SHARES[key]) != null ? cfg.SHARES[key] : 0.35);
+  const baseMorale = Number((cfg.MORALE_GAINS && cfg.MORALE_GAINS[key]) != null ? cfg.MORALE_GAINS[key] : 20);
+  const p = ensurePlunderState();
+  const pot = Math.max(0, Math.round(Number(p.value) || 0));
+  const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
+  const issuer = getPlunderLetterIssuer(port);
+  const letterFrac = issuer ? (Number(cfg.LETTER_SHARE) || 0.10) : 0;
+  const letterShare = issuer ? Math.round(pot * letterFrac) : 0;
+  const crewShare = Math.round(pot * shareFrac);
+  const totalCost = letterShare + crewShare;
+  const fullPerMan = Math.max(0.01, Number(cfg.FULL_GAIN_PER_MAN) || 2.33);
+  const valuePerMan = pot / crew;
+  const potScale = Math.max(0, Math.min(1, valuePerMan / fullPerMan));
+  const moraleGain = pot > 0 ? getMoraleGain(Math.round(baseMorale * potScale)) : 0;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const relCooldown = Math.max(1, Math.floor(Number(cfg.LETTER_REL_COOLDOWN_DAYS) || 60));
+  const relGain = (issuer && pot > 0 && (!p.lastLetterRelDay || (curDay - p.lastLetterRelDay) >= relCooldown))
+    ? (Number(cfg.LETTER_REL_GAIN) || 2)
+    : 0;
+  const blockReason = getPlunderPortBlockReason(port);
+  let allowed = true;
+  let reason = null;
+  let reasonKey = null;
+  if (blockReason) {
+    allowed = false;
+    reason = blockReason;
+    reasonKey = blockReason === "ICE_CLOSED" ? "PLUNDER_REASON_ICE"
+      : blockReason === "BESIEGED" ? "PLUNDER_REASON_BESIEGED"
+      : blockReason === "WHITE_FLAG" ? "PLUNDER_REASON_WHITE_FLAG"
+      : blockReason === "HOSTILE" ? "PLUNDER_REASON_HOSTILE"
+      : "PLUNDER_ERR_BLOCKED";
+  } else if (pot <= 0) {
+    allowed = false;
+    reason = "NO_PLUNDER";
+    reasonKey = "PLUNDER_MSG_EMPTY";
+  } else if ((Number(state.gold) || 0) < totalCost) {
+    allowed = false;
+    reason = "NO_GOLD";
+    reasonKey = "PLUNDER_ERR_NO_GOLD";
+  }
+  const feastDays = Math.max(1, Math.floor(Number(cfg.FEAST_DAYS) || 3));
+  return {
+    choice: key,
+    pot,
+    crew,
+    shareFrac,
+    crewShare,
+    letterIssuer: issuer,
+    letterShare,
+    letterRelGain: relGain,
+    totalCost,
+    valuePerMan: Math.round(valuePerMan * 100) / 100,
+    potScale: Math.round(potScale * 1000) / 1000,
+    baseMorale,
+    moraleGain,
+    feastDays,
+    missionExpiry: getPlunderMissionExpiryInfo(feastDays),
+    allowed,
+    reason,
+    reasonKey
+  };
+}
+
+function getAllPlunderQuotes(port) {
+  return {
+    mean: getPlunderQuote("mean", port),
+    fair: getPlunderQuote("fair", port),
+    generous: getPlunderQuote("generous", port)
+  };
+}
+
+function getMoraleReloadMultiplier(morale) {
+  const cfg = CONFIG.PLUNDER || {};
+  const m = Number.isFinite(Number(morale)) ? Number(morale) : (Number(state && state.morale) || 0);
+  const hi = Number.isFinite(Number(cfg.RELOAD_HIGH_MORALE)) ? Number(cfg.RELOAD_HIGH_MORALE) : 80;
+  const lo = Number.isFinite(Number(cfg.RELOAD_LOW_MORALE)) ? Number(cfg.RELOAD_LOW_MORALE) : 40;
+  if (m >= hi) return Number(cfg.RELOAD_HIGH_MULT) || 0.92;
+  if (m < lo) return Number(cfg.RELOAD_LOW_MULT) || 1.10;
+  return 1.0;
+}
+
+function getMoraleLevel(morale) {
+  const m = Number.isFinite(Number(morale)) ? Number(morale) : (Number(state && state.morale) || 0);
+  const id = m >= 80 ? "ECSTATIC" : m >= 60 ? "GOOD" : m >= 40 ? "STEADY" : m >= 25 ? "GRUMBLING" : "DESERTING";
+  const labels = t("MORALE_LEVELS") || {};
+  return { id, label: labels[id] || id, morale: Math.round(m) };
+}
+
+function pushPlunderLog(key, extra = {}) {
+  if (!state || !state.world || !Array.isArray(state.world.news)) return;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  state.world.news.push({
+    day: curDay,
+    a: "",
+    b: "",
+    from: "plunder",
+    to: "plunder",
+    key,
+    historic: false,
+    plunder: true,
+    plunderDays: Number.isFinite(Number(extra.days)) ? Math.floor(Number(extra.days)) : undefined,
+    plunderDrop: Number.isFinite(Number(extra.drop)) ? Math.floor(Number(extra.drop)) : undefined,
+    plunderCount: Number.isFinite(Number(extra.count)) ? Math.floor(Number(extra.count)) : undefined,
+    plunderCrew: Number.isFinite(Number(extra.crewShare)) ? Math.round(Number(extra.crewShare)) : undefined,
+    plunderLetter: Number.isFinite(Number(extra.letterShare)) ? Math.round(Number(extra.letterShare)) : undefined,
+    portId: extra.portId ? String(extra.portId) : undefined
+  });
+  const cap = Math.max(1, Number(CONFIG.WORLD_NEWS_MAX) || 40);
+  if (state.world.news.length > cap) {
+    state.world.news.splice(0, state.world.news.length - cap);
+  }
+}
+
+function divideThePlunder(choice, opts = {}) {
+  const port = resolvePortById((opts && opts.port) || state.currentPort || state.nearPort);
+  const q = getPlunderQuote(choice, port);
+  if (!q.allowed) {
+    return { ok: false, reason: q.reason, reasonKey: q.reasonKey, quote: q };
+  }
+  const p = ensurePlunderState();
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  state.gold = Math.max(0, (Number(state.gold) || 0) - q.totalCost);
+  let appliedRel = 0;
+  if (q.letterIssuer && q.letterRelGain > 0) {
+    if (typeof adjustRelation === "function") adjustRelation(q.letterIssuer, q.letterRelGain);
+    p.lastLetterRelDay = curDay;
+    appliedRel = q.letterRelGain;
+  }
+  const beforeMorale = Math.max(0, Math.min(100, Number(state.morale) || 0));
+  state.morale = Math.max(0, Math.min(100, beforeMorale + q.moraleGain));
+  const actualMoraleGain = state.morale - beforeMorale;
+
+  p.totalShared = (Number(p.totalShared) || 0) + q.crewShare;
+  p.totalLetterPaid = (Number(p.totalLetterPaid) || 0) + q.letterShare;
+  p.value = 0;
+  p.sinceDay = curDay;
+  p.lastWarnDay = 0;
+  p.lastGrumbleDay = 0;
+  p.noLootDays = 0;
+  p.lastShareDay = curDay;
+
+  pushPlunderLog("EV_PLUNDER_SHARED", {
+    crewShare: q.crewShare,
+    letterShare: q.letterShare,
+    portId: port ? port.id : undefined
+  });
+
+  const skipFeast = Boolean(opts && opts.skipFeast);
+  let daysPassed = 0;
+  if (!skipFeast) {
+    for (let i = 0; i < q.feastDays && !state.finished; i++) {
+      advanceOneGameDay({ inPort: true, feast: true, skipAutoSave: true });
+      daysPassed++;
+    }
+  }
+  if (!opts || !opts.skipSave) saveGame();
+  if (typeof hudCacheKey !== "undefined") hudCacheKey = "";
+  return {
+    ok: true,
+    choice: q.choice,
+    pot: q.pot,
+    crewShare: q.crewShare,
+    letterIssuer: q.letterIssuer,
+    letterShare: q.letterShare,
+    letterRelGain: appliedRel,
+    totalCost: q.totalCost,
+    moraleGain: actualMoraleGain,
+    moraleBefore: beforeMorale,
+    moraleAfter: state.morale,
+    daysPassed,
+    missionExpired: Boolean(q.missionExpiry && q.missionExpiry.willExpire && (!state.mission || state.mission.status !== "ACTIVE"))
+  };
+}
+
+function checkPlunderDaily(upkeepPaidOk, opts = {}) {
+  if (!state || state.finished) return;
+  const p = ensurePlunderState();
+  const cfg = CONFIG.PLUNDER || {};
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
+  const minThreshold = Math.max(1, Math.round((Number(cfg.MIN_PER_MAN) || 1.0) * crew));
+  const moraleResist = Math.max(0.25, 1 - Math.max(0, getRelicStat("morale")));
+
+  // f. Grumbling when counter exceeds small limit and enough days passed since first loot
+  if (p.value > minThreshold) {
+    const since = Math.max(1, p.sinceDay || curDay);
+    const elapsed = Math.max(0, curDay - since);
+    const firstDay = getPlunderGrumbleDays();
+    const warnLead = Math.max(1, Math.floor(Number(cfg.GRUMBLE_WARN_DAYS) || 30));
+    const warnAt = Math.max(0, firstDay - warnLead);
+    const interval = Math.max(1, Math.floor(Number(cfg.GRUMBLE_INTERVAL_DAYS) || 30));
+    if (elapsed >= warnAt && elapsed < firstDay && p.lastWarnDay < since) {
+      p.lastWarnDay = curDay;
+      pushPlunderLog("EV_PLUNDER_WARN", { days: Math.max(0, firstDay - elapsed) });
+    } else if (elapsed >= firstDay) {
+      const due = p.lastGrumbleDay < since || (curDay - p.lastGrumbleDay) >= interval;
+      if (due) {
+        p.lastGrumbleDay = curDay;
+        const baseDrop = Number(cfg.GRUMBLE_MORALE_DROP) || 3;
+        const drop = Math.max(1, Math.round(baseDrop * diffMult("moraleLoss") * moraleResist));
+        state.morale = Math.max(0, (Number(state.morale) || 0) - drop);
+        if (state.ship) state.ship.moraleWarningTimer = 2.8;
+        pushPlunderLog("EV_PLUNDER_GRUMBLE", { drop });
+        playArcadeSound("warning");
+      }
+    }
+  }
+
+  // h. Recovery for poor captains with no loot when wages and food are paid
+  const cap = Number.isFinite(Number(cfg.NO_LOOT_MORALE_CAP)) ? Number(cfg.NO_LOOT_MORALE_CAP) : 60;
+  const recDays = Math.max(1, Math.floor(Number(cfg.NO_LOOT_RECOVERY_DAYS) || 10));
+  const recGain = Math.max(1, Math.floor(Number(cfg.NO_LOOT_RECOVERY_GAIN) || 1));
+  if (upkeepPaidOk && !(opts && opts.feast) && (Number(state.morale) || 0) < cap) {
+    p.noLootDays = (Number(p.noLootDays) || 0) + 1;
+    if (p.noLootDays >= recDays) {
+      p.noLootDays = 0;
+      state.morale = Math.min(cap, (Number(state.morale) || 0) + recGain);
+    }
+  } else if (!upkeepPaidOk) {
+    p.noLootDays = 0;
+  }
+}
+
+function checkPortDesertion(port) {
+  if (!state || state.finished) return 0;
+  const cfg = CONFIG.PLUNDER || {};
+  const threshold = Number.isFinite(Number(cfg.DESERT_MORALE)) ? Number(cfg.DESERT_MORALE) : 25;
+  if ((Number(state.morale) || 0) >= threshold) return 0;
+  const p = ensurePlunderState();
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const cd = Math.max(1, Math.floor(Number(cfg.DESERT_COOLDOWN_DAYS) || 15));
+  if (p.lastDesertDay > 0 && (curDay - p.lastDesertDay) < cd) return 0;
+  const minCrew = Math.max(1, typeof getFleetMinCrewToSail === "function" ? getFleetMinCrewToSail() : (CONFIG.MIN_CREW_TO_SAIL || 5));
+  const curCrew = Math.max(0, Math.floor(Number(state.crew) || 0));
+  const spare = Math.max(0, curCrew - minCrew);
+  if (spare <= 0) return 0;
+  const fMin = Number(cfg.DESERT_MIN_FRAC) || 0.03;
+  const fMax = Number(cfg.DESERT_MAX_FRAC) || 0.08;
+  const frac = fMin + Math.random() * Math.max(0, fMax - fMin);
+  const loss = Math.min(spare, Math.max(1, Math.round(curCrew * frac)));
+  if (loss <= 0) return 0;
+  state.crew = curCrew - loss;
+  p.lastDesertDay = curDay;
+  pushPlunderLog("EV_PLUNDER_DESERT", { count: loss, portId: port ? port.id : undefined });
+  playArcadeSound("warning");
+  return loss;
 }
 
 // Permanent relics & bonuses (Step 9B-1)
@@ -21229,6 +21690,7 @@ function saveGame() {
     monthWagesPaid: state.monthWagesPaid,
     nextFleetUpkeepDay: state.nextFleetUpkeepDay,
     lastUpkeepLog: state.lastUpkeepLog,
+    plunder: (typeof ensurePlunderState === "function") ? { ...ensurePlunderState() } : null,
     towedPrize: state.towedPrize ? {
       type: state.towedPrize.type,
       faction: state.towedPrize.faction,
@@ -21467,6 +21929,9 @@ function loadGame() {
   state.food = Math.max(0, Number(data.food) || 0);
   state.crew = Math.max(0, Number(data.crew) || 0);
   state.morale = Math.max(0, Math.min(100, Number(data.morale) || 0));
+  state.plunder = (typeof normalizePlunderState === "function")
+    ? normalizePlunderState(data.plunder, state.day)
+    : { value: 0, sinceDay: state.day, lastWarnDay: 0, lastGrumbleDay: 0, lastLetterRelDay: 0, lastDesertDay: 0, noLootDays: 0, lastShareDay: 0, totalShared: 0, totalLetterPaid: 0 };
   state.playTime = Math.max(0, Number(data.playTime) || 0);
 
   const sd = data.ship || {};
@@ -21492,7 +21957,8 @@ function loadGame() {
         maxHull: fs.maxHull,
         guns: fs.guns,
         laidUpPortId: fs.laidUpPortId,
-        culture: fs.culture || resolveShipBuilderCulture(state.nation)
+        culture: fs.culture || resolveShipBuilderCulture(state.nation),
+        isPrize: Boolean(fs.isPrize)
       }));
     }
   }
@@ -21764,6 +22230,25 @@ function loadGame() {
             iceCloseDay: Math.max(1, Math.floor(Number(it.iceCloseDay) || it.day || 1)),
             iceOpenDay: Number.isFinite(Number(it.iceOpenDay)) ? Math.floor(Number(it.iceOpenDay)) : null,
             winterYear: Math.floor(Number(it.winterYear) || 1600)
+          });
+          continue;
+        }
+        if (it && (it.plunder || String(it.key || "").startsWith("EV_PLUNDER_"))) {
+          state.world.news.push({
+            day: Math.max(1, Math.floor(Number(it.day) || 1)),
+            a: "",
+            b: "",
+            from: "plunder",
+            to: "plunder",
+            key: String(it.key || "EV_PLUNDER_WARN"),
+            historic: false,
+            plunder: true,
+            plunderDays: Number.isFinite(Number(it.plunderDays)) ? Math.floor(Number(it.plunderDays)) : undefined,
+            plunderDrop: Number.isFinite(Number(it.plunderDrop)) ? Math.floor(Number(it.plunderDrop)) : undefined,
+            plunderCount: Number.isFinite(Number(it.plunderCount)) ? Math.floor(Number(it.plunderCount)) : undefined,
+            plunderCrew: Number.isFinite(Number(it.plunderCrew)) ? Math.round(Number(it.plunderCrew)) : undefined,
+            plunderLetter: Number.isFinite(Number(it.plunderLetter)) ? Math.round(Number(it.plunderLetter)) : undefined,
+            portId: it.portId ? String(it.portId) : undefined
           });
           continue;
         }
@@ -23166,7 +23651,7 @@ function createFleetShip(type, opts) {
     const rp = resolvePortById(o.laidUpPortId);
     if (rp) laidUpPortId = rp.id;
   }
-  return { uid, type: spec.id, name, hull, maxHull, guns, laidUpPortId, culture };
+  return { uid, type: spec.id, name, hull, maxHull, guns, laidUpPortId, culture, isPrize: Boolean(o.isPrize) };
 }
 
 function getFlagship() {
@@ -26226,6 +26711,7 @@ const state = {
   monthWagesPaid: 0,
   nextFleetUpkeepDay: 31,
   lastUpkeepLog: null,
+  plunder: { value: 0, sinceDay: 1, lastWarnDay: 0, lastGrumbleDay: 0, lastLetterRelDay: 0, lastDesertDay: 0, noLootDays: 0, lastShareDay: 0, totalShared: 0, totalLetterPaid: 0 },
   towedPrize: null,
   lastPrizeSaleLog: null,
   battleResultBtnIndex: 0,
@@ -26608,6 +27094,9 @@ function factionOwnsSeaPort(factionId) {
 function getWorldNewsLineColour(item) {
   if (!item) return CPC.INK_BROWN;
   if (item.ice || item.key === "EV_ICE_WARNING") return CPC.FADED_RED;
+  if (item.plunder || String(item.key || "").startsWith("EV_PLUNDER_")) {
+    return item.key === "EV_PLUNDER_SHARED" ? PALETTE[84] : CPC.FADED_RED;
+  }
   if (item.key === "EV_MISSION_LOST") return CPC.FADED_RED;
   const popEv = POP_EVENTS_BY_KEY[item.key];
   if (popEv) return popEv.tone === "good" ? PALETTE[84] : CPC.FADED_RED;
@@ -26634,6 +27123,18 @@ function formatWorldNewsText(item) {
     return t("EV_ICE_WARNING")
       .replace("{region}", formatIceRegionName(item.iceRegion))
       .replace("{date}", formatWorldDayDate(item.iceCloseDay || item.day, true));
+  }
+  if (item.plunder || String(item.key || "").startsWith("EV_PLUNDER_")) {
+    const pPort = item.portId ? resolvePortById(item.portId) : null;
+    const portName = pPort ? getPortDisplayName(pPort, false) : (item.portId || "");
+    const letterTxt = item.plunderLetter > 0 ? ` (+${formatNumber(item.plunderLetter)})` : "";
+    return t(item.key || "EV_PLUNDER_WARN")
+      .replace("{days}", String(item.plunderDays || 0))
+      .replace("{drop}", String(item.plunderDrop || 0))
+      .replace("{count}", String(item.plunderCount || 0))
+      .replace("{port}", portName)
+      .replace("{crew}", formatNumber(item.plunderCrew || 0))
+      .replace("{letter}", letterTxt);
   }
   if (item.key === "EV_MISSION_LOST") {
     const facShort = getWorldNewsFactionShort(item.a);
@@ -27804,7 +28305,7 @@ function getUnseenWorldNews() {
   const unseen = [];
   for (let i = state.world.news.length - 1; i >= 0; i--) {
     const it = state.world.news[i];
-    if (it && it.day > seen && !it.ice && it.key !== "EV_ICE_WARNING" && it.key !== "EV_MISSION_LOST") unseen.push(it);
+    if (it && it.day > seen && !it.ice && !it.plunder && it.key !== "EV_ICE_WARNING" && it.key !== "EV_MISSION_LOST") unseen.push(it);
   }
   return unseen;
 }
@@ -32742,6 +33243,7 @@ function executeTownSack() {
   addGoldFloat(gold, 160, 80);
 
   let totalLoaded = 0;
+  let cargoPlunderVal = 0;
   const plan = getSackStockLootPlan(p);
   for (let i = 0; i < plan.length; i++) {
     const { goodId, take } = plan[i];
@@ -32755,9 +33257,11 @@ function executeTownSack() {
       if (loaded > 0) {
         state.cargo[goodId] = (state.cargo[goodId] || 0) + loaded;
         totalLoaded += loaded;
+        cargoPlunderVal += loaded * (Number(GOODS[goodId] && GOODS[goodId].basePrice) || 0);
       }
     }
   }
+  addPlunder(gold + cargoPlunderVal);
 
   // 2. Population drop 10-20% recovering linearly over SACK_RECOVERY_YEARS
   const dropMin = Number(CONFIG.SACK_POP_DROP_MIN) || 0.10;
@@ -32920,6 +33424,7 @@ function executeVillageRaid(port, confirmData) {
   const sMax = Number(CONFIG.RAID_STOCK_MAX) || 0.20;
   const share = sMin + Math.random() * Math.max(0, sMax - sMin);
   let totalLoaded = 0;
+  let cargoPlunderVal = 0;
   const gKeys = Object.keys(GOODS);
   for (let i = 0; i < gKeys.length; i++) {
     const gId = gKeys[i];
@@ -32933,9 +33438,11 @@ function executeVillageRaid(port, confirmData) {
       if (loaded > 0) {
         state.cargo[gId] = (state.cargo[gId] || 0) + loaded;
         totalLoaded += loaded;
+        cargoPlunderVal += loaded * (Number(GOODS[gId] && GOODS[gId].basePrice) || 0);
       }
     }
   }
+  addPlunder(gold + cargoPlunderVal);
 
   // 2. Crew losses (0-5%) and small garrison skirmish loss
   const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
@@ -33399,7 +33906,7 @@ function startAssaultBombardment(port, chosenShipUid = null, opts = null) {
       speed: 0,
       escapeTimer: 0,
       reloadTimer: 0,
-      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER / Math.max(0.5, 1 + getRelicStat("reload"))
+      reloadDuration: (CONFIG.BATTLE_RELOAD_PLAYER * getMoraleReloadMultiplier()) / Math.max(0.5, 1 + getRelicStat("reload"))
     },
     enemy: null,
     fort: {
@@ -33518,7 +34025,7 @@ function startSeaBattle(aiShip, chosenShipUid = null, opts = null) {
       speed: 0,
       escapeTimer: 0,
       reloadTimer: 0,
-      reloadDuration: CONFIG.BATTLE_RELOAD_PLAYER / Math.max(0.5, 1 + getRelicStat("reload"))
+      reloadDuration: (CONFIG.BATTLE_RELOAD_PLAYER * getMoraleReloadMultiplier()) / Math.max(0.5, 1 + getRelicStat("reload"))
     },
     enemy: {
       ref: target,
@@ -34062,9 +34569,12 @@ function resolveSeaBattle(outcome, opts = null) {
     const joinedCrew = Math.min(maxJoin, 1 + Math.floor(Math.random() * 4));
 
     state.gold += lootGold;
+    let lootCargoVal = 0;
     if (lootQty > 0) {
       state.cargo[summary.cargoGood] = (state.cargo[summary.cargoGood] || 0) + lootQty;
+      lootCargoVal = lootQty * (Number(GOODS[summary.cargoGood] && GOODS[summary.cargoGood].basePrice) || 0);
     }
+    if (!b.isDebugBattle) addPlunder(lootGold + lootCargoVal);
     state.crew += joinedCrew;
 
     // Deeds: every victory takes a prize; corsairs and Ottoman crews leave captives behind.
@@ -34397,7 +34907,8 @@ function activateBattleResultPrizeButton(idx) {
       hull: prize.keptHull,
       maxHull: prize.keptMaxHull,
       guns: prize.guns,
-      culture: prize.culture || resolveShipBuilderCulture(prize.faction || res.enemyFaction)
+      culture: prize.culture || resolveShipBuilderCulture(prize.faction || res.enemyFaction),
+      isPrize: true
     });
     state.fleet.push(newShip);
     if (getActiveFleet().length > 1 && typeof seedEscortTrailFromShip === "function") {
@@ -34486,6 +34997,7 @@ function activateCapturedCommanderButton(idx) {
   if (i === 0) {
     const gold = Math.max(0, Math.round(Number(cc.ransomGold) || 2000));
     state.gold += gold;
+    addPlunder(gold);
     addGoldFloat(gold, 118, 70);
     state.hudNoticeText = t("CAPTURED_CMD_RANSOM_HUD").replace("{gold}", formatNumber(gold));
     state.hudNoticeUntil = noticeNow(3400);
@@ -37547,6 +38059,7 @@ function openPortScreen(port) {
     const tp = state.towedPrize;
     const saleGold = getPrizeSellPrice(tp.type, tp.hull, tp.maxHull);
     state.gold += saleGold;
+    addPlunder(saleGold);
     state.towedPrize = null;
     state.lastPrizeSaleLog = {
       day: state.day,
@@ -37625,13 +38138,15 @@ function openPortScreen(port) {
   if (!openedClosingStory && !maybeOpenPortNewsPanel("PORT") && !hideout && !isPortUnderWhiteFlag(port)) {
     maybeStartPromotion(port);
   }
+  if (typeof checkPortDesertion === "function") checkPortDesertion(port);
   return true;
 }
 
 function getDailyWageCost(opts = null) {
   const leadership = getCaptainSkill("leadership");
   const wageFactor = Math.max(0.5, 1 - (leadership - CONFIG.CAPTAIN_BASE_SKILL) * CONFIG.LEADERSHIP_WAGE_PER_POINT);
-  const base = Math.max(1, Math.round(state.crew / CONFIG.WAGE_CREW_DIVISOR * wageFactor));
+  const plunderWageMult = (CONFIG.PLUNDER && Number.isFinite(Number(CONFIG.PLUNDER.WAGE_MULT))) ? Number(CONFIG.PLUNDER.WAGE_MULT) : 1.0;
+  const base = Math.max(1, Math.round(state.crew / CONFIG.WAGE_CREW_DIVISOR * wageFactor * plunderWageMult));
   if (opts && opts.winter) {
     const wMult = Number.isFinite(Number(CONFIG.ICE_WINTER_WAGE_MULT)) ? Number(CONFIG.ICE_WINTER_WAGE_MULT) : 0.5;
     return Math.max(0, Math.round(base * wMult));
@@ -38748,6 +39263,7 @@ function shipyardSellSelected() {
   const idx = state.fleet.findIndex((s) => s && s.uid === sh.uid);
   if (idx >= 0) state.fleet.splice(idx, 1);
   state.gold += salePrice;
+  if (sh.isPrize) addPlunder(salePrice);
   if (sh.uid === state.flagshipUid) {
     const nextFs = pickBiggestRemainingActiveShip(sh.uid) || getActiveFleet()[0];
     if (nextFs) state.flagshipUid = nextFs.uid;
@@ -38904,6 +39420,7 @@ function confirmShipyardTradeIn() {
   if (rmIdx >= 0) state.fleet.splice(rmIdx, 1);
   const delta = salePrice - ti.price;
   state.gold += delta;
+  if (sellShip.isPrize) addPlunder(salePrice);
   const portCult = resolveShipBuilderCulture(state.currentPort || state.nearPort);
   const newShip = createFleetShip(ti.buyType, { culture: portCult });
   state.fleet.push(newShip);
@@ -40604,6 +41121,9 @@ function getTavernItems() {
     items.push({ id: "SELL_RELICS", label: t("BTN_SELL_RELICS") });
   }
   if (isPirateHaven(port)) items.push({ id: "FENCE", label: t("BTN_FENCE") });
+  if (typeof ensurePlunderState === "function" && ensurePlunderState().value > 0 && !getPlunderPortBlockReason(port)) {
+    items.push({ id: "PLUNDER", label: t("BTN_PLUNDER") });
+  }
   if (isFriendlyPortForRetire(port)) items.push({ id: "RETIRE", label: t("BTN_RETIRE") });
   if (items.length > 6) items.length = 6;
   items.push({ id: "BACK", label: t("BTN_TAVERN_BACK") });
@@ -40660,6 +41180,24 @@ function activateTavernButton(idx) {
     }
   } else if (id === "FENCE") {
     fenceLoot();
+  } else if (id === "PLUNDER") {
+    const res = divideThePlunder("fair", { port: state.currentPort || state.nearPort });
+    if (res && res.ok) {
+      state.tavernMsgKey = "";
+      const tpl = res.letterShare > 0 ? t("PLUNDER_MSG_SHARED_LETTER") : t("PLUNDER_MSG_SHARED");
+      state.tavernMsgText = tpl
+        .replace("{crew}", formatNumber(res.crewShare))
+        .replace("{letter}", formatNumber(res.letterShare))
+        .replace("{morale}", String(res.moraleGain));
+      addGoldFloat(-res.totalCost, 260, 150);
+      playArcadeSound("buy");
+    } else {
+      state.tavernMsgKey = "";
+      const q = res && res.quote;
+      state.tavernMsgText = t((res && res.reasonKey) || "PLUNDER_ERR_BLOCKED")
+        .replace("{need}", formatNumber(q ? q.totalCost : 0));
+      playArcadeSound("warning");
+    }
   } else if (id === "RETIRE") {
     openCareerConfirm("RETIRE", "TAVERN");
   } else if (id === "BACK") {
@@ -42943,6 +43481,7 @@ function resetNewGame(specialtyId = "merchant", nationId, homePortId, difficulty
   state.monthWagesPaid = 0;
   state.nextFleetUpkeepDay = 1 + (Number(CONFIG.DAYS_PER_MONTH) || 30);
   state.lastUpkeepLog = null;
+  state.plunder = normalizePlunderState(null, 1);
   state.towedPrize = null;
   state.lastPrizeSaleLog = null;
   state.battleResultBtnIndex = 0;
@@ -49736,6 +50275,7 @@ function settleDailyUpkeep(opts = {}) {
   const moraleResist = Math.max(0.25, 1 - Math.max(0, getRelicStat("morale")));
   const dailyWage = getDailyWageCost(opts);
   state.monthWagesPaid = (Number(state.monthWagesPaid) || 0) + dailyWage;
+  let upkeepPaidOk = true;
 
   if (opts && opts.portRepair) {
     let shortfall = false;
@@ -49767,6 +50307,7 @@ function settleDailyUpkeep(opts = {}) {
       }
     }
     if (shortfall) {
+      upkeepPaidOk = false;
       const drop = Math.max(1, Math.round((Number(CONFIG.REPAIR_NO_FOOD_MORALE_DROP) || 4) * diffMult("moraleLoss") * moraleResist));
       state.morale = Math.max(0, state.morale - drop);
       state.ship.moraleWarningTimer = 2.8;
@@ -49789,12 +50330,14 @@ function settleDailyUpkeep(opts = {}) {
     if (state.gold >= dailyGoldCost) {
       state.gold -= dailyGoldCost;
     } else {
+      upkeepPaidOk = false;
       state.gold = 0;
       state.morale = Math.max(0, state.morale - Math.max(1, Math.round(10 * diffMult("moraleLoss") * moraleResist)));
       state.ship.moraleWarningTimer = 2.8;
       playArcadeSound("warning");
     }
   }
+  if (typeof checkPlunderDaily === "function") checkPlunderDaily(upkeepPaidOk, opts);
 
   // Monthly ship upkeep settled alongside monthly wages (Step 7G-1)
   const monthDays = Math.max(1, Number(CONFIG.DAYS_PER_MONTH) || 30);
@@ -78748,7 +79291,7 @@ function drawLogScreen() {
         drawBookRule(rowY + 9.2);
         const dateStr = formatWorldDayDate(item.day);
         drawText(ctx, dateStr, 25, rowY + 1.0, CPC.SEPIA, null, fRow - 0.4, true);
-        const isIceNews = Boolean(item.ice || item.key === "EV_ICE_WARNING");
+        const isIceNews = Boolean(item.ice || item.plunder || item.key === "EV_ICE_WARNING" || String(item.key || "").startsWith("EV_PLUNDER_"));
         const f1X = 56;
         const f2X = f1X + flagW + 2.0;
         if (!isIceNews) {
@@ -79716,7 +80259,7 @@ function drawNewsPanelModal() {
 
       const f1X = innerX + 31.5;
       const f2X = f1X + flagW + 2.2;
-      const isIceItem = Boolean(it.ice || it.key === "EV_ICE_WARNING");
+      const isIceItem = Boolean(it.ice || it.plunder || it.key === "EV_ICE_WARNING" || String(it.key || "").startsWith("EV_PLUNDER_"));
       if (!isIceItem) {
         if (it.a === it.b) {
           drawPeriodFlag(f1X + (flagW + 2.2) * 0.5, ry + 0.8, { factionId: it.a, news: true, w: 24, h: 16, border: true });

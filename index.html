@@ -45861,6 +45861,7 @@ function buildSeaDepthCanvas() {
   for (const ph in SEA_VIEWPORT_CACHE) {
     SEA_VIEWPORT_CACHE[ph].key = "";
   }
+  if (typeof _seaSliceTask !== "undefined") _seaSliceTask = null;
 }
 
 // G4a: Flat stepped land palette bands (5 flat lowland bands -> 3-4 flat bands in any region,
@@ -46083,49 +46084,57 @@ function getIceHash128() {
   return raw;
 }
 
-function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day, stormSea, smooth, phase) {
+const _icePairLutCache = Object.create(null);
+function getIcePairLut(stormSea, phase) {
+  const ph = phase || "day";
+  const key = (stormSea ? "1|" : "0|") + ph;
+  let lut = _icePairLutCache[key];
+  if (lut) return lut;
+  const icePal = (stormSea ? SEA_ICE_STORM_U32_BY_PHASE : SEA_ICE_U32_BY_PHASE)[ph]
+    || (stormSea ? SEA_ICE_STORM_U32_BY_PHASE.day : SEA_ICE_U32_BY_PHASE.day);
+  lut = new Uint32Array(512);
+  for (let i = 0; i < 6; i++) lut[i + 1] = icePal[i];
+  const fillPair = (pairId, a, b) => {
+    const base = pairId << 6;
+    const cA = icePal[a], cB = icePal[b];
+    for (let s = 0; s <= 32; s++) lut[base | s] = gfxMixU32(cA, cB, s);
+  };
+  fillPair(1, 1, 4); // cThinDark -> cPackShade
+  fillPair(2, 3, 4); // cFloeEdge -> cPackShade
+  fillPair(3, 4, 5); // cPackShade -> cPackWhite
+  fillPair(4, 0, 1); // cLead -> cThinDark
+  fillPair(5, 1, 3); // cThinDark -> cFloeEdge
+  fillPair(7, 1, 2); // cThinDark -> cThinLight
+  _icePairLutCache[key] = lut;
+  return lut;
+}
+
+function writeSeaIceRect(vp, cw, ch, viewLeft, viewTop, invScale, day, stormSea, smooth, phase, rx0, ry0, rx1, ry1, gyStart, gyEnd) {
   const step = 16;
   const gw = (cw >> 4) + 2;
   const gh = (ch >> 4) + 2;
   const gLen = gw * gh;
-  if (!_iceGridBuf || _iceGridBuf.length < gLen) _iceGridBuf = new Float32Array(gLen);
-  const grid = _iceGridBuf;
-  let maxIce = 0;
-  for (let gy = 0; gy < gh; gy++) {
+  if (!vp.iceGrid || vp.iceGrid.length < gLen) vp.iceGrid = new Float32Array(gLen);
+  const grid = vp.iceGrid;
+  const gxc0 = Math.max(0, rx0 >> 4);
+  const gxc1 = Math.min(gw - 1, (rx1 >> 4) + 1);
+  const gyc0 = Math.max(0, gyStart);
+  const gyc1 = Math.min(gh - 1, gyEnd);
+
+  for (let gy = gyc0; gy <= gyc1; gy++) {
     const wy = viewTop + (gy * step + 0.5) * invScale;
     const ro = gy * gw;
-    for (let gx = 0; gx < gw; gx++) {
+    for (let gx = gxc0; gx <= gxc1; gx++) {
       const wx = viewLeft + (gx * step + 0.5) * invScale;
       const jx = wx + terrainValueNoise(wx * 0.007, wy * 0.007, 401) * 135;
       const jy = wy + terrainValueNoise(wx * 0.007, wy * 0.007, 409) * 135;
       const raw = getSeaIce(jx, jy, day);
-      const v = raw > 0 ? raw * getBalticVisualEdgeTaper(jx, jy) : 0;
-      grid[ro + gx] = v;
-      if (v > maxIce) maxIce = v;
+      grid[ro + gx] = raw > 0 ? raw * getBalticVisualEdgeTaper(jx, jy) : 0;
     }
-  }
-  if (maxIce <= 0.004) return false;
-
-  const u32 = vp.u32;
-  if (vp.allDeepZero) {
-    const seaLut = stormSea
-      ? (SEA_STORM_FLAT_LUT_BY_PHASE[phase] || SEA_STORM_FLAT_LUT_BY_PHASE.day)
-      : (SEA_FLAT_LUT_BY_PHASE[phase] || SEA_FLAT_LUT_BY_PHASE.day);
-    u32.fill(seaLut[0]);
-    vp.allDeepZero = false;
-    vp.canvas.isUniformDeep = false;
   }
 
   const h128 = getIceHash128();
-  const icePal = (stormSea ? SEA_ICE_STORM_U32_BY_PHASE : SEA_ICE_U32_BY_PHASE)[phase]
-    || (stormSea ? SEA_ICE_STORM_U32_BY_PHASE.day : SEA_ICE_U32_BY_PHASE.day);
-  const cLead = icePal[0];
-  const cThinDark = icePal[1];
-  const cThinLight = icePal[2];
-  const cFloeEdge = icePal[3];
-  const cPackShade = icePal[4];
-  const cPackWhite = icePal[5];
-
+  const pairLut = getIcePairLut(stormSea, phase);
   const macroAmp = Number(CONFIG.ICE_EDGE_NOISE_MACRO) || 0.14;
   const medAmp = Number(CONFIG.ICE_EDGE_NOISE_MED) || 0.075;
   const fineAmp = Number(CONFIG.ICE_EDGE_NOISE_FINE) || 0.035;
@@ -46133,7 +46142,14 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
   const packMin = Number(CONFIG.ICE_PACK_MIN) || 0.42;
   const invBand = 1 / Math.max(0.05, packMin - thinMin);
 
-  // Coarse 4x4 grid for macro + medium noise (smooth bilinear 128x128 lattice)
+  const pxStep = smooth ? 2 : 1;
+  const icW = smooth ? ((cw + 1) >> 1) : cw;
+  const icH = smooth ? ((ch + 1) >> 1) : ch;
+  const icLen = icW * icH;
+  if (!vp.iceCode || vp.iceCode.length < icLen) vp.iceCode = new Uint16Array(icLen);
+  const iceCode = vp.iceCode;
+  const u32 = vp.u32;
+
   const sw = (cw >> 2) + 2;
   const sh = (ch >> 2) + 2;
   const sLen = sw * sh;
@@ -46143,7 +46159,11 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
   }
   const subMacro = _iceSubMacro;
   const subMed = _iceSubMed;
-  for (let sy = 0; sy < sh; sy++) {
+  const sx0 = Math.max(0, rx0 >> 2);
+  const sx1 = Math.min(sw - 1, (rx1 >> 2) + 1);
+  const sy0 = Math.max(0, ry0 >> 2);
+  const sy1 = Math.min(sh - 1, (ry1 >> 2) + 1);
+  for (let sy = sy0; sy <= sy1; sy++) {
     const wy = viewTop + ((sy << 2) + 0.5) * invScale;
     const ggy = Math.min(gh - 2, sy >> 2);
     const fy = (sy & 3) * 0.25;
@@ -46155,7 +46175,7 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
     const yB = wy * 0.028 + 1061;
     const yiB = yB | 0, fyB = yB - yiB, uyB = fyB * fyB * (3 - 2 * fyB);
     const rB0 = (yiB & 127) << 7, rB1 = ((yiB + 1) & 127) << 7;
-    for (let sx = 0; sx < sw; sx++) {
+    for (let sx = sx0; sx <= sx1; sx++) {
       const ggx = Math.min(gw - 2, sx >> 2);
       const fx = (sx & 3) * 0.25;
       const b0 = grid[gr0 + ggx] + (grid[gr0 + ggx + 1] - grid[gr0 + ggx]) * fx;
@@ -46184,23 +46204,40 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
 
   const inv16 = 1 / 16;
   const inv4 = 0.25;
-  const pxStep = smooth ? 2 : 1; // Fine evaluates smooth fields on 2x2 and interpolates 4 pixels; Retro 1x1 crisp
-  for (let gy = 0; gy < gh - 1; gy++) {
-    const py0 = gy << 4;
-    if (py0 >= ch) break;
-    const py1 = Math.min(ch, py0 + 16);
+  const gyLoop0 = Math.max(0, ry0 >> 4);
+  const gyLoop1 = Math.min(gh - 2, ((ry1 - 1) >> 4));
+  const gxLoop0 = Math.max(0, rx0 >> 4);
+  const gxLoop1 = Math.min(gw - 2, ((rx1 - 1) >> 4));
+  let drewAny = false;
+
+  for (let gy = gyLoop0; gy <= gyLoop1; gy++) {
+    const py0 = Math.max(ry0, gy << 4);
+    if (py0 >= ry1) break;
+    const py1 = Math.min(ry1, (gy + 1) << 4);
+    const tilePy0 = gy << 4;
     const gr0 = gy * gw;
     const gr1 = gr0 + gw;
-    for (let gx = 0; gx < gw - 1; gx++) {
+    for (let gx = gxLoop0; gx <= gxLoop1; gx++) {
+      const px0 = Math.max(rx0, gx << 4);
+      if (px0 >= rx1) break;
+      const px1 = Math.min(rx1, (gx + 1) << 4);
+      const tilePx0 = gx << 4;
       const b00 = grid[gr0 + gx], b10 = grid[gr0 + gx + 1];
       const b01 = grid[gr1 + gx], b11 = grid[gr1 + gx + 1];
-      if (b00 <= 0.004 && b10 <= 0.004 && b01 <= 0.004 && b11 <= 0.004) continue;
-      const px0 = gx << 4;
-      if (px0 >= cw) break;
-      const px1 = Math.min(cw, px0 + 16);
+      if (b00 <= 0.004 && b10 <= 0.004 && b01 <= 0.004 && b11 <= 0.004) {
+        // Clear stale iceCode in this empty tile
+        for (let py = py0; py < py1; py += pxStep) {
+          const icRow = (smooth ? (py >> 1) : py) * icW;
+          const icX0 = smooth ? (px0 >> 1) : px0;
+          const icX1 = smooth ? ((px1 + 1) >> 1) : px1;
+          for (let icx = icX0; icx < icX1; icx++) iceCode[icRow + icx] = 0;
+        }
+        continue;
+      }
 
+      drewAny = true;
       for (let py = py0; py < py1; py += pxStep) {
-        const ty = (py - py0 + (pxStep > 1 ? 0.5 : 0)) * inv16;
+        const ty = (py - tilePy0 + (pxStep > 1 ? 0.5 : 0)) * inv16;
         const bL = b00 + (b01 - b00) * ty;
         const bR = b10 + (b11 - b10) * ty;
         const wy = viewTop + (py + (pxStep > 1 ? 1.0 : 0.5)) * invScale;
@@ -46210,6 +46247,7 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
         const sr1 = sr0 + sw;
         const rowOff = py * cw;
         const rowOff2 = (py + 1 < ch) ? rowOff + cw : rowOff;
+        const icRow = (smooth ? (py >> 1) : py) * icW;
 
         const yFine = wy * 0.085 + 1024;
         const yFi = yFine | 0, yFf = yFine - yFi;
@@ -46220,9 +46258,10 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
         const rLM0 = (yLi & 127) << 7, rLM1 = ((yLi + 1) & 127) << 7;
 
         for (let px = px0; px < px1; px += pxStep) {
-          const tx = (px - px0 + (pxStep > 1 ? 0.5 : 0)) * inv16;
+          const icIdx = icRow + (smooth ? (px >> 1) : px);
+          const tx = (px - tilePx0 + (pxStep > 1 ? 0.5 : 0)) * inv16;
           const baseIce = bL + (bR - bL) * tx;
-          if (baseIce <= 0.004) continue;
+          if (baseIce <= 0.004) { iceCode[icIdx] = 0; continue; }
           const wx = viewLeft + (px + (pxStep > 1 ? 1.0 : 0.5)) * invScale;
           const sx = px >> 2;
           const sfx = ((px & 3) + (pxStep > 1 ? 0.5 : 0)) * inv4;
@@ -46242,9 +46281,7 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
 
           const edgeAmp = baseIce < 0.3125 ? baseIce * 3.2 : 1;
           const iceEff = baseIce + (mac * macroAmp + med * medAmp + fineN * fineAmp) * edgeAmp;
-
-          let outCol = 0;
-          let mixMode = 0; // 0 = skip, 1 = solid outCol, 2 = thin blend with underlying sea
+          let code = 0;
 
           if (iceEff < thinMin) {
             if (baseIce > 0.07) {
@@ -46256,10 +46293,7 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
               const sv0 = h128[rFl0 | cFl0] + (h128[rFl0 | cFl1] - h128[rFl0 | cFl0]) * xFlf;
               const sv1 = h128[rFl1 | cFl0] + (h128[rFl1 | cFl1] - h128[rFl1 | cFl0]) * xFlf;
               const stray = sv0 + (sv1 - sv0) * yFlf;
-              if (stray > 0.62) {
-                outCol = stray > 0.74 ? cPackShade : cFloeEdge;
-                mixMode = 1;
-              }
+              if (stray > 0.62) code = stray > 0.74 ? 5 : 4;
             }
           } else if (iceEff < packMin) {
             const mT = (iceEff - thinMin) * invBand;
@@ -46274,7 +46308,6 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
             const floeThresh = 0.56 - mT * 1.42;
             if (floeVal > floeThresh) {
               const floeDepth = floeVal - floeThresh;
-              let drewCrack = false;
               if (mT > 0.65 && floeDepth > 0.14) {
                 const xF2c = wx * 0.125 - fineN * 0.8 + 1057;
                 const yF2c = wy * 0.125 + fineN * 0.8 + 1109;
@@ -46286,23 +46319,21 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
                 const f2c = f2ac + (f2bc - f2ac) * y2fc;
                 const af2c = f2c < 0 ? -f2c : f2c;
                 if (af2c < 0.022 && mac > -0.15) {
-                  outCol = smooth ? gfxMixU32(cThinDark, cPackShade, ((af2c / 0.022) * 26) | 0) : cThinLight;
-                  drewCrack = true;
+                  code = smooth ? ((1 << 6) | (((af2c / 0.022) * 26) | 0)) : 3;
                 }
               }
-              if (!drewCrack) {
+              if (code === 0) {
                 if (smooth) {
                   if (floeDepth < 0.16) {
-                    outCol = gfxMixU32(cFloeEdge, cPackShade, ((floeDepth / 0.16) * 32) | 0);
+                    code = (2 << 6) | (((floeDepth / 0.16) * 32) | 0);
                   } else {
                     const tW = ((floeDepth - 0.16) / 0.28) * 32;
-                    outCol = gfxMixU32(cPackShade, cPackWhite, tW > 32 ? 32 : (tW | 0));
+                    code = (3 << 6) | (tW > 32 ? 32 : (tW | 0));
                   }
                 } else {
-                  outCol = floeDepth < 0.08 ? cFloeEdge : (floeDepth < 0.24 ? cPackShade : cPackWhite);
+                  code = floeDepth < 0.08 ? 4 : (floeDepth < 0.24 ? 5 : 6);
                 }
               }
-              mixMode = 1;
             } else {
               const xGr = wx * 0.065 - mac * 0.9 + 1117;
               const yGr = wy * 0.065 + med * 0.9 + 1039;
@@ -46316,19 +46347,18 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
               if (smooth) {
                 if (thinLevel > 0.06) {
                   const tc = (thinLevel * 35) | 0;
-                  outCol = gfxMixU32(cThinDark, cThinLight, tc < 0 ? 0 : (tc > 32 ? 32 : tc));
-                  mixMode = 2;
-                  var thinAlpha = (thinLevel * 28) | 0;
-                  if (thinAlpha < 2) thinAlpha = 2;
-                  else if (thinAlpha > 28) thinAlpha = 28;
+                  const tcCl = tc < 0 ? 0 : (tc > 32 ? 32 : tc);
+                  let ta = (thinLevel * 28) | 0;
+                  if (ta < 2) ta = 2;
+                  else if (ta > 28) ta = 28;
+                  code = 0x8000 | (ta << 6) | tcCl;
                 }
               } else {
-                if (thinLevel > 0.44) { outCol = cThinLight; mixMode = 1; }
-                else if (thinLevel > 0.13) { outCol = cThinDark; mixMode = 1; }
+                if (thinLevel > 0.44) code = 3;
+                else if (thinLevel > 0.13) code = 2;
               }
             }
           } else {
-            // Closed white pack ice: gated darker leads + crisp jagged cracks
             const xLMask = wx * 0.022 + 1131;
             const xLi = xLMask | 0, xLf = xLMask - xLi;
             const cL0 = xLi & 127, cL1 = (xLi + 1) & 127;
@@ -46350,13 +46380,12 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
             if (lMask > 0.20 && absF1 < leadW) {
               if (smooth) {
                 const lt = absF1 / leadW;
-                outCol = lt < 0.48
-                  ? gfxMixU32(cLead, cThinDark, ((lt / 0.48) * 18) | 0)
-                  : gfxMixU32(cThinDark, cFloeEdge, (((lt - 0.48) / 0.52) * 28) | 0);
+                code = lt < 0.48
+                  ? ((4 << 6) | (((lt / 0.48) * 18) | 0))
+                  : ((5 << 6) | ((((lt - 0.48) / 0.52) * 28) | 0));
               } else {
-                outCol = absF1 < leadW * 0.48 ? cLead : cThinDark;
+                code = absF1 < leadW * 0.48 ? 1 : 2;
               }
-              mixMode = 1;
             } else {
               const xF2 = wx * 0.125 - fineN * 0.8 + 1057;
               const yF2 = wy * 0.125 + fineN * 0.8 + 1109;
@@ -46371,26 +46400,27 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
               if ((absF1 < 0.028 && lMask > -0.20) || (absF2 < 0.024 && mac > -0.15)) {
                 if (smooth) {
                   const ct = absF1 < 0.028 ? (absF1 / 0.028) : (absF2 / 0.024);
-                  outCol = gfxMixU32(cThinDark, cPackShade, (ct * 26) | 0);
+                  code = (1 << 6) | ((ct * 26) | 0);
                 } else {
-                  outCol = (absF1 < 0.014 || absF2 < 0.012) ? cThinDark : cThinLight;
+                  code = (absF1 < 0.014 || absF2 < 0.012) ? 2 : 3;
                 }
-                mixMode = 1;
               } else {
                 const relief = fineN * 0.50 + med * 0.35 + f2 * 0.25;
                 if (smooth) {
                   const pT = (iceEff - packMin) * 2.0 + relief * 0.38;
                   const pStep = pT <= 0 ? 0 : (pT >= 1 ? 32 : ((pT * 32) | 0));
-                  outCol = gfxMixU32(cPackShade, cPackWhite, pStep);
+                  code = (3 << 6) | pStep;
                 } else {
-                  outCol = (iceEff > packMin + 0.08 && relief > -0.20) ? cPackWhite : cPackShade;
+                  code = (iceEff > packMin + 0.08 && relief > -0.20) ? 6 : 5;
                 }
-                mixMode = 1;
               }
             }
           }
 
-          if (mixMode === 1) {
+          iceCode[icIdx] = code;
+          if (code === 0) continue;
+          if (code < 0x8000) {
+            const outCol = pairLut[code];
             if (pxStep === 1) {
               u32[rowOff + px] = outCol;
             } else {
@@ -46401,15 +46431,17 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
                 if (px + 1 < cw) u32[rowOff2 + px + 1] = outCol;
               }
             }
-          } else if (mixMode === 2) {
+          } else {
+            const outCol = pairLut[(7 << 6) | (code & 63)];
+            const ta = (code >> 6) & 31;
             if (pxStep === 1) {
-              u32[rowOff + px] = gfxMixU32(u32[rowOff + px], outCol, thinAlpha);
+              u32[rowOff + px] = gfxMixU32(u32[rowOff + px], outCol, ta);
             } else {
-              u32[rowOff + px] = gfxMixU32(u32[rowOff + px], outCol, thinAlpha);
-              if (px + 1 < cw) u32[rowOff + px + 1] = gfxMixU32(u32[rowOff + px + 1], outCol, thinAlpha);
+              u32[rowOff + px] = gfxMixU32(u32[rowOff + px], outCol, ta);
+              if (px + 1 < cw) u32[rowOff + px + 1] = gfxMixU32(u32[rowOff + px + 1], outCol, ta);
               if (py + 1 < ch) {
-                u32[rowOff2 + px] = gfxMixU32(u32[rowOff2 + px], outCol, thinAlpha);
-                if (px + 1 < cw) u32[rowOff2 + px + 1] = gfxMixU32(u32[rowOff2 + px + 1], outCol, thinAlpha);
+                u32[rowOff2 + px] = gfxMixU32(u32[rowOff2 + px], outCol, ta);
+                if (px + 1 < cw) u32[rowOff2 + px + 1] = gfxMixU32(u32[rowOff2 + px + 1], outCol, ta);
               }
             }
           }
@@ -46417,7 +46449,524 @@ function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day
       }
     }
   }
+  return drewAny;
+}
+
+function applySeaIceCodeRows(vp, cw, ch, smooth, stormSea, phase, pyStart, pyEnd) {
+  const iceCode = vp.iceCode;
+  if (!iceCode) return;
+  const pairLut = getIcePairLut(stormSea, phase);
+  const pxStep = smooth ? 2 : 1;
+  const icW = smooth ? ((cw + 1) >> 1) : cw;
+  const u32 = vp.u32;
+  const y0 = Math.max(0, pxStep === 2 ? (pyStart & ~1) : pyStart);
+  const y1 = Math.min(ch, pyEnd);
+  for (let py = y0; py < y1; py += pxStep) {
+    const icRow = (smooth ? (py >> 1) : py) * icW;
+    const rowOff = py * cw;
+    const rowOff2 = (py + 1 < ch) ? rowOff + cw : rowOff;
+    if (pxStep === 1) {
+      for (let px = 0; px < cw; px++) {
+        const code = iceCode[icRow + px];
+        if (code === 0) continue;
+        if (code < 0x8000) u32[rowOff + px] = pairLut[code];
+        else u32[rowOff + px] = gfxMixU32(u32[rowOff + px], pairLut[(7 << 6) | (code & 63)], (code >> 6) & 31);
+      }
+    } else {
+      for (let px = 0, icx = 0; px < cw; px += 2, icx++) {
+        const code = iceCode[icRow + icx];
+        if (code === 0) continue;
+        if (code < 0x8000) {
+          const outCol = pairLut[code];
+          u32[rowOff + px] = outCol;
+          if (px + 1 < cw) u32[rowOff + px + 1] = outCol;
+          if (py + 1 < ch) {
+            u32[rowOff2 + px] = outCol;
+            if (px + 1 < cw) u32[rowOff2 + px + 1] = outCol;
+          }
+        } else {
+          const outCol = pairLut[(7 << 6) | (code & 63)];
+          const ta = (code >> 6) & 31;
+          u32[rowOff + px] = gfxMixU32(u32[rowOff + px], outCol, ta);
+          if (px + 1 < cw) u32[rowOff + px + 1] = gfxMixU32(u32[rowOff + px + 1], outCol, ta);
+          if (py + 1 < ch) {
+            u32[rowOff2 + px] = gfxMixU32(u32[rowOff2 + px], outCol, ta);
+            if (px + 1 < cw) u32[rowOff2 + px + 1] = gfxMixU32(u32[rowOff2 + px + 1], outCol, ta);
+          }
+        }
+      }
+    }
+  }
+}
+
+function applySeaViewportIceOverlay(vp, cw, ch, viewLeft, viewTop, invScale, day, stormSea, smooth, phase) {
+  const step = 16;
+  const gw = (cw >> 4) + 2;
+  const gh = (ch >> 4) + 2;
+  const gLen = gw * gh;
+  if (!vp.iceGrid || vp.iceGrid.length < gLen) vp.iceGrid = new Float32Array(gLen);
+  const grid = vp.iceGrid;
+  let maxIce = 0;
+  for (let gy = 0; gy < gh; gy++) {
+    const wy = viewTop + (gy * step + 0.5) * invScale;
+    const ro = gy * gw;
+    for (let gx = 0; gx < gw; gx++) {
+      const wx = viewLeft + (gx * step + 0.5) * invScale;
+      const jx = wx + terrainValueNoise(wx * 0.007, wy * 0.007, 401) * 135;
+      const jy = wy + terrainValueNoise(wx * 0.007, wy * 0.007, 409) * 135;
+      const raw = getSeaIce(jx, jy, day);
+      const v = raw > 0 ? raw * getBalticVisualEdgeTaper(jx, jy) : 0;
+      grid[ro + gx] = v;
+      if (v > maxIce) maxIce = v;
+    }
+  }
+  vp.hasIce = maxIce > 0.004;
+  if (!vp.hasIce) return false;
+  if (vp.allDeepZero) {
+    const seaLut = stormSea
+      ? (SEA_STORM_FLAT_LUT_BY_PHASE[phase] || SEA_STORM_FLAT_LUT_BY_PHASE.day)
+      : (SEA_FLAT_LUT_BY_PHASE[phase] || SEA_FLAT_LUT_BY_PHASE.day);
+    vp.u32.fill(seaLut[0]);
+    vp.allDeepZero = false;
+    vp.canvas.isUniformDeep = false;
+  }
+  // Reuse grid already evaluated above by passing gyStart > gyEnd
+  writeSeaIceRect(vp, cw, ch, viewLeft, viewTop, invScale, day, stormSea, smooth, phase, 0, 0, cw, ch, 1, 0);
   return true;
+}
+
+function shiftTypedRect2D(arr, stride, w, h, dx, dy) {
+  if (!arr || (dx === 0 && dy === 0)) return;
+  const copyW = w - Math.abs(dx);
+  const copyH = h - Math.abs(dy);
+  if (copyW <= 0 || copyH <= 0) return;
+  const sx0 = dx > 0 ? dx : 0;
+  const dx0 = dx > 0 ? 0 : -dx;
+  const sy0 = dy > 0 ? dy : 0;
+  const dy0 = dy > 0 ? 0 : -dy;
+  if (dy > 0 || (dy === 0 && dx > 0)) {
+    for (let y = 0; y < copyH; y++) {
+      const sOff = (sy0 + y) * stride + sx0;
+      const dOff = (dy0 + y) * stride + dx0;
+      arr.copyWithin(dOff, sOff, sOff + copyW);
+    }
+  } else {
+    for (let y = copyH - 1; y >= 0; y--) {
+      const sOff = (sy0 + y) * stride + sx0;
+      const dOff = (dy0 + y) * stride + dx0;
+      arr.copyWithin(dOff, sOff, sOff + copyW);
+    }
+  }
+}
+
+function copyTypedRect2D(dst, src, stride, w, h, dx, dy) {
+  if (!dst || !src) return;
+  const copyW = w - Math.abs(dx);
+  const copyH = h - Math.abs(dy);
+  if (copyW <= 0 || copyH <= 0) return;
+  const sx0 = dx > 0 ? dx : 0;
+  const dx0 = dx > 0 ? 0 : -dx;
+  const sy0 = dy > 0 ? dy : 0;
+  const dy0 = dy > 0 ? 0 : -dy;
+  for (let y = 0; y < copyH; y++) {
+    const sOff = (sy0 + y) * stride + sx0;
+    const dOff = (dy0 + y) * stride + dx0;
+    dst.set(src.subarray(sOff, sOff + copyW), dOff);
+  }
+}
+
+function buildSeaBaseRect(vp, cw, ch, viewLeft, viewTop, scale, stormSea, smooth, dither, phase, rx0, ry0, rx1, ry1) {
+  const sm = TERRAIN.seaSmoothed;
+  const w = TERRAIN.w, h = TERRAIN.h;
+  const u32 = vp.u32;
+  const invScale = 1 / scale;
+  if (smooth) {
+    const seaSmLut = stormSea
+      ? (SEA_STORM_SMOOTH_LUT_BY_PHASE[phase] || SEA_STORM_SMOOTH_LUT_BY_PHASE.day)
+      : (SEA_SMOOTH_LUT_BY_PHASE[phase] || SEA_SMOOTH_LUT_BY_PHASE.day);
+    const bw = cw >> 2, bh = ch >> 2, cornerN = bw + 1;
+    if (!vp.cornerV || vp.cornerV.length !== cornerN * (bh + 1)) vp.cornerV = new Uint16Array(cornerN * (bh + 1));
+    const cv = vp.cornerV;
+    const bx0 = Math.max(0, rx0 >> 2), bx1 = Math.min(bw, (rx1 + 3) >> 2);
+    const by0 = Math.max(0, ry0 >> 2), by1 = Math.min(bh, (ry1 + 3) >> 2);
+    const col0 = new Int32Array(bx1 - bx0 + 1);
+    const colF = new Int32Array(bx1 - bx0 + 1);
+    for (let bx = bx0; bx <= bx1; bx++) {
+      const lon = worldToLonLat(viewLeft + (bx * 4 + 0.5) * invScale, 0)[0];
+      const gx = (lon - TERRAIN.west) / TERRAIN.step;
+      const i = bx - bx0;
+      if (gx <= 0) { col0[i] = 0; colF[i] = 0; }
+      else if (gx >= w - 1) { col0[i] = w - 2; colF[i] = 256; }
+      else { const ci = gx | 0; col0[i] = ci; colF[i] = ((gx - ci) * 256) | 0; }
+    }
+    for (let by = by0; by <= by1; by++) {
+      const lat = worldToLonLat(0, viewTop + (by * 4 + 0.5) * invScale)[1];
+      const gy = (TERRAIN.north - lat) / TERRAIN.step;
+      let ri = 0, fy = 0;
+      if (gy >= h - 1) { ri = h - 2; fy = 256; }
+      else if (gy > 0) { ri = gy | 0; fy = ((gy - ri) * 256) | 0; }
+      const r0 = ri * w, r1 = r0 + w, cvOff = by * cornerN;
+      for (let bx = bx0; bx <= bx1; bx++) {
+        const i = bx - bx0, c0 = col0[i], fx = colF[i];
+        const a0 = sm[r0 + c0], a1 = sm[r0 + c0 + 1];
+        const b0 = sm[r1 + c0], b1 = sm[r1 + c0 + 1];
+        const v0 = a0 + (((a1 - a0) * fx) >> 8);
+        const v1 = b0 + (((b1 - b0) * fx) >> 8);
+        cv[cvOff + bx] = v0 + (((v1 - v0) * fy) >> 8);
+      }
+    }
+    const drawBy1 = Math.min(bh - 1, by1 - 1);
+    const drawBx1 = Math.min(bw - 1, bx1 - 1);
+    for (let by = by0; by <= drawBy1; by++) {
+      const r0 = by * cornerN, r1 = r0 + cornerN, py0 = by << 2;
+      for (let bx = bx0; bx <= drawBx1; bx++) {
+        const v00 = cv[r0 + bx], v10 = cv[r0 + bx + 1];
+        const v01 = cv[r1 + bx], v11 = cv[r1 + bx + 1];
+        const px0 = bx << 2;
+        const k0 = (v00 + 4) >> 3;
+        if (k0 === ((v10 + 4) >> 3) && k0 === ((v01 + 4) >> 3) && k0 === ((v11 + 4) >> 3)) {
+          const col = seaSmLut[k0];
+          let o = py0 * cw + px0;
+          u32[o] = col; u32[o + 1] = col; u32[o + 2] = col; u32[o + 3] = col; o += cw;
+          u32[o] = col; u32[o + 1] = col; u32[o + 2] = col; u32[o + 3] = col; o += cw;
+          u32[o] = col; u32[o + 1] = col; u32[o + 2] = col; u32[o + 3] = col; o += cw;
+          u32[o] = col; u32[o + 1] = col; u32[o + 2] = col; u32[o + 3] = col;
+        } else {
+          let vL = v00 << 4, vR = v10 << 4;
+          const dvL = (v01 - v00) << 2, dvR = (v11 - v10) << 2;
+          for (let dy = 0; dy < 4; dy++) {
+            const o = (py0 + dy) * cw + px0;
+            const dvX = (vR - vL) >> 2;
+            let vv = vL + 64;
+            u32[o] = seaSmLut[vv >> 7]; vv += dvX;
+            u32[o + 1] = seaSmLut[vv >> 7]; vv += dvX;
+            u32[o + 2] = seaSmLut[vv >> 7]; vv += dvX;
+            u32[o + 3] = seaSmLut[vv >> 7];
+            vL += dvL; vR += dvR;
+          }
+        }
+      }
+    }
+  } else if (!dither) {
+    const flatSeaLut = stormSea
+      ? (SEA_STORM_FLAT_LUT_BY_PHASE[phase] || SEA_STORM_FLAT_LUT_BY_PHASE.day)
+      : (SEA_FLAT_LUT_BY_PHASE[phase] || SEA_FLAT_LUT_BY_PHASE.day);
+    if (!vp.pxBandU8 || vp.pxBandU8.length !== cw * ch) vp.pxBandU8 = new Uint8Array(cw * ch);
+    const pxBand = vp.pxBandU8;
+    const x0 = Math.max(0, rx0), x1 = Math.min(cw, rx1);
+    const y0 = Math.max(0, ry0), y1 = Math.min(ch, ry1);
+    const rw = x1 - x0;
+    const col0 = new Int32Array(rw), colF = new Int32Array(rw);
+    for (let i = 0; i < rw; i++) {
+      const lon = worldToLonLat(viewLeft + (x0 + i + 0.5) * invScale, 0)[0];
+      const gx = (lon - TERRAIN.west) / TERRAIN.step;
+      if (gx <= 0) { col0[i] = 0; colF[i] = 0; }
+      else if (gx >= w - 1) { col0[i] = w - 2; colF[i] = 256; }
+      else { const ci = gx | 0; col0[i] = ci; colF[i] = ((gx - ci) * 256) | 0; }
+    }
+    const flatLast = flatSeaLut.length - 1;
+    const sx0 = x0 >> 3, sx1 = Math.min(cw >> 3, (x1 + 7) >> 3);
+    const sy0 = y0 >> 3, sy1 = Math.min(ch >> 3, (y1 + 7) >> 3);
+    const subW = sx1 - sx0 + 1;
+    const wobGrid = new Float32Array(subW * (sy1 - sy0 + 1));
+    for (let sy = sy0; sy <= sy1; sy++) {
+      const wy = viewTop + (sy << 3) * invScale;
+      const wOff = (sy - sy0) * subW;
+      for (let sx = sx0; sx <= sx1; sx++) {
+        const wx = viewLeft + (sx << 3) * invScale;
+        wobGrid[wOff + (sx - sx0)] = terrainValueNoise(wx * 0.022, wy * 0.022, 71) * 150 + terrainValueNoise(wx * 0.052, wy * 0.052, 83) * 65;
+      }
+    }
+    const invEnvMax = 1 / (896 * 896);
+    const inv1792 = 1 / 1792;
+    for (let py = y0; py < y1; py++) {
+      const lat = worldToLonLat(0, viewTop + (py + 0.5) * invScale)[1];
+      const gy = (TERRAIN.north - lat) / TERRAIN.step;
+      let ri = 0, fy = 0;
+      if (gy >= h - 1) { ri = h - 2; fy = 256; }
+      else if (gy > 0) { ri = gy | 0; fy = ((gy - ri) * 256) | 0; }
+      const r0 = ri * w, r1 = r0 + w, ro = py * cw;
+      const sy = (py >> 3) - sy0, wyF = (py & 7) * 0.125;
+      const wg0 = sy * subW, wg1 = wg0 + subW;
+      for (let i = 0; i < rw; i++) {
+        const px = x0 + i, c0 = col0[i], fx = colF[i];
+        const a0 = sm[r0 + c0], a1 = sm[r0 + c0 + 1];
+        const b0 = sm[r1 + c0], b1 = sm[r1 + c0 + 1];
+        let v;
+        if (a0 === a1 && b0 === b1 && a0 === b0) {
+          v = a0;
+        } else {
+          const v0 = a0 + (((a1 - a0) * fx) >> 8);
+          const v1 = b0 + (((b1 - b0) * fx) >> 8);
+          v = v0 + (((v1 - v0) * fy) >> 8);
+        }
+        if (v > 0 && v < 1792) {
+          const sx = (px >> 3) - sx0, wxF = (px & 7) * 0.125;
+          const wb0 = wobGrid[wg0 + sx] + (wobGrid[wg0 + sx + 1] - wobGrid[wg0 + sx]) * wxF;
+          const wb1 = wobGrid[wg1 + sx] + (wobGrid[wg1 + sx + 1] - wobGrid[wg1 + sx]) * wxF;
+          v += (wb0 + (wb1 - wb0) * wyF) * (v * (1792 - v) * invEnvMax);
+          if (v < 0) v = 0; else if (v > 1792) v = 1792;
+        }
+        let band = ((v * flatLast + 896) * inv1792) | 0;
+        if (band > flatLast) band = flatLast;
+        pxBand[ro + px] = band;
+        u32[ro + px] = flatSeaLut[band];
+      }
+    }
+  } else {
+    const seaLut = stormSea
+      ? (SEA_STORM_BAYER_LUT_BY_PHASE[phase] || SEA_STORM_BAYER_LUT_BY_PHASE.day)
+      : (SEA_BAYER_LUT_BY_PHASE[phase] || SEA_BAYER_LUT_BY_PHASE.day);
+    const bw = cw >> 2, bh = ch >> 2;
+    if (!vp.blockLutU16 || vp.blockLutU16.length !== bw * bh) vp.blockLutU16 = new Uint16Array(bw * bh);
+    const blut = vp.blockLutU16;
+    const bx0 = Math.max(0, rx0 >> 2), bx1 = Math.min(bw, (rx1 + 3) >> 2);
+    const by0 = Math.max(0, ry0 >> 2), by1 = Math.min(bh, (ry1 + 3) >> 2);
+    const col0 = new Int32Array(bx1 - bx0), colF = new Int32Array(bx1 - bx0);
+    for (let bx = bx0; bx < bx1; bx++) {
+      const lon = worldToLonLat(viewLeft + (bx * 4 + 2) * invScale, 0)[0];
+      const gx = (lon - TERRAIN.west) / TERRAIN.step;
+      const i = bx - bx0;
+      if (gx <= 0) { col0[i] = 0; colF[i] = 0; }
+      else if (gx >= w - 1) { col0[i] = w - 2; colF[i] = 256; }
+      else { const ci = gx | 0; col0[i] = ci; colF[i] = ((gx - ci) * 256) | 0; }
+    }
+    const bOffX = ((Math.round(viewLeft * scale) % 4) + 4) & 3;
+    const bOffY = ((Math.round(viewTop * scale) % 4) + 4) & 3;
+    vp.bOffX = bOffX; vp.bOffY = bOffY;
+    for (let by = by0; by < by1; by++) {
+      const lat = worldToLonLat(0, viewTop + (by * 4 + 2) * invScale)[1];
+      const gy = (TERRAIN.north - lat) / TERRAIN.step;
+      let ri = 0, fy = 0;
+      if (gy >= h - 1) { ri = h - 2; fy = 256; }
+      else if (gy > 0) { ri = gy | 0; fy = ((gy - ri) * 256) | 0; }
+      const r0 = ri * w, r1 = r0 + w, py0 = by << 2;
+      const bRow0 = ((py0 + bOffY) & 3) << 2, bRow1 = ((py0 + 1 + bOffY) & 3) << 2;
+      const bRow2 = ((py0 + 2 + bOffY) & 3) << 2, bRow3 = ((py0 + 3 + bOffY) & 3) << 2;
+      const bOff = by * bw;
+      for (let bx = bx0; bx < bx1; bx++) {
+        const i = bx - bx0, c0 = col0[i], fx = colF[i];
+        const a0 = sm[r0 + c0], a1 = sm[r0 + c0 + 1];
+        const b0 = sm[r1 + c0], b1 = sm[r1 + c0 + 1];
+        const v0 = a0 + (((a1 - a0) * fx) >> 8), v1 = b0 + (((b1 - b0) * fx) >> 8);
+        const lutBase = ((v0 + (((v1 - v0) * fy) >> 8)) >> 4) << 4;
+        blut[bOff + bx] = lutBase;
+        const px0 = bx << 2;
+        const bc0 = (px0 + bOffX) & 3, bc1 = (px0 + 1 + bOffX) & 3, bc2 = (px0 + 2 + bOffX) & 3, bc3 = (px0 + 3 + bOffX) & 3;
+        let o = py0 * cw + px0;
+        u32[o] = seaLut[lutBase | bRow0 | bc0]; u32[o+1] = seaLut[lutBase | bRow0 | bc1]; u32[o+2] = seaLut[lutBase | bRow0 | bc2]; u32[o+3] = seaLut[lutBase | bRow0 | bc3]; o += cw;
+        u32[o] = seaLut[lutBase | bRow1 | bc0]; u32[o+1] = seaLut[lutBase | bRow1 | bc1]; u32[o+2] = seaLut[lutBase | bRow1 | bc2]; u32[o+3] = seaLut[lutBase | bRow1 | bc3]; o += cw;
+        u32[o] = seaLut[lutBase | bRow2 | bc0]; u32[o+1] = seaLut[lutBase | bRow2 | bc1]; u32[o+2] = seaLut[lutBase | bRow2 | bc2]; u32[o+3] = seaLut[lutBase | bRow2 | bc3]; o += cw;
+        u32[o] = seaLut[lutBase | bRow3 | bc0]; u32[o+1] = seaLut[lutBase | bRow3 | bc1]; u32[o+2] = seaLut[lutBase | bRow3 | bc2]; u32[o+3] = seaLut[lutBase | bRow3 | bc3];
+      }
+    }
+  }
+}
+
+function recolorSeaBaseRows(vp, cw, ch, stormSea, smooth, dither, phase, pyStart, pyEnd) {
+  const u32 = vp.u32;
+  const y0 = Math.max(0, pyStart & ~3), y1 = Math.min(ch, pyEnd);
+  if (smooth && vp.cornerV) {
+    const seaSmLut = stormSea
+      ? (SEA_STORM_SMOOTH_LUT_BY_PHASE[phase] || SEA_STORM_SMOOTH_LUT_BY_PHASE.day)
+      : (SEA_SMOOTH_LUT_BY_PHASE[phase] || SEA_SMOOTH_LUT_BY_PHASE.day);
+    const bw = cw >> 2, stride = bw + 1, cv = vp.cornerV;
+    const by0 = y0 >> 2, by1 = Math.min(ch >> 2, (y1 + 3) >> 2);
+    for (let by = by0; by < by1; by++) {
+      const r0 = by * stride, r1 = r0 + stride, py0 = by << 2;
+      for (let bx = 0; bx < bw; bx++) {
+        const v00 = cv[r0 + bx], v10 = cv[r0 + bx + 1];
+        const v01 = cv[r1 + bx], v11 = cv[r1 + bx + 1];
+        const px0 = bx << 2, k0 = (v00 + 4) >> 3;
+        if (k0 === ((v10 + 4) >> 3) && k0 === ((v01 + 4) >> 3) && k0 === ((v11 + 4) >> 3)) {
+          const col = seaSmLut[k0];
+          let o = py0 * cw + px0;
+          u32[o] = col; u32[o+1] = col; u32[o+2] = col; u32[o+3] = col; o += cw;
+          u32[o] = col; u32[o+1] = col; u32[o+2] = col; u32[o+3] = col; o += cw;
+          u32[o] = col; u32[o+1] = col; u32[o+2] = col; u32[o+3] = col; o += cw;
+          u32[o] = col; u32[o+1] = col; u32[o+2] = col; u32[o+3] = col;
+        } else {
+          let vL = v00 << 4, vR = v10 << 4;
+          const dvL = (v01 - v00) << 2, dvR = (v11 - v10) << 2;
+          for (let dy = 0; dy < 4; dy++) {
+            const o = (py0 + dy) * cw + px0, dvX = (vR - vL) >> 2;
+            let vv = vL + 64;
+            u32[o] = seaSmLut[vv >> 7]; vv += dvX;
+            u32[o+1] = seaSmLut[vv >> 7]; vv += dvX;
+            u32[o+2] = seaSmLut[vv >> 7]; vv += dvX;
+            u32[o+3] = seaSmLut[vv >> 7];
+            vL += dvL; vR += dvR;
+          }
+        }
+      }
+    }
+  } else if (!dither && vp.pxBandU8) {
+    const flatSeaLut = stormSea
+      ? (SEA_STORM_FLAT_LUT_BY_PHASE[phase] || SEA_STORM_FLAT_LUT_BY_PHASE.day)
+      : (SEA_FLAT_LUT_BY_PHASE[phase] || SEA_FLAT_LUT_BY_PHASE.day);
+    const pxBand = vp.pxBandU8;
+    const i0 = y0 * cw, i1 = y1 * cw;
+    for (let i = i0; i < i1; i++) u32[i] = flatSeaLut[pxBand[i]];
+  } else if (dither && vp.blockLutU16) {
+    const seaLut = stormSea
+      ? (SEA_STORM_BAYER_LUT_BY_PHASE[phase] || SEA_STORM_BAYER_LUT_BY_PHASE.day)
+      : (SEA_BAYER_LUT_BY_PHASE[phase] || SEA_BAYER_LUT_BY_PHASE.day);
+    const bw = cw >> 2, by0 = y0 >> 2, by1 = Math.min(ch >> 2, (y1 + 3) >> 2);
+    const bOffX = vp.bOffX, bOffY = vp.bOffY, blut = vp.blockLutU16;
+    for (let by = by0; by < by1; by++) {
+      const py0 = by << 2, bOff = by * bw;
+      const bRow0 = ((py0 + bOffY) & 3) << 2, bRow1 = ((py0 + 1 + bOffY) & 3) << 2;
+      const bRow2 = ((py0 + 2 + bOffY) & 3) << 2, bRow3 = ((py0 + 3 + bOffY) & 3) << 2;
+      for (let bx = 0; bx < bw; bx++) {
+        const lutBase = blut[bOff + bx], px0 = bx << 2;
+        const bc0 = (px0 + bOffX) & 3, bc1 = (px0 + 1 + bOffX) & 3, bc2 = (px0 + 2 + bOffX) & 3, bc3 = (px0 + 3 + bOffX) & 3;
+        let o = py0 * cw + px0;
+        u32[o] = seaLut[lutBase | bRow0 | bc0]; u32[o+1] = seaLut[lutBase | bRow0 | bc1]; u32[o+2] = seaLut[lutBase | bRow0 | bc2]; u32[o+3] = seaLut[lutBase | bRow0 | bc3]; o += cw;
+        u32[o] = seaLut[lutBase | bRow1 | bc0]; u32[o+1] = seaLut[lutBase | bRow1 | bc1]; u32[o+2] = seaLut[lutBase | bRow1 | bc2]; u32[o+3] = seaLut[lutBase | bRow1 | bc3]; o += cw;
+        u32[o] = seaLut[lutBase | bRow2 | bc0]; u32[o+1] = seaLut[lutBase | bRow2 | bc1]; u32[o+2] = seaLut[lutBase | bRow2 | bc2]; u32[o+3] = seaLut[lutBase | bRow2 | bc3]; o += cw;
+        u32[o] = seaLut[lutBase | bRow3 | bc0]; u32[o+1] = seaLut[lutBase | bRow3 | bc1]; u32[o+2] = seaLut[lutBase | bRow3 | bc2]; u32[o+3] = seaLut[lutBase | bRow3 | bc3];
+      }
+    }
+  }
+}
+
+let _seaSliceTask = null;
+
+function createSeaVpRecord(cw, ch) {
+  const can = document.createElement("canvas");
+  can.width = cw; can.height = ch;
+  const c2d = can.getContext("2d");
+  const img = c2d.createImageData(cw, ch);
+  return {
+    canvas: can, ctx: c2d, img, u32: new Uint32Array(img.data.buffer),
+    key: "", geomKey: "", baseGeomKey: "", phase: "", iceSig: "",
+    camBlockX: 0, camBlockY: 0, stormSea: false, smooth: false, dither: false, z: 0,
+    blockLutU16: null, pxBandU8: null, cornerV: null,
+    iceGrid: null, iceCode: null, hasIce: false,
+    bOffX: 0, bOffY: 0, allDeepZero: false
+  };
+}
+
+function advanceSeaSliceTask(budgetMs = 2.0) {
+  const tk = _seaSliceTask;
+  if (!tk) return false;
+  const t0 = performance.now();
+  const vp = tk.vp;
+  const { cw, ch, viewLeft, viewTop, scale, invScale, curDay, stormSea, smooth, dither, phase, iceOverlap } = tk;
+  const baseRowStep = smooth ? 32 : 8;
+  const iceRowStep = smooth ? 16 : 8;
+  while (tk.stage < 3) {
+    if (tk.stage === 0) {
+      if (tk.recolorOnly) {
+        const py1 = Math.min(ch, tk.rowY + (smooth ? 32 : 16));
+        if (vp.allDeepZero) {
+          const seaLut = stormSea
+            ? (SEA_STORM_FLAT_LUT_BY_PHASE[phase] || SEA_STORM_FLAT_LUT_BY_PHASE.day)
+            : (SEA_FLAT_LUT_BY_PHASE[phase] || SEA_FLAT_LUT_BY_PHASE.day);
+          vp.u32.fill(seaLut[0], tk.rowY * cw, Math.min(vp.u32.length, py1 * cw));
+        } else {
+          recolorSeaBaseRows(vp, cw, ch, stormSea, smooth, dither, phase, tk.rowY, py1);
+        }
+        if (iceOverlap && vp.hasIce && vp.iceCode) {
+          applySeaIceCodeRows(vp, cw, ch, smooth, stormSea, phase, tk.rowY, py1);
+        }
+        tk.rowY = py1;
+        if (tk.rowY >= ch) tk.stage = 2;
+      } else {
+        const py1 = Math.min(ch, tk.rowY + baseRowStep);
+        buildSeaBaseRect(vp, cw, ch, viewLeft, viewTop, scale, stormSea, smooth, dither, phase, 0, tk.rowY, cw, py1);
+        tk.rowY = py1;
+        if (tk.rowY >= ch) {
+          tk.rowY = 0;
+          tk.stage = iceOverlap ? 1 : 2;
+        }
+      }
+    } else if (tk.stage === 1) {
+      // Stage 1: ice overlay rows (16px bands)
+      const ry1 = Math.min(ch, tk.rowY + iceRowStep);
+      const gy0 = tk.rowY >> 4;
+      const gy1 = Math.min((ch >> 4) + 1, (ry1 >> 4) + 1);
+      if (writeSeaIceRect(vp, cw, ch, viewLeft, viewTop, invScale, curDay, stormSea, smooth, phase, 0, tk.rowY, cw, ry1, gy0, gy1)) {
+        tk.drewIce = true;
+      }
+      tk.rowY = ry1;
+      if (tk.rowY >= ch) {
+        vp.hasIce = tk.drewIce;
+        tk.stage = 2;
+      }
+    } else if (tk.stage === 2) {
+      vp.ctx.putImageData(vp.img, 0, 0);
+      vp.key = tk.key;
+      vp.geomKey = tk.geomKey;
+      vp.baseGeomKey = tk.baseGeomKey;
+      vp.phase = phase;
+      vp.iceSig = tk.iceSig;
+      vp.camBlockX = tk.camBlockX;
+      vp.camBlockY = tk.camBlockY;
+      vp.stormSea = stormSea;
+      vp.smooth = smooth;
+      vp.dither = dither;
+      vp.z = tk.z;
+      const prev = SEA_VIEWPORT_CACHE[tk.cacheSlot];
+      SEA_VIEWPORT_CACHE[tk.cacheSlot] = vp;
+      SEA_VIEWPORT_CACHE._stage = prev || createSeaVpRecord(cw, ch);
+      if (SEA_VIEWPORT_CACHE._stage) SEA_VIEWPORT_CACHE._stage.key = "";
+      _seaSliceTask = null;
+      return true;
+    }
+    if (performance.now() - t0 >= budgetMs) break;
+  }
+  return true;
+}
+
+function startSeaSliceTask(cacheSlot, key, geomKey, baseGeomKey, cw, ch, viewLeft, viewTop, scale, curDay, stormSea, smooth, dither, phase, iceOverlap, iceSig, camBlockX, camBlockY, z, recolorSrc) {
+  if (_seaSliceTask && _seaSliceTask.key === key && _seaSliceTask.cacheSlot === cacheSlot) return;
+  let vp = SEA_VIEWPORT_CACHE._stage;
+  if (!vp || vp.canvas.width !== cw || vp.canvas.height !== ch) {
+    vp = createSeaVpRecord(cw, ch);
+    SEA_VIEWPORT_CACHE._stage = vp;
+  }
+  vp.key = "";
+  let recolorOnly = false;
+  if (recolorSrc && recolorSrc.baseGeomKey === baseGeomKey && recolorSrc.cw === cw && recolorSrc.ch === ch) {
+    vp.allDeepZero = recolorSrc.allDeepZero;
+    vp.canvas.isUniformDeep = vp.allDeepZero;
+    vp.hasIce = recolorSrc.hasIce;
+    if (recolorSrc.cornerV) {
+      if (!vp.cornerV || vp.cornerV.length !== recolorSrc.cornerV.length) vp.cornerV = new Uint16Array(recolorSrc.cornerV.length);
+      vp.cornerV.set(recolorSrc.cornerV);
+    }
+    if (recolorSrc.pxBandU8) {
+      if (!vp.pxBandU8 || vp.pxBandU8.length !== recolorSrc.pxBandU8.length) vp.pxBandU8 = new Uint8Array(recolorSrc.pxBandU8.length);
+      vp.pxBandU8.set(recolorSrc.pxBandU8);
+    }
+    if (recolorSrc.blockLutU16) {
+      if (!vp.blockLutU16 || vp.blockLutU16.length !== recolorSrc.blockLutU16.length) vp.blockLutU16 = new Uint16Array(recolorSrc.blockLutU16.length);
+      vp.blockLutU16.set(recolorSrc.blockLutU16);
+      vp.bOffX = recolorSrc.bOffX; vp.bOffY = recolorSrc.bOffY;
+    }
+    if (iceOverlap && recolorSrc.iceCode) {
+      if (!vp.iceCode || vp.iceCode.length !== recolorSrc.iceCode.length) vp.iceCode = new Uint16Array(recolorSrc.iceCode.length);
+      vp.iceCode.set(recolorSrc.iceCode);
+      if (recolorSrc.iceGrid) {
+        if (!vp.iceGrid || vp.iceGrid.length !== recolorSrc.iceGrid.length) vp.iceGrid = new Float32Array(recolorSrc.iceGrid.length);
+        vp.iceGrid.set(recolorSrc.iceGrid);
+      }
+      recolorOnly = true;
+    } else if (!iceOverlap) {
+      recolorOnly = true;
+    }
+  } else {
+    vp.allDeepZero = false;
+    vp.canvas.isUniformDeep = false;
+    vp.hasIce = false;
+  }
+  vp.cw = cw; vp.ch = ch;
+  _seaSliceTask = {
+    cacheSlot, vp, key, geomKey, baseGeomKey, cw, ch, viewLeft, viewTop, scale, invScale: 1 / scale,
+    curDay, stormSea, smooth, dither, phase, iceOverlap, iceSig, camBlockX, camBlockY, z,
+    recolorOnly, stage: 0, rowY: 0, drewIce: vp.hasIce
+  };
 }
 
 function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0, slotOverride = null) {
@@ -46452,9 +47001,17 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
   const curDay = Math.max(1, Math.floor(Number(state && state.day) || 1));
   const iceOverlap = isBalticIceSeasonActive(curDay) && lonR >= 9.35 && lonL <= 31.0 && latB <= 66.2 && latT >= 53.25;
   const iceSig = iceOverlap ? ("|ice|" + getSeaViewportIceSig(curDay)) : "";
+  const baseGeomKey = getSeaViewportGeomKey(cw, ch, z, camBlockX, camBlockY, false, smooth, dither, iceSig);
   const geomKey = getSeaViewportGeomKey(cw, ch, z, camBlockX, camBlockY, stormSea, smooth, dither, iceSig);
   const key = geomKey + "|" + phase;
 
+  // If a background slice task for this exact key is already complete/running, advance it gently ONCE
+  let didAdvanceSlice = false;
+  if (_seaSliceTask && _seaSliceTask.key === key && _seaSliceTask.cacheSlot === cacheSlot) {
+    advanceSeaSliceTask(1.5);
+    didAdvanceSlice = true;
+  }
+  // If that completed and swapped into cacheSlot, let cache hit below return it immediately
   if (!nextBlockStepX && !nextBlockStepY && isTrans && !slotOverride) {
     if (SEA_VIEWPORT_CACHE._trans_next && SEA_VIEWPORT_CACHE._trans_next.key === key) {
       const tmp = SEA_VIEWPORT_CACHE._trans;
@@ -46475,30 +47032,169 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
 
   let vp = SEA_VIEWPORT_CACHE[cacheSlot];
   if (!vp || vp.canvas.width !== cw || vp.canvas.height !== ch) {
-    const can = document.createElement("canvas");
-    can.width = cw;
-    can.height = ch;
-    const c2d = can.getContext("2d");
-    const img = c2d.createImageData(cw, ch);
-    vp = {
-      canvas: can,
-      ctx: c2d,
-      img,
-      u32: new Uint32Array(img.data.buffer),
-      key: "",
-      geomKey: "",
-      blockLutU16: null,
-      pxBandU8: null,
-      cornerV: null,
-      bOffX: 0,
-      bOffY: 0,
-      allDeepZero: false
-    };
+    vp = createSeaVpRecord(cw, ch);
     SEA_VIEWPORT_CACHE[cacheSlot] = vp;
   }
 
   if (vp.key !== key) {
+    if (vp && vp.key === key && vp.canvas.width === cw && vp.canvas.height === ch) {
+      return { vp, s, vw, vh, pad, camPxX, camPxY, camBlockX, camBlockY, stormSea, phase };
+    }
+    const isLookahead = Boolean(slotOverride) || nextBlockStepX !== 0 || nextBlockStepY !== 0;
+    const isMainDisplay = !isLookahead;
+    // Check for any ready overlapping buffer matching (cw, ch, z, stormSea, smooth, dither, iceSig, phase)
+    let scrollSrc = null;
+    if (vp.key && vp.cw === cw && vp.ch === ch && vp.z === z && vp.stormSea === stormSea && vp.smooth === smooth && vp.dither === dither && vp.iceSig === iceSig && vp.phase === phase) {
+      const dx = camBlockX - vp.camBlockX, dy = camBlockY - vp.camBlockY;
+      if ((dx !== 0 || dy !== 0) && Math.abs(dx) < cw && Math.abs(dy) < ch && (dx & 15) === 0 && (dy & 15) === 0 && !vp.allDeepZero) {
+        scrollSrc = vp;
+      }
+    }
+    if (!scrollSrc && isMainDisplay) {
+      for (const sn in SEA_VIEWPORT_CACHE) {
+        const cand = SEA_VIEWPORT_CACHE[sn];
+        if (!cand || cand === vp || !cand.key || cand.allDeepZero) continue;
+        if (cand.cw === cw && cand.ch === ch && cand.z === z && cand.stormSea === stormSea && cand.smooth === smooth && cand.dither === dither && cand.iceSig === iceSig && cand.phase === phase) {
+          const dx = camBlockX - cand.camBlockX, dy = camBlockY - cand.camBlockY;
+          if ((dx !== 0 || dy !== 0) && Math.abs(dx) < cw && Math.abs(dy) < ch && (dx & 15) === 0 && (dy & 15) === 0) {
+            scrollSrc = cand;
+            break;
+          }
+        }
+      }
+    }
+
+    if (scrollSrc && !(isLookahead && iceOverlap && !smooth)) {
+      const dxPx = camBlockX - scrollSrc.camBlockX;
+      const dyPx = camBlockY - scrollSrc.camBlockY;
+      const inPlace = scrollSrc === vp;
+      if (inPlace) {
+        shiftTypedRect2D(vp.u32, cw, cw, ch, dxPx, dyPx);
+        if (smooth && vp.cornerV) {
+          const bw = cw >> 2, bh = ch >> 2;
+          shiftTypedRect2D(vp.cornerV, bw + 1, bw + 1, bh + 1, dxPx >> 2, dyPx >> 2);
+        } else if (!dither && vp.pxBandU8) {
+          shiftTypedRect2D(vp.pxBandU8, cw, cw, ch, dxPx, dyPx);
+        } else if (dither && vp.blockLutU16) {
+          const bw = cw >> 2, bh = ch >> 2;
+          shiftTypedRect2D(vp.blockLutU16, bw, bw, bh, dxPx >> 2, dyPx >> 2);
+        }
+        if (iceOverlap && vp.iceGrid) {
+          const gw = (cw >> 4) + 2, gh = (ch >> 4) + 2;
+          shiftTypedRect2D(vp.iceGrid, gw, gw, gh, dxPx >> 4, dyPx >> 4);
+        }
+        if (iceOverlap && vp.iceCode) {
+          const icW = smooth ? ((cw + 1) >> 1) : cw;
+          const icH = smooth ? ((ch + 1) >> 1) : ch;
+          shiftTypedRect2D(vp.iceCode, icW, icW, icH, smooth ? (dxPx >> 1) : dxPx, smooth ? (dyPx >> 1) : dyPx);
+        }
+      } else {
+        copyTypedRect2D(vp.u32, scrollSrc.u32, cw, cw, ch, dxPx, dyPx);
+        if (smooth && scrollSrc.cornerV) {
+          const bw = cw >> 2, bh = ch >> 2, len = (bw + 1) * (bh + 1);
+          if (!vp.cornerV || vp.cornerV.length !== len) vp.cornerV = new Uint16Array(len);
+          copyTypedRect2D(vp.cornerV, scrollSrc.cornerV, bw + 1, bw + 1, bh + 1, dxPx >> 2, dyPx >> 2);
+        } else if (!dither && scrollSrc.pxBandU8) {
+          if (!vp.pxBandU8 || vp.pxBandU8.length !== cw * ch) vp.pxBandU8 = new Uint8Array(cw * ch);
+          copyTypedRect2D(vp.pxBandU8, scrollSrc.pxBandU8, cw, cw, ch, dxPx, dyPx);
+        } else if (dither && scrollSrc.blockLutU16) {
+          const bw = cw >> 2, bh = ch >> 2;
+          if (!vp.blockLutU16 || vp.blockLutU16.length !== bw * bh) vp.blockLutU16 = new Uint16Array(bw * bh);
+          copyTypedRect2D(vp.blockLutU16, scrollSrc.blockLutU16, bw, bw, bh, dxPx >> 2, dyPx >> 2);
+        }
+        if (iceOverlap && scrollSrc.iceGrid) {
+          const gw = (cw >> 4) + 2, gh = (ch >> 4) + 2, gLen = gw * gh;
+          if (!vp.iceGrid || vp.iceGrid.length < gLen) vp.iceGrid = new Float32Array(gLen);
+          copyTypedRect2D(vp.iceGrid, scrollSrc.iceGrid, gw, gw, gh, dxPx >> 4, dyPx >> 4);
+        }
+        if (iceOverlap && scrollSrc.iceCode) {
+          const icW = smooth ? ((cw + 1) >> 1) : cw, icH = smooth ? ((ch + 1) >> 1) : ch, icLen = icW * icH;
+          if (!vp.iceCode || vp.iceCode.length < icLen) vp.iceCode = new Uint16Array(icLen);
+          copyTypedRect2D(vp.iceCode, scrollSrc.iceCode, icW, icW, icH, smooth ? (dxPx >> 1) : dxPx, smooth ? (dyPx >> 1) : dyPx);
+        }
+        vp.hasIce = scrollSrc.hasIce;
+        vp.allDeepZero = false;
+        vp.canvas.isUniformDeep = false;
+      }
+
+      const invScale = 1 / scale;
+      const strips = [];
+      if (dxPx > 0) strips.push([cw - dxPx, 0, cw, ch]);
+      else if (dxPx < 0) strips.push([0, 0, -dxPx, ch]);
+      const midX0 = dxPx < 0 ? -dxPx : 0;
+      const midX1 = dxPx > 0 ? cw - dxPx : cw;
+      if (dyPx > 0 && midX1 > midX0) strips.push([midX0, ch - dyPx, midX1, ch]);
+      else if (dyPx < 0 && midX1 > midX0) strips.push([midX0, 0, midX1, -dyPx]);
+
+      let drewAnyStripIce = vp.hasIce;
+      for (let si = 0; si < strips.length; si++) {
+        const [rx0, ry0, rx1, ry1] = strips[si];
+        buildSeaBaseRect(vp, cw, ch, viewLeft, viewTop, scale, stormSea, smooth, dither, phase, rx0, ry0, rx1, ry1);
+        if (iceOverlap) {
+          const gy0 = ry0 >> 4;
+          const gy1 = Math.min((ch >> 4) + 1, (ry1 >> 4) + 1);
+          if (writeSeaIceRect(vp, cw, ch, viewLeft, viewTop, invScale, curDay, stormSea, smooth, phase, rx0, ry0, rx1, ry1, gy0, gy1)) {
+            drewAnyStripIce = true;
+          }
+        }
+        vp.ctx.putImageData(vp.img, 0, 0, rx0, ry0, rx1 - rx0, ry1 - ry0);
+      }
+      vp.key = key;
+      vp.geomKey = geomKey;
+      vp.baseGeomKey = baseGeomKey;
+      vp.phase = phase;
+      vp.iceSig = iceSig;
+      vp.camBlockX = camBlockX;
+      vp.camBlockY = camBlockY;
+      vp.stormSea = stormSea;
+      vp.smooth = smooth;
+      vp.dither = dither;
+      vp.z = z;
+      vp.cw = cw;
+      vp.ch = ch;
+      vp.hasIce = iceOverlap ? drewAnyStripIce : false;
+      return { vp, s, vw, vh, pad, camPxX, camPxY, camBlockX, camBlockY, stormSea, phase };
+    }
+
+    // Sliced non-blocking path for day changes, phase transitions, storm toggles, and lookahead prewarm
+    let recolorSrc = null;
+    let anyReadyVp = null;
+    if (vp.key && vp.cw === cw && vp.ch === ch && vp.z === z && vp.smooth === smooth && vp.dither === dither) {
+      anyReadyVp = vp;
+      if (isMainDisplay && vp.baseGeomKey === baseGeomKey) recolorSrc = vp;
+    }
+    if (!recolorSrc || !anyReadyVp) {
+      for (const sn in SEA_VIEWPORT_CACHE) {
+        if (sn === "_stage") continue;
+        const cand = SEA_VIEWPORT_CACHE[sn];
+        if (!cand || cand === _seaSliceTask?.vp || !cand.key) continue;
+        if (cand.cw === cw && cand.ch === ch && cand.z === z && cand.smooth === smooth && cand.dither === dither) {
+          if (!anyReadyVp) anyReadyVp = cand;
+          if (cand.baseGeomKey === baseGeomKey) { recolorSrc = cand; break; }
+        }
+      }
+    }
+    if (iceOverlap && (anyReadyVp || recolorSrc || isLookahead)) {
+      startSeaSliceTask(cacheSlot, key, geomKey, baseGeomKey, cw, ch, viewLeft, viewTop, scale, curDay, stormSea, smooth, dither, phase, iceOverlap, iceSig, camBlockX, camBlockY, z, recolorSrc);
+      if (!didAdvanceSlice) advanceSeaSliceTask(1.5);
+      const outVp = (SEA_VIEWPORT_CACHE[cacheSlot] && SEA_VIEWPORT_CACHE[cacheSlot].key) ? SEA_VIEWPORT_CACHE[cacheSlot] : (anyReadyVp || vp);
+      const outBlockX = (outVp.key && outVp.camBlockX !== undefined && outVp.key !== key) ? outVp.camBlockX : camBlockX;
+      const outBlockY = (outVp.key && outVp.camBlockY !== undefined && outVp.key !== key) ? outVp.camBlockY : camBlockY;
+      return { vp: outVp, s, vw, vh, pad, camPxX, camPxY, camBlockX: outBlockX, camBlockY: outBlockY, stormSea: outVp.key ? outVp.stormSea : stormSea, phase: outVp.key ? outVp.phase : phase };
+    }
+
     vp.key = key;
+    vp.baseGeomKey = baseGeomKey;
+    vp.phase = phase;
+    vp.iceSig = iceSig;
+    vp.camBlockX = camBlockX;
+    vp.camBlockY = camBlockY;
+    vp.stormSea = stormSea;
+    vp.smooth = smooth;
+    vp.dither = dither;
+    vp.z = z;
+    vp.cw = cw;
+    vp.ch = ch;
     const u32 = vp.u32;
     const seaLut = stormSea
       ? (SEA_STORM_BAYER_LUT_BY_PHASE[phase] || SEA_STORM_BAYER_LUT_BY_PHASE.day)
@@ -63749,41 +64445,188 @@ function drawIceWakeChannels() {
   const s = gfxScale();
   const vs = VIEW_SCALE * s;
   const pxV = 1 / vs;
+  const smooth = gfxSmoothEnabled();
   const phase = GFX_ACTIVE_PHASE || "day";
   const colDark = remapPaletteHexForPhase(18, phase);
   const colEdge = remapPaletteHexForPhase(16, phase);
-  const colChip = remapPaletteHexForPhase(233, phase);
   const iceMin = Number(CONFIG.ICE_WAKE_CHANNEL_MIN) || 0.10;
 
+  // Split active trail points into contiguous in-ice runs
+  const runs = [];
+  let curRun = null;
   for (let i = 0; i < playerIceWakeTrail.length; i++) {
     const pt = playerIceWakeTrail[i];
     const age = now - pt.born;
-    if (age < 0 || age > ttl) continue;
-    if (getVisualSeaIce(pt.wx, pt.wy, state.day) < iceMin) continue;
-    const prev = i > 0 ? playerIceWakeTrail[i - 1] : null;
+    if (age < 0 || age > ttl) { curRun = null; continue; }
+    if (getVisualSeaIce(pt.wx, pt.wy, state.day) < iceMin) { curRun = null; continue; }
+    const prev = curRun ? curRun[curRun.length - 1] : null;
     const dist = prev ? Math.hypot(pt.wx - prev.wx, pt.wy - prev.wy) : 0;
-    const subSteps = (prev && dist > 0.6 && dist < 12) ? Math.ceil(dist / 0.65) : 1;
-    for (let st = 0; st < subSteps; st++) {
-      const f = subSteps > 1 ? ((st + 1) / subSteps) : 1;
-      const wx = prev && subSteps > 1 ? (prev.wx + (pt.wx - prev.wx) * f) : pt.wx;
-      const wy = prev && subSteps > 1 ? (prev.wy + (pt.wy - prev.wy) * f) : pt.wy;
-      const t = age / ttl;
-      const scr = worldToScreen(wx, wy);
-      const halfW = Math.max(0, Math.round((1.0 - t * 0.85) * z * vs)) * pxV;
-      const sx0 = Math.round(scr.x * vs) * pxV;
-      const sy0 = Math.round(scr.y * vs) * pxV;
-      const nx = -Math.sin(pt.angle);
-      const ny = Math.cos(pt.angle);
-      if (t < 0.70 && st === subSteps - 1 && (i & 1) === 0) {
-        ctx.fillStyle = colChip;
-        ctx.fillRect(Math.round((scr.x + nx * (halfW + pxV * 1.5)) * vs) * pxV, Math.round((scr.y + ny * (halfW + pxV * 1.5)) * vs) * pxV, pxV, pxV);
-        ctx.fillRect(Math.round((scr.x - nx * (halfW + pxV * 1.5)) * vs) * pxV, Math.round((scr.y - ny * (halfW + pxV * 1.5)) * vs) * pxV, pxV, pxV);
-      }
-      ctx.fillStyle = colEdge;
-      ctx.fillRect(sx0 - halfW - pxV, sy0 - halfW - pxV, halfW * 2 + pxV * 3, halfW * 2 + pxV * 3);
-      ctx.fillStyle = t < 0.65 ? colDark : colEdge;
-      ctx.fillRect(sx0 - halfW, sy0 - halfW, halfW * 2 + pxV, halfW * 2 + pxV);
+    if (prev && dist > 14) { curRun = null; }
+    if (!curRun) { curRun = []; runs.push(curRun); }
+    curRun.push({ wx: pt.wx, wy: pt.wy, age, dist: prev ? (prev.dist + dist) : 0 });
+  }
+  // Connect the live ship position to the latest in-ice run so there is no gap behind the stern
+  if (runs.length && state.ship && state.ship.speed > 1.2) {
+    const lastRun = runs[runs.length - 1];
+    const tail = lastRun[lastRun.length - 1];
+    const sd = Math.hypot(state.ship.x - tail.wx, state.ship.y - tail.wy);
+    if (sd > 0.35 && sd <= 12 && getVisualSeaIce(state.ship.x, state.ship.y, state.day) >= iceMin) {
+      lastRun.push({ wx: state.ship.x, wy: state.ship.y, age: 0, dist: tail.dist + sd });
     }
+  }
+  if (!runs.length) return;
+
+  const baseHalf = 1.05 * z;
+  const tailDistBase = 14.0;
+
+  // Helper: Catmull-Rom midpoint resampling in screen space for smooth curves in turns
+  const resampleRun = (run) => {
+    const scrPts = new Array(run.length);
+    for (let i = 0; i < run.length; i++) {
+      const p = worldToScreen(run[i].wx, run[i].wy);
+      scrPts[i] = { x: p.x, y: p.y, age: run[i].age, dist: run[i].dist };
+    }
+    const n = scrPts.length;
+    if (n < 2) return scrPts;
+    const out = [];
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = scrPts[i > 0 ? i - 1 : 0];
+      const p1 = scrPts[i];
+      const p2 = scrPts[i + 1];
+      const p3 = scrPts[i + 2 < n ? i + 2 : n - 1];
+      const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const stepPx = smooth ? 1.5 : 0.75 * pxV;
+      const steps = Math.max(1, Math.min(24, Math.ceil(segLen / stepPx)));
+      for (let k = 0; k < steps; k++) {
+        const u = k / steps;
+        const u2 = u * u, u3 = u2 * u;
+        const x = 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * u + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3);
+        const y = 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * u + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3);
+        out.push({
+          x, y,
+          age: p1.age + (p2.age - p1.age) * u,
+          dist: p1.dist + (p2.dist - p1.dist) * u
+        });
+      }
+    }
+    out.push(scrPts[n - 1]);
+    return out;
+  };
+
+  if (!smooth) {
+    // Crisp Retro mode: integer-snapped disc sweep (exact PALETTE colours, no saw teeth, no dots)
+    const stampDisc = (cxPx, cyPx, rPx) => {
+      if (rPx < 0) return;
+      const ri = Math.round(rPx);
+      if (ri <= 0) {
+        ctx.fillRect(cxPx * pxV, cyPx * pxV, pxV, pxV);
+        return;
+      }
+      const r2 = rPx * rPx + 0.15;
+      for (let dy = -ri; dy <= ri; dy++) {
+        const rem = r2 - dy * dy;
+        if (rem < 0) continue;
+        const dx = Math.floor(Math.sqrt(rem));
+        ctx.fillRect((cxPx - dx) * pxV, (cyPx + dy) * pxV, (dx * 2 + 1) * pxV, pxV);
+      }
+    };
+    for (let r = 0; r < runs.length; r++) {
+      const run = runs[r];
+      if (run.length < 2) continue;
+      const totalDist = run[run.length - 1].dist;
+      const tailDist = Math.min(tailDistBase, Math.max(4.0, totalDist * 0.45));
+      const pts = resampleRun(run);
+      // Pass 1: outer border (colEdge)
+      ctx.fillStyle = colEdge;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const t = pt.age / ttl;
+        const ageF = Math.max(0, 1.0 - t * 0.90);
+        const tailT = Math.min(1, pt.dist / tailDist);
+        const tailF = tailT * tailT * (3 - 2 * tailT);
+        const outerPx = (baseHalf * ageF * tailF + 0.75 * Math.min(1, tailT * 1.4)) * vs;
+        if (outerPx < 0.15) continue;
+        stampDisc(Math.round(pt.x * vs), Math.round(pt.y * vs), outerPx);
+      }
+      // Pass 2: inner dark open water (colDark)
+      ctx.fillStyle = colDark;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const t = pt.age / ttl;
+        if (t >= 0.72) continue;
+        const ageF = Math.max(0, 1.0 - t / 0.72);
+        const tailT = Math.min(1, pt.dist / tailDist);
+        const tailF = tailT * tailT * (3 - 2 * tailT);
+        const innerPx = baseHalf * ageF * tailF * vs;
+        if (innerPx < 0.25) continue;
+        stampDisc(Math.round(pt.x * vs), Math.round(pt.y * vs), innerPx);
+      }
+    }
+    return;
+  }
+
+  // Fine mode: smooth continuous ribbon polygons along Catmull-Rom centerline (zero saw teeth, tapered tail)
+  const buildAndFillRibbon = (pts, halfFn, col) => {
+    const n = pts.length;
+    if (n < 2) return;
+    const leftX = new Float32Array(n);
+    const leftY = new Float32Array(n);
+    const rightX = new Float32Array(n);
+    const rightY = new Float32Array(n);
+    let anyW = false;
+    let lastNx = 0, lastNy = 1;
+    for (let i = 0; i < n; i++) {
+      const pPrev = pts[i > 0 ? i - 1 : 0];
+      const pNext = pts[i + 1 < n ? i + 1 : n - 1];
+      let tx = pNext.x - pPrev.x;
+      let ty = pNext.y - pPrev.y;
+      const tLen = Math.hypot(tx, ty);
+      let nx = lastNx, ny = lastNy;
+      if (tLen > 1e-4) {
+        nx = -ty / tLen;
+        ny = tx / tLen;
+        lastNx = nx; lastNy = ny;
+      }
+      const hw = halfFn(pts[i]);
+      if (hw > 0.05) anyW = true;
+      leftX[i] = pts[i].x + nx * hw;
+      leftY[i] = pts[i].y + ny * hw;
+      rightX[i] = pts[i].x - nx * hw;
+      rightY[i] = pts[i].y - ny * hw;
+    }
+    if (!anyW) return;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(leftX[0], leftY[0]);
+    for (let i = 1; i < n; i++) ctx.lineTo(leftX[i], leftY[i]);
+    for (let i = n - 1; i >= 0; i--) ctx.lineTo(rightX[i], rightY[i]);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r];
+    if (run.length < 2) continue;
+    const totalDist = run[run.length - 1].dist;
+    const tailDist = Math.min(tailDistBase, Math.max(4.0, totalDist * 0.45));
+    const pts = resampleRun(run);
+    // Outer edge ribbon (tapers smoothly to 0 at tail)
+    buildAndFillRibbon(pts, (pt) => {
+      const t = pt.age / ttl;
+      const ageF = Math.max(0, 1.0 - t * 0.90);
+      const tailT = Math.min(1, pt.dist / tailDist);
+      const tailF = tailT * tailT * (3 - 2 * tailT);
+      return baseHalf * ageF * tailF + 0.85 * Math.min(1, tailT * 1.4);
+    }, colEdge);
+    // Inner dark water ribbon (closes smoothly before outer edge disappears)
+    buildAndFillRibbon(pts, (pt) => {
+      const t = pt.age / ttl;
+      if (t >= 0.72) return 0;
+      const ageF = Math.max(0, 1.0 - t / 0.72);
+      const tailT = Math.min(1, pt.dist / tailDist);
+      const tailF = tailT * tailT * (3 - 2 * tailT);
+      return baseHalf * ageF * tailF;
+    }, colDark);
   }
 }
 

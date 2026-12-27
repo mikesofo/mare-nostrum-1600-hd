@@ -1050,9 +1050,9 @@ const CONFIG = {
   // Dividing the plunder (Step L1)
   PLUNDER: {
     WAGE_MULT: 0.7,                       // daily wage multiplier so small wages + plunder shares coexist
-    SHARES: { mean: 0.20, fair: 0.35, generous: 0.50 },
+    SHARES: { mean: 0.15, fair: 0.25, generous: 0.40 },
     MORALE_GAINS: { mean: 8, fair: 20, generous: 35 },
-    LETTER_SHARE: 0.10,                   // issuer takes 10% of counter first when holding a letter of marque
+    LETTER_SHARE: 0.05,                   // issuer takes 5% of counter first when holding a letter of marque
     LETTER_REL_GAIN: 2,                   // relation gain with issuer on share-out
     LETTER_REL_COOLDOWN_DAYS: 60,         // at most once per 60 days
     FEAST_DAYS: 3,                        // feast advances 3 normal days
@@ -5589,7 +5589,7 @@ const STRINGS = {
     PLUNDER_PANEL_MISSION_OK: "ΑΠΟΣΤΟΛΕΣ: καμία σε κίνδυνο",
     PLUNDER_PANEL_MISSION_RISK: "ΑΠΟΣΤΟΛΗ ΣΕ ΚΙΝΔΥΝΟ: λήγει {date}",
     PLUNDER_CARD_CREW: "ΠΛΗΡΩΜΑ: {gold}",
-    PLUNDER_CARD_CAPTAIN: "ΚΑΠΕΤΑΝΗΣ: {gold}",
+    PLUNDER_CARD_CAPTAIN: "ΚΑΠΕΤΑΝΙΟΣ: {gold}",
     PLUNDER_CARD_MORALE: "ΗΘΙΚΟ: +{gain}",
     PLUNDER_CARD_PER_MAN: "ΑΝΑ ΝΑΥΤΗ: {gold}",
     PLUNDER_BTN_CONFIRM: "ΕΠΙΒΕΒΑΙΩΣΗ",
@@ -9530,7 +9530,7 @@ function getPlunderQuote(choice, port) {
   const pot = Math.max(0, Math.round(Number(p.value) || 0));
   const crew = Math.max(1, Math.floor(Number(state.crew) || 1));
   const issuer = getPlunderLetterIssuer(port);
-  const letterFrac = issuer ? (Number(cfg.LETTER_SHARE) || 0.10) : 0;
+  const letterFrac = issuer ? (Number(cfg.LETTER_SHARE) || 0.05) : 0;
   const letterShare = issuer ? Math.round(pot * letterFrac) : 0;
   const crewShare = Math.round(pot * shareFrac);
   const totalCost = letterShare + crewShare;
@@ -9675,6 +9675,7 @@ function confirmPlunderModal() {
     .replace("{crew}", formatNumber(res.crewShare))
     .replace("{letter}", formatNumber(res.letterShare))
     .replace("{morale}", String(res.moraleGain));
+  state.tavernBtnIndex = Math.max(0, getTavernItems().findIndex((it) => it && it.id === "BACK"));
   addGoldFloat(-res.totalCost, 260, 150);
   clearHeldKeys();
   playArcadeSound("buy");
@@ -9767,7 +9768,7 @@ function drawPlunderModal() {
       r: t("PLUNDER_PANEL_CAPTAIN").replace("{gold}", formatNumber(captainKeep)), rCol: CPC.INK_BROWN, rItalic: false
     },
     {
-      l: t("PLUNDER_PANEL_PER_MAN").replace("{gold}", formatNumber(q.valuePerMan, 2)), lCol: CPC.INK_BROWN, lItalic: false,
+      l: t("PLUNDER_PANEL_PER_MAN").replace("{gold}", formatNumber(q.crewShare / Math.max(1, q.crew), 1)), lCol: CPC.INK_BROWN, lItalic: false,
       r: t("PLUNDER_PANEL_MORALE").replace("{before}", String(moraleBefore)).replace("{after}", String(moraleAfter)).replace("{gain}", String(q.moraleGain)),
       rCol: q.moraleGain > 0 ? PALETTE[84] : CPC.INK_BROWN, rItalic: q.moraleGain > 0
     },
@@ -9796,7 +9797,7 @@ function drawPlunderModal() {
       t("PLUNDER_CARD_CREW").replace("{gold}", formatNumber(cq.crewShare)),
       t("PLUNDER_CARD_CAPTAIN").replace("{gold}", formatNumber(Math.max(0, cq.pot - cq.totalCost))),
       t("PLUNDER_CARD_MORALE").replace("{gain}", String(cq.moraleGain)),
-      t("PLUNDER_CARD_PER_MAN").replace("{gold}", formatNumber(cq.valuePerMan, 2))
+      t("PLUNDER_CARD_PER_MAN").replace("{gold}", formatNumber(cq.crewShare / Math.max(1, cq.crew), 1))
     ];
     for (let li = 0; li < cLines.length; li++) {
       drawText(ctx, fitTextEllipsis(ctx, cLines[li], rect.w - 8, 4.5), rect.x + 4.5, rect.y + 12.2 + li * 6.9, li === 2 && cq.moraleGain > 0 ? PALETTE[84] : CPC.INK_BROWN, null, 4.5);
@@ -35733,7 +35734,7 @@ function startDuel(enemyRef, opts = null) {
   const enemyAiSkill = isGuard
     ? skillCfg.normal * guardMod * duelDiff
     : ((isBountyHunter || (enemyRef && enemyRef.isSeaHunter))
-      ? (Number(enemyRef && enemyRef.duelAiSkill) || skillCfg.famous || skillCfg.normal)
+      ? (Number(enemyRef && enemyRef.duelAiSkill) || skillCfg.famous || skillCfg.normal) * duelDiff
       : (enemyIsMerchant
         ? skillCfg.merchant * duelDiff
         : (enemyFamousId ? skillCfg.famous * duelDiff : skillCfg.normal * duelDiff)));
@@ -80965,7 +80966,7 @@ function drawTavernScreen() {
   let curY = innerSheetBottom + 3.2;
   const offerY = state.tavernOfferMsg ? curY : 0;
   if (state.tavernOfferMsg) curY += 7.8;
-  const msgY = state.tavernMsgKey ? curY : 0;
+  const msgY = (state.tavernMsgKey || state.tavernMsgText) ? curY : 0;
   if (state.tavernMsgKey || state.tavernMsgText) {
     const tMsg = state.tavernMsgText || t(state.tavernMsgKey);
     const msgLines = Math.max(1, Math.ceil(measureTextWidth(ctx, tMsg, fSmall) / 266));

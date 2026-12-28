@@ -124,6 +124,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
                 (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
                 (OIL_UI, oilDrawTitle, oilPanelPaper, oilDrawGoodIcon) painted title, panel grain and goods icons, Step O9
                 (oilTavernName, oilDrawBackdrop) painted tavern interiors and wedding feast behind their pages; landmark harbours in oilPortSceneName, Step O10
+                (OIL_SHARP, oilFitCanvas, oilCanvasW, oilCanvasH) screen canvas at twice the resolution on large windows, Step O11
    - KEYS       (KEY_TABLE, getKeyTablePageRows, openHelpScreen, closeHelpScreen, drawHelpScreen)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, G10A_PANEL_SLICE_CACHE, G10A_PANEL_BAKE_CACHE, G10A_ICON_CACHE, G10A_BAKE_STATS, g10aGetPanelNineSlice, g10aGetBakedPanel, drawRoundedPanel, drawHudPanel, drawHeadingRule, g10aGetIconSprite, drawUiIcon, drawCoinIcon, drawUiButton, G10A_KIT_STATE, toggleG10aKitSheet, handleG10aKitKey, drawG10aKitSheet, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, openGenderScreen, confirmGenderSelection, activateNationScreen, activateSpecialty, activateTitleButton, G10B_TITLE_CACHE, G10B_INITIAL_M_CACHE, g10bGetTitleScene, g10bGetIlluminatedMSprite, drawTitleScreen, drawSpecialtyScreen, drawGenderScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, formatHudNotice, setNavHudNotice, drawHudNotice, clearG9bChartCaches, releaseG9bChartTileMemory, trimG9bTileCache, g9bGetNativeMottleSheets, g9bIsWorldBboxEdgeSeg, getChartCache, g9bGetDetailTile, g9bDrawOrnatePixelBorder, g9bDrawHeadingPixelShip, getMinimapZoomLevel, getMinimapWorldSize, getNavDisplayPos, syncNavEstPosOnEasy, syncNavMovement, drawNavUncertaintyEllipse, getNavPxPerKm, getNavSightRangePx, findNavSighting, updateNavDeadReckoning, getMinimapViewCenter, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, g9bBuildCoastOnlyChains, g9bGetCoastOverlay, g9bGetMinimapCoastBake, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, drawMinimapPatrolDebugOverlay, drawChartPatrolDebugOverlay, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, isNavPositionUncertain, drawHUD, drawGoldFlagFrame, drawPauseOverlay, drawMenuModal, drawOptionsScreen, drawAboutScreen, handleOptionsKey, openOptionsScreen, closeOptionsScreen, openAboutScreen, closeAboutScreen, openAboutLink, drawWrappedText, buildG6HideoutDayScene, finishG6HideoutDayScene, getG6HideoutBannerEntry, drawHideoutCove, G6_BANNER_CACHE, G6_BANNER_CANVASES, G6_BANNER_DAY_SCENES, ensureG6HarbourLuts, getG6HazedStyle, acquireG6BannerCanvas, getG6HarbourPop, G6_SHIP_TYPE_TO_FAMILY, getG6PortShipFlagIndices, getG6FactionShipFamilies, drawG6SideShipU32, G6_SHIP_SPRITE_CACHE, G6_ANIM_SPRITE_CACHE, getG6BakedShipFrames, buildG6PortShipList, getG6GullAndSmokeSprites, makeG6PixelOps, getG6BannerStyleId, drawG6HarbourSky, drawG6HarbourHills, drawG6HarbourFortress, drawG6HarbourHouse, drawG6HarbourLandmark, drawG6HarbourTown, drawG6HarbourQuay, drawG6RiverFarBank, drawG6RiverBridge, drawG6RiverQuayAndDefence, bakeG6HarbourWaveFrame, getG6HarbourBannerEntry, drawG6BannerOverlayLife, drawG6HarbourBanner, G10B_GOOD_ICON_CACHE, G10B_WAX_SEAL_CACHE, g10bGetGoodIconSprite, drawGoodIcon, g10bGetWaxSealSprite, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawNewsPanelModal, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, captureModalBackgroundFromScreen, getModalBgKey, buildModalBackground, getPhaseTransitionMaskPattern, drawMapWorldForPhase, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render, openHallOfFameScreen, drawCareerFinalLeftColumn, drawHallOfFamePanel, drawHallOfFameScreen, ASSAULT_CONFIRM_BTN_RECTS, ASSAULT_STUB_BTN_RECT, drawAssaultConfirmModal, drawAssaultLandingStubModal)
    - MAIN LOOP  (findNearestPortWithinRadius, stepStartupIdlePrebakes, stepMapIdlePrebakes, finishAllPendingPrebakesSync, loop, startMainLoop)
@@ -21982,7 +21983,7 @@ function gfxSmoothEnabled() {
 // optional folder CONFIG.OIL_DIR. Anything without a picture is drawn exactly as in Fine.
 // Rule: painted pictures are drawn only onto the screen (or caches that are never read back with
 // getImageData), because a picture loaded from file:// taints the canvas it is drawn on.
-const OIL = { ready: false, failed: false, manifest: null, images: {}, probing: null };
+const OIL = { ready: false, failed: false, manifest: null, images: {}, probing: null, used: {}, BUDGET_MB: 260, KEEP_MS: 30000 };
 const OIL_RESUME_KEY = "mn1600_gfx_resume";
 
 function oilActive() {
@@ -22022,13 +22023,36 @@ function oilMeta(name) {
 function oilImage(name) {
   if (!oilActive() || !OIL.manifest.files[name]) return null;
   const im = OIL.images[name];
-  if (im) return (im.complete && im.naturalWidth > 0) ? im : null;
+  if (im) {
+    OIL.used[name] = performance.now();
+    return (im.complete && im.naturalWidth > 0) ? im : null;
+  }
+  oilTrim();
   const n = new Image();
   n.onload = () => { lastMapFrameValid = false; modalBgKey = ""; };
   n.onerror = () => { OIL.manifest.files[name] = null; delete OIL.images[name]; };
   n.src = CONFIG.OIL_DIR + name + ".webp";
   OIL.images[name] = n;
+  OIL.used[name] = performance.now();
   return null;
+}
+
+// Memory cap (Step O11): when the decoded pictures pass BUDGET_MB, forget those not drawn for KEEP_MS, oldest first.
+// A forgotten picture is simply loaded again the next time it is needed.
+function oilTrim() {
+  const names = Object.keys(OIL.images);
+  const mbOf = (n) => { const im = OIL.images[n]; return (im.naturalWidth || 0) * (im.naturalHeight || 0) * 4 / 1e6; };
+  let mb = 0;
+  for (let i = 0; i < names.length; i++) mb += mbOf(names[i]);
+  if (mb <= OIL.BUDGET_MB) return;
+  const now = performance.now();
+  names.sort((a, b) => (OIL.used[a] || 0) - (OIL.used[b] || 0));
+  for (let i = 0; i < names.length && mb > OIL.BUDGET_MB * 0.75; i++) {
+    if (now - (OIL.used[names[i]] || 0) < OIL.KEEP_MS) break;
+    mb -= mbOf(names[i]);
+    delete OIL.images[names[i]];
+    delete OIL.used[names[i]];
+  }
 }
 
 // Forget decoded pictures whose name starts with prefix (frees memory when a screen is left).
@@ -22420,7 +22444,7 @@ function oilDrawSea() {
   const repeat = OIL_MAP.SEA_REPEAT * Math.pow(scale / 3.6, 0.6);
   const baseX = Math.round(s * (VIEW.W / 2 * VIEW_SCALE + VIEW_OFFSET_X - state.camera.x * z * VIEW_SCALE));
   const baseY = Math.round(s * ((VIEW.Y + VIEW.H / 2) * VIEW_SCALE - state.camera.y * z * VIEW_SCALE));
-  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const cw = oilCanvasW(), ch = oilCanvasH();
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = OIL_MAP.SEA_GRADE;
@@ -22894,7 +22918,7 @@ function oilDrawBattleSea(camOffX, camOffY) {
   const img = oilImage("map/sea");
   if (!img) return;
   const vs = VIEW_SCALE * gfxScale();
-  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const cw = oilCanvasW(), ch = oilCanvasH();
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = OIL_MAP.SEA_GRADE;
@@ -23168,7 +23192,7 @@ function oilDrawTitle(now, plain) {
   if (!oilCanDraw()) return false;
   const m = oilMeta("ui/title"), img = oilImage("ui/title");
   if (!m || !img) return false;
-  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const cw = oilCanvasW(), ch = oilCanvasH();
   const k = Math.max(cw / img.width, ch / img.height), w = img.width * k, h = img.height * k;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -23234,7 +23258,7 @@ function oilDrawBackdrop(name) {
   if (!oilCanDraw()) return false;
   const m = oilMeta(name), img = oilImage(name);
   if (!m || !img) return false;
-  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const cw = oilCanvasW(), ch = oilCanvasH();
   const k = Math.max(cw / img.width, ch / img.height), w = img.width * k, h = img.height * k;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -23245,12 +23269,84 @@ function oilDrawBackdrop(name) {
   return true;
 }
 
+// === OIL SHARP CANVAS (Step O11) ===
+// In Fine the 1280 x 720 canvas is stretched to the window by the browser, pixel by pixel. Painted pictures would
+// turn blocky that way, so when the window is larger than the canvas Oil doubles the canvas (2560 x 1440) and lets
+// the browser scale it down smoothly. All drawing code keeps working in 1280 x 720 units: the screen context's
+// setTransform / resetTransform / getTransform are wrapped to add and remove the factor. Fine and Retro never
+// reach this code (oilActive()). The doubled canvas costs four times the pixels: oilSharpWatch() counts the frames
+// and goes back to 1280 x 720 (still scaled smoothly) when the game stays under MIN_FPS.
+// For tests: localStorage mn1600_oil_sharp = "0" never doubles, "2" always doubles (no watch); default "1".
+const OIL_SHARP = { k: 1, wrapped: false, MIN_GAIN: 1.05, MIN_FPS: 30, WINDOW_MS: 4000, slow: false, watching: false };
+
+function oilCanvasW() { return ctx === screenCtx ? SCREEN_W : ctx.canvas.width; }
+function oilCanvasH() { return ctx === screenCtx ? SCREEN_H : ctx.canvas.height; }
+
+function oilFitCanvas() {
+  if (!oilActive()) return;
+  const pref = loadPref("mn1600_oil_sharp", "1");
+  if (pref === "0") return;
+  const shown = Math.min(window.innerWidth / SCREEN_W, window.innerHeight / SCREEN_H) * (window.devicePixelRatio || 1);
+  const k = (pref === "2" || (!OIL_SHARP.slow && shown >= OIL_SHARP.MIN_GAIN)) ? 2 : 1;
+  if (!OIL_SHARP.wrapped) {
+    const proto = CanvasRenderingContext2D.prototype;
+    screenCtx.setTransform = function (a, b, c, d, e, f) {
+      const q = OIL_SHARP.k;
+      if (a && typeof a === "object") return proto.setTransform.call(this, a.a * q, a.b * q, a.c * q, a.d * q, a.e * q, a.f * q);
+      if (a === undefined) return proto.setTransform.call(this, q, 0, 0, q, 0, 0);
+      return proto.setTransform.call(this, a * q, b * q, c * q, d * q, e * q, f * q);
+    };
+    screenCtx.resetTransform = function () { proto.setTransform.call(this, OIL_SHARP.k, 0, 0, OIL_SHARP.k, 0, 0); };
+    screenCtx.getTransform = function () {
+      const m = proto.getTransform.call(this), q = OIL_SHARP.k;
+      return new DOMMatrix([m.a / q, m.b / q, m.c / q, m.d / q, m.e / q, m.f / q]);
+    };
+    OIL_SHARP.wrapped = true;
+    canvas.style.imageRendering = "auto";          // smooth scaling of the painted pictures
+  }
+  if (k === OIL_SHARP.k && canvas.width === SCREEN_W * k) return;
+  OIL_SHARP.k = k;
+  canvas.width = SCREEN_W * k;                     // resizing clears the canvas and resets its drawing state
+  canvas.height = SCREEN_H * k;
+  screenCtx.setTransform(1, 0, 0, 1, 0, 0);
+  lastMapFrameValid = false;
+  modalBgKey = "";
+  if (k === 2 && pref !== "2" && !OIL_SHARP.watching) oilSharpWatch();
+}
+
+// Counts the frames while the canvas is doubled. Two slow windows in a row: back to the plain canvas for this session.
+function oilSharpWatch() {
+  OIL_SHARP.watching = true;
+  let t0 = performance.now(), last = t0, n = 0, clean = true, slowWindows = 0;
+  const tick = (now) => {
+    if (OIL_SHARP.k !== 2) { OIL_SHARP.watching = false; return; }
+    if (document.hidden || now - last > 1000) clean = false;   // tab in the background or a long pause: do not judge
+    last = now;
+    n++;
+    if (now - t0 >= OIL_SHARP.WINDOW_MS) {
+      if (clean) slowWindows = (n * 1000 / (now - t0) < OIL_SHARP.MIN_FPS) ? slowWindows + 1 : 0;
+      t0 = now; n = 0; clean = true;
+      if (slowWindows >= 2) {
+        OIL_SHARP.slow = true;
+        OIL_SHARP.watching = false;
+        oilFitCanvas();
+        return;
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 // Called once at start-up: load the manifest when Oil is the stored mode, and return into the game
 // that was autosaved by reloadIntoGfxMode().
 function oilStartup() {
   const resume = loadPref(OIL_RESUME_KEY, "");
   if (resume) { try { localStorage.removeItem(OIL_RESUME_KEY); } catch (e) {} }
-  if (settings.gfxMode === "oil") oilProbe(null, null);
+  if (settings.gfxMode === "oil") {
+    oilProbe(oilFitCanvas, null);
+    window.addEventListener("resize", oilFitCanvas);
+  }
   if (resume === "game" && hasResumableSave()) loadGame();
 }
 

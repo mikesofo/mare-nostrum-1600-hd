@@ -119,3 +119,6 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - Never draw an Oil picture into a canvas that is later read with `getImageData` (sprite caches, `pixelizeSprite`): a picture loaded from `file://` taints the canvas. Draw Oil pictures onto the screen only.
 - Entering or leaving Oil reloads the page (`reloadIntoGfxMode`: saves settings, autosaves, reloads; `oilStartup` loads the manifest and returns into the autosave). `Shift+R` toggles Fine / Retro only.
 - Check after every graphics step: `python3 docs/hd-sample/oil/tools/modecheck.py index.html <dir> fine` (and `retro`) must print the same md5 for `title` and `map` as before the step.
+- Sharp canvas (Step O11): on a window larger than 1280 x 720 Oil doubles the screen canvas (`oilFitCanvas`, `OIL_SHARP.k`) and wraps the screen context's `setTransform` / `resetTransform` / `getTransform`, so all code keeps drawing in 1280 x 720 units. Never use `ctx.canvas.width` for the screen in Oil code: use `oilCanvasW()` / `oilCanvasH()`. `localStorage mn1600_oil_sharp`: `"0"` never, `"1"` automatic with a frame-rate fallback (default), `"2"` always.
+- Decoded pictures are capped near 260 MB by `oilTrim()`; a picture may be loaded again later, so always handle `oilImage(name) === null`.
+- Check report and known faults: `docs/OIL-DEBUG.md`.

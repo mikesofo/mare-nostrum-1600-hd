@@ -227,7 +227,8 @@ def portraits():
             cut_quarters(src, ["famous-" + n if n else None for n in names], "portraits")
 
 
-FAMOUS_SHEETS = {}             # filled in Step O6: sheet name -> four famous captain ids
+FAMOUS_SHEETS = {"famous-1": ["rhodes_reis", "tunis_renegade", "malta_knight", "uskok_senj"],
+                 "famous-2": ["mani_chief", "algiers_reis", "dunkirk_privateer", "ligurian_wolf"]}
 
 import sys
 ships()

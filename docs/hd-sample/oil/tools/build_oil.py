@@ -306,6 +306,15 @@ DUEL_FENCERS = {"venetian": 76, "iberian": 78, "northern": 78, "maltese": 70, "s
                 "ottoman": 76, "female": 73}
 
 
+def arms_of(sheet, cells, group):
+    import tempfile
+    from PIL import Image
+    from duel_arms import arms
+    with tempfile.NamedTemporaryFile(suffix=".png") as t:
+        Image.fromarray(sheet, "RGBA").save(t.name)
+        return arms(t.name, cells, group)
+
+
 def duel():
     """Step O8: painted duel stages (deck, fortress yard, street) and fencer pose sheets (8 poses each)."""
     import numpy as np
@@ -390,7 +399,8 @@ def duel():
             ax = w / 2 if k == 6 else feet.min() + half       # lying: centre; else the rear foot stays in place
             cells.append([x, y, w, h, round(float(ax), 1), h])
         im = Image.fromarray(sheet, "RGBA")
-        add_image("duel", "duel/fencer-" + g, im, {"cells": cells, "h0": cells[0][3], "hu": hu}, quality=80)
+        add_image("duel", "duel/fencer-" + g, im, {"cells": cells, "h0": cells[0][3], "hu": hu,
+                                                   "arms": arms_of(sheet, cells, g)}, quality=80)   # R4-2: sword arms
 
 
 # Step O9. Goods in the order of the two painted sheets (4 x 3 and 3 x 3) and the single provisions picture.

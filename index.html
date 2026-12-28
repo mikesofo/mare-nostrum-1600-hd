@@ -121,7 +121,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
                 (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
-                (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
+                (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, OIL_DUEL_ARM, oilDuelArm, oilCapsulePath, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
                 (OIL_UI, oilDrawTitle, oilPanelPaper, oilDrawGoodIcon) painted title, panel grain and goods icons, Step O9
                 (oilTavernName, oilDrawBackdrop) painted tavern interiors and wedding feast behind their pages; landmark harbours in oilPortSceneName, Step O10
                 (OIL_SHARP, oilFitCanvas, oilCanvasW, oilCanvasH) screen canvas at twice the resolution on large windows, Step O11
@@ -23235,6 +23235,59 @@ function oilDuelPose(info, fallen) {
   return 0;
 }
 
+// Step R4-2: the line of a thrust or parry. The painted sheets have one pose per action (drawn at the middle
+// line); the sword arm (shoulder S -> hilt H) and the blade (H -> tip T), found by tools/duel_arms.py, are turned
+// so the hilt and the blade follow the Fine fencer's high / mid / low difference (duelWindup/Strike/ParryParams).
+const OIL_DUEL_ARM = {
+  GAIN: { 1: 1.15, 2: 1.6, 3: 1.25 },   // windup, strike, parry: how strongly the painted arm follows the Fine line
+  MAX_THETA: 0.75,                      // radians the arm may turn at the shoulder
+  BLADE_R: 0.048, BLADE_BACK: 0.05      // blade clip half width, and how far behind the hilt it starts (x h0)
+};
+
+function oilDuelArm(info, idx, m) {
+  if (idx < 1 || idx > 3 || !m.arms || !m.arms[idx]) return null;
+  const pose = info.pose;
+  const fn = idx === 1 ? duelWindupParams : idx === 2 ? duelStrikeParams : duelParryParams;
+  const h = clampDuel(Math.round(info.height == null ? 1 : info.height), 0, 2);
+  if (h === 1) return null;                          // the painted pose is the middle line
+  const u = info.dur > 0 ? clampDuel(info.t / info.dur, 0, 1) : 1;
+  const sm = (x) => { x = clampDuel(x, 0, 1); return x * x * (3 - 2 * x); };
+  let e = 1;
+  if (pose === "windup" || pose === "telegraph") e = sm(u * 2.2);
+  else if (pose === "parry") e = sm(u * 3);
+  else if (pose === "recover" || pose === "parryRecover" || pose === "blocked") e = 1 - sm(u * 2);
+  if (e <= 0.001) return null;
+  const P = fn(h), M = fn(1), g = OIL_DUEL_ARM.GAIN[idx];
+  const a = m.arms[idx];
+  const S = [a[0], a[1]], H = [a[2], a[3]], T = [a[4], a[5]];
+  const px = m.h0 / m.hu;                            // sheet pixels per Fine unit
+  const dy = (P.hiltY - M.hiltY) * px * g * e;
+  const dx = H[0] - S[0], dyy = H[1] - S[1], R = Math.hypot(dx, dyy);
+  let theta = 0;
+  if (R > 4) {
+    const beta = Math.atan2(dyy, dx);
+    const sn = clampDuel((dyy + dy) / R, -0.98, 0.98);
+    let target = Math.asin(sn);
+    if (Math.cos(beta) < 0) target = Math.PI - target;
+    theta = target - beta;
+    while (theta > Math.PI) theta -= Math.PI * 2;
+    while (theta < -Math.PI) theta += Math.PI * 2;
+    theta = clampDuel(theta, -OIL_DUEL_ARM.MAX_THETA, OIL_DUEL_ARM.MAX_THETA);
+  }
+  // parry: the blade keeps the Fine angle in the world (the arm only lifts it); thrusts: it follows the arm
+  const phi = idx === 3 ? (P.angle - M.angle) * e - theta : (P.angle - M.angle) * g * e;
+  return { S, H, T, r: a[6], theta, phi };
+}
+
+// Capsule (rounded bar) from A to B of half width r, added to the current path (cell pixels).
+function oilCapsulePath(g, A, B, r) {
+  const ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
+  g.moveTo(A[0] + Math.cos(ang - Math.PI / 2) * r, A[1] + Math.sin(ang - Math.PI / 2) * r);
+  g.arc(B[0], B[1], r, ang - Math.PI / 2, ang + Math.PI / 2);
+  g.arc(A[0], A[1], r, ang + Math.PI / 2, ang + Math.PI * 1.5);
+  g.closePath();
+}
+
 // Painted splash of a man falling overboard, rising behind the deck rail (cells of the battle effects atlas).
 function oilDrawDuelSplash(x, u, behindRailPass) {
   const o = OIL_DUEL.cur;
@@ -23287,11 +23340,47 @@ function oilDrawDuelFencer(fencer, cx, feetY, facing, isPlayer, info, fallen, sh
     const seed = fencer && fencer.anim ? (fencer.anim.seed || 0) : 0;
     ctx.scale(1, 1 + 0.007 * Math.sin((state.animTime || 0) * 2.6 + seed));
   }
-  ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
-  if (fencer && fencer.flash > 0) {                 // hit flash: the figure lights up
-    ctx.globalCompositeOperation = "lighter";
+  const arm = oilDuelArm(info, idx, m);
+  const passes = fencer && fencer.flash > 0 ? 3 : 1;   // hit flash: the figure lights up
+  for (let pass = 0; pass < passes; pass++) {
+    if (pass === 1) ctx.globalCompositeOperation = "lighter";
+    if (!arm) {
+      ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+      continue;
+    }
+    // cell pixel (x, y) -> local (x - c[4], y - c[5])
+    const L = (q) => [q[0] - c[4], q[1] - c[5]];
+    const S = L(arm.S), H = L(arm.H), T = L(arm.T);
+    const bl = Math.hypot(T[0] - H[0], T[1] - H[1]) || 1;
+    const back = OIL_DUEL_ARM.BLADE_BACK * m.h0, br = OIL_DUEL_ARM.BLADE_R * m.h0;
+    const B0 = [H[0] - (T[0] - H[0]) / bl * back, H[1] - (T[1] - H[1]) / bl * back];
+    const T1 = [T[0] + (T[0] - H[0]) / bl * 8, T[1] + (T[1] - H[1]) / bl * 8];
+    // 1. the body without the arm and the blade
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-c[4] - 4, -c[5] - 4, c[2] + 8, c[3] + 8);
+    oilCapsulePath(ctx, S, H, arm.r);
+    oilCapsulePath(ctx, B0, T1, br);
+    ctx.clip("evenodd");
     ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+    ctx.restore();
+    // 2. the arm, turned at the shoulder
+    ctx.save();
+    ctx.translate(S[0], S[1]); ctx.rotate(arm.theta); ctx.translate(-S[0], -S[1]);
+    ctx.beginPath();
+    oilCapsulePath(ctx, S, H, arm.r);
+    ctx.clip();
     ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+    ctx.restore();
+    // 3. the blade with the hand, turned at the shoulder and again at the hilt
+    ctx.save();
+    ctx.translate(S[0], S[1]); ctx.rotate(arm.theta); ctx.translate(-S[0], -S[1]);
+    ctx.translate(H[0], H[1]); ctx.rotate(arm.phi); ctx.translate(-H[0], -H[1]);
+    ctx.beginPath();
+    oilCapsulePath(ctx, B0, T1, br);
+    ctx.clip();
+    ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+    ctx.restore();
   }
   ctx.restore();
   return true;

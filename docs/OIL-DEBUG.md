@@ -46,8 +46,8 @@ continued in Oil beyond the automatic reload, the sneak mission, the storm, sea 
    bertone 3 / 27, chaika 3 / 21, bracera 3 / 19, brigantine 3 / 19; galley 0 / 8. Fixed for galleass, great galleon
    and caravel (all views within 9 degrees; see "R3-1 ships, fix" in `docs/PLAN-HD.md`). The measure is the long axis
    of the furled silhouette, good to about 5 degrees; it cannot tell bow from stern, so look at the sheets too.
-4. Line 23106 `oilDuelPose`: one painted pose per action. The height of a thrust or parry (high / mid / low) shows in
-   the word label, the sparks and the blade trails, not in the painted arm.
+4. Fixed (R4-2): one painted pose per action, but the sword arm and blade are now turned at the shoulder and the hilt
+   to the Fine high / mid / low line (`oilDuelArm`, arms found by `tools/duel_arms.py`, stored in the manifest).
 5. Line 23041 `OIL_DUEL.SPREAD`: the painted fencers stand 1.45 times further apart than the Fine ones. The Fine
    word label of the enemy's coming attack is still placed by the Fine position and can sit on the painted figure.
 6. Line 22933 `oilDrawBattleFort`: the gun barrels in the embrasures, the rising smoke column, the surf and the flag

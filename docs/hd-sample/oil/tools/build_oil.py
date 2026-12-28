@@ -230,8 +230,58 @@ def portraits():
 FAMOUS_SHEETS = {"famous-1": ["rhodes_reis", "tunis_renegade", "malta_knight", "uskok_senj"],
                  "famous-2": ["mani_chief", "algiers_reis", "dunkirk_privateer", "ligurian_wolf"]}
 
+def battle():
+    """Step O7: fortresses by culture (coast on top / on the right) and one atlas of effects."""
+    import numpy as np
+    from PIL import Image
+    for c in ["venetian", "ottoman", "barbary", "northern", "iberian", "greek", "maltese"]:
+        for side, size in (("top", (1086, 362)), ("right", (362, 724))):
+            src = os.path.join(BASE, "battle", f"fort-{c}-{side}.png")
+            if not os.path.exists(src):
+                continue
+            im = Image.open(src).convert("RGBA")
+            a = np.array(im)
+            a[a[..., 3] < 20] = 0
+            ys, xs = np.where(a[..., 3] > 40)
+            im = Image.fromarray(a, "RGBA").crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+            sc = min(size[0] / im.width, size[1] / im.height)
+            im = im.convert("RGBa").resize((round(im.width * sc), round(im.height * sc)), Image.LANCZOS).convert("RGBA")
+            add_image("battle", f"battle/fort-{c}-{side}", im, {"w": im.width, "h": im.height}, quality=84)
+    cell = 192
+    atlas = Image.new("RGBA", (cell * 4, cell * 3), (0, 0, 0, 0))
+    for row, name in enumerate(["fx-smoke", "fx-splash", "fx-fire"]):
+        src = os.path.join(BASE, "battle", name + ".png")
+        if not os.path.exists(src):
+            return
+        a = np.array(Image.open(src).convert("RGBA")).astype(np.float32)
+        h, w = a.shape[:2]
+        for q in range(4):
+            part = a[(q // 2) * h // 2:(q // 2 + 1) * h // 2, (q % 2) * w // 2:(q % 2 + 1) * w // 2].copy()
+            lum = part[..., 0] * 0.299 + part[..., 1] * 0.587 + part[..., 2] * 0.114
+            if name == "fx-splash":                       # keep the white water, drop the painted patch of sea
+                t = np.clip((lum - 120) / 70, 0, 1)
+                part[..., 3] *= t * t * (3 - 2 * t)
+            if name == "fx-fire" and q == 3:              # flames only, without the burning roof
+                yy = np.arange(part.shape[0])[:, None] / part.shape[0]
+                part[..., 3] *= np.clip((0.74 - yy) / 0.08, 0, 1)
+            part[part[..., 3] < 6] = 0
+            ys, xs = np.where(part[..., 3] > 24)
+            if not len(xs):
+                continue
+            im = Image.fromarray(part.astype(np.uint8), "RGBA").crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+            sc = min((cell - 8) / im.width, (cell - 8) / im.height)
+            im = im.convert("RGBa").resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))), Image.LANCZOS).convert("RGBA")
+            left = name == "fx-fire" and q < 2            # muzzle flashes start at the left edge of the cell
+            bottom = name == "fx-splash" or (name == "fx-fire" and q == 3)
+            x = q * cell + (4 if left else (cell - im.width) // 2)
+            y = row * cell + ((cell - 4 - im.height) if bottom else (cell - im.height) // 2)
+            atlas.alpha_composite(im, (x, y))
+    add_image("battle", "battle/fx", atlas, {"cell": cell}, quality=86)
+
+
 import sys
 ships()
+battle()
 portraits()
 map_textures()
 map_towns()

@@ -38,7 +38,9 @@ SHIPS = {
 # Step O2: the other looks. atlasLen is about 4.4 px per unit of the game's own look length
 # (hullLen + ramLen / beakLen + bowspritLen, in G2A_REF_PX units); sheets are <look>-{full,half,furled}-{a,c}.png
 for _name, _len in (("carrack", 213), ("hulk", 193), ("fluyt", 194), ("bertone", 190), ("pinnace", 165), ("polacca", 177),
-                    ("galliot", 151), ("bracera", 106), ("chaika", 127), ("karamursel", 156), ("sayka", 132), ("buss", 128)):
+                    ("galliot", 151), ("bracera", 106), ("chaika", 127), ("karamursel", 156), ("sayka", 132), ("buss", 128),
+                    # R3-1: galleass (54.3 units), great galleon (the galleon x 1.18, capped for size), lateen caravel (32.6 units)
+                    ("galleass", 238), ("galleon_great", 270), ("caravel", 143)):
     if os.path.exists(os.path.join(SRC, _name + "-furled-c.png")):
         SHIPS[_name] = {"atlasLen": _len, "mapLen": round(_len * 0.28), "battleLen": round(_len * 0.5),
                         "sheets": {st: _name + "-" + st for st in ("full", "half", "furled")}}

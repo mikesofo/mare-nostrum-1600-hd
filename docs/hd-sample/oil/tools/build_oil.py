@@ -27,6 +27,9 @@ OARS = {
                 "lift": 0.07, "dy": 0.03, "power": 0.42},
     "chaika": {"n": 8, "from": -0.28, "to": 0.28, "beam": 0.085, "z0": 0.030, "reach": 0.20, "swing": 0.44,
                "lift": 0.07, "dy": 0.03, "power": 0.42},
+    # R3-1 galleass: ten heavy oars a side, in the waist only (between the round forecastle and the sterncastle)
+    "galleass": {"n": 10, "from": -0.16, "to": 0.20, "beam": 0.085, "z0": 0.040, "reach": 0.16, "swing": 0.38,
+                 "lift": 0.05, "dy": 0.03, "power": 0.42},
 }
 GUNS = {
     # galley: one heavy piece on the centre line and two light ones (R1-1)
@@ -47,10 +50,16 @@ GUNS = {
     "chaika": {"dy": 0.03, "list": [
         {"at": 0.34, "lat": -0.016, "len": 0.080, "w": 0.017, "z": 0.055},
         {"at": 0.34, "lat": 0.016, "len": 0.080, "w": 0.017, "z": 0.055}]},
+    # R3-1 galleass: three bow chasers on the round forecastle (bowVolley 8, 5, 5); the broadside guns are painted ports
+    "galleass": {"dy": 0.03, "list": [
+        {"at": 0.335, "lat": 0.0, "len": 0.095, "w": 0.020, "z": 0.085},
+        {"at": 0.325, "lat": -0.034, "len": 0.065, "w": 0.013, "z": 0.085},
+        {"at": 0.325, "lat": 0.034, "len": 0.065, "w": 0.013, "z": 0.085}]},
 }
 # game look id -> atlas name
 SHIP_LOOKS = {n: n for n in ("galleon", "galley", "brigantine", "carrack", "hulk", "fluyt", "bertone", "pinnace", "polacca",
-                             "galliot", "bracera", "chaika", "karamursel", "sayka", "buss")}
+                             "galliot", "bracera", "chaika", "karamursel", "sayka", "buss",
+                             "galleass", "galleon_great", "caravel")}
 
 files = {}
 sizes = {}

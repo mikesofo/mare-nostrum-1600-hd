@@ -1,7 +1,7 @@
 # PLAN-HD: third display mode "Ελαιογραφία" (Oil painting)
 
 Status (2026-12-28): **all steps O0-O11 done, including the optional O10, one commit per
-step; check report in `docs/OIL-DEBUG.md`.** Progress is written in the "Progress" table at the end. This file replaces the earlier PLAN-HD (HD vector art drawn in code,
+step; the three R3-1 ships (galleass, great galleon, caravel) painted afterwards; check report in `docs/OIL-DEBUG.md`.** Progress is written in the "Progress" table at the end. This file replaces the earlier PLAN-HD (HD vector art drawn in code,
 steps HD0-HD11, and the gameplay step GP1); see "History" at the end.
 
 ## Decisions already taken
@@ -30,8 +30,9 @@ steps HD0-HD11, and the gameplay step GP1); see "History" at the end.
   under `SETTINGS_KEY` and the legacy key `mn1600_gfx`. `setGfxMode` switches in place
   (`applyGfxMode`, no reload). Options entry `display` and `Shift+R` toggle the two.
 - The game autosaves (`autosaveNow`, `autosaveOnHide`).
-- Ships: 17 types, 15 looks (galley, galliot, bracera, chaika, brigantine, carrack, galleon,
-  pinnace, fluyt, hulk, bertone, polacca, karamursel, sayka, buss). 29 factions with a flag.
+- Ships: 15 looks at plan time (galley, galliot, bracera, chaika, brigantine, carrack, galleon,
+  pinnace, fluyt, hulk, bertone, polacca, karamursel, sayka, buss); 18 after the R3-1 pull
+  (plus galleass, galleon_great, caravel). 29 factions with a flag.
 - Ports: 413, of six cultures (northern 129, venetian 92, ottoman 72, iberian 52, barbary 39,
   greek 29); 90 are river ports.
 - Portraits come from the G7 generator: 9 cultures (venetian, ottoman, barbary, greek, iberian,
@@ -176,5 +177,6 @@ and written into this table next to the estimate.
 | O9 | done: painted title picture (Candia at dusk with the Koules and a galley, the standard of St Mark on the painted pole), also used behind the menu pages (new voyage, options, keys, about, hall of fame, exit); fine paper grain over the game's own parchment panels (the frames, buttons and text stay as they are); 22 painted goods icons (the 21 goods and the provisions), drawn a little larger than in Fine (20 px instead of 16). Not painted: the small HUD icons (coin, crew, hull ...), buttons, the illuminated M, the dark HUD theme; no moving ships or gulls on the title. Tested in Chromium: title, new-game page, port page, market. Fine and Retro byte-identical. | 0.25 (total 22.48) | this commit |
 | O10 | done: six landmark harbours with their own picture (Candia with the Koules and the arsenal sheds, Venice, Constantinople, Malta, Algiers, Amsterdam), chosen by port id; second hideout cove (about half of the hideouts use it); painted tavern interior behind the tavern page (Latin tavern, eastern coffee house, northern alehouse, pirates' cave) and a painted wedding feast behind the wedding charter. Known limits: the page covers most of the interior picture, so only its edges show; every landmark keeps the same lion bastion at the right as the flag stand, also in Constantinople, Algiers and Amsterdam; no interior for the other pages (governor, shipyard, market). Tested in Chromium: the six ports, two hideouts, four taverns, wedding. Fine and Retro byte-identical. | 1.84 (total 24.32) | this commit |
 | O11 | done: on a window larger than 1280 x 720 the Oil screen canvas is doubled (2560 x 1440) and scaled down smoothly by the browser, so painted pictures, text and frames are sharp instead of blocky; all drawing code still works in 1280 x 720 units (only the screen context's transform calls are wrapped, and only in Oil). A frame counter goes back to the plain canvas if the game stays under 30 frames per second. Memory cap for decoded pictures (about 260 MB). Debug report in `docs/OIL-DEBUG.md` (10 faults and limits, with line numbers). Tested in Chromium and, for the first time, in Firefox: 59-stop tour with 0 errors. Not measured: speed of the doubled canvas on a real graphics card. Fine and Retro byte-identical. | 0 (total 24.32) | this commit |
+| R3-1 ships | done: after pulling R3-1 from the main repo (merge, rules untouched), the three new looks are painted in the same way as the others (16 views, three sail states): galleass (ten oars a side and three bow guns drawn by code; its broadside ports are part of the painting), great galleon and caravel. No change to `index.html` was needed. Tested in Chromium: map (16 headings, half and furled sails), battle (8 headings, three sail states), firing (galleass: bow volley at a target ahead, broadside at a target abeam; the other two: broadside only), shipyard lists in Venice, Constantinople and a Spanish port (text lists, no ship pictures, as in Fine). Same known fault on the in-between views (measured error up to 16, 25 and 18 degrees); the galleass is painted with two or three masts depending on the view. Fine and Retro byte-identical, also to the main repo. | 2.64 (total 26.97) | this commit |
 
-Final size: `oil/` 24.32 MB in 308 pictures (plan estimate 31.0 MB); `index.html` 5.29 MB (5.21 MB before O0).
+Final size: `oil/` 26.97 MB in 311 pictures (plan estimate 31.0 MB; 24.32 MB in 308 pictures at O11, +2.64 MB for the three R3-1 ships); `index.html` 5.29 MB (5.21 MB before O0).

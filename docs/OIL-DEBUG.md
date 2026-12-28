@@ -7,8 +7,8 @@ All line numbers are in `index.html` at the O11 commit.
 
 | Part | Size |
 |---|---|
-| `oil/` folder, 308 pictures + `manifest.js` | 24.32 MB |
-| of which: ships 8.67, portraits 5.19, duel 3.39, ports 3.22, battle 1.77, map 1.00, interiors 0.79, ui 0.25 | |
+| `oil/` folder, 311 pictures + `manifest.js` (after the three R3-1 ships; 308 and 24.32 MB at O11) | 26.97 MB |
+| of which: ships 11.31, portraits 5.19, duel 3.39, ports 3.22, battle 1.77, map 1.00, interiors 0.79, ui 0.25 | |
 | `index.html` before O0 -> after O11 | 5.21 MB -> 5.29 MB (+72 KB of code) |
 | Plan estimate for `oil/` | 31.0 MB |
 

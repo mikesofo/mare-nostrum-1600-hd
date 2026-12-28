@@ -121,6 +121,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
                 (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
+                (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
    - KEYS       (KEY_TABLE, getKeyTablePageRows, openHelpScreen, closeHelpScreen, drawHelpScreen)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, G10A_PANEL_SLICE_CACHE, G10A_PANEL_BAKE_CACHE, G10A_ICON_CACHE, G10A_BAKE_STATS, g10aGetPanelNineSlice, g10aGetBakedPanel, drawRoundedPanel, drawHudPanel, drawHeadingRule, g10aGetIconSprite, drawUiIcon, drawCoinIcon, drawUiButton, G10A_KIT_STATE, toggleG10aKitSheet, handleG10aKitKey, drawG10aKitSheet, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, openGenderScreen, confirmGenderSelection, activateNationScreen, activateSpecialty, activateTitleButton, G10B_TITLE_CACHE, G10B_INITIAL_M_CACHE, g10bGetTitleScene, g10bGetIlluminatedMSprite, drawTitleScreen, drawSpecialtyScreen, drawGenderScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, formatHudNotice, setNavHudNotice, drawHudNotice, clearG9bChartCaches, releaseG9bChartTileMemory, trimG9bTileCache, g9bGetNativeMottleSheets, g9bIsWorldBboxEdgeSeg, getChartCache, g9bGetDetailTile, g9bDrawOrnatePixelBorder, g9bDrawHeadingPixelShip, getMinimapZoomLevel, getMinimapWorldSize, getNavDisplayPos, syncNavEstPosOnEasy, syncNavMovement, drawNavUncertaintyEllipse, getNavPxPerKm, getNavSightRangePx, findNavSighting, updateNavDeadReckoning, getMinimapViewCenter, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, g9bBuildCoastOnlyChains, g9bGetCoastOverlay, g9bGetMinimapCoastBake, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, drawMinimapPatrolDebugOverlay, drawChartPatrolDebugOverlay, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, isNavPositionUncertain, drawHUD, drawGoldFlagFrame, drawPauseOverlay, drawMenuModal, drawOptionsScreen, drawAboutScreen, handleOptionsKey, openOptionsScreen, closeOptionsScreen, openAboutScreen, closeAboutScreen, openAboutLink, drawWrappedText, buildG6HideoutDayScene, finishG6HideoutDayScene, getG6HideoutBannerEntry, drawHideoutCove, G6_BANNER_CACHE, G6_BANNER_CANVASES, G6_BANNER_DAY_SCENES, ensureG6HarbourLuts, getG6HazedStyle, acquireG6BannerCanvas, getG6HarbourPop, G6_SHIP_TYPE_TO_FAMILY, getG6PortShipFlagIndices, getG6FactionShipFamilies, drawG6SideShipU32, G6_SHIP_SPRITE_CACHE, G6_ANIM_SPRITE_CACHE, getG6BakedShipFrames, buildG6PortShipList, getG6GullAndSmokeSprites, makeG6PixelOps, getG6BannerStyleId, drawG6HarbourSky, drawG6HarbourHills, drawG6HarbourFortress, drawG6HarbourHouse, drawG6HarbourLandmark, drawG6HarbourTown, drawG6HarbourQuay, drawG6RiverFarBank, drawG6RiverBridge, drawG6RiverQuayAndDefence, bakeG6HarbourWaveFrame, getG6HarbourBannerEntry, drawG6BannerOverlayLife, drawG6HarbourBanner, G10B_GOOD_ICON_CACHE, G10B_WAX_SEAL_CACHE, g10bGetGoodIconSprite, drawGoodIcon, g10bGetWaxSealSprite, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawNewsPanelModal, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, captureModalBackgroundFromScreen, getModalBgKey, buildModalBackground, getPhaseTransitionMaskPattern, drawMapWorldForPhase, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render, openHallOfFameScreen, drawCareerFinalLeftColumn, drawHallOfFamePanel, drawHallOfFameScreen, ASSAULT_CONFIRM_BTN_RECTS, ASSAULT_STUB_BTN_RECT, drawAssaultConfirmModal, drawAssaultLandingStubModal)
    - MAIN LOOP  (findNearestPortWithinRadius, stepStartupIdlePrebakes, stepMapIdlePrebakes, finishAllPendingPrebakesSync, loop, startMainLoop)
@@ -23006,6 +23007,149 @@ function oilDrawBattleEffect(ef) {
     return oilFxBlit(2, 2, ef.x, ef.y, sz, sz, 1 - p * p, (sd % 5) * 1.3, 0.5, 0.5);
   }
   return false;
+}
+
+// === OIL DUEL (Step O8) ===
+// Painted duel stages (deck, fortress yard, street) and painted fencers (one sheet of 8 poses per costume group).
+const OIL_DUEL = {
+  SPREAD: 1.45,         // painted blades are longer than the Fine rig's, so the fencers stand further apart
+  // costume kind of the game -> fencer sheet
+  GROUP: { venice: "venetian", iberian: "iberian", northern: "northern", malta: "maltese", uskok: "steppe", cossack: "steppe",
+    maniots: "greek", corsair: "corsair", barbary: "corsair", ottoman: "ottoman" },
+  // enemy sheet when he would wear the same clothes as the player
+  ALT: { venetian: "iberian", iberian: "venetian", northern: "venetian", maltese: "iberian", steppe: "greek", greek: "steppe",
+    corsair: "ottoman", ottoman: "corsair", female: "venetian" },
+  // stage culture -> painted wall / street
+  STAGE: { venetian: "latin", iberian: "latin", maltese: "latin", malta: "latin", greek: "latin", ottoman: "east", barbary: "east",
+    northern: "north" },
+  GALLEY_LOOKS: { galley: 1, galliot: 1, brigantine: 1, bracera: 1, chaika: 1 },
+  cur: null             // the painted stage of this frame, or null (Fine stage and Fine fencers)
+};
+
+function oilDuelGroupOf(fencer, isPlayer) {
+  const c = getDuelFencerCostume(fencer, isPlayer);
+  if ((c && c.gender === "f") || (fencer && fencer.gender === "f")) return "female";
+  return OIL_DUEL.GROUP[c && c.kind] || "venetian";
+}
+
+function oilDuelGroup(fencer, isPlayer) {
+  let g = oilDuelGroupOf(fencer, isPlayer);
+  const duel = state.duel;
+  if (!isPlayer && duel && duel.player && oilDuelGroupOf(duel.player, true) === g) g = OIL_DUEL.ALT[g] || g;
+  return g;
+}
+
+function oilDuelStageName(st) {
+  if (st.stage === "deck") return "duel/deck-" + (OIL_DUEL.GALLEY_LOOKS[st.enemyLook] ? "galley" : "ship");
+  return "duel/" + (st.stage === "wall" ? "wall" : "street") + "-" + (OIL_DUEL.STAGE[st.culture] || "latin");
+}
+
+// The painted stage and both fencer sheets, or null while any of them is missing (then everything is drawn as in Fine).
+function oilDuelStage(duel, entry) {
+  if (!oilCanDraw() || !entry || !entry.st) return null;
+  const name = oilDuelStageName(entry.st);
+  const m = oilMeta(name), img = oilImage(name);
+  const gp = "duel/fencer-" + oilDuelGroup(duel.player, true), ge = "duel/fencer-" + oilDuelGroup(duel.enemy, false);
+  const ip = oilImage(gp), ie = oilImage(ge);
+  if (!m || !img || !oilMeta(gp) || !ip || !oilMeta(ge) || !ie) return null;
+  return { img, m, gp, ge };
+}
+
+// part 0: the whole picture; part 1: from the top of the deck rail down (hides a man who fell overboard).
+function oilDrawDuelBackdrop(o, ox, oy, pw, ph, dx, dy, part) {
+  const over = 1.03, w = pw * over, h = ph * over;
+  const x = ox + dx - (w - pw) / 2, y = oy + dy - (h - ph) / 2;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  if (part === 1) {
+    const r = o.m.rail || 0.56, ih = o.img.height;
+    ctx.drawImage(o.img, 0, r * ih, o.img.width, (1 - r) * ih, x, y + r * h, w, (1 - r) * h);
+  } else {
+    ctx.drawImage(o.img, x, y, w, h);
+  }
+  ctx.imageSmoothingEnabled = false;
+}
+
+function oilDuelTint(x, y, w, h) {
+  const t = oilPhaseTint();
+  if (t.css) { ctx.fillStyle = t.css; ctx.fillRect(x, y, w, h); }
+}
+
+// Pose of the Fine rig -> cell of the sheet: 0 guard, 1 wind-up, 2 lunge, 3 parry, 4 struck, 5 kneeling, 6 lying, 7 victory.
+function oilDuelPose(info, fallen) {
+  const p = info.pose, u = info.dur > 0 ? info.t / info.dur : 0;
+  if (p === "win") return 7;
+  if (p === "kneel") return 5;
+  if (p === "fall") return fallen >= 4 ? 6 : 4;
+  if (p === "windup" || p === "telegraph") return 1;
+  if (p === "strike") return 2;
+  if (p === "strikeHold" || p === "recover" || p === "blocked") return u < 0.5 ? 2 : 0;
+  if (p === "parry" || p === "parryHold") return 3;
+  if (p === "parryRecover") return u < 0.5 ? 3 : 0;
+  if (p === "hit") return u < 0.65 ? 4 : 0;
+  return 0;
+}
+
+// Painted splash of a man falling overboard, rising behind the deck rail (cells of the battle effects atlas).
+function oilDrawDuelSplash(x, u, behindRailPass) {
+  const o = OIL_DUEL.cur;
+  if (!o || !oilMeta("battle/fx") || !oilImage("battle/fx")) return false;
+  if (!behindRailPass) return true;                 // one painted splash, drawn in the pass behind the rail
+  const s = gfxScale(), vs = VIEW_SCALE * s;
+  const side = x > 160 ? 1 : -1;                    // the Fine splash sits 38 units behind the man; the painted men stand further apart
+  const sx = clampDuel(160 + (x - side * 38 - 160) * OIL_DUEL.SPREAD + side * 10, 30, 290);
+  const px = Math.round((VIEW_OFFSET_X + sx * VIEW_SCALE) * s);
+  const py = Math.round(((o.m.rail || 0.56) * 200 + 8) * vs);
+  const size = (52 + 26 * u) * vs;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  oilFxBlit(1, Math.min(3, Math.floor(u * 4)), px, py, size, size, 1 - u * u * u, 0, 0.5, 1);
+  ctx.restore();
+  return true;
+}
+
+// The painted fencer. False: not ready, the caller draws the Fine fencer.
+function oilDrawDuelFencer(fencer, cx, feetY, facing, isPlayer, info, fallen, shakeDx, shakeDy) {
+  const o = OIL_DUEL.cur;
+  if (!o) return false;
+  const name = isPlayer ? o.gp : o.ge;
+  const m = oilMeta(name), img = oilImage(name);
+  if (!m || !img) return false;
+  const s = gfxScale(), vs = VIEW_SCALE * s;
+  const idx = oilDuelPose(info, fallen);
+  const c = m.cells[idx];
+  const k = (m.hu / m.h0) * vs;                     // sheet pixels -> screen pixels
+  const sx = 160 + (cx - 160) * OIL_DUEL.SPREAD + (shakeDx || 0);
+  const px = Math.round((VIEW_OFFSET_X + sx * VIEW_SCALE) * s);
+  const py = Math.round((feetY + (shakeDy || 0)) * VIEW_SCALE * s);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  if (!fallen) {                                    // soft shadow under the feet
+    ctx.fillStyle = "rgba(20,12,6,0.30)";
+    ctx.beginPath();
+    ctx.ellipse(px, py + 0.5 * vs, (idx === 2 ? 30 : 20) * vs, 2.4 * vs, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.translate(px, py);
+  ctx.scale(facing * k, k);
+  if (idx === 4 && info.pose === "fall" && fallen > 0) {   // tumbling backwards (over the rail / to the ground)
+    ctx.translate(0, -c[3] * 0.5);
+    ctx.rotate(-[0, 0.5, 1.3, 2.2][Math.min(3, fallen)]);
+    ctx.translate(0, c[3] * 0.5);
+  } else if (idx === 0) {                           // breathing in guard
+    const seed = fencer && fencer.anim ? (fencer.anim.seed || 0) : 0;
+    ctx.scale(1, 1 + 0.007 * Math.sin((state.animTime || 0) * 2.6 + seed));
+  }
+  ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+  if (fencer && fencer.flash > 0) {                 // hit flash: the figure lights up
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+    ctx.drawImage(img, c[0], c[1], c[2], c[3], -c[4], -c[5], c[2], c[3]);
+  }
+  ctx.restore();
+  return true;
 }
 
 // Called once at start-up: load the manifest when Oil is the stored mode, and return into the game
@@ -91585,6 +91729,7 @@ function drawDuelFencer(fencer, cx, feetY, facing, isPlayer, poseInfo, fallen, r
   info.facing = facing;
   info.fallen = fallen;
   info.tears = null;
+  if (oilActive() && oilDrawDuelFencer(fencer, cx, feetY, facing, isPlayer, info, fallen, shakeDx, shakeDy)) return;   // Oil: painted fencer
 
   const entry = getG8aCachedFencer(fencer, info, costume, facing, fallen);
   const s = gfxScale();
@@ -93410,11 +93555,17 @@ function drawDuelScreen() {
   ctx.rect(ox, oy, entry.pw, entry.ph);
   ctx.clip();
 
+  const oilSt = oilActive() ? oilDuelStage(duel, entry) : null;   // Oil: painted stage and fencers
+  OIL_DUEL.cur = oilSt;
+  if (oilSt) {
+    oilDrawDuelBackdrop(oilSt, ox, oy, entry.pw, entry.ph, shakePxX, shakePxY + deckBobPx, 0);
+  } else {
   // 1. Sky + Sea + Animated integer-pixel waves
   duelDrawSkyAndSea(duel, entry, ox, oy, state.animTime);
 
   // 2. Background layer (enemy ship + flag + crew + grapnel lines, or town wall / street facades)
   duelDrawEnemyShipBg(duel, entry, ox, oy, shakePxX, shakePxY, enemyBobPx, deckBobPx, state.animTime);
+  }
 
   // 3. Fencer positions & backward fall-over-rail / ground-fall choreography
   const now = duelAnimNow(duel);
@@ -93491,10 +93642,14 @@ function drawDuelScreen() {
   // 4. Foreground deck & rail layer (occludes the dropping loser behind the handrail, balusters & hull!)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  duelDrawDeckAndMast(duel, entry, ox, oy, shakePxX, shakePxY, deckBobPx, state.animTime);
+  if (oilSt) {
+    if (playerBehindRail || enemyBehindRail) oilDrawDuelBackdrop(oilSt, ox, oy, entry.pw, entry.ph, shakePxX, shakePxY + deckBobPx, 1);
+  } else {
+    duelDrawDeckAndMast(duel, entry, ox, oy, shakePxX, shakePxY, deckBobPx, state.animTime);
+  }
 
   // 5. Front-layer fencers (standing winner + loser before crossing handrail or on land ground)
-  if ((playerLandFall || enemyLandFall) && fallT >= 0.62) {
+  if (!oilSt && (playerLandFall || enemyLandFall) && fallT >= 0.62) {
     const gx = (playerLandFall ? playerDrawX - 34 : enemyDrawX + 34);
     const gy = (playerLandFall ? playerY : enemyY) + 1.4;
     const sc = entry.sc;
@@ -93529,6 +93684,7 @@ function drawDuelScreen() {
       ctx.restore();
     }
   }
+  if (oilSt) oilDuelTint(ox, oy, entry.pw, entry.ph);   // Oil: dusk / night light over the painted stage
 
   ctx.imageSmoothingEnabled = prevSmooth;
   ctx.restore();
@@ -93704,6 +93860,7 @@ function drawDuelChips(duel) {
 function drawDuelSplash(x, y, t, behindRailPass) {
   const u = clampDuel(t / 0.72, 0, 1);
   if (u >= 1) return;
+  if (oilActive() && oilDrawDuelSplash(x, u, behindRailPass)) return;   // Oil: painted splash behind the rail
   const s = gfxScale();
   const fine = s >= 1;
   const sc = fine ? 2 : 1;

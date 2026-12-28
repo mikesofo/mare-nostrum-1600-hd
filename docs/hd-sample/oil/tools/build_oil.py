@@ -279,8 +279,110 @@ def battle():
     add_image("battle", "battle/fx", atlas, {"cell": cell}, quality=86)
 
 
+# Step O8. Duel stages: fl = where the floor meets the wall (deck: the foot of the rail), as a fraction of the
+# picture height; rail = top of the deck rail (a man who falls overboard is hidden below it); ax = crop to the left (0) .. right (1).
+DUEL_STAGES = {
+    "deck-galley": {"fl": 0.71, "rail": 0.566, "ax": 0.0},
+    "deck-ship": {"fl": 0.70, "rail": 0.556, "ax": 0.0},
+    "wall-latin": {"fl": 0.84}, "wall-east": {"fl": 0.82}, "wall-north": {"fl": 0.85},
+    "street-latin": {"fl": 0.72}, "street-east": {"fl": 0.76}, "street-north": {"fl": 0.765},
+}
+DUEL_FLOOR_AT = 0.70          # the floor line on the 320 x 200 duel stage (view y 140)
+# Fencer sheets: height in view units of the guard pose (pose 1), hat included. The Fine fencer is about 74.
+DUEL_FENCERS = {"venetian": 76, "iberian": 78, "northern": 78, "maltese": 70, "steppe": 75, "greek": 72, "corsair": 70,
+                "ottoman": 76, "female": 73}
+
+
+def duel():
+    """Step O8: painted duel stages (deck, fortress yard, street) and fencer pose sheets (8 poses each)."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    for name, d in DUEL_STAGES.items():
+        src = os.path.join(BASE, "duel", name + ".png")
+        if not os.path.exists(src):
+            continue
+        im = Image.open(src).convert("RGB")
+        W, H = im.size
+        fy = round(d["fl"] * H)
+        hc = min(W / 1.6, fy / DUEL_FLOOR_AT)                 # height of the stage in picture pixels
+        wc = round(hc * 1.6)
+        x0 = round((W - wc) * d.get("ax", 0.5))
+        top_h = round(hc * DUEL_FLOOR_AT)
+        ow, oh = 1280, 800
+        out = Image.new("RGB", (ow, oh))
+        th = round(oh * DUEL_FLOOR_AT)
+        out.paste(im.crop((x0, fy - top_h, x0 + wc, fy)).resize((ow, th), Image.LANCZOS), (0, 0))
+        out.paste(im.crop((x0, fy, x0 + wc, H)).resize((ow, oh - th), Image.LANCZOS), (0, th))   # the floor is stretched to fill
+        meta = {"w": ow, "h": oh}
+        if "rail" in d:
+            meta["rail"] = round((d["rail"] * H - (fy - top_h)) / hc, 4)
+        add_image("duel", "duel/" + name, out, meta, quality=74)
+    for g, hu in DUEL_FENCERS.items():
+        src = os.path.join(BASE, "duel", f"fencer-{g}.png")
+        if not os.path.exists(src):
+            continue
+        a = np.array(Image.open(src).convert("RGBA"))
+        a[a[..., 3] < 24] = 0
+        solid = a[..., 3] > 60
+        lab, n = ndimage.label(ndimage.binary_dilation(solid, iterations=3))
+        areas = ndimage.sum(solid, lab, range(1, n + 1))
+        big = [i + 1 for i in np.argsort(areas)[::-1][:8]]
+        if len(big) != 8 or areas[big[-1] - 1] < 4000:
+            raise SystemExit(f"fencer-{g}: expected 8 figures, found {sorted(int(x) for x in areas)[-10:]}")
+        owner = {i: i for i in big}                         # component -> figure
+        boxes = {}
+        for i in big:
+            ys, xs = np.where((lab == i) & solid)
+            boxes[i] = [xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]
+        for i in range(1, n + 1):                             # a dropped sword joins the nearest figure, dust is erased
+            if i in big:
+                continue
+            ys, xs = np.where((lab == i) & solid)
+            if len(xs) < 150:
+                continue
+            cx, cy = xs.mean(), ys.mean()
+            j = min(big, key=lambda b: max(boxes[b][0] - cx, cx - boxes[b][2], 0) + max(boxes[b][1] - cy, cy - boxes[b][3], 0))
+            owner[i] = j
+        for i, j in owner.items():
+            if i != j:
+                ys, xs = np.where((lab == i) & solid)
+                boxes[j] = [min(boxes[j][0], xs.min()), min(boxes[j][1], ys.min()), max(boxes[j][2], xs.max() + 1), max(boxes[j][3], ys.max() + 1)]
+        order = sorted(big, key=lambda b: (boxes[b][1] + boxes[b][3]) / 2)
+        rows = [sorted(order[:4], key=lambda b: boxes[b][0]), sorted(order[4:], key=lambda b: boxes[b][0])]
+        # every figure is cut out with its own pixels only (bounding boxes overlap) and packed into a fresh sheet
+        pad = 6
+        parts = []
+        for b in rows[0] + rows[1]:
+            x0, y0, x1, y1 = (int(v) for v in boxes[b])
+            mine = np.isin(lab[y0:y1, x0:x1], [i for i, j in owner.items() if j == b])
+            part = a[y0:y1, x0:x1].copy()
+            part[~mine] = 0
+            parts.append(part)
+        row_w = [sum(p_.shape[1] + pad for p_ in parts[r * 4:r * 4 + 4]) + pad for r in range(2)]
+        row_h = [max(p_.shape[0] for p_ in parts[r * 4:r * 4 + 4]) + 2 * pad for r in range(2)]
+        sheet = np.zeros((sum(row_h), max(row_w), 4), np.uint8)
+        cells = []
+        half = None
+        for k, part in enumerate(parts):
+            r = k // 4
+            x = pad + sum(p_.shape[1] + pad for p_ in parts[r * 4:k])
+            y = (row_h[0] if r else 0) + pad
+            h, w = part.shape[:2]
+            sheet[y:y + h, x:x + w] = part
+            sub = part[..., 3] > 60
+            feet = np.where(sub[int(h * 0.93):].any(axis=0))[0]
+            if k == 0:
+                half = (feet.max() - feet.min()) / 2          # half the stance of the guard pose
+            ax = w / 2 if k == 6 else feet.min() + half       # lying: centre; else the rear foot stays in place
+            cells.append([x, y, w, h, round(float(ax), 1), h])
+        im = Image.fromarray(sheet, "RGBA")
+        add_image("duel", "duel/fencer-" + g, im, {"cells": cells, "h0": cells[0][3], "hu": hu}, quality=80)
+
+
 import sys
 ships()
+duel()
 battle()
 portraits()
 map_textures()

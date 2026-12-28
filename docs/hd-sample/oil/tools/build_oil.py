@@ -190,8 +190,48 @@ def port_scenes():
         add_image("ports", "ports/" + name, band, {"w": 1584, "h": 312, "pole": [round(px / im.width, 4), round((py - y0) / bh, 4)]}, quality=84)
 
 
+PORTRAIT_SHEETS = {            # sheet name suffix -> the four roles/variants: top-left, top-right, bottom-left, bottom-right
+    "keepers": ["keeper_m-{c}-a", "keeper_m-{c}-b", "keeper_f-{c}-a", "keeper_f-{c}-b"],
+    "govmer": ["governor-{c}-a", "governor-{c}-b", "merchant-{c}-a", "merchant-{c}-b"],
+    "yardfence": ["shipwright-{c}-a", "shipwright-{c}-b", "fence-{c}-a", "fence-{c}-b"],
+    "chiefcap": ["pirate_chief-{c}-a", "pirate_chief-{c}-b", "captain-{c}-a", "captain-{c}-b"],
+    "spouses": ["spouse_f-{c}-a", "spouse_f-{c}-b", "spouse_m-{c}-a", "spouse_m-{c}-b"],
+    "players": ["player_m-{c}-a", "player_m-{c}-b", "player_f-{c}-a", "player_f-{c}-b"],
+}
+CULTURES = ["venetian", "ottoman", "barbary", "greek", "iberian", "northern", "maltese", "uskok", "cossack"]
+
+
+def cut_quarters(path, names, group, w=320, h=384, margin=9):
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    qw, qh = im.width // 2, im.height // 2
+    for i, name in enumerate(names):
+        if not name:
+            continue
+        q = im.crop(((i % 2) * qw + margin, (i // 2) * qh + margin, (i % 2 + 1) * qw - margin, (i // 2 + 1) * qh - margin))
+        cw = round(q.height * w / h)
+        q = q.crop(((q.width - cw) // 2, 0, (q.width - cw) // 2 + cw, q.height)).resize((w, h), Image.LANCZOS)
+        add_image(group, "portraits/" + name, q, {"w": w, "h": h}, quality=84)
+
+
+def portraits():
+    """Steps O5 / O6: bust portraits, two variants (a, b) per role and culture, cut from 2x2 sheets."""
+    for c in CULTURES:
+        for suffix, names in PORTRAIT_SHEETS.items():
+            src = os.path.join(BASE, "portraits", c + "-" + suffix + ".png")
+            if os.path.exists(src):
+                cut_quarters(src, [n.format(c=c) for n in names], "portraits")
+    for sheet, names in FAMOUS_SHEETS.items():
+        src = os.path.join(BASE, "portraits", sheet + ".png")
+        if os.path.exists(src):
+            cut_quarters(src, ["famous-" + n if n else None for n in names], "portraits")
+
+
+FAMOUS_SHEETS = {}             # filled in Step O6: sheet name -> four famous captain ids
+
 import sys
 ships()
+portraits()
 map_textures()
 map_towns()
 port_scenes()

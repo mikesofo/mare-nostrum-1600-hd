@@ -119,6 +119,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
                 (OIL_SHIP, oilShipCache, oilShipTrack, oilDrawShipOars, oilDrawShipGuns, oilDrawShipFlag, oilDrawShip) painted ships, Step O1
                 (OIL_MAP, oilCanDraw, oilPhaseTint, oilDrawSea, oilMapMasks, oilBuildLandTile, oilDrawLandTile, oilDrawTown) painted map, Step O3
                 (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
+                (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
    - KEYS       (KEY_TABLE, getKeyTablePageRows, openHelpScreen, closeHelpScreen, drawHelpScreen)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, G10A_PANEL_SLICE_CACHE, G10A_PANEL_BAKE_CACHE, G10A_ICON_CACHE, G10A_BAKE_STATS, g10aGetPanelNineSlice, g10aGetBakedPanel, drawRoundedPanel, drawHudPanel, drawHeadingRule, g10aGetIconSprite, drawUiIcon, drawCoinIcon, drawUiButton, G10A_KIT_STATE, toggleG10aKitSheet, handleG10aKitKey, drawG10aKitSheet, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, openGenderScreen, confirmGenderSelection, activateNationScreen, activateSpecialty, activateTitleButton, G10B_TITLE_CACHE, G10B_INITIAL_M_CACHE, g10bGetTitleScene, g10bGetIlluminatedMSprite, drawTitleScreen, drawSpecialtyScreen, drawGenderScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, formatHudNotice, setNavHudNotice, drawHudNotice, clearG9bChartCaches, releaseG9bChartTileMemory, trimG9bTileCache, g9bGetNativeMottleSheets, g9bIsWorldBboxEdgeSeg, getChartCache, g9bGetDetailTile, g9bDrawOrnatePixelBorder, g9bDrawHeadingPixelShip, getMinimapZoomLevel, getMinimapWorldSize, getNavDisplayPos, syncNavEstPosOnEasy, syncNavMovement, drawNavUncertaintyEllipse, getNavPxPerKm, getNavSightRangePx, findNavSighting, updateNavDeadReckoning, getMinimapViewCenter, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, g9bBuildCoastOnlyChains, g9bGetCoastOverlay, g9bGetMinimapCoastBake, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, drawMinimapPatrolDebugOverlay, drawChartPatrolDebugOverlay, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, isNavPositionUncertain, drawHUD, drawGoldFlagFrame, drawPauseOverlay, drawMenuModal, drawOptionsScreen, drawAboutScreen, handleOptionsKey, openOptionsScreen, closeOptionsScreen, openAboutScreen, closeAboutScreen, openAboutLink, drawWrappedText, buildG6HideoutDayScene, finishG6HideoutDayScene, getG6HideoutBannerEntry, drawHideoutCove, G6_BANNER_CACHE, G6_BANNER_CANVASES, G6_BANNER_DAY_SCENES, ensureG6HarbourLuts, getG6HazedStyle, acquireG6BannerCanvas, getG6HarbourPop, G6_SHIP_TYPE_TO_FAMILY, getG6PortShipFlagIndices, getG6FactionShipFamilies, drawG6SideShipU32, G6_SHIP_SPRITE_CACHE, G6_ANIM_SPRITE_CACHE, getG6BakedShipFrames, buildG6PortShipList, getG6GullAndSmokeSprites, makeG6PixelOps, getG6BannerStyleId, drawG6HarbourSky, drawG6HarbourHills, drawG6HarbourFortress, drawG6HarbourHouse, drawG6HarbourLandmark, drawG6HarbourTown, drawG6HarbourQuay, drawG6RiverFarBank, drawG6RiverBridge, drawG6RiverQuayAndDefence, bakeG6HarbourWaveFrame, getG6HarbourBannerEntry, drawG6BannerOverlayLife, drawG6HarbourBanner, G10B_GOOD_ICON_CACHE, G10B_WAX_SEAL_CACHE, g10bGetGoodIconSprite, drawGoodIcon, g10bGetWaxSealSprite, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawNewsPanelModal, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, captureModalBackgroundFromScreen, getModalBgKey, buildModalBackground, getPhaseTransitionMaskPattern, drawMapWorldForPhase, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render, openHallOfFameScreen, drawCareerFinalLeftColumn, drawHallOfFamePanel, drawHallOfFameScreen, ASSAULT_CONFIRM_BTN_RECTS, ASSAULT_STUB_BTN_RECT, drawAssaultConfirmModal, drawAssaultLandingStubModal)
    - MAIN LOOP  (findNearestPortWithinRadius, stepStartupIdlePrebakes, stepMapIdlePrebakes, finishAllPendingPrebakesSync, loop, startMainLoop)
@@ -22721,6 +22722,162 @@ function oilDrawPortScene(p, vx, vy, vw, vh, hideout) {
     }
   }
   return true;
+}
+
+// === OIL PORTRAITS (Steps O5, O6) ===
+// oil/portraits/<role>-<culture>-<a|b>.webp. Two faces per role and culture: the variant of a port is fixed
+// by its position, so a port never has the same face as its nearest port; a spouse keeps one face everywhere.
+const OIL_FACE = { variant: null };
+
+// 0 or 1 per port. The "nearest port" graph has no odd cycles, so two variants always suffice for it;
+// each connected group is then flipped so that it also differs from the next nearest ports where it can.
+function oilFaceVariant(port) {
+  if (!OIL_FACE.variant) {
+    const n = PORTS.length, near = [], col = new Array(n).fill(-1), comp = new Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      const d = [];
+      for (let j = 0; j < n; j++) if (j !== i) d.push([Math.hypot(PORTS[i].x - PORTS[j].x, PORTS[i].y - PORTS[j].y), j]);
+      d.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      near.push([d[0][1], d[1] ? d[1][1] : d[0][1], d[2] ? d[2][1] : d[0][1]]);
+    }
+    const adj = [];
+    for (let i = 0; i < n; i++) adj.push([]);
+    for (let i = 0; i < n; i++) { adj[i].push(near[i][0]); adj[near[i][0]].push(i); }
+    let nc = 0;
+    const members = [];
+    for (let i = 0; i < n; i++) {
+      if (col[i] >= 0) continue;
+      const list = [i];
+      col[i] = 0; comp[i] = nc;
+      for (let q = 0; q < list.length; q++) {
+        const a = list[q];
+        for (let k = 0; k < adj[a].length; k++) {
+          const b = adj[a][k];
+          if (col[b] < 0) { col[b] = 1 - col[a]; comp[b] = nc; list.push(b); }
+        }
+      }
+      members.push(list);
+      nc++;
+    }
+    const cross = [];                 // pairs of ports in different groups that are 2nd / 3rd nearest to each other
+    for (let c = 0; c < nc; c++) cross.push([]);
+    for (let a = 0; a < n; a++) {
+      for (let k = 1; k < 3; k++) {
+        const b = near[a][k];
+        if (comp[b] === comp[a]) continue;
+        cross[comp[a]].push([a, b]);
+        cross[comp[b]].push([b, a]);
+      }
+    }
+    for (let pass = 0; pass < 8; pass++) {
+      let flips = 0;
+      for (let c = 0; c < nc; c++) {
+        let same = 0;
+        for (let q = 0; q < cross[c].length; q++) same += col[cross[c][q][0]] === col[cross[c][q][1]] ? 1 : -1;
+        if (same > 0) {
+          for (let q = 0; q < members[c].length; q++) col[members[c][q]] = 1 - col[members[c][q]];
+          flips++;
+        }
+      }
+      if (!flips) break;
+    }
+    OIL_FACE.variant = {};
+    for (let i = 0; i < n; i++) OIL_FACE.variant[PORTS[i].id] = col[i];
+  }
+  const id = port && (typeof port === "string" ? port : port.id);
+  return (id && OIL_FACE.variant[id]) || 0;
+}
+
+function oilFaceName(role, culture, variant) {
+  return "portraits/" + role + "-" + culture + "-" + (variant ? "b" : "a");
+}
+
+// The spouse's picture: the tavern keeper's own face when married in the tavern, else a spouse portrait.
+function oilSpousePortraitName(sp) {
+  const port = resolvePortById(sp.port);
+  const g = sp.gender === "m" ? "m" : "f";
+  const cult = G7_CULTURE_ORDER.indexOf(sp.culture) >= 0 ? sp.culture : resolveG7Culture(port ? getPortFaction(port) : "venice", port);
+  if (sp.sponsorType === "tavern" && port) return oilFaceName("keeper_" + g, cult, oilFaceVariant(port));
+  return oilFaceName("spouse_" + g, cult, portHash(String(sp.seed)) & 1);
+}
+
+// Picture name for a portrait request (same cases as getPortraitFor).
+function oilPortraitName(kind, ctxObj) {
+  const k = String(kind || "captain");
+  if (k === "famous" || (ctxObj && typeof ctxObj === "object" && ctxObj.famousId && k === "captain")) {
+    return "portraits/famous-" + (typeof ctxObj === "string" ? ctxObj : (ctxObj && (ctxObj.famousId || ctxObj.id)) || "rhodes_reis");
+  }
+  if (k === "player") {
+    const natId = (ctxObj && (ctxObj.nationId || ctxObj.nation)) || (typeof ctxObj === "string" ? ctxObj : "") || state.nation || "venice";
+    const fac = getPlayerFactionId(natId) || natId;
+    const homePort = (ctxObj && (ctxObj.nationId || ctxObj.nation || typeof ctxObj === "string")) ? (getNationHomePorts(natId)[0] || null) : getPlayerHomePort();
+    const cult = (ctxObj && ctxObj.culture && G7_CULTURE_ORDER.indexOf(ctxObj.culture) >= 0)
+      ? ctxObj.culture : resolveG7Culture(natId === "uskoks" ? "uskoks" : fac, natId === "uskoks" ? null : homePort);
+    const gender = (ctxObj && (ctxObj.gender === "f" || ctxObj.gender === "m")) ? ctxObj.gender : getCaptainGender();
+    return oilFaceName("player_" + gender, cult, ((state && state.saveSeed) || 0) & 1);
+  }
+  if (k === "spouse") {
+    if (state.spouse && ctxObj && typeof ctxObj === "object" && ctxObj.seed === state.spouse.seed) return oilSpousePortraitName(state.spouse);
+    let port = null;
+    if (ctxObj && typeof ctxObj === "object") port = ctxObj.port ? resolvePortById(ctxObj.port) : (ctxObj.id && ctxObj.name ? ctxObj : null);
+    else if (typeof ctxObj === "string") port = PORTS.find((hp) => hp.id === ctxObj) || null;
+    const cult = (ctxObj && ctxObj.culture && G7_CULTURE_ORDER.indexOf(ctxObj.culture) >= 0) ? ctxObj.culture
+      : resolveG7Culture(port ? getPortFaction(port) : String((ctxObj && (ctxObj.nationId || ctxObj.nation)) || ctxObj || "venice"), port);
+    const gender = (ctxObj && ctxObj.gender === "m") ? "m" : "f";
+    const seed = (ctxObj && ctxObj.seed !== undefined) ? ctxObj.seed : ("spouse|" + (port ? port.id : cult) + "|" + gender);
+    return oilFaceName("spouse_" + gender, cult, portHash(String(seed)) & 1);
+  }
+  if (k === "governor") {
+    let port = null, fac = "venice";
+    if (ctxObj && typeof ctxObj === "object") { port = ctxObj; fac = getPortFaction(port); }
+    else if (typeof ctxObj === "string") {
+      const nat = getNation(ctxObj);
+      fac = nat ? (OWNER_TO_FACTION[nat.faction] || ctxObj) : ctxObj;
+      port = (nat ? getNationHomePorts(ctxObj) : [])[0] || null;
+    }
+    return oilFaceName("governor", resolveG7Culture(ctxObj === "uskoks" ? "uskoks" : fac, port), port ? oilFaceVariant(port) : 0);
+  }
+  if (k === "captain") {
+    const ship = (ctxObj && typeof ctxObj === "object") ? ctxObj : null;
+    const fac = (ship && ship.faction) || (typeof ctxObj === "string" ? ctxObj : "corsairs");
+    const role = (ship && ship.isMerchant) ? "merchant" : (fac === "corsairs" ? "pirate_chief" : "captain");
+    const seed = (ship && ship.portraitSeed !== undefined) ? ship.portraitSeed : (ship ? ("ship|" + (ship.id || 1) + "|" + (ship.type || "") + "|" + fac) : ("cap|" + fac));
+    return oilFaceName(role, resolveG7Culture(fac, null), portHash(String(seed)) & 1);
+  }
+  const port = (ctxObj && typeof ctxObj === "object") ? ctxObj : (state.currentPort || getPlayerHomePort());
+  if (k === "tavern_keeper" && port && port.id) {
+    const sp = state.spouse;
+    if (sp && sp.sponsorType === "tavern" && sp.port === port.id) return oilSpousePortraitName(sp);
+    return oilFaceName("keeper_" + getTavernKeeperGender(port), resolveG7Culture(getPortFaction(port), port), oilFaceVariant(port));
+  }
+  const fac = port ? getPortFaction(port) : String(ctxObj || "venice");
+  return oilFaceName(k, resolveG7Culture(fac, port), port ? oilFaceVariant(port) : 0);
+}
+
+// Draws a painted portrait in a gilt frame, w x h view units (the Fine portrait is 40 x 48). False: not ready.
+function oilDrawPortraitAt(name, vx, vy, w, h) {
+  if (!oilCanDraw()) return false;
+  const img = oilImage(name);
+  if (!oilMeta(name) || !img) return false;
+  const b = Math.max(0.5, w * 0.03);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = "#2a1a0e";
+  ctx.fillRect(vx, vy, w, h);
+  const grad = ctx.createLinearGradient(vx, vy, vx + w, vy + h);
+  grad.addColorStop(0, "#e8c877"); grad.addColorStop(0.45, "#9a7230"); grad.addColorStop(0.55, "#c9a150"); grad.addColorStop(1, "#6b4a1e");
+  ctx.fillStyle = grad;
+  ctx.fillRect(vx + b * 0.35, vy + b * 0.35, w - b * 0.7, h - b * 0.7);
+  ctx.fillStyle = "#2a1a0e";
+  ctx.fillRect(vx + b * 1.45, vy + b * 1.45, w - b * 2.9, h - b * 2.9);
+  ctx.drawImage(img, vx + b * 1.7, vy + b * 1.7, w - b * 3.4, h - b * 3.4);
+  ctx.restore();
+  return true;
+}
+
+function oilDrawPortrait(kind, ctxObj, vx, vy) {
+  return oilDrawPortraitAt(oilPortraitName(kind, ctxObj), vx, vy, 40, 48);
 }
 
 // Called once at start-up: load the manifest when Oil is the stored mode, and return into the game
@@ -81747,11 +81904,12 @@ function drawLogScreen() {
       const spBoxX = 211;
       const spBoxW = 87;
       drawRoundedPanel(spBoxX, boxY, spBoxW, boxH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.75, false);
-      const spSpr = getSpousePortraitSprite(sp, 0.5);
       const pvW = 22.22;
       const pvH = 26.67;
       const pvX = spBoxX + 2.5;
       const pvY = boxY + Math.max(1.2, (boxH - pvH) * 0.5);
+      const spOil = oilActive() && oilDrawPortraitAt(oilSpousePortraitName(sp), pvX, pvY, pvW, pvH);   // Oil: same face as in the tavern
+      const spSpr = spOil ? null : getSpousePortraitSprite(sp, 0.5);
       if (spSpr) {
         const snapV = (v) => Math.round(v * vs) / vs;
         const fx0 = snapV(pvX), fy0 = snapV(pvY), fw = snapV(pvW), fh = snapV(pvH);
@@ -82794,7 +82952,8 @@ function drawWeddingScreen() {
     py + 23.0,
     `WEDDING|P|${sp.seed}`
   );
-  const spSpr = getSpousePortraitSprite(sp, s);
+  const spOil = oilActive() && oilDrawPortraitAt(oilSpousePortraitName(sp), px + pw - 52.4, py + 23.0, 40, 48);
+  const spSpr = spOil ? null : getSpousePortraitSprite(sp, s);
   if (spSpr) {
     const ox = Math.round((VIEW_OFFSET_X + (px + pw - 52.4) * VIEW_SCALE) * s);
     const oy = Math.round((py + 23.0) * VIEW_SCALE * s);
@@ -82869,7 +83028,8 @@ function drawSpouseMsgModal() {
   drawText(ctx, titleStr, px + 18 + (pw - 24 - titleW) * 0.5, py + 7.8, CPC.FADED_RED, null, 8.2, true);
   drawHeadingRule(px + 10, py + 19.2, pw - 20, CPC.SEPIA);
 
-  const spSpr = getSpousePortraitSprite(sp, s);
+  const spOil = oilActive() && oilDrawPortraitAt(oilSpousePortraitName(sp), px + 10, py + 24.5, 40, 48);
+  const spSpr = spOil ? null : getSpousePortraitSprite(sp, s);
   if (spSpr) {
     const ox = Math.round((VIEW_OFFSET_X + (px + 10) * VIEW_SCALE) * s);
     const oy = Math.round((py + 24.5) * VIEW_SCALE * s);
@@ -97578,6 +97738,7 @@ function getG7TalkExpr(sig) {
 
 // Draw cached portrait 1:1 at integer canvas pixels (160x192 Fine, 80x96 Retro — never scaled!)
 function drawScreenPortrait(kind, ctxObj, vx, vy, talkSig) {
+  if (oilActive() && oilDrawPortrait(kind, ctxObj, vx, vy)) return;   // Oil: painted portrait
   const allowOpen = kind === "tavern_keeper" || talkSig === 1 || talkSig === "talking";
   const expr = (talkSig === 1 || talkSig === "talking") ? 1 : (allowOpen && talkSig !== 0 ? getG7TalkExpr(talkSig) : 0);
   const spr = getPortraitFor(kind, ctxObj, expr);

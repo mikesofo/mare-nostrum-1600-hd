@@ -52,8 +52,8 @@ continued in Oil beyond the automatic reload, the sneak mission, the storm, sea 
    word label of the enemy's coming attack is still placed by the Fine position and can sit on the painted figure.
 6. Line 22933 `oilDrawBattleFort`: the gun barrels in the embrasures, the rising smoke column, the surf and the flag
    are still the game's pixel drawings on top of the painted fortress.
-7. Line 22725 `oilDrawPortScene`: every harbour picture, the six landmarks included, has the same bastion with a
-   carved lion at the right as the stand of the flag, also under Ottoman, Barbary and Dutch flags.
+7. Fixed (R4-1): the carved lion of St Mark is now only on the Venezia and Candia landmarks; the mosques were painted
+   out of the northern-large, venetian-large and greek-large skylines (`tools/port_fix.py`, list in `docs/OIL-PORTS.md`).
 8. Line 23257 `oilDrawBackdrop`: the tavern and wedding pages cover most of the painted room; only its edges show.
 9. Line 22834 `oilPortraitName`: the player's painted face no longer changes with specialty or age (two faces per
    culture and gender). No talking animation on any painted portrait.

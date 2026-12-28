@@ -3889,7 +3889,7 @@ const STRINGS = {
     BTN_KEYS: "ΠΛΗΚΤΡΑ",
     HELP_TITLE: "ΠΛΗΚΤΡΑ & ΧΕΙΡΙΣΜΟΣ",
     HELP_PAGE_FMT: "{page} / {total}",
-    HELP_HINT: "←/→: ΣΕΛΙΔΑ, ESC: ΚΛΕΙΣΙΜΟ",
+    HELP_HINT: "←/→: ΣΕΛΙΔΑ, ESC: ΠΙΣΩ",
     HELP_CONT: " (συν.)",
     HELP_GROUP_MAP: "ΘΑΛΑΣΣΑ & ΧΑΡΤΗΣ",
     HELP_GROUP_PORT: "ΛΙΜΑΝΙ & ΑΓΟΡΑ",
@@ -3979,7 +3979,7 @@ const STRINGS = {
     CAPTAIN_HEALTH: "ΥΓΕΙΑ",
     CAPTAIN_SKILLS: "ΙΚΑΝΟΤΗΤΕΣ",
     CAPTAIN_START: "ΑΠΟΠΛΟΥΣ",
-    CAPTAIN_HINT: "ΒΕΛΗ: ΕΠΙΛΟΓΗ, ENTER: ΑΠΟΠΛΟΥΣ, ESC: ΠΙΣΩ",
+    CAPTAIN_HINT: "ΒΕΛΗ: ΕΠΙΛΟΓΗ, ENTER: ΣΥΝΕΧΕΙΑ, ESC: ΠΙΣΩ",
     CAPTAIN_GROW_NOTE: "Οι ικανότητες ανεβαίνουν με τη χρήση: έως {base} οι κοινές, έως {spec} η ειδικότητα.",
     SKILL_NAVIGATION: "ΠΛΟΗΓΗΣΗ",
     SKILL_GUNNERY: "ΠΥΡΟΒΟΛΙΚΗ",
@@ -4026,8 +4026,7 @@ const STRINGS = {
     NATION_TYPE: "ΕΙΔΟΣ",
     NATION_SHIP: "ΣΚΑΦΟΣ",
     NATION_PERK: "ΠΡΟΝΟΜΙΟ",
-    NATION_SET_SAIL: "ΑΠΟΠΛΟΥΣ",
-    NATION_HINT: "ΒΕΛΗ/WASD: ΕΘΝΟΣ/ΛΙΜΑΝΙ, ENTER: ΑΠΟΠΛΟΥΣ, ESC: ΠΙΣΩ",
+    NATION_HINT: "ΒΕΛΗ/WASD: ΕΘΝΟΣ/ΛΙΜΑΝΙ, ENTER: ΣΥΝΕΧΕΙΑ, ESC: ΠΙΣΩ",
     NATION_TYPES: {
       crown: "ΣΤΕΜΜΑ",
       order: "ΤΑΓΜΑ",
@@ -5125,7 +5124,7 @@ const STRINGS = {
     STORY_BTN_START: "ΣΑΛΠΑΡΕ",
     STORY_BTN_DONE: "ΣΥΝΕΧΕΙΑ",
     STORY_BTN_SKIP: "ΠΑΡΑΛΕΙΨΗ",
-    STORY_HINT: "ENTER: συνέχεια, ESC: παράλειψη",
+    STORY_HINT: "ENTER: συνέχεια, ESC: πίσω",
     STORY_CHAIN_HDR: "ΑΠΟΣΤΟΛΕΣ ΤΗΣ ΙΣΤΟΡΙΑΣ",
     STORY_STATUS_DONE: "ΟΛΟΚΛΗΡΩΘΗΚΕ",
     STORY_STATUS_ACTIVE: "ΕΝΕΡΓΟ",
@@ -5811,7 +5810,7 @@ const STRINGS = {
     BTN_KEYS: "KEYS",
     HELP_TITLE: "KEYS & CONTROLS",
     HELP_PAGE_FMT: "{page} / {total}",
-    HELP_HINT: "←/→: PAGE, ESC: CLOSE",
+    HELP_HINT: "←/→: PAGE, ESC: BACK",
     HELP_CONT: " (cont.)",
     HELP_GROUP_MAP: "SEA & MAP",
     HELP_GROUP_PORT: "PORT & MARKET",
@@ -5900,7 +5899,7 @@ const STRINGS = {
     CAPTAIN_HEALTH: "HEALTH",
     CAPTAIN_SKILLS: "SKILLS",
     CAPTAIN_START: "SET SAIL",
-    CAPTAIN_HINT: "ARROWS: SELECT, ENTER: SET SAIL, ESC: BACK",
+    CAPTAIN_HINT: "ARROWS: SELECT, ENTER: CONTINUE, ESC: BACK",
     CAPTAIN_GROW_NOTE: "Skills grow with use: up to {base} for others, up to {spec} for your specialty.",
     SKILL_NAVIGATION: "NAVIGATION",
     SKILL_GUNNERY: "GUNNERY",
@@ -5940,8 +5939,7 @@ const STRINGS = {
     NATION_TYPE: "TYPE",
     NATION_SHIP: "SHIP",
     NATION_PERK: "PERK",
-    NATION_SET_SAIL: "SET SAIL",
-    NATION_HINT: "ARROWS/WASD: NATION/HARBOUR, ENTER: SET SAIL, ESC: BACK",
+    NATION_HINT: "ARROWS/WASD: NATION/HARBOUR, ENTER: CONTINUE, ESC: BACK",
     NATION_TYPES: {
       crown: "CROWN",
       order: "ORDER",
@@ -7028,7 +7026,7 @@ const STRINGS = {
     STORY_BTN_START: "SET SAIL",
     STORY_BTN_DONE: "CONTINUE",
     STORY_BTN_SKIP: "SKIP",
-    STORY_HINT: "ENTER: next, ESC: skip",
+    STORY_HINT: "ENTER: next, ESC: back",
     STORY_CHAIN_HDR: "STORY MISSIONS",
     STORY_STATUS_DONE: "DONE",
     STORY_STATUS_ACTIVE: "ACTIVE",
@@ -11094,6 +11092,7 @@ function openStoryBook(mode = "INTRO", returnScreen = "MAP", fameGain = 0) {
     fameGain: Math.max(0, Math.round(Number(fameGain) || 0))
   };
   state.screen = "STORY";
+  createScreenOpenedAt = performance.now();
   state.paused = false;
   clearHeldKeys();
   playBeep(523, 0.06, 659);
@@ -11123,6 +11122,20 @@ function advanceStoryBookPage(skip = false) {
     playBeep(560, 0.04);
   } else {
     closeStoryBook();
+  }
+}
+
+// Story intro BACK: previous page, or the specialty screen from page 1.
+// The new career is not on disk yet, so choosing again is safe.
+function backFromStoryBook() {
+  const ss = state.storyScreen;
+  if (!ss) return;
+  if (ss.page > 0) {
+    ss.page--;
+    playBeep(480, 0.04);
+  } else if (ss.mode === "INTRO") {
+    state.storyScreen = null;
+    openSpecialtyScreen();
   }
 }
 
@@ -44628,7 +44641,8 @@ function drawHelpScreen() {
   }
 
   drawHeadingRule(24, 173.0, 272, CPC.SEPIA);
-  drawFittedKeyText(t("HELP_HINT"), 24, 178.4, 170, CPC.INK_BROWN, 4.6, false);
+  drawUiButton(HELP_BACK_RECT.x, HELP_BACK_RECT.y, HELP_BACK_RECT.w, HELP_BACK_RECT.h, t("BTN_BACK"), true, 5.0, 3.8);
+  drawFittedKeyText(t("HELP_HINT"), 92, 178.4, 130, CPC.INK_BROWN, 4.6, false);
   const pageStr = t("HELP_PAGE_FMT").replace("{page}", String(pageIdx + 1)).replace("{total}", String(total));
   const pw = measureTextWidth(ctx, pageStr, 4.8, true);
   drawText(ctx, pageStr, 296 - pw, 178.4, CPC.FADED_RED, null, 4.8, true);
@@ -44636,6 +44650,7 @@ function drawHelpScreen() {
 
 // === OPTIONS SCREEN (Step D4) ===
 const OPTION_IDS = ["lang", "sfx", "music", "musicStyle", "musicSource", "display", "hudTheme", "fullscreen", "portNames", "battleRadar", "msgSpeed", "confirmNew", "reset"];
+const HELP_BACK_RECT = { x: 24, y: 174.6, w: 60, h: 11.6 };
 const OPTIONS_BACK_RECT = { x: 22, y: 167.5, w: 68, h: 13.5 };
 const OPTIONS_RESET_YES_RECT = { x: 78, y: 100, w: 70, h: 15 };
 const OPTIONS_RESET_NO_RECT = { x: 172, y: 100, w: 70, h: 15 };
@@ -49094,12 +49109,10 @@ window.addEventListener("keydown", (e) => {
     if (isEnter || code === "Space" || code === "ArrowRight" || code === "KeyD") {
       advanceStoryBookPage(false);
     } else if (code === "ArrowLeft" || code === "KeyA") {
-      if (state.storyScreen && state.storyScreen.page > 0) {
-        state.storyScreen.page--;
-        playBeep(480, 0.04);
-      }
+      if (state.storyScreen && state.storyScreen.page > 0) backFromStoryBook();
     } else if (code === "Escape") {
-      advanceStoryBookPage(true);
+      if (state.storyScreen && state.storyScreen.mode === "INTRO") backFromStoryBook();
+      else advanceStoryBookPage(true);
     }
     return;
   }
@@ -71018,6 +71031,7 @@ function openHallOfFameScreen() {
 
 function openSpecialtyScreen() {
   state.screen = "SPECIALTY";
+  createScreenOpenedAt = performance.now();
   state.captainIndex = Math.max(0, Math.min(CAPTAIN_SPECIALTY_ORDER.length - 1, state.captainIndex));
   state.captainHoverIndex = -1;
   state.titleNoticeKey = "";
@@ -71036,6 +71050,7 @@ function backToTitleFromCreation() {
 
 function openGenderScreen() {
   state.screen = "GENDER";
+  createScreenOpenedAt = performance.now();
   state.genderIndex = state.newGameGender === "f" ? 1 : 0;
   state.genderHoverIndex = -1;
   state.titleNoticeKey = "";
@@ -71051,13 +71066,13 @@ function confirmGenderSelection() {
 
 function backFromGenderScreen() {
   state.newGameGender = state.genderIndex === 1 ? "f" : "m";
-  backToTitleFromCreation();
+  openNationScreen();
 }
 
 function backFromDifficultyScreen() {
   const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
   if (state.difficultyMode !== "PORT") {
-    state.newGameDifficulty = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex || 1))] || "NORMAL";
+    state.newGameDifficulty = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex ?? 1))] || "NORMAL";
     openGenderScreen();
     return;
   }
@@ -71072,6 +71087,7 @@ function backFromSpecialtyScreen() {
 
 function openNationScreen() {
   state.screen = "NATION";
+  createScreenOpenedAt = performance.now();
   state.newGameNation = getNation(state.newGameNation) ? state.newGameNation : "venice";
   setNewGameNation(state.newGameNation);
   state.nationHoverNationId = null;
@@ -71091,6 +71107,7 @@ function openDifficultyScreen(mode = "NEW_GAME") {
   state.difficultyIndex = Math.max(0, order.indexOf(cur));
   state.difficultyHoverIndex = -1;
   state.screen = "DIFFICULTY";
+  createScreenOpenedAt = performance.now();
   state.paused = false;
   clearHeldKeys();
   playBeep(587, 0.06, 784);
@@ -71098,7 +71115,7 @@ function openDifficultyScreen(mode = "NEW_GAME") {
 
 function confirmDifficultySelection() {
   const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
-  const picked = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex || 1))] || "NORMAL";
+  const picked = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex ?? 1))] || "NORMAL";
   if (state.difficultyMode === "PORT") {
     state.difficulty = picked;
     state.newGameDifficulty = picked;
@@ -71911,6 +71928,7 @@ function drawExitSavedScreen() {
 
 const STORY_NEXT_RECT = { x: 186, y: 158, w: 96, h: 15 };
 const STORY_SKIP_RECT = { x: 112, y: 158, w: 68, h: 15 };
+const STORY_BACK_RECT = { x: 34, y: 158, w: 58, h: 15 };
 
 function drawStoryScreen() {
   const s = gfxScale();
@@ -72005,6 +72023,9 @@ function drawStoryScreen() {
     ? (ss.mode === "CLOSING" ? t("STORY_BTN_DONE") : t("STORY_BTN_START"))
     : t("STORY_BTN_NEXT");
   drawUiButton(STORY_NEXT_RECT.x, STORY_NEXT_RECT.y, STORY_NEXT_RECT.w, STORY_NEXT_RECT.h, nextLabel, true, 5.3, 3.8);
+  if (ss.mode === "INTRO" || pageIdx > 0) {
+    drawUiButton(STORY_BACK_RECT.x, STORY_BACK_RECT.y, STORY_BACK_RECT.w, STORY_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
+  }
   if (ss.mode === "INTRO" && pages.length > 1) {
     drawUiButton(STORY_SKIP_RECT.x, STORY_SKIP_RECT.y, STORY_SKIP_RECT.w, STORY_SKIP_RECT.h, t("STORY_BTN_SKIP"), false, 5.0, 3.8);
   }
@@ -72114,10 +72135,10 @@ function drawSpecialtyScreen() {
   }
 
   drawHeadingRule(52, 160.5, 216, CPC.SEPIA);
-  const hintStr = fitTextEllipsis(ctx, t("CAPTAIN_HINT"), 232, 4.8);
-  const hintW = measureTextWidth(ctx, hintStr, 4.8);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 163.6, CPC.INK_BROWN, null, 4.8);
-  drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
+  const hintStr = fitTextEllipsis(ctx, t("CAPTAIN_HINT"), 264, 4.2);
+  const hintW = measureTextWidth(ctx, hintStr, 4.2);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 180.5, CPC.SEPIA, null, 4.2);
+  drawCreateNavButtons();
 }
 
 function drawGenderScreen() {
@@ -72209,10 +72230,10 @@ function drawGenderScreen() {
   }
 
   drawHeadingRule(44, 156.8, 232, CPC.SEPIA);
-  const hintStr = fitTextEllipsis(ctx, t("GENDER_HINT"), 264, 4.3);
-  const hintW = measureTextWidth(ctx, hintStr, 4.3);
-  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 161.2, CPC.SEPIA, null, 4.3);
-  drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
+  const hintStr = fitTextEllipsis(ctx, t("GENDER_HINT"), 264, 4.2);
+  const hintW = measureTextWidth(ctx, hintStr, 4.2);
+  drawText(ctx, hintStr, (VIEW.W - hintW) * 0.5, 180.5, CPC.SEPIA, null, 4.2);
+  drawCreateNavButtons();
 }
 
 function drawDifficultyScreen() {
@@ -72233,7 +72254,7 @@ function drawDifficultyScreen() {
   drawText(ctx, titleStr, (VIEW.W - titleW) * 0.5, 17.5, CPC.FADED_RED, null, 10.6, true);
 
   const order = CONFIG.DIFFICULTY_ORDER || ["EASY", "NORMAL", "HARD", "HARDEST"];
-  const pickedId = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex || 1))] || "NORMAL";
+  const pickedId = order[Math.max(0, Math.min(order.length - 1, state.difficultyIndex ?? 1))] || "NORMAL";
   const pickedSpec = getDifficultySpec(pickedId);
   const subKey = isPort ? "DIFF_CONFIRM_FMT" : "DIFF_MULT_FMT";
   const subStr = fitTextEllipsis(ctx, t(subKey).replace("{mult}", formatNumber(pickedSpec.scoreMult, 1)), 256, 5.4, true);
@@ -72272,8 +72293,7 @@ function drawDifficultyScreen() {
     drawUiButton(bOk.x, bOk.y, bOk.w, bOk.h, t("DIFF_CONFIRM"), true, 5.4);
     drawUiButton(bNo.x, bNo.y, bNo.w, bNo.h, t("DIFF_CANCEL"), false, 5.4);
   } else {
-    drawUiButton(DIFF_BACK_RECT.x, DIFF_BACK_RECT.y, DIFF_BACK_RECT.w, DIFF_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
-    drawUiButton(DIFFICULTY_OK_RECT.x, DIFFICULTY_OK_RECT.y, DIFFICULTY_OK_RECT.w, DIFFICULTY_OK_RECT.h, t("DIFF_CONTINUE"), true, 5.6);
+    drawCreateNavButtons();
   }
   const hintStr = fitTextEllipsis(ctx, t("DIFF_HINT"), 264, 4.2);
   const hintW = measureTextWidth(ctx, hintStr, 4.2);
@@ -72482,10 +72502,9 @@ function drawNationScreen() {
     drawText(ctx, fitTextEllipsis(ctx, perkStr, 122, 4.45), 15, 178.2, CPC.FADED_RED, null, 4.45);
   }
 
-  drawUiButton(NATION_BACK_RECT.x, NATION_BACK_RECT.y, NATION_BACK_RECT.w, NATION_BACK_RECT.h, t("BTN_BACK"), false, 4.6, 3.4);
+  drawUiButton(NATION_BACK_RECT.x, NATION_BACK_RECT.y, NATION_BACK_RECT.w, NATION_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
 
-  const sailRect = NATION_SET_SAIL_RECT;
-  drawUiButton(sailRect.x, sailRect.y, sailRect.w, sailRect.h, t("NATION_SET_SAIL"), true, 6.4);
+  drawUiButton(NATION_NEXT_RECT.x, NATION_NEXT_RECT.y, NATION_NEXT_RECT.w, NATION_NEXT_RECT.h, t("DIFF_CONTINUE"), true, 5.6);
 
   const hintStr = fitTextEllipsis(ctx, t("NATION_HINT"), 302, 4.2);
   const hintW = measureTextWidth(ctx, hintStr, 4.2);
@@ -72793,9 +72812,25 @@ const GENDER_BTN_RECTS = [
   { x: 34,  y: 36, w: 118, h: 98 },
   { x: 168, y: 36, w: 118, h: 98 }
 ];
-const CREATE_BACK_RECT = { x: 126, y: 171, w: 68, h: 14 };
-const DIFF_BACK_RECT = { x: 34, y: 162, w: 58, h: 14 };
-const NATION_BACK_RECT = { x: 10, y: 5.5, w: 46, h: 11.5 };
+// Every new-game screen: pick a card, then BACK (left) or CONTINUE (right) in the same row.
+const CREATE_BACK_RECT = { x: 34, y: 163, w: 58, h: 14 };
+const CREATE_NEXT_RECT = { x: 100, y: 163, w: 120, h: 14 };
+const NATION_BACK_RECT = { x: 144, y: 173, w: 46, h: 14 };
+const CREATE_CLICK_GUARD_MS = 280; // a double click must not skip the next screen
+let createScreenOpenedAt = 0;
+
+function pointInRect(vx, vy, b) {
+  return vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h;
+}
+
+function createClickReady() {
+  return performance.now() - createScreenOpenedAt >= CREATE_CLICK_GUARD_MS;
+}
+
+function drawCreateNavButtons() {
+  drawUiButton(CREATE_BACK_RECT.x, CREATE_BACK_RECT.y, CREATE_BACK_RECT.w, CREATE_BACK_RECT.h, t("BTN_BACK"), false, 5.0, 3.8);
+  drawUiButton(CREATE_NEXT_RECT.x, CREATE_NEXT_RECT.y, CREATE_NEXT_RECT.w, CREATE_NEXT_RECT.h, t("DIFF_CONTINUE"), true, 5.6);
+}
 
 const DIFFICULTY_CARD_RECTS = [
   { x: 34, y: 54,  w: 252, h: 21 },
@@ -72803,7 +72838,6 @@ const DIFFICULTY_CARD_RECTS = [
   { x: 34, y: 102, w: 252, h: 21 },
   { x: 34, y: 126, w: 252, h: 21 }
 ];
-const DIFFICULTY_OK_RECT = { x: 100, y: 162, w: 120, h: 14 };
 const DIFFICULTY_PORT_BTN_RECTS = [
   { x: 56,  y: 162, w: 96, h: 14 },
   { x: 168, y: 162, w: 96, h: 14 }
@@ -72836,7 +72870,7 @@ const NATION_ROW_H = 11.2;
 const NATION_ROW_W = 144;
 const NATION_HOME_RECT = { x: 14, y: 125, w: 124, h: 8.6, gap: 9 };
 const NATION_MAP_RECT = { x: 144, y: 117, w: 112, h: 39 };
-const NATION_SET_SAIL_RECT = { x: 144, y: 173, w: 162, h: 14 };
+const NATION_NEXT_RECT = { x: 194, y: 173, w: 112, h: 14 };
 
 function getNationRowRect(index) {
   const col = index < 8 ? 0 : 1;
@@ -72867,9 +72901,8 @@ function getNationScreenHit(vx, vy) {
       return { kind: "home", id: homes[i].id };
     }
   }
-  const sail = NATION_SET_SAIL_RECT;
-  if (vx >= sail.x && vx <= sail.x + sail.w && vy >= sail.y && vy <= sail.y + sail.h) {
-    return { kind: "sail" };
+  if (pointInRect(vx, vy, NATION_NEXT_RECT)) {
+    return { kind: "next" };
   }
   return null;
 }
@@ -73421,6 +73454,11 @@ canvas.addEventListener("click", (e) => {
     return;
   }
 
+  if (state.screen === "HELP") {
+    if (pointInRect(vx, vy, HELP_BACK_RECT)) closeHelpScreen();
+    return;
+  }
+
   if (state.screen === "NATION") {
     if (vx >= NATION_BACK_RECT.x && vx <= NATION_BACK_RECT.x + NATION_BACK_RECT.w &&
         vy >= NATION_BACK_RECT.y && vy <= NATION_BACK_RECT.y + NATION_BACK_RECT.h) {
@@ -73434,8 +73472,8 @@ canvas.addEventListener("click", (e) => {
     } else if (hit && hit.kind === "home") {
       state.newGameHomeId = hit.id;
       playBeep(480, 0.04);
-    } else if (hit && hit.kind === "sail") {
-      activateNationScreen();
+    } else if (hit && hit.kind === "next") {
+      if (createClickReady()) activateNationScreen();
     }
     return;
   }
@@ -73450,18 +73488,18 @@ canvas.addEventListener("click", (e) => {
       const b = GENDER_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.genderIndex = i;
-        playBeep(523, 0.06);
-        confirmGenderSelection();
+        playBeep(480, 0.04);
         return;
       }
     }
+    if (pointInRect(vx, vy, CREATE_NEXT_RECT) && createClickReady()) confirmGenderSelection();
     return;
   }
 
   if (state.screen === "DIFFICULTY") {
     if (state.difficultyMode !== "PORT" &&
-        vx >= DIFF_BACK_RECT.x && vx <= DIFF_BACK_RECT.x + DIFF_BACK_RECT.w &&
-        vy >= DIFF_BACK_RECT.y && vy <= DIFF_BACK_RECT.y + DIFF_BACK_RECT.h) {
+        vx >= CREATE_BACK_RECT.x && vx <= CREATE_BACK_RECT.x + CREATE_BACK_RECT.w &&
+        vy >= CREATE_BACK_RECT.y && vy <= CREATE_BACK_RECT.y + CREATE_BACK_RECT.h) {
       backFromDifficultyScreen();
       return;
     }
@@ -73487,11 +73525,7 @@ canvas.addEventListener("click", (e) => {
         return;
       }
     } else {
-      const bOk = DIFFICULTY_OK_RECT;
-      if (vx >= bOk.x && vx <= bOk.x + bOk.w && vy >= bOk.y && vy <= bOk.y + bOk.h) {
-        confirmDifficultySelection();
-        return;
-      }
+      if (pointInRect(vx, vy, CREATE_NEXT_RECT) && createClickReady()) confirmDifficultySelection();
     }
     return;
   }
@@ -73499,9 +73533,11 @@ canvas.addEventListener("click", (e) => {
   if (state.screen === "STORY") {
     const ss = state.storyScreen || { mode: "INTRO", page: 0 };
     const pages = getStoryScreenPages(ss.mode);
-    if (vx >= STORY_NEXT_RECT.x && vx <= STORY_NEXT_RECT.x + STORY_NEXT_RECT.w &&
+    if ((ss.mode === "INTRO" || ss.page > 0) && pointInRect(vx, vy, STORY_BACK_RECT)) {
+      backFromStoryBook();
+    } else if (vx >= STORY_NEXT_RECT.x && vx <= STORY_NEXT_RECT.x + STORY_NEXT_RECT.w &&
         vy >= STORY_NEXT_RECT.y && vy <= STORY_NEXT_RECT.y + STORY_NEXT_RECT.h) {
-      advanceStoryBookPage(false);
+      if (createClickReady()) advanceStoryBookPage(false);
     } else if (ss.mode === "INTRO" && pages.length > 1 &&
         vx >= STORY_SKIP_RECT.x && vx <= STORY_SKIP_RECT.x + STORY_SKIP_RECT.w &&
         vy >= STORY_SKIP_RECT.y && vy <= STORY_SKIP_RECT.y + STORY_SKIP_RECT.h) {
@@ -73520,10 +73556,11 @@ canvas.addEventListener("click", (e) => {
       const b = SPECIALTY_BTN_RECTS[i];
       if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
         state.captainIndex = i;
-        activateSpecialty(i);
+        playBeep(480, 0.04);
         return;
       }
     }
+    if (pointInRect(vx, vy, CREATE_NEXT_RECT) && createClickReady()) activateSpecialty(state.captainIndex);
     return;
   }
 

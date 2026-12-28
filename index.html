@@ -927,7 +927,7 @@ const CONFIG = {
   // Ship base speeds in world px/sec (before sail, wind and crew factors).
   // Rebalanced on the Europe map (Step J4) for livelier map travel & clearer ship spread.
   SHIP_SPEED: { galliot_light: 77, pinnace: 75, fusta: 75, chaika: 73, galiot: 71,
-                brigantine: 68, galley: 65, galley_start: 61, polacca: 61,
+                brigantine: 74, galley: 65, galley_start: 61, polacca: 61,
                 bertone: 55, sayka: 55, galleon_small: 53, fluyt: 50, karamursel: 50,
                 buss: 47, nave: 47, hulk: 43 },
   SPEED_TO_KNOTS: 0.20,       // world px/sec to displayed ship knots (~7-14 kt)
@@ -1133,6 +1133,15 @@ const CONFIG = {
   BATTLE_AI_BROADSIDE_OFFSET: 38, // target abeam offset in BROADSIDE mode
   BATTLE_RADAR_W: 56,           // battle minimap/radar width in logical units
   BATTLE_RADAR_H: 35,           // battle minimap/radar height in logical units
+  // Oars, rowers and boarding crews
+  OAR_MODERATE_WIND: 0.65,     // oar speed = what oars gave in this wind, whatever the wind does now
+  OAR_HEADWIND_PENALTY: 0.25,  // share of oar speed lost rowing into a full gale
+  OAR_MORALE: { HIGH: 80, HIGH_MULT: 1.10, LOW: 40, LOW_MULT: 0.85, BAD: 25, BAD_MULT: 0.75 },
+  OAR_FATIGUE: { FULL_SEC: 45, HALF_SEC: 100, REST_SEC: 30, MAX_LOSS: 0.30 }, // HARD / HARDEST, battle only
+  BRAVE_CREW_COEF: 1.3,        // each brave sailor counts this much when boarding
+  BRAVE_CREW_FACTIONS: ["maniots", "uskoks", "cossacks", "corsairs", "barbary", "malta"],
+  BATTLE_BOW_CONE: 0.8,        // cos of the half-angle in which bow guns can bear
+
   BATTLE_RELOAD_PLAYER: 2.0,  // seconds between player broadsides
   BATTLE_RELOAD_ENEMY: 2.4,   // seconds between enemy broadsides
   BATTLE_HULL_DAMAGE: 3,      // base hull damage per cannonball
@@ -4733,6 +4742,12 @@ const STRINGS = {
     DUEL_SUMMARY_EXHAUSTED: "ΞΕΜΕΙΝΕ ΑΠΟ ΣΘΕΝΟΣ",
     ENEMY_SHIP: "ΕΧΘΡΟΣ",
     CANNONS_LABEL: "ΚΑΝΟΝΙΑ [Q/E]",
+    GUNS_BOW: "πλώρη",
+    BRAVE_CREW: "Γενναίο πλήρωμα",
+    SIDE_WARN_BOW: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΜΠΡΟΣΤΑ ΣΤΗΝ ΠΛΩΡΗ!",
+    ROWER_FATIGUE: "ΚΟΥΡΑΣΗ ΚΩΠΗΛΑΤΩΝ: {pct}%",
+    BATTLE_HINT_BOW: "A/D: ΤΙΜΟΝΙ, W/S: ΠΑΝΙΑ, Q/E: ΚΑΝΟΝΙΑ ΠΛΩΡΗΣ, ΔΙΑΦΥΓΗ: ΜΑΚΡΙΑ 5δ",
+    BATTLE_HINT_ASSAULT_BOW: "A/D: ΤΙΜΟΝΙ, W/S: ΠΑΝΙΑ, Q/E: ΠΛΩΡΗ, ΔΙΑΦΥΓΗ: ΑΚΡΗ, ΕΚΤΟΣ ΒΟΛΗΣ 5δ",
     SIDE_WARN: "Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΣΕ ΑΥΤΗ ΤΗΝ ΠΛΕΥΡΑ!",
     ATTACK_PORT_HINT: "X: ΕΠΙΘΕΣΗ",
     ASSAULT_CONFIRM_TITLE: "ΕΠΙΘΕΣΗ ΣΕ ΠΟΛΗ",
@@ -6636,6 +6651,12 @@ const STRINGS = {
     DUEL_SUMMARY_EXHAUSTED: "SPENT AND BEATEN",
     ENEMY_SHIP: "ENEMY",
     CANNONS_LABEL: "CANNONS [Q/E]",
+    GUNS_BOW: "bow",
+    BRAVE_CREW: "Brave crew",
+    SIDE_WARN_BOW: "ENEMY NOT AHEAD OF THE BOW!",
+    ROWER_FATIGUE: "ROWERS TIRED: {pct}%",
+    BATTLE_HINT_BOW: "A/D: STEER, W/S: SAILS, Q/E: BOW GUNS, ESCAPE: DISTANCE 5s",
+    BATTLE_HINT_ASSAULT_BOW: "A/D: STEER, W/S: SAILS, Q/E: BOW GUNS, ESCAPE: EDGE, OUT OF RANGE 5s",
     SIDE_WARN: "ENEMY NOT ON THAT BROADSIDE!",
     ATTACK_PORT_HINT: "X: ATTACK",
     ASSAULT_CONFIRM_TITLE: "ASSAULT TOWN",
@@ -7592,8 +7613,8 @@ const KEY_TABLE = [
     rows: [
       { keys: "A / D, ← / →", el: "Τιμόνι", en: "Steer" },
       { keys: "W / S, ↑ / ↓", el: "Πανιά: πάνω / κάτω", en: "Sails: raise / lower" },
-      { keys: "Q (;)", el: "Αριστερή ομοβροντία", en: "Left broadside" },
-      { keys: "E (ε)", el: "Δεξιά ομοβροντία", en: "Right broadside" },
+      { keys: "Q (;)", el: "Αριστερή ομοβροντία (με κουπιά: πλώρη)", en: "Left broadside (oared: bow)" },
+      { keys: "E (ε)", el: "Δεξιά ομοβροντία (με κουπιά: πλώρη)", en: "Right broadside (oared: bow)" },
       { keys: "Esc", el: "Μενού", en: "Menu" },
       { keys: "P", el: "Παύση", en: "Pause" },
       { keys: "Enter / Space", el: "Συνέχεια / επιλογή μετά τη μάχη", en: "Continue / choose after battle" }
@@ -11818,12 +11839,14 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.fusta,
     turnRate: 2.35,
     maxHull: 65,
-    cannonsPerSide: 3,
+    cannonsPerSide: 2,
     cannons: 6,
     maxCrew: 45,
     cargo: 40,
     hasOars: true,
-    seagoing: false
+    seagoing: false,
+    bowVolley: [4, 4],
+    oarPower: 1.15
   },
   galiot: {
     id: "galiot",
@@ -11832,26 +11855,29 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.galiot,
     turnRate: 2.15,
     maxHull: 80,
-    cannonsPerSide: 4,
+    cannonsPerSide: 3,
     cannons: 8,
     maxCrew: 55,
     cargo: 50,
     hasOars: true,
-    seagoing: true
+    seagoing: true,
+    bowVolley: [6, 2, 2]
   },
   brigantine: {
     id: "brigantine",
     look: "brigantine",
     name: { el: "ΜΠΡΙΓΑΝΤΙΝΟ", en: "BRIGANTINE" },
     maxSpeed: CONFIG.SHIP_SPEED.brigantine,
-    turnRate: 2.0,
+    turnRate: 2.5,
     maxHull: 100,
-    cannonsPerSide: 5,
-    cannons: 10,
+    cannonsPerSide: 2,
+    cannons: 6,
     maxCrew: 60,
     cargo: 60,
     hasOars: true,
-    seagoing: true
+    seagoing: true,
+    bowVolley: [4, 4],
+    oarPower: 1.35
   },
   nave: {
     id: "nave",
@@ -11874,12 +11900,13 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.galley,
     turnRate: 1.75,
     maxHull: 135,
-    cannonsPerSide: 7,
+    cannonsPerSide: 5,
     cannons: 14,
-    maxCrew: 90,
+    maxCrew: 110,
     cargo: 70,
     hasOars: true,
-    seagoing: false
+    seagoing: false,
+    bowVolley: [8, 3, 3]
   },
   pinnace: {
     id: "pinnace",
@@ -11930,8 +11957,8 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.galleon_small,
     turnRate: 1.25,
     maxHull: 135,
-    cannonsPerSide: 4,
-    cannons: 8,
+    cannonsPerSide: 6,
+    cannons: 12,
     maxCrew: 65,
     cargo: 95,
     hasOars: false,
@@ -11944,12 +11971,14 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.galliot_light,
     turnRate: 2.45,
     maxHull: 60,
-    cannonsPerSide: 3,
+    cannonsPerSide: 2,
     cannons: 6,
     maxCrew: 40,
     cargo: 35,
     hasOars: true,
-    seagoing: false
+    seagoing: false,
+    bowVolley: [4, 4],
+    oarPower: 1.15
   },
   galley_start: {
     id: "galley_start",
@@ -11958,12 +11987,13 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.galley_start,
     turnRate: 1.8,
     maxHull: 110,
-    cannonsPerSide: 5,
+    cannonsPerSide: 4,
     cannons: 10,
-    maxCrew: 75,
+    maxCrew: 100,
     cargo: 60,
     hasOars: true,
-    seagoing: false
+    seagoing: false,
+    bowVolley: [7, 3, 3]
   },
   bertone: {
     id: "bertone",
@@ -12028,12 +12058,14 @@ const SHIPS = {
     maxSpeed: CONFIG.SHIP_SPEED.chaika,
     turnRate: 2.35,
     maxHull: 65,
-    cannonsPerSide: 3,
+    cannonsPerSide: 2,
     cannons: 6,
     maxCrew: 45,
     cargo: 40,
     hasOars: true,
-    seagoing: false
+    seagoing: false,
+    bowVolley: [4, 4],
+    oarPower: 1.15
   },
   buss: {
     id: "buss",
@@ -22006,7 +22038,8 @@ function serializeBattleForSave() {
       speed: Number(b.player.speed) || 0,
       escapeTimer: Number(b.player.escapeTimer) || 0,
       reloadTimer: Number(b.player.reloadTimer) || 0,
-      reloadDuration: Number(b.player.reloadDuration) || CONFIG.BATTLE_RELOAD_PLAYER
+      reloadDuration: Number(b.player.reloadDuration) || CONFIG.BATTLE_RELOAD_PLAYER,
+      fatigue: Number(b.player.fatigue) || 0
     } : null,
     enemy: b.enemy ? {
       faction: b.enemy.faction,
@@ -22033,7 +22066,8 @@ function serializeBattleForSave() {
       escapeTimer: Number(b.enemy.escapeTimer) || 0,
       reloadTimer: Number(b.enemy.reloadTimer) || 0,
       reloadDuration: Number(b.enemy.reloadDuration) || CONFIG.BATTLE_RELOAD_ENEMY,
-      aiMode: b.enemy.aiMode || "APPROACH"
+      aiMode: b.enemy.aiMode || "APPROACH",
+      fatigue: Number(b.enemy.fatigue) || 0
     } : null,
     fort: b.fort ? clonePlainData(b.fort) : null,
     cannonballs: Array.isArray(b.cannonballs) ? b.cannonballs.map((cb) => ({
@@ -22089,6 +22123,8 @@ function restoreBattleFromSave(bs) {
     b.player.reloadTimer = Math.max(0, Number(sp.reloadTimer) || 0);
     if (Number.isFinite(Number(sp.reloadDuration)) && Number(sp.reloadDuration) > 0) b.player.reloadDuration = Number(sp.reloadDuration);
   }
+  if (bs.player && b.player) b.player.fatigue = Math.max(0, Math.min(1, Number(bs.player.fatigue) || 0));
+  if (bs.enemy && b.enemy) b.enemy.fatigue = Math.max(0, Math.min(1, Number(bs.enemy.fatigue) || 0));
   if (bs.enemy && b.enemy) {
     const se = bs.enemy;
     if (Number.isFinite(Number(se.x))) b.enemy.x = Number(se.x);
@@ -35726,14 +35762,24 @@ function startDuel(enemyRef, opts = null) {
     enemyCrew = playerCrew;
   }
   const boardingBonus = (!practice && !isGuard && !isBountyHunter) ? Math.max(0, getRelicStat("boarding")) : 0;
-  const effPlayerCrew = playerCrew * (1 + boardingBonus);
-  const totalCrew = effPlayerCrew + enemyCrew;
+  const isShipBoarding = !practice && !isGuard && !isBountyHunter && !isCommander;
+  const playerBrave = isShipBoarding && isBraveCrew(state.ship.type, getPlayerFactionId(), false);
+  const enemyBrave = isShipBoarding && isBraveCrew(enemyShipType, enemyFaction, !!(enemyRef && enemyRef.isMerchant));
+  const effPlayerCrew = playerCrew * (1 + boardingBonus) * (playerBrave ? CONFIG.BRAVE_CREW_COEF : 1);
+  const effEnemyCrew = enemyCrew * (enemyBrave ? CONFIG.BRAVE_CREW_COEF : 1);
+  const totalCrew = effPlayerCrew + effEnemyCrew;
   const crewShare = totalCrew > 0 ? effPlayerCrew / totalCrew : 0.5;
   let enemyMax = 100;
   if (!isGuard && !isBountyHunter && crewShare > CONFIG.DUEL_CREW_EDGE) {
     const edgeSpan = Math.max(0.001, 1 - CONFIG.DUEL_CREW_EDGE);
     const excess = Math.min(1, (crewShare - CONFIG.DUEL_CREW_EDGE) / edgeSpan);
     enemyMax = 100 * (1 - (1 - CONFIG.DUEL_CREW_STAMINA_PENALTY) * excess);
+  }
+  // A brave enemy crew that outmatches yours tires your captain the same way.
+  let playerMaxMult = 1;
+  if (enemyBrave && 1 - crewShare > CONFIG.DUEL_CREW_EDGE) {
+    const excess = Math.min(1, (1 - crewShare - CONFIG.DUEL_CREW_EDGE) / Math.max(0.001, 1 - CONFIG.DUEL_CREW_EDGE));
+    playerMaxMult = 1 - (1 - CONFIG.DUEL_CREW_STAMINA_PENALTY) * excess;
   }
   if (boardingBonus > 0) {
     enemyMax = Math.max(35, enemyMax * (1 - boardingBonus * 0.4));
@@ -35811,7 +35857,7 @@ function startDuel(enemyRef, opts = null) {
     shakeDur: 0.14,
     shakePx: 0,
     animClock: 0,
-    player: createDuelFencer(getPlayerFactionId(), playerSpeed, playerMax),
+    player: createDuelFencer(getPlayerFactionId(), playerSpeed, playerMax * playerMaxMult),
     enemy: createDuelFencer(enemyFaction, enemySpeed, enemyMax)
   };
   state.duel.player.isPlayer = true;
@@ -37702,6 +37748,76 @@ function updateDuelFootwork(duel, who, dt) {
   f.anim.stepDir = dir;
 }
 
+// --- Oars, rowers and boarding crews ---
+function getOarMoraleFactor(morale) {
+  const c = CONFIG.OAR_MORALE;
+  const m = Number(morale);
+  if (!Number.isFinite(m)) return 1;
+  if (m >= c.HIGH) return c.HIGH_MULT;
+  if (m < c.BAD) return c.BAD_MULT;
+  if (m < c.LOW) return c.LOW_MULT;
+  return 1;
+}
+
+// Rowing into a strong wind costs up to a quarter of the oar speed.
+function getOarHeadwindFactor(angle) {
+  if (!state.wind) return 1;
+  const key = computeWindEfficiency(angle, state.wind.angle).key;
+  const head = key === "POS_HEAD" ? 1 : (key === "POS_CLOSE" ? 0.5 : 0);
+  const calm = CONFIG.OAR_MODERATE_WIND;
+  const gale = Math.max(0, Math.min(1, ((Number(state.wind.strength) || 0) - calm) / (1 - calm)));
+  return 1 - CONFIG.OAR_HEADWIND_PENALTY * head * gale;
+}
+
+// Speed factor the oars give on their own (same scale as windFactor * windStrength).
+function getOarDrive(spec, base, angle) {
+  if (!spec || !spec.hasOars) return 0;
+  return base * CONFIG.OAR_MODERATE_WIND * (spec.oarPower || 1) * getOarHeadwindFactor(angle);
+}
+
+function isRowerFatigueOn() {
+  const d = normalizeDifficulty(state && state.difficulty);
+  return d === "HARD" || d === "HARDEST";
+}
+
+function getRowerFatigueFactor(unit) {
+  return 1 - CONFIG.OAR_FATIGUE.MAX_LOSS * Math.max(0, Math.min(1, Number(unit && unit.fatigue) || 0));
+}
+
+function updateRowerFatigue(unit, rowing, dt) {
+  if (!isRowerFatigueOn()) { unit.fatigue = 0; return; }
+  const c = CONFIG.OAR_FATIGUE;
+  let f = Number(unit.fatigue) || 0;
+  if (rowing && unit.sailLevel >= 3) f += dt / c.FULL_SEC;
+  else if (rowing && unit.sailLevel === 2) f += dt / c.HALF_SEC;
+  else f -= dt / c.REST_SEC;
+  unit.fatigue = Math.max(0, Math.min(1, f));
+  unit.oarPhase = (Number(unit.oarPhase) || 0) + dt * (rowing ? 6 * (1 - 0.6 * unit.fatigue) : 3);
+}
+
+function isBraveCrew(shipType, factionId, isMerchant) {
+  if (shipType === "brigantine") return true;
+  if (isMerchant) return false;
+  return CONFIG.BRAVE_CREW_FACTIONS.indexOf(factionId) >= 0;
+}
+
+function isBowGunShip(type) {
+  return !!(SHIPS[type] && SHIPS[type].bowVolley);
+}
+
+function getShipGunsLabel(type, total) {
+  const sp = SHIPS[type];
+  return sp && sp.bowVolley ? `${sp.bowVolley.length} ${t("GUNS_BOW")}` : String(total);
+}
+
+function isTargetOnBow(shooter, target, maxRange) {
+  const dx = target.x - shooter.x;
+  const dy = target.y - shooter.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2 || dist > maxRange) return false;
+  return (dx * Math.cos(shooter.angle) + dy * Math.sin(shooter.angle)) / dist >= CONFIG.BATTLE_BOW_CONE;
+}
+
 // Check if target is roughly on shooter's broadside (side: -1 = left/port Q, +1 = right/starboard E)
 function isTargetOnBroadside(shooter, target, side, maxRange = 145) {
   const dx = target.x - shooter.x;
@@ -37768,7 +37884,8 @@ function fireBroadside(isPlayer, side) {
   if (shooter.reloadTimer > 0) return false;
 
   const checkRange = isFortTarget ? 165 : (isPlayer ? (Number(CONFIG.BATTLE_PLAYER_GUN_RANGE) || 130) : (Number(CONFIG.BATTLE_ENEMY_GUN_RANGE) || 115));
-  if (!isTargetOnBroadside(shooter, target, side, checkRange)) {
+  const bow = spec.bowVolley || null;
+  if (bow ? !isTargetOnBow(shooter, target, checkRange) : !isTargetOnBroadside(shooter, target, side, checkRange)) {
     if (isPlayer) {
       b.sideWarningTimer = 1.2;
       playArcadeSound("warning");
@@ -37778,12 +37895,12 @@ function fireBroadside(isPlayer, side) {
 
   shooter.reloadTimer = shooter.reloadDuration;
   const accMult = isPlayer ? 1.0 : diffMult("battleAccuracy");
-  const sideAngle = shooter.angle + side * (Math.PI / 2);
+  const sideAngle = bow ? shooter.angle : shooter.angle + side * (Math.PI / 2);
   const aimToTarget = Math.atan2(target.y - shooter.y, target.x - shooter.x);
   const clampedSteer = Math.max(-0.42, Math.min(0.42, normalizeAngle(aimToTarget - sideAngle)));
   const baseSteer = Number(CONFIG.BATTLE_STEER_TRACK) || 0.75;
 
-  const volleyCount = Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
+  const volleyCount = bow ? bow.length : Math.min(4, Math.max(2, Math.round(spec.cannonsPerSide * 0.6)));
   const ballSpeed = getBattleBallSpeed(Number(CONFIG.BATTLE_BALL_SPEED) || 105);
   const bScale = CONFIG.BATTLE_SHIP_SCALE;
   const gunneryFactor = isPlayer ? getCaptainSkillFactor("gunnery") : 1;
@@ -37800,10 +37917,13 @@ function fireBroadside(isPlayer, side) {
   const inBoarding = !!(b.grappling || b.boardingStarted);
 
   for (let i = 0; i < volleyCount; i++) {
-    const offsetAlongHull = (i - (volleyCount - 1) * 0.5) * (3.2 * bScale);
-    const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * (4.5 * bScale);
-    const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * (4.5 * bScale);
-    const baseSpread = (i - (volleyCount - 1) * 0.5) * (Number(CONFIG.BATTLE_VOLLEY_SPREAD) || 0.055);
+    // Bow guns sit side by side, the big one (first in the list) on the centre line.
+    const slot = bow ? (volleyCount === 3 ? [0, -1, 1][i] : i - (volleyCount - 1) * 0.5) : i - (volleyCount - 1) * 0.5;
+    const offsetAlongHull = bow ? 0 : slot * (3.2 * bScale);
+    const offsetAcross = bow ? slot * (2.0 * bScale) : 0;
+    const sx = shooter.x + Math.cos(shooter.angle) * offsetAlongHull + Math.cos(sideAngle) * (4.5 * bScale) - Math.sin(shooter.angle) * offsetAcross;
+    const sy = shooter.y + Math.sin(shooter.angle) * offsetAlongHull + Math.sin(sideAngle) * (4.5 * bScale) + Math.cos(shooter.angle) * offsetAcross;
+    const baseSpread = slot * (Number(CONFIG.BATTLE_VOLLEY_SPREAD) || 0.055);
     const steerDelta = isPlayer ? 0 : (accMult >= 1
       ? Math.pow(accMult - 1, 0.25) * (Number(CONFIG.BATTLE_ACC_HIGH_K) || 0.0315) * Math.random()
       : -Math.pow(1 - accMult, 0.5) * (Number(CONFIG.BATTLE_ACC_LOW_K) || 0.10) * Math.random());
@@ -37813,8 +37933,11 @@ function fireBroadside(isPlayer, side) {
     const spread = baseSpread + accJitter;
     const gunT = volleyCount === 1 ? 0 : ((i / (volleyCount - 1)) - 0.5);
     const fxAlong = gunT * muzzleHullSpan;
-    const muzzleX = shooter.x + Math.cos(shooter.angle) * fxAlong + Math.cos(sideAngle) * muzzleHalfBeam;
-    const muzzleY = shooter.y + Math.sin(shooter.angle) * fxAlong + Math.sin(sideAngle) * muzzleHalfBeam;
+    const bowReach = muzzleHullSpan * 0.95;
+    const muzzleX = bow ? shooter.x + Math.cos(shooter.angle) * bowReach - Math.sin(shooter.angle) * offsetAcross
+      : shooter.x + Math.cos(shooter.angle) * fxAlong + Math.cos(sideAngle) * muzzleHalfBeam;
+    const muzzleY = bow ? shooter.y + Math.sin(shooter.angle) * bowReach + Math.cos(shooter.angle) * offsetAcross
+      : shooter.y + Math.sin(shooter.angle) * fxAlong + Math.sin(sideAngle) * muzzleHalfBeam;
 
     const cbObj = G5_BATTLE_BALL_POOL.length > 0 ? G5_BATTLE_BALL_POOL.pop() : {};
     cbObj.fromPlayer = isPlayer;
@@ -37826,7 +37949,8 @@ function fireBroadside(isPlayer, side) {
     cbObj.traveled = 0;
     cbObj.maxRange = isFortTarget ? (Number(CONFIG.BATTLE_FORT_BALL_RANGE) || 145) : (Number(CONFIG.BATTLE_BALL_RANGE) || 120);
     const cannonMult = isPlayer ? (1 + getRelicStat("cannonDamage")) : 1;
-    cbObj.hullDmg = Math.max(1, Math.round(Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON)) * gunneryFactor * cannonMult));
+    const ballDmg = bow ? bow[i] : Math.max(CONFIG.BATTLE_HULL_DAMAGE, Math.round(CONFIG.BATTLE_HULL_DAMAGE + spec.cannonsPerSide * CONFIG.BATTLE_HULL_DAMAGE_PER_CANNON));
+    cbObj.hullDmg = Math.max(1, Math.round(ballDmg * gunneryFactor * cannonMult));
     cbObj.crewDmg = 1;
     b.cannonballs.push(cbObj);
 
@@ -50930,14 +51054,13 @@ function pickBattleFleeHeading(b, eSpec) {
   const uy = dist > 1e-4 ? dy / dist : Math.sin(e.angle);
   const windAng = state.wind ? state.wind.angle : 0;
   const windStr = state.wind ? state.wind.strength : 0.75;
-  const eOarBoost = eSpec && eSpec.hasOars ? 0.28 : 0;
-  const eMaxSpd = (eSpec ? eSpec.maxSpeed : 50) * (Number(CONFIG.BATTLE_ENEMY_SPEED) || 0.505) * windStr;
+  const eMaxSpd = (eSpec ? eSpec.maxSpeed : 50) * (Number(CONFIG.BATTLE_ENEMY_SPEED) || 0.505);
   const pApproach = (Math.cos(p.angle) * ux + Math.sin(p.angle) * uy) * (p.speed || 0);
   const headings = Math.max(16, Math.min(24, Math.round(Number(CONFIG.BATTLE_FLEE_HEADINGS) || 24)));
 
   const evalRate = (ang) => {
     const eWind = computeWindEfficiency(ang, windAng).factor;
-    const eSpd = eMaxSpd * Math.max(eOarBoost, eWind);
+    const eSpd = eMaxSpd * Math.max(getOarDrive(eSpec, 0.28, ang), eWind * windStr);
     return (Math.cos(ang) * ux + Math.sin(ang) * uy) * eSpd - pApproach;
   };
 
@@ -50953,7 +51076,7 @@ function pickBattleFleeHeading(b, eSpec) {
       bestAngle = cand;
     }
   }
-  const margin = Math.max(0.5, eMaxSpd * (Number(CONFIG.BATTLE_FLEE_HYSTERESIS) || 0.06));
+  const margin = Math.max(0.5, eMaxSpd * windStr * (Number(CONFIG.BATTLE_FLEE_HYSTERESIS) || 0.06));
   return (bestRate > curRate + margin) ? bestAngle : curAngle;
 }
 
@@ -51124,7 +51247,8 @@ function updateBattleSimulation(dt) {
   if (keys["ArrowLeft"] || keys["KeyA"]) turnInput -= 1;
   if (keys["ArrowRight"] || keys["KeyD"]) turnInput += 1;
   const turnFactor = (b.player.sailLevel === 0 && !pSpec.hasOars) ? 0.65 : 1.0;
-  const targetTurnVel = turnInput * pSpec.turnRate * turnFactor;
+  const pRowMult = pSpec.hasOars ? getOarMoraleFactor(state.morale) * getRowerFatigueFactor(b.player) : 1;
+  const targetTurnVel = turnInput * pSpec.turnRate * turnFactor * pRowMult;
   b.player.turnVel = (b.player.turnVel || 0) + (targetTurnVel - (b.player.turnVel || 0)) * Math.min(1, dt * 6.5);
   if (Math.abs(b.player.turnVel) > 0.001) {
     b.player.angle = normalizeAngle(b.player.angle + b.player.turnVel * dt);
@@ -51134,9 +51258,10 @@ function updateBattleSimulation(dt) {
   const pTargetSailFrac = sailFractions[b.player.sailLevel];
   const pFillRate = pTargetSailFrac > (b.player.sailFill || 0) ? 1.35 : 2.2;
   b.player.sailFill = (b.player.sailFill || 0) + (pTargetSailFrac - (b.player.sailFill || 0)) * Math.min(1, dt * pFillRate);
-  const pOarBoost = pSpec.hasOars ? (b.player.sailLevel > 0 ? 0.26 : 0) : 0;
-  const pEff = Math.max(pOarBoost, b.player.sailFill * pWind);
-  const pTargetSpeed = pSpec.maxSpeed * CONFIG.BATTLE_PLAYER_SPEED * pEff * state.wind.strength;
+  const pSailDrive = b.player.sailFill * pWind * state.wind.strength;
+  const pOarDrive = b.player.sailLevel > 0 ? getOarDrive(pSpec, 0.26, b.player.angle) * pRowMult : 0;
+  updateRowerFatigue(b.player, pOarDrive > pSailDrive, dt);
+  const pTargetSpeed = pSpec.maxSpeed * CONFIG.BATTLE_PLAYER_SPEED * Math.max(pOarDrive, pSailDrive);
   const pAccelRate = pTargetSpeed > b.player.speed ? 1.8 : 2.4;
   b.player.speed += (pTargetSpeed - b.player.speed) * Math.min(1, dt * pAccelRate);
 
@@ -51158,7 +51283,29 @@ function updateBattleSimulation(dt) {
     const broadOff = Number(CONFIG.BATTLE_AI_BROADSIDE_OFFSET) || 38;
 
     let desiredAngle = b.enemy.angle;
-    if (isStronger) {
+    let eHold = false;
+    if (isStronger && eSpec.bowVolley && distToPlayer <= pursuitDist) {
+      // Bow-gun ships keep the prow on the player; they close to board only with the stronger crew.
+      const leadT = Math.min(0.8, distToPlayer / 105);
+      const aim = Math.atan2(b.player.y + Math.sin(b.player.angle) * b.player.speed * leadT - b.enemy.y,
+        b.player.x + Math.cos(b.player.angle) * b.player.speed * leadT - b.enemy.x);
+      const eMen = b.enemy.crew * (isBraveCrew(b.enemy.type, b.enemy.faction, b.enemy.isMerchant) ? CONFIG.BRAVE_CREW_COEF : 1);
+      const pMen = state.crew * (isBraveCrew(state.ship.type, getPlayerFactionId(), false) ? CONFIG.BRAVE_CREW_COEF : 1);
+      const charge = eMen > pMen * 1.1;
+      b.enemy.aiMode = "BOW";
+      if (distToPlayer > approachDist) {
+        desiredAngle = steerBattleAngleAroundHeadwind(aim, state.wind.angle);
+        b.enemy.sailLevel = 3;
+      } else if (!charge && distToPlayer < 40) {
+        // Too close for a weaker crew: pull away before coming about for the next volley.
+        desiredAngle = steerBattleAngleAroundHeadwind(aim + Math.PI, state.wind.angle);
+        b.enemy.sailLevel = 3;
+      } else {
+        desiredAngle = aim;
+        eHold = !charge && distToPlayer < 70;
+        b.enemy.sailLevel = charge ? 3 : (eHold ? 0 : 1);
+      }
+    } else if (isStronger) {
       if (distToPlayer > pursuitDist) {
         b.enemy.aiMode = "PURSUIT";
         const leadT = Math.min(2.0, distToPlayer / 65);
@@ -51192,13 +51339,15 @@ function updateBattleSimulation(dt) {
     }
 
     const eAngleDiff = normalizeAngle(desiredAngle - b.enemy.angle);
-    b.enemy.angle = normalizeAngle(b.enemy.angle + Math.sign(eAngleDiff) * Math.min(Math.abs(eAngleDiff), eSpec.turnRate * 0.9 * dt));
+    const eRowMult = eSpec.hasOars ? getRowerFatigueFactor(b.enemy) : 1;
+    b.enemy.angle = normalizeAngle(b.enemy.angle + Math.sign(eAngleDiff) * Math.min(Math.abs(eAngleDiff), eSpec.turnRate * 0.9 * eRowMult * dt));
 
     const eWind = computeWindEfficiency(b.enemy.angle, state.wind.angle).factor;
     const eSailFrac = sailFractions[b.enemy.sailLevel];
-    const eOarBoost = eSpec.hasOars ? 0.28 : 0;
-    const eEff = Math.max(eOarBoost, eSailFrac * eWind);
-    const eTargetSpeed = eSpec.maxSpeed * CONFIG.BATTLE_ENEMY_SPEED * eEff * state.wind.strength;
+    const eSailDrive = eSailFrac * eWind * state.wind.strength;
+    const eOarDrive = eHold ? 0 : getOarDrive(eSpec, 0.28, b.enemy.angle) * eRowMult;
+    updateRowerFatigue(b.enemy, eOarDrive > eSailDrive, dt);
+    const eTargetSpeed = eSpec.maxSpeed * CONFIG.BATTLE_ENEMY_SPEED * Math.max(eOarDrive, eSailDrive);
     b.enemy.speed += (eTargetSpeed - b.enemy.speed) * Math.min(1, dt * 4);
 
     b.enemy.x += Math.cos(b.enemy.angle) * b.enemy.speed * dt;
@@ -51230,7 +51379,9 @@ function updateBattleSimulation(dt) {
 
   if (b.enemy && b.enemy.reloadTimer <= 0) {
     const eGunRange = Number(CONFIG.BATTLE_ENEMY_GUN_RANGE) || 115;
-    if (isTargetOnBroadside(b.enemy, b.player, -1, eGunRange)) {
+    if (isBowGunShip(b.enemy.type)) {
+      if (isTargetOnBow(b.enemy, b.player, eGunRange)) fireBroadside(false, 1);
+    } else if (isTargetOnBroadside(b.enemy, b.player, -1, eGunRange)) {
       fireBroadside(false, -1);
     } else if (isTargetOnBroadside(b.enemy, b.player, 1, eGunRange)) {
       fireBroadside(false, 1);
@@ -51839,14 +51990,14 @@ function updateSimulation(dt) {
     state.ship.pointOfSailKey = state.ship.sailLevel === 0 ? "POS_BECALMED" : windEff.key;
   }
 
-  let effectiveWind = shipSpec.hasOars
-    ? Math.max(state.ship.sailLevel > 0 ? 0.24 : 0, windEff.factor)
-    : windEff.factor;
+  let effectiveWind = windEff.factor;
+  let oarShare = shipSpec.hasOars && state.ship.sailLevel > 0 ? 0.24 : 0;
   let currentFactor = 1;
   if (riverHere) {
     // Broken wind between the banks: oars and the current matter more.
     effectiveWind = effectiveWind * CONFIG.RIVER_WIND_FACTOR +
       (1 - CONFIG.RIVER_WIND_FACTOR) * 0.6;
+    if (oarShare) oarShare = oarShare * CONFIG.RIVER_WIND_FACTOR + (1 - CONFIG.RIVER_WIND_FACTOR) * 0.6;
     const along = Math.cos(state.ship.angle) * riverHere.flowX +
       Math.sin(state.ship.angle) * riverHere.flowY;
     currentFactor = Math.max(0.2, 1 + CONFIG.RIVER_CURRENT * along);
@@ -51857,7 +52008,10 @@ function updateSimulation(dt) {
   const crewSpeedFactor = state.crew < minSailCrew
     ? 0.25
     : state.crew < minFightCrew ? 0.45 : 1.0;
-  let targetSpeed = shipSpec.maxSpeed * getFleetSpeedFactor() * state.ship.sailFill * effectiveWind * state.wind.strength * crewSpeedFactor * getCaptainSkillFactor("navigation") * getLatitudeSpeedFactor(state.ship.x, state.ship.y) * currentFactor * getPlayerSpeedPerkFactor(windEff.key, state.ship.x, state.ship.y);
+  // Oared ships move with whichever pushes harder, the sails or the rowers.
+  const oarDrive = oarShare ? getOarDrive(shipSpec, oarShare, state.ship.angle) * getOarMoraleFactor(state.morale) : 0;
+  const drive = Math.max(oarDrive, effectiveWind * state.wind.strength);
+  let targetSpeed = shipSpec.maxSpeed * getFleetSpeedFactor() * state.ship.sailFill * drive * crewSpeedFactor * getCaptainSkillFactor("navigation") * getLatitudeSpeedFactor(state.ship.x, state.ship.y) * currentFactor * getPlayerSpeedPerkFactor(windEff.key, state.ship.x, state.ship.y);
   const shipIce = getSeaIce(state.ship.x, state.ship.y, state.day);
   if (shipIce > 0) {
     const minIceSpd = Number(CONFIG.ICE_MIN_SPEED_FACTOR) || 0.20;
@@ -72496,7 +72650,11 @@ function drawNationScreen() {
     const perks = t("NATION_PERKS") || {};
     const typeStr = `${t("NATION_TYPE")}: ${types[nation.type] || nation.type}`;
     const shipStr = `${t("NATION_SHIP")}: ${getShipTypeName(nation.ship, nation.id)}`;
-    const perkStr = `${t("NATION_PERK")}: ${perks[nation.perk] || nation.perk}`;
+    let perkStr = `${t("NATION_PERK")}: ${perks[nation.perk] || nation.perk}`;
+    // Maniots already say "brave crew" inside their own perk text.
+    if (nation.perk !== "fencing_1_morale" && isBraveCrew(nation.ship, getPlayerFactionId(nation.id), false)) {
+      perkStr += `, ${t("BRAVE_CREW").toLocaleLowerCase(state.lang)}`;
+    }
     drawText(ctx, fitTextEllipsis(ctx, typeStr, 122, 4.45), 15, 165.0, CPC.INK_BROWN, null, 4.45);
     drawText(ctx, fitTextEllipsis(ctx, shipStr, 122, 4.45), 15, 171.6, CPC.INK_BROWN, null, 4.45);
     drawText(ctx, fitTextEllipsis(ctx, perkStr, 122, 4.45), 15, 178.2, CPC.FADED_RED, null, 4.45);
@@ -79274,7 +79432,7 @@ function drawShipyardScreen() {
     const star = isFlag ? "★ " : "";
     const laidSuffix = sh.laidUpPortId ? ` (${t("SHIPYARD_LAID_TAG")})` : "";
     const leftTxt = `${star}${sh.name}${laidSuffix} (${getShipTypeName(sh.type, sh.culture)})`;
-    const rightTxt = `${sh.hull}/${sh.maxHull} ${t("GUNS_SHORT")}:${sh.guns} ${t("CREW")}:${spec.maxCrew}`;
+    const rightTxt = `${sh.hull}/${sh.maxHull} ${t("GUNS_SHORT")}:${getShipGunsLabel(sh.type, sh.guns)} ${t("CREW")}:${spec.maxCrew}`;
     const rw = measureTextWidth(ctx, rightTxt, 4.1);
     const maxLW = Math.max(30, fb.w - rw - 12);
     drawText(ctx, fitTextEllipsis(ctx, leftTxt, maxLW, 4.3, isFlag || isSel), fb.x + 5, ry + 2.5, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.3, isFlag || isSel);
@@ -79306,7 +79464,7 @@ function drawShipyardScreen() {
     const pw = measureTextWidth(ctx, pStr, 4.4, true);
     drawText(ctx, fitTextEllipsis(ctx, getShipTypeName(tp, p), bb.w - pw - 13, 4.4, isSel), bb.x + 5, ry + 1.8, isSel ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.4, isSel);
     drawText(ctx, pStr, bb.x + bb.w - pw - 5, ry + 1.8, state.gold >= price ? PALETTE[84] : CPC.FADED_RED, null, 4.4, true);
-    const subStats = `${t("HULL")}:${getPlayerShipMaxHull(sp)} ${t("GUNS_SHORT")}:${sp.cannons} ${t("CREW")}:${sp.maxCrew} ${t("CARGO_HELD")}:${sp.cargo}`;
+    const subStats = `${t("HULL")}:${getPlayerShipMaxHull(sp)} ${t("GUNS_SHORT")}:${getShipGunsLabel(tp, sp.cannons)} ${t("CREW")}:${sp.maxCrew} ${t("CARGO_HELD")}:${sp.cargo}`;
     drawText(ctx, fitTextEllipsis(ctx, subStats, bb.w - 10, 3.8), bb.x + 5, ry + 8.6, CPC.SEPIA, null, 3.8);
   }
 
@@ -79326,16 +79484,17 @@ function drawShipyardScreen() {
           .replace("{name}", selSh.name)
           .replace("{hull}", String(selSh.hull))
           .replace("{max}", String(selSh.maxHull))
-          .replace("{guns}", String(selSh.guns))
+          .replace("{guns}", getShipGunsLabel(selSh.type, selSh.guns))
           .replace("{crew}", String(sp.maxCrew))
           .replace("{cargo}", String(sp.cargo))
-          .replace("{upkeep}", String(getShipUpkeepCost(selSh))) + laidTxt;
+          .replace("{upkeep}", String(getShipUpkeepCost(selSh)))
+          + (selSh.type === "brigantine" ? ` · ${t("BRAVE_CREW")}` : "") + laidTxt;
       }
     } else if (lay.buyList.length) {
       const tp = lay.buyList[state.shipyardBuyIndex] || lay.buyList[0];
       const sp = SHIP_TYPES[tp];
       const price = getShipBuyPrice(tp, p);
-      statusLine = `${getShipTypeName(tp, p)} · ${t("HULL")}:${getPlayerShipMaxHull(sp)} · ${t("GUNS_SHORT")}:${sp.cannons} · ${t("CREW")}:${sp.maxCrew} · ${t("CARGO_HELD")}:${sp.cargo} · ${price} ${t("GOLD")}`;
+      statusLine = `${getShipTypeName(tp, p)}${tp === "brigantine" ? " · " + t("BRAVE_CREW") : ""} · ${t("HULL")}:${getPlayerShipMaxHull(sp)} · ${t("GUNS_SHORT")}:${getShipGunsLabel(tp, sp.cannons)} · ${t("CREW")}:${sp.maxCrew} · ${t("CARGO_HELD")}:${sp.cargo} · ${price} ${t("GOLD")}`;
     }
   }
   drawRoundedPanel(24, 141, 272, 16, 2.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 0.7, false);
@@ -82539,7 +82698,7 @@ function drawEncounterModal() {
     : (ai.captainName ? (ai.captainName[state.lang] || ai.captainName.en) : "");
   const huntTag = getLoanHuntSubLabel(ai);
   const topLabel = huntTag ? `${huntTag} — ${shipTypeName}` : (capName ? `${capName} — ${shipTypeName}` : shipTypeName);
-  const hullLine = `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   ${t("CANNONS")}: ${spec.cannonsPerSide * 2}`;
+  const hullLine = `${t("HULL")}: ${ai.hull}/${ai.maxHull}   ${t("CREW")}: ${ai.crew}   ${t("CANNONS")}: ${getShipGunsLabel(ai.type, spec.cannons)}`;
 
   drawText(ctx, fitTextEllipsis(ctx, topLabel, colW, 7.0, true), colX, 51.5, CPC.FADED_RED, null, 7.0, true);
   const ownerSquadStr = (ai.isPatrol && (Number(ai.warshipCount) || 1) > 1)
@@ -85654,7 +85813,8 @@ function drawBattleShip(x, y, angle, typeId, factionId, sailLevel, isPlayer = fa
   let oarState = 0;
   if (OARED_SHIP_LOOKS[lookId]) {
     const speedRatio = Math.max(0.28, Math.min(1.6, bSpeed / Math.max(8, bMax * 0.65)));
-    const animPhase = Math.floor(now * (3.0 + speedRatio * 5.0) + (isPlayer ? 0 : 1.7)) % 3;
+    const animPhase = bUnit && bUnit.fatigue > 0.05 ? Math.floor(bUnit.oarPhase || 0) % 3
+      : Math.floor(now * (3.0 + speedRatio * 5.0) + (isPlayer ? 0 : 1.7)) % 3;
     oarState = getOarSpriteState(sailStage, bSpeed, bMax, animPhase);
   }
 
@@ -86720,7 +86880,7 @@ function drawBattleHudUncached(b) {
   }
 
   if (b.sideWarningTimer > 0) {
-    const msg = t("SIDE_WARN");
+    const msg = t(isBowGunShip(state.ship.type) ? "SIDE_WARN_BOW" : "SIDE_WARN");
     const warnY = relY + relH + Math.max(1.5, 2.5 * hs);
     const bw = Math.min(maxRightX - 3, Math.ceil(icWB + 1.2 + measureTextWidth(ctx, msg, fHintBase) + padX * 2));
     drawHudPanel(3, warnY, bw, relH, r, th.trimRed, hs);
@@ -86728,11 +86888,19 @@ function drawBattleHudUncached(b) {
     drawText(ctx, fitTextEllipsis(ctx, msg, bw - padX * 2 - icWB - 1.2, fHintBase), 3 + padX + icWB + 1.2, warnY + (relH - fHintBase) * 0.5 - 0.3, th.textRed, null, fHintBase);
   }
 
+  if (b.player.fatigue >= 0.15) {
+    const tired = t("ROWER_FATIGUE").replace("{pct}", String(Math.round(b.player.fatigue * 100)));
+    const tiredY = relY + relH + Math.max(1.5, 2.5 * hs) + (b.sideWarningTimer > 0 ? relH + 1.5 : 0);
+    const tw = Math.min(maxRightX - 3, Math.ceil(measureTextWidth(ctx, tired, fHintBase) + padX * 2));
+    drawHudPanel(3, tiredY, tw, relH, r, th.trimRed, hs);
+    drawText(ctx, fitTextEllipsis(ctx, tired, tw - padX * 2, fHintBase), 3 + padX, tiredY + (relH - fHintBase) * 0.5 - 0.3, th.textRed, null, fHintBase);
+  }
+
   // 5. Bottom Battle Controls Panel (bottom-left edge, clear of bottom-right radar)
   const rrBtm = getBattleRadarRect();
   const maxBtmPanelW = Math.max(120, rrBtm.x - 6);
   const btmSailStr = `${t("SAIL")}:${t("SAIL_LEVELS")[b.player.sailLevel]}`;
-  const btmRestStr = `  |  ${t(isAssaultFort ? "BATTLE_HINT_ASSAULT" : "BATTLE_HINT")}`;
+  const btmRestStr = `  |  ${t((isAssaultFort ? "BATTLE_HINT_ASSAULT" : "BATTLE_HINT") + (isBowGunShip(state.ship.type) ? "_BOW" : ""))}`;
   let fBtm = fHintBase;
   const maxBtmTextW = maxBtmPanelW - padX * 2 - icWB - 1.0;
   const rawBtmTextW = measureTextWidth(ctx, btmSailStr + btmRestStr, fBtm);
@@ -104312,17 +104480,21 @@ function startMainLoop() {
               const ty = curB.enemy.y + Math.sin(curB.enemy.angle) * curB.enemy.speed * lead;
               wantAng = Math.atan2(ty - curB.player.y, tx - curB.player.x);
               curB.player.sailLevel = 3;
+            } else if (pSpec.bowVolley) {
+              wantAng = Math.atan2(dy, dx);
+              curB.player.sailLevel = dist > 45 ? 2 : 1;
             } else {
               wantAng = normalizeAngle(Math.atan2(dy, dx) + Math.PI * 0.45);
               curB.player.sailLevel = dist > 55 ? 3 : 2;
             }
-            wantAng = steerBattleAngleAroundHeadwind(wantAng, state.wind.angle);
+            if (!pSpec.bowVolley || dist > 75) wantAng = steerBattleAngleAroundHeadwind(wantAng, state.wind.angle);
             const ad = normalizeAngle(wantAng - curB.player.angle);
             keys.KeyA = ad < -0.06;
             keys.KeyD = ad > 0.06;
             if (curB.player.reloadTimer <= 0) {
               const pRng = Number(CONFIG.BATTLE_PLAYER_GUN_RANGE) || 130;
-              if (isTargetOnBroadside(curB.player, curB.enemy, -1, pRng)) fireBroadside(true, -1);
+              if (pSpec.bowVolley) { if (isTargetOnBow(curB.player, curB.enemy, pRng)) fireBroadside(true, 1); }
+              else if (isTargetOnBroadside(curB.player, curB.enemy, -1, pRng)) fireBroadside(true, -1);
               else if (isTargetOnBroadside(curB.player, curB.enemy, 1, pRng)) fireBroadside(true, 1);
             }
             updateBattleSimulation(dt);

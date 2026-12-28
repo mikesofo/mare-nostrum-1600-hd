@@ -168,7 +168,11 @@ def find_pole(a, x_from=0.55, x_to=0.97, y_from=0.10, y_to=0.60):
 
 PORT_SCENES = ["northern-small", "northern-large", "venetian-small", "venetian-large", "ottoman-small", "ottoman-large",
                "iberian-small", "iberian-large", "barbary-small", "barbary-large", "greek-small", "greek-large",
-               "river-north", "river-med", "river-east", "hideout-a", "hideout-b"]
+               "river-north", "river-med", "river-east", "hideout-a", "hideout-b",
+               # Step O10: famous harbours, named by the port id of the game
+               "landmark-candia", "landmark-venezia", "landmark-constantinople", "landmark-malta", "landmark-algeri",
+               "landmark-amsterdam"]
+INTERIORS = ["tavern-latin", "tavern-east", "tavern-north", "tavern-hideout", "wedding"]   # Step O10, full-screen backdrops
 
 
 def port_scenes():
@@ -436,6 +440,11 @@ def ui():
         low = np.stack([ndimage.gaussian_filter(t[..., k], 90, mode="wrap") for k in range(3)], axis=-1)
         d = np.array([246, 243, 236], np.float32) + (t - low) * 1.25
         add_image("ui", "ui/parchment", Image.fromarray(np.clip(d, 0, 255).astype(np.uint8)), {"w": 512, "h": 512}, quality=80)
+    for name in INTERIORS:
+        src = os.path.join(BASE, "ui", name + ".png")
+        if os.path.exists(src):
+            im = Image.open(src).convert("RGB").resize((1440, 810), Image.LANCZOS)
+            add_image("interiors", "ui/" + name, im, {"w": 1440, "h": 810}, quality=76)
     pa, pb, pc = (os.path.join(BASE, "ui", f"goods-{k}.png") for k in "abc")
     if os.path.exists(pa) and os.path.exists(pb):
         ids = GOODS_A + GOODS_B

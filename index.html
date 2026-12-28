@@ -123,6 +123,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
                 (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
                 (OIL_UI, oilDrawTitle, oilPanelPaper, oilDrawGoodIcon) painted title, panel grain and goods icons, Step O9
+                (oilTavernName, oilDrawBackdrop) painted tavern interiors and wedding feast behind their pages; landmark harbours in oilPortSceneName, Step O10
    - KEYS       (KEY_TABLE, getKeyTablePageRows, openHelpScreen, closeHelpScreen, drawHelpScreen)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, G10A_PANEL_SLICE_CACHE, G10A_PANEL_BAKE_CACHE, G10A_ICON_CACHE, G10A_BAKE_STATS, g10aGetPanelNineSlice, g10aGetBakedPanel, drawRoundedPanel, drawHudPanel, drawHeadingRule, g10aGetIconSprite, drawUiIcon, drawCoinIcon, drawUiButton, G10A_KIT_STATE, toggleG10aKitSheet, handleG10aKitKey, drawG10aKitSheet, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, openGenderScreen, confirmGenderSelection, activateNationScreen, activateSpecialty, activateTitleButton, G10B_TITLE_CACHE, G10B_INITIAL_M_CACHE, g10bGetTitleScene, g10bGetIlluminatedMSprite, drawTitleScreen, drawSpecialtyScreen, drawGenderScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, formatHudNotice, setNavHudNotice, drawHudNotice, clearG9bChartCaches, releaseG9bChartTileMemory, trimG9bTileCache, g9bGetNativeMottleSheets, g9bIsWorldBboxEdgeSeg, getChartCache, g9bGetDetailTile, g9bDrawOrnatePixelBorder, g9bDrawHeadingPixelShip, getMinimapZoomLevel, getMinimapWorldSize, getNavDisplayPos, syncNavEstPosOnEasy, syncNavMovement, drawNavUncertaintyEllipse, getNavPxPerKm, getNavSightRangePx, findNavSighting, updateNavDeadReckoning, getMinimapViewCenter, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, g9bBuildCoastOnlyChains, g9bGetCoastOverlay, g9bGetMinimapCoastBake, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, drawMinimapPatrolDebugOverlay, drawChartPatrolDebugOverlay, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, isNavPositionUncertain, drawHUD, drawGoldFlagFrame, drawPauseOverlay, drawMenuModal, drawOptionsScreen, drawAboutScreen, handleOptionsKey, openOptionsScreen, closeOptionsScreen, openAboutScreen, closeAboutScreen, openAboutLink, drawWrappedText, buildG6HideoutDayScene, finishG6HideoutDayScene, getG6HideoutBannerEntry, drawHideoutCove, G6_BANNER_CACHE, G6_BANNER_CANVASES, G6_BANNER_DAY_SCENES, ensureG6HarbourLuts, getG6HazedStyle, acquireG6BannerCanvas, getG6HarbourPop, G6_SHIP_TYPE_TO_FAMILY, getG6PortShipFlagIndices, getG6FactionShipFamilies, drawG6SideShipU32, G6_SHIP_SPRITE_CACHE, G6_ANIM_SPRITE_CACHE, getG6BakedShipFrames, buildG6PortShipList, getG6GullAndSmokeSprites, makeG6PixelOps, getG6BannerStyleId, drawG6HarbourSky, drawG6HarbourHills, drawG6HarbourFortress, drawG6HarbourHouse, drawG6HarbourLandmark, drawG6HarbourTown, drawG6HarbourQuay, drawG6RiverFarBank, drawG6RiverBridge, drawG6RiverQuayAndDefence, bakeG6HarbourWaveFrame, getG6HarbourBannerEntry, drawG6BannerOverlayLife, drawG6HarbourBanner, G10B_GOOD_ICON_CACHE, G10B_WAX_SEAL_CACHE, g10bGetGoodIconSprite, drawGoodIcon, g10bGetWaxSealSprite, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawNewsPanelModal, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, captureModalBackgroundFromScreen, getModalBgKey, buildModalBackground, getPhaseTransitionMaskPattern, drawMapWorldForPhase, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render, openHallOfFameScreen, drawCareerFinalLeftColumn, drawHallOfFamePanel, drawHallOfFameScreen, ASSAULT_CONFIRM_BTN_RECTS, ASSAULT_STUB_BTN_RECT, drawAssaultConfirmModal, drawAssaultLandingStubModal)
    - MAIN LOOP  (findNearestPortWithinRadius, stepStartupIdlePrebakes, stepMapIdlePrebakes, finishAllPendingPrebakesSync, loop, startMainLoop)
@@ -22685,6 +22686,7 @@ function oilDrawTown(row, col, sx, sy, widthUnits) {
 // One painted harbour panorama in the port screen banner, chosen by culture, size, river and hideout.
 function oilPortSceneName(p, hideout) {
   if (hideout) return oilMeta("ports/hideout-b") && (portHash(p.id) & 1) ? "ports/hideout-b" : "ports/hideout-a";
+  if (oilMeta("ports/landmark-" + p.id)) return "ports/landmark-" + p.id;   // Step O10: a famous harbour has its own picture
   const culture = getPortCulture(p);
   if (isInlandRiverPort(p)) {
     if (culture === "northern") return "ports/river-north";
@@ -23216,6 +23218,30 @@ function oilDrawGoodIcon(goodId, cx, cy) {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, (i % m.cols) * m.cell, Math.floor(i / m.cols) * m.cell, m.cell, m.cell, cx - d / 2, cy - d / 2, d, d);
   ctx.imageSmoothingEnabled = prev;
+  return true;
+}
+
+// === OIL INTERIORS (Step O10) ===
+// A painted room behind a page that otherwise floats over the map: the tavern (by culture) and the wedding feast.
+function oilTavernName(p, hideout) {
+  if (hideout) return "ui/tavern-hideout";
+  const c = p ? getPortCulture(p) : "";
+  return "ui/tavern-" + ({ ottoman: "east", barbary: "east", northern: "north", cossack: "north" }[c] || "latin");
+}
+
+// Fills the whole canvas with the picture (cover). False: not ready, the map stays behind the page as in Fine.
+function oilDrawBackdrop(name) {
+  if (!oilCanDraw()) return false;
+  const m = oilMeta(name), img = oilImage(name);
+  if (!m || !img) return false;
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const k = Math.max(cw / img.width, ch / img.height), w = img.width * k, h = img.height * k;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
+  ctx.restore();
   return true;
 }
 
@@ -82517,6 +82543,7 @@ function drawTavernScreen() {
   }
   const p = state.currentPort || state.nearPort || getPlayerHomePort();
   const hideout = isHideoutPort(p);
+  if (oilActive()) oilDrawBackdrop(oilTavernName(p, hideout));   // Oil: painted tavern interior behind the page
   const hs = getHudScale();
   const fTitle = getHudFontSize(17.5, hs);
   const fBody = getHudFontSize(11.0, hs);
@@ -83267,6 +83294,7 @@ function drawWeddingScreen() {
   const w = state.wedding;
   const sp = state.spouse;
   if (!w || !sp) return;
+  if (oilActive()) oilDrawBackdrop("ui/wedding");   // Oil: painted wedding feast behind the charter
   const s = gfxScale();
   const fine = s >= 1;
   const vs = VIEW_SCALE * s;

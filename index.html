@@ -3584,6 +3584,12 @@ const CONFIG = {
   MARRY_MIN_FAME_TIER: 2,
   MARRY_MIN_RELATION: 40,
   WEDDING_COST: 500,
+  // Ports whose tavern is run by a woman (never a port where a story quotes "the tavern keeper").
+  TAVERN_KEEPER_WOMEN: ["candia", "zante", "venezia", "milo", "siviglia", "napoli_city", "marsiglia", "plymouth",
+    "amsterdam", "smyrna", "genova", "malta", "livorno", "algeri", "bergen", "stoccolma", "amburgo", "danzica",
+    "porto_kagio", "segna"],
+  TAVERN_SPOUSE_HIRE_MULT: 0.70, // married into the tavern: cheaper sailors there
+  TAVERN_SPOUSE_RUMOURS: 4,
   DOWRY_BY_SIZE: { small: 300, medium: 600, large: 1000 },
   SPOUSE_HOME_REPAIR: -0.25,
   SPOUSE_HOME_SAILORS: 0.20,
@@ -4336,6 +4342,11 @@ const STRINGS = {
     HIRE_COST: "ΚΟΣΤΟΣ ΑΝΑ ΝΑΥΤΗ",
     BTN_REPAY_DEBT: "ΕΞΟΦΛΗΣΗ ΧΡΕΟΥΣ",
     TAVERN_NO_SAILORS: "Δεν βρίσκονται άλλοι ναύτες απόψε.",
+    BTN_TAVERN_MARRY: "ΓΑΜΟΣ",
+    TAVERN_CREDIT_REFUSED_W: "Η ταβερνιάρισσα αρνείται πίστωση σε εχθρικό λιμάνι.",
+    WEDDING_TEXT_TAVERN: "{portNom} {celebrateVerb} τρεις μέρες στην ταβέρνα. {spouseName}, {g:η ταβερνιάρισσα|ο ταβερνιάρης}, ανοίγει το καλό βαρέλι και σε κάνει {g:άντρα της|γυναίκα του}. Από σήμερα, {portNomLower} είναι και δικό σου σπίτι.",
+    WEDDING_LEDGER_TAVERN: "Έξοδα γάμου: -{cost} δουκάτα, Νέο σπίτι: {port}",
+    WEDDING_BONUS_TAVERN: "Προνόμια εστίας: ναύτες 30% φθηνότεροι, 4 φήμες στην ταβέρνα",
     TAVERN_CREDIT_REFUSED: "Ο ταβερνιάρης αρνείται πίστωση σε εχθρικό λιμάνι.",
     DEBT_CLEARED: "Το χρέος εξοφλήθηκε ολόκληρο.",
     DEBT_PARTIAL: "Πλήρωσες μέρος του χρέους.",
@@ -6253,6 +6264,11 @@ const STRINGS = {
     HIRE_COST: "COST PER SAILOR",
     BTN_REPAY_DEBT: "REPAY DEBT",
     TAVERN_NO_SAILORS: "No more sailors to be found tonight.",
+    BTN_TAVERN_MARRY: "MARRY",
+    TAVERN_CREDIT_REFUSED_W: "The tavern keeper refuses credit in a hostile port.",
+    WEDDING_TEXT_TAVERN: "{port} celebrates for three days in the tavern. {spouseName}, who runs it, opens the good barrel and takes you as {g:husband|wife}. From today, {port} is your home too.",
+    WEDDING_LEDGER_TAVERN: "Wedding cost: -{cost} ducats   ·   Home port: {port}",
+    WEDDING_BONUS_TAVERN: "Home bonuses: sailors 30% cheaper · 4 tavern rumours",
     TAVERN_CREDIT_REFUSED: "The tavern keeper refuses credit in a hostile port.",
     DEBT_CLEARED: "The debt is fully repaid.",
     DEBT_PARTIAL: "You paid part of the debt.",
@@ -23015,7 +23031,7 @@ function loadGame() {
         status: spStatus,
         homeLost: typeof data.spouse.homeLost === "boolean" ? data.spouse.homeLost : (spStatus === "lost"),
         lastVisitDay: Number.isFinite(spVisit) && spVisit >= 1 ? Math.min(state.day, Math.floor(spVisit)) : spDay,
-        sponsorType: data.spouse.sponsorType === "merchant" ? "merchant" : "governor",
+        sponsorType: (data.spouse.sponsorType === "merchant" || data.spouse.sponsorType === "tavern") ? data.spouse.sponsorType : "governor",
         refugePort: spRefuge ? spRefuge.id : "",
         lastLog: (data.spouse.lastLog && typeof data.spouse.lastLog === "object") ? { ...data.spouse.lastLog } : null
       };
@@ -29330,7 +29346,7 @@ function getPortSailorPoolMax(port) {
   const maniotMult = (getRelicStat("maniotOath") > 0 && getPortFaction(port) === "maniots")
     ? (Number(CONFIG.RELIC_MANIOT_SAILOR_MULT) || 1.30)
     : 1;
-  const spouseMult = isSpouseHomeActive(port) ? (1 + (Number(CONFIG.SPOUSE_HOME_SAILORS) || 0.20)) : 1;
+  const spouseMult = isSpouseEstateActive(port) ? (1 + (Number(CONFIG.SPOUSE_HOME_SAILORS) || 0.20)) : 1;
   if (isPopTrackedPort(port)) {
     const pop = getPortPop(port);
     let max = CONFIG.TAVERN_POOL_BASE + Math.round(CONFIG.TAVERN_POOL_PER_SQRT_POP * Math.sqrt(pop));
@@ -39407,7 +39423,7 @@ function getShipyardRepairCostPerPoint(port) {
   const freeMani = Boolean(p && getRelicStat("maniotOath") > 0 && getPortFaction(p) === "maniots");
   if (freeMani) return 0;
   let mod = getRelicStat("repairCost");
-  if (isSpouseHomeActive(p)) {
+  if (isSpouseEstateActive(p)) {
     mod += (Number(CONFIG.SPOUSE_HOME_REPAIR) || -0.25);
   }
   return Math.max(0.25, 1 + mod);
@@ -39441,7 +39457,7 @@ function computeRepairDays(points, port, opts = {}) {
   const p = resolvePortById(port || state.currentPort || state.nearPort);
   const ptsPerDay = getRepairPointsPerDay(p);
   const diffFactor = diffMult("repairDays");
-  const spouseMult = (p && !isHideoutPort(p) && isSpouseHomeActive(p))
+  const spouseMult = (p && !isHideoutPort(p) && isSpouseEstateActive(p))
     ? (Number(CONFIG.REPAIR_SPOUSE_DAYS_MULT) || 0.75)
     : 1.0;
   const rushMult = opts.rush ? (Number(CONFIG.REPAIR_RUSH_DAYS_MULT) || 0.5) : 1.0;
@@ -40700,7 +40716,8 @@ function repairHullAtHideout() {
 function getSailorHireCost(port) {
   const p = port || state.currentPort || state.nearPort || getPlayerHomePort();
   const base = Math.max(4, 8 + (p.size || 1) * 4);
-  return Math.max(2, Math.round(base * Math.max(0.25, 1 + getRelicStat("hireCost"))));
+  const family = isTavernSpouseHome(p) ? CONFIG.TAVERN_SPOUSE_HIRE_MULT : 1;
+  return Math.max(2, Math.round(base * Math.max(0.25, 1 + getRelicStat("hireCost")) * family));
 }
 
 function hireSailors() {
@@ -41609,7 +41626,7 @@ function generateTavernRumours(portOverride = null) {
     if (famousRumour) gathered.push(famousRumour);
   }
   const targetPort = portOverride || state.currentPort || state.nearPort;
-  const maxRumours = isSpouseHomeActive(targetPort) ? 3 : 2;
+  const maxRumours = isTavernSpouseHome(targetPort) ? CONFIG.TAVERN_SPOUSE_RUMOURS : (isSpouseHomeActive(targetPort) ? 3 : 2);
   const pool = t("RUMOURS");
   if (Array.isArray(pool) && pool.length > 0) {
     for (let tries = 0; tries < 10 && gathered.length < maxRumours; tries++) {
@@ -41825,6 +41842,7 @@ function getTavernItems() {
   if (isPirateHaven(port)) items.push({ id: "FENCE", label: t("BTN_FENCE") });
   const plunderItem = typeof getPlunderTavernItem === "function" ? getPlunderTavernItem(port) : null;
   if (plunderItem) items.push(plunderItem);
+  if (getMarriageEligibility(port, "tavern").eligible) items.push({ id: "PROPOSE_MARRIAGE", label: t("BTN_TAVERN_MARRY") });
   if (isFriendlyPortForRetire(port)) items.push({ id: "RETIRE", label: t("BTN_RETIRE") });
   while (items.length > 6) {
     let dropIdx = -1;
@@ -41846,7 +41864,17 @@ function activateTavernButton(idx) {
   if (idx < 0 || idx >= items.length) return;
   state.tavernBtnIndex = idx;
   const id = items[idx].id;
-  if (id === "HIRE") {
+  if (id === "PROPOSE_MARRIAGE") {
+    const port = state.currentPort || state.nearPort;
+    const chk = getMarriageEligibility(port, "tavern");
+    if (chk.eligible && chk.ok) {
+      proposeMarriage(port, "tavern");
+    } else {
+      state.tavernMsgKey = "";
+      state.tavernMsgText = chk.missingLine || "";
+      playArcadeSound("warning");
+    }
+  } else if (id === "HIRE") {
     hireSailors();
   } else if (id === "REPAY") {
     repayDebt();
@@ -43321,9 +43349,45 @@ function payGovernorAmnesty() {
   return true;
 }
 
-function getMarriageEligibility(port) {
+function getTavernKeeperGender(port) {
   const p = resolvePortById(port || state.currentPort || state.nearPort);
-  if (!p || isHideoutPort(p) || p.noGovernor || state.spouse) return { eligible: false };
+  if (!p) return "m";
+  const sp = state.spouse;
+  if (sp && sp.sponsorType === "tavern" && sp.port === p.id) return sp.gender;
+  return (CONFIG.TAVERN_KEEPER_WOMEN || []).indexOf(p.id) >= 0 ? "f" : "m";
+}
+
+function isTavernSpouseHome(port) {
+  return isSpouseHomeActive(port) && state.spouse.sponsorType === "tavern";
+}
+
+// The governor's / merchant's household also lends its yard and its sailors.
+function isSpouseEstateActive(port) {
+  return isSpouseHomeActive(port) && state.spouse.sponsorType !== "tavern";
+}
+
+function getTavernKeeperPortrait(port, gender, expr, scale) {
+  const fac = getPortFaction(port);
+  const params = { role: "tavern_keeper", gender, culture: resolveG7Culture(fac, port),
+    subNation: fac, seed: `tavern_keeper|${port.id}`, expr };
+  if (gender === "f") params.ageYears = 27;
+  return getSprite("g7_portrait", params, scale, "day");
+}
+
+function getSpousePortraitSprite(sp, scale) {
+  if (sp.sponsorType === "tavern") {
+    const p = resolvePortById(sp.port);
+    if (p) return getTavernKeeperPortrait(p, sp.gender, 0, scale);
+  }
+  return drawPortrait({ role: "spouse", gender: sp.gender, culture: sp.culture, age: 22, seed: sp.seed, scale });
+}
+
+// venue "tavern": marry the keeper (no rank needed, no dowry); otherwise the governor's offer.
+function getMarriageEligibility(port, venue) {
+  const tavern = venue === "tavern";
+  const p = resolvePortById(port || state.currentPort || state.nearPort);
+  if (!p || isHideoutPort(p) || (!tavern && p.noGovernor) || state.spouse) return { eligible: false };
+  if (tavern && getTavernKeeperGender(p) === getCaptainGender()) return { eligible: false };
   if (typeof isPortUnderWhiteFlag === "function" && isPortUnderWhiteFlag(p)) return { eligible: false };
   const ownFac = getPlayerFactionId();
   const fac = getPortFaction(p);
@@ -43343,11 +43407,11 @@ function getMarriageEligibility(port) {
   const cost = Math.max(0, Math.round(Number(CONFIG.WEDDING_COST) || 500));
   const sizeKey = (p.size || 1) >= 3 ? "large" : ((p.size || 1) === 2 ? "medium" : "small");
   const dowryTbl = CONFIG.DOWRY_BY_SIZE || { small: 300, medium: 600, large: 1000 };
-  const dowry = Math.max(0, Math.round(Number(dowryTbl[sizeKey]) || 300));
+  const dowry = tavern ? 0 : Math.max(0, Math.round(Number(dowryTbl[sizeKey]) || 300));
 
   const missing = [];
   const reqTitle = getRankTitle(state.nation, minRank);
-  if (curRank < minRank) {
+  if (!tavern && curRank < minRank) {
     missing.push({
       kind: pirate ? "fame" : "rank",
       short: t(pirate ? "MARRY_NEED_FAME" : "MARRY_NEED_RANK").replace("{req}", String(minRank)).replace("{title}", reqTitle),
@@ -43421,7 +43485,9 @@ function formatWeddingText(wedding, spouse) {
   const art = getPortGreekArticle(p || portName);
   const fac = wedding.faction || (p ? getPortFaction(p) : "venice");
   let sponsor = "";
-  if (wedding.sponsorType === "merchant") {
+  if (wedding.sponsorType === "tavern") {
+    sponsor = "";
+  } else if (wedding.sponsorType === "merchant") {
     sponsor = t("WEDDING_SPONSOR_MERCHANT");
   } else {
     const rawGov = getGovernorTitleText(fac, 0, p);
@@ -43429,7 +43495,7 @@ function formatWeddingText(wedding, spouse) {
   }
   const spName = state.lang === "el" ? spouse.name : spouse.nameEn;
   const spNameGen = state.lang === "el" ? getSpouseGreekCaseName(spouse, "gen") : spouse.nameEn;
-  return t("WEDDING_TEXT")
+  return t(wedding.sponsorType === "tavern" ? "WEDDING_TEXT_TAVERN" : "WEDDING_TEXT")
     .replace("{portNom}", `${art.nom} ${portName}`)
     .replace("{portNomLower}", `${art.nomLower} ${portName}`)
     .replace("{celebrateVerb}", art.plural ? "γιορτάζουν" : "γιορτάζει")
@@ -43440,9 +43506,9 @@ function formatWeddingText(wedding, spouse) {
     .replace("{dowry}", String(wedding.dowry || 0));
 }
 
-function proposeMarriage(port) {
+function proposeMarriage(port, venue) {
   const p = resolvePortById(port || state.currentPort || state.nearPort);
-  const chk = getMarriageEligibility(p);
+  const chk = getMarriageEligibility(p, venue);
   if (!chk.eligible || !chk.ok) {
     playArcadeSound("warning");
     return false;
@@ -43451,7 +43517,7 @@ function proposeMarriage(port) {
   const seed = `spouse|${p.id}|${state.day}|${Math.floor(Math.random() * 1e6)}`;
   const ident = pickSpouseIdentity(p, seed);
   const h = typeof g7HashStr === "function" ? g7HashStr(seed) : 0;
-  const sponsorType = (fac === "malta" || (Math.abs(h) % 2 === 1)) ? "merchant" : "governor";
+  const sponsorType = venue === "tavern" ? "tavern" : ((fac === "malta" || (Math.abs(h) % 2 === 1)) ? "merchant" : "governor");
   const oldPoolMax = getPortSailorPoolMax(p);
   state.gold = Math.max(0, Math.round(Number(state.gold) || 0) - chk.cost + chk.dowry);
   state.spouse = {
@@ -43471,7 +43537,7 @@ function proposeMarriage(port) {
     lastLog: null
   };
   if (typeof syncSailorPoolCaps === "function") syncSailorPoolCaps();
-  if (state.sailorPools && state.sailorPools[p.id]) {
+  if (sponsorType !== "tavern" && state.sailorPools && state.sailorPools[p.id]) {
     const spPool = state.sailorPools[p.id];
     const bonus = Math.max(1, Math.round(oldPoolMax * (Number(CONFIG.SPOUSE_HOME_SAILORS) || 0.20)));
     spPool.count = Math.min(spPool.max, (Number(spPool.count) || 0) + bonus);
@@ -65972,6 +66038,11 @@ function drawUiButton(x, y, w, h, label, selected, fontSize = 6.2, minFont = 5.0
   if (tw > maxTw && fs > minFs) {
     fs = Math.max(minFs, fs * (maxTw / tw) * 0.98);
     tw = measureTextWidth(ctx, text, fs);
+    // Glyph widths do not scale exactly, so keep stepping down before cutting a word.
+    while (tw > maxTw && fs > minFs) {
+      fs = Math.max(minFs, fs - 0.15);
+      tw = measureTextWidth(ctx, text, fs);
+    }
   }
   if (tw > maxTw) {
     text = fitTextEllipsis(ctx, text, maxTw, fs);
@@ -80866,7 +80937,7 @@ function drawLogScreen() {
       const spBoxX = 211;
       const spBoxW = 87;
       drawRoundedPanel(spBoxX, boxY, spBoxW, boxH, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.75, false);
-      const spSpr = drawPortrait({ role: "spouse", gender: sp.gender, culture: sp.culture, age: 22, seed: sp.seed, scale: 0.5 });
+      const spSpr = getSpousePortraitSprite(sp, 0.5);
       const pvW = 22.22;
       const pvH = 26.67;
       const pvX = spBoxX + 2.5;
@@ -81147,9 +81218,9 @@ function drawTavernScreen() {
   if (state.debt > 0) {
     noteStr = `${t("DEBT")}: ${formatNumber(state.debt)}`;
     noteCol = CPC.FADED_RED;
-    if (isHostilePort(p)) noteStr += `   ${t("TAVERN_CREDIT_REFUSED")}`;
+    if (isHostilePort(p)) noteStr += `   ${t(getTavernKeeperGender(p) === "f" ? "TAVERN_CREDIT_REFUSED_W" : "TAVERN_CREDIT_REFUSED")}`;
   } else if (isHostilePort(p)) {
-    noteStr = t("TAVERN_CREDIT_REFUSED");
+    noteStr = t(getTavernKeeperGender(p) === "f" ? "TAVERN_CREDIT_REFUSED_W" : "TAVERN_CREDIT_REFUSED");
     noteCol = CPC.FADED_RED;
   } else {
     noteStr = t("TAVERN_FLAVOUR");
@@ -81275,7 +81346,7 @@ function drawTavernScreen() {
     if (!b) break;
     const item = items[i];
     const disabled = Boolean(item.disabled);
-    const minFont = item.id === "PLUNDER" ? 2.6 : 3.4;
+    const minFont = item.id === "PLUNDER" || items.length >= 6 ? 2.6 : 3.4;
     drawUiButton(b.x, b.y, b.w, b.h, item.label, state.tavernBtnIndex === i && !disabled, 5.4, minFont, disabled);
   }
   if (disabledReasonLine) {
@@ -81913,7 +81984,7 @@ function drawWeddingScreen() {
     py + 23.0,
     `WEDDING|P|${sp.seed}`
   );
-  const spSpr = drawPortrait({ role: "spouse", gender: sp.gender, culture: sp.culture, age: 22, seed: sp.seed, scale: s });
+  const spSpr = getSpousePortraitSprite(sp, s);
   if (spSpr) {
     const ox = Math.round((VIEW_OFFSET_X + (px + pw - 52.4) * VIEW_SCALE) * s);
     const oy = Math.round((py + 23.0) * VIEW_SCALE * s);
@@ -81938,12 +82009,13 @@ function drawWeddingScreen() {
   // Dowry & home bonus charter box + wax seal
   drawRoundedPanel(px + 12, py + 83, pw - 24, 38, 3, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.MUTED_GOLD, 0.85, false);
   const portName = port ? getPortDisplayName(port, false) : w.portId;
-  const ledgerLine = t("WEDDING_LEDGER_LINE")
+  const tavernWed = w.sponsorType === "tavern";
+  const ledgerLine = t(tavernWed ? "WEDDING_LEDGER_TAVERN" : "WEDDING_LEDGER_LINE")
     .replace("{cost}", String(w.cost || 0))
     .replace("{dowry}", String(w.dowry || 0))
     .replace("{port}", portName);
   drawWrappedText(ctx, ledgerLine, px + 18, py + 86.5, pw - 56, 6.0, CPC.INK_BROWN, null, 5.0, true);
-  drawWrappedText(ctx, t("WEDDING_BONUS_LINE"), px + 18, py + 102.0, pw - 56, 5.8, PALETTE[84], null, 4.7, true);
+  drawWrappedText(ctx, t(tavernWed ? "WEDDING_BONUS_TAVERN" : "WEDDING_BONUS_LINE"), px + 18, py + 102.0, pw - 56, 5.8, PALETTE[84], null, 4.7, true);
 
   const sealSpr = g10bGetWaxSealSprite(fine);
   const sealW = (sealSpr.width / vs) * 1.15;
@@ -81987,7 +82059,7 @@ function drawSpouseMsgModal() {
   drawText(ctx, titleStr, px + 18 + (pw - 24 - titleW) * 0.5, py + 7.8, CPC.FADED_RED, null, 8.2, true);
   drawHeadingRule(px + 10, py + 19.2, pw - 20, CPC.SEPIA);
 
-  const spSpr = drawPortrait({ role: "spouse", gender: sp.gender, culture: sp.culture, age: 22, seed: sp.seed, scale: s });
+  const spSpr = getSpousePortraitSprite(sp, s);
   if (spSpr) {
     const ox = Math.round((VIEW_OFFSET_X + (px + 10) * VIEW_SCALE) * s);
     const oy = Math.round((py + 24.5) * VIEW_SCALE * s);
@@ -94667,6 +94739,11 @@ function getPortraitFor(kind, ctxObj, exprOverride) {
       ? ship.portraitSeed
       : (ship ? `ship|${ship.id || 1}|${ship.type || ""}|${fac}` : `cap|${fac}`);
     return getSprite("g7_portrait", { role, culture: cult, subNation: fac, seed, expr }, s, "day");
+  }
+
+  if (k === "tavern_keeper") {
+    const tp = (ctxObj && typeof ctxObj === "object") ? ctxObj : (state.currentPort || getPlayerHomePort());
+    if (tp && tp.id) return getTavernKeeperPortrait(tp, getTavernKeeperGender(tp), expr, s);
   }
 
   // Port-bound NPCs: tavern_keeper, merchant, shipwright, fence, pirate_chief

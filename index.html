@@ -45059,6 +45059,7 @@ function drawOptionsNoteOrHint(hx, cy, maxW) {
 }
 
 function drawOptionsResetModal() {
+  clearQueuedTextInRect(50, 50, 220, 86);
   drawRoundedPanel(50, 50, 220, 86, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
   drawRoundedPanel(54, 54, 212, 78, 3.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
   const title = t("OPT_RESET");
@@ -45134,7 +45135,7 @@ function drawOptionsScreen() {
       drawRoundedPanel(tr.x, tr.y, tr.w, tr.h, 2, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.62, false);
       const onTxt = cs.on ? t("OPT_YES") : t("OPT_NO");
       const onW = measureTextWidth(ctx, onTxt, rowFs, true);
-      drawText(ctx, onTxt, tr.x + (tr.w - onW) * 0.5, rowTextY, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, rowFs, true);
+      drawText(ctx, onTxt, tr.x + (tr.w - onW) * 0.5, rowTextY - 0.5, cs.on ? CPC.INK_BROWN : CPC.SEPIA, null, rowFs, true);
       drawOptionTriangle(213, cy, -1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
       drawOptionTriangle(283, cy, 1, cs.on ? CPC.FADED_RED : CPC.SEPIA);
       const volTxt = t("OPT_VOL_FMT").replace("{vol}", String(cs.vol));
@@ -47138,8 +47139,9 @@ function ensureSeaViewport(phaseOverride, nextBlockStepX = 0, nextBlockStepY = 0
             drewAnyStripIce = true;
           }
         }
-        vp.ctx.putImageData(vp.img, 0, 0, rx0, ry0, rx1 - rx0, ry1 - ry0);
       }
+      // The whole buffer moved, not only the new strips: upload all of it.
+      vp.ctx.putImageData(vp.img, 0, 0);
       vp.key = key;
       vp.geomKey = geomKey;
       vp.baseGeomKey = baseGeomKey;
@@ -71824,6 +71826,7 @@ function drawTitleScreen() {
 }
 
 function drawNewGameConfirmModal() {
+  clearQueuedTextInRect(46, 56, 228, 94);
   drawRoundedPanel(46, 56, 228, 94, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
   drawRoundedPanel(50, 60, 220, 86, 3.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
   const title = t("BTN_NEW_GAME");
@@ -71850,6 +71853,7 @@ function drawNewGameConfirmModal() {
 
 function drawExitConfirmModal() {
   const ec = state.exitConfirm || { from: "TITLE", index: 0 };
+  clearQueuedTextInRect(46, 56, 228, 94);
   drawRoundedPanel(46, 56, 228, 94, 5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
   drawRoundedPanel(50, 60, 220, 86, 3.5, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 0.78, false);
   const title = t("MENU_EXIT");
@@ -78894,7 +78898,7 @@ function drawPortScreen() {
   // 3. Description & Dossier Panel: tightened to fit the text + heading rule + compact icons row (goods produced, port size pips, faction relation bar) so there is zero empty dead space!
   const iceNotice = getPortIceNoticeInfo(p);
   const showIceLine = Boolean(iceNotice && (iceNotice.kind === "open" || iceNotice.kind === "close"));
-  drawRoundedPanel(28, 94, 264, showIceLine ? 62 : 59, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
+  drawRoundedPanel(28, 94, 264, 59, 3.5, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA);
   const noGov = !!(p && p.noGovernor);
   const nk = state.portNoticeKey || "";
   const isShipyardCtx = !hideout && (
@@ -78916,7 +78920,9 @@ function drawPortScreen() {
   // Heading rule directly under the 2-line description, followed by two balanced dossier rows (Exports/Imports + Size/Relation)
   drawHeadingRule(infoX, 118.2, infoW, CPC.SEPIA);
 
+  const noteSlots = [];
   if (hideout) {
+    noteSlots.push({ x: infoX, y: 145.4, w: infoW, right: false });
     drawUiIcon("hull", infoX + 2.5, 126.5, 0.85);
     const hullInfo = `${t("HULL")}: ${state.ship.hull}/${state.ship.maxHull}   ${t("CREW")}: ${state.crew}/${getPlayerMaxCrew()}   ${t("GOLD")}: ${state.gold}`;
     drawText(ctx, fitTextEllipsis(ctx, hullInfo, infoW - 8, 5.2), infoX + 7.2, 123.8, CPC.INK_BROWN, null, 5.2);
@@ -79006,37 +79012,46 @@ function drawPortScreen() {
     drawText(ctx, relValStr, barX + barW + 2.0, r2Y + 0.1, relVal < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, 4.8);
 
     // Dossier Row 3 (y ~ 144.8): Port population (rounded to thousands) + Plague warning
-    const r3Y = showIceLine ? 143.2 : 144.8;
+    const r3Y = 144.8;
     const popVal = portPopVal;
     const plagued = isPortPlagued(p);
     if (popVal > 0) {
       const popText = t("PORT_POPULATION").replace("{pop}", formatPortPopulation(popVal));
       drawText(ctx, fitTextEllipsis(ctx, popText, plagued ? infoW - 56 : infoW - 8, 4.7), infoX, r3Y, CPC.INK_BROWN, null, 4.7);
     }
+    if (prodRowY === r1Y) noteSlots.push({ x: infoX, y: 129.2, w: infoW, right: false });
+    if (!plagued) noteSlots.push({ x: infoX + 74, y: r3Y + 0.2, w: infoW - 74, right: true });
     if (plagued) {
       const plagueText = t("PORT_PLAGUE");
       const pw = measureTextWidth(ctx, plagueText, 4.8, true);
       drawText(ctx, plagueText, infoX + infoW - pw, r3Y - 0.1, CPC.FADED_RED, null, 4.8, true);
     }
   }
+  // One-line notes sit in the free rows of the dossier column, never on the panel frame.
+  const dossierNotes = [];
   if (showIceLine) {
-    let iceLine = "";
     if (iceNotice.kind === "open" && iceNotice.openDay) {
-      iceLine = t("ICE_PORT_OPENS").replace("{date}", formatWorldDayDate(iceNotice.openDay, true));
+      dossierNotes.push([t("ICE_PORT_OPENS").replace("{date}", formatWorldDayDate(iceNotice.openDay, true)), CPC.FADED_RED]);
     } else if (iceNotice.kind === "close" && iceNotice.closeDay) {
-      iceLine = t("ICE_PORT_CLOSE_SOON").replace("{date}", formatWorldDayDate(iceNotice.closeDay, true));
+      dossierNotes.push([t("ICE_PORT_CLOSE_SOON").replace("{date}", formatWorldDayDate(iceNotice.closeDay, true)), CPC.FADED_RED]);
     }
-    if (iceLine) {
-      drawText(ctx, fitTextEllipsis(ctx, iceLine, 256, 4.15, true), 32, 149.6, CPC.FADED_RED, null, 4.15, true);
-    }
-  } else if (typeof getFoodDaysLeft === "function") {
-    const fDaysPort = getFoodDaysLeft();
-    const w10Port = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_10)) || 10;
-    const w5Port = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_5)) || 5;
-    if (fDaysPort < w10Port) {
-      const fNote = t("FOOD_PORT_LOW_NOTE").replace("{days}", String(Math.max(0, Math.ceil(fDaysPort))));
-      drawText(ctx, fitTextEllipsis(ctx, fNote, 256, 4.15, true), 32, 149.6, fDaysPort < w5Port ? CPC.FADED_RED : CPC.SEPIA, null, 4.15, true);
-    }
+  }
+  const fDaysPort = getFoodDaysLeft();
+  const w10Port = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_10)) || 10;
+  const w5Port = (CONFIG.HUNGER && Number(CONFIG.HUNGER.WARN_DAYS_5)) || 5;
+  if (fDaysPort < w10Port) {
+    dossierNotes.push([
+      t("FOOD_PORT_LOW_NOTE").replace("{days}", String(Math.max(0, Math.ceil(fDaysPort)))),
+      fDaysPort < w5Port ? CPC.FADED_RED : CPC.SEPIA
+    ]);
+  }
+  for (let ni = 0; ni < dossierNotes.length && ni < noteSlots.length; ni++) {
+    const slot = noteSlots[ni];
+    let nSize = 4.4;
+    while (nSize > 3.5 && measureTextWidth(ctx, dossierNotes[ni][0], nSize, true) > slot.w) nSize -= 0.1;
+    const nText = fitTextEllipsis(ctx, dossierNotes[ni][0], slot.w, nSize, true);
+    const nX = slot.right ? slot.x + slot.w - measureTextWidth(ctx, nText, nSize, true) : slot.x;
+    drawText(ctx, nText, nX, slot.y, dossierNotes[ni][1], null, nSize, true);
   }
 
   // 4. Action Buttons (kit style: 4 in hideouts, 5 in ports without governor, 6 in regular ports; +1 Winter button when frozen)
@@ -80120,27 +80135,35 @@ function drawLogScreen() {
   const compactCap = (logTab === "CAPTAIN");
   const repRowStep = compactCap ? ((hasStoryMission || loanRows.length > 0) ? 5.6 : 6.0) : 6.4;
   const repBlockH = visRepRows * repRowStep;
-  const repStartY = compactCap ? 80.0 : 79.2;
   const boxGap = compactCap ? 1.0 : 1.4;
-  const storyBoxY = repStartY + repBlockH + boxGap;
-  const storyBoxH = hasStoryMission ? 13.5 : 0;
-  const missionBoxY = hasStoryMission ? (storyBoxY + storyBoxH + boxGap) : (repStartY + repBlockH + boxGap);
+  const storyBoxH = hasStoryMission ? 13.0 : 0;
   const missionBoxH = compactCap
-    ? (hasActiveMission ? (hasStoryMission ? 13.5 : 14.0) : (hasStoryMission ? 8.4 : 8.8))
+    ? (hasActiveMission ? (hasStoryMission ? 13.0 : 14.0) : (hasStoryMission ? 8.4 : 8.8))
     : (hasActiveMission ? (hasStoryMission ? 14.5 : 15.5) : (hasStoryMission ? 9.0 : 9.5));
-  const debtsBoxY = missionBoxY + missionBoxH + boxGap;
   const debtsBoxH = compactCap
     ? (loanRows.length >= 2 ? 18.5 : (loanRows.length === 1 ? 13.8 : 8.6))
     : (loanRows.length >= 2 ? 20.5 : (loanRows.length === 1 ? 15.0 : 9.2));
+  const boxH = (compactCap && hasStoryMission && hasActiveMission && loanRows.length >= 2) ? 25.6 : 28.8;
+  // Captain page: free height goes to the 11 ledger rows, so full pages stay compact and light pages breathe.
+  const CAP_ROWS = 11;
+  const capBelowH = repBlockH + boxGap + storyBoxH + (hasStoryMission ? boxGap : 0) + missionBoxH + boxGap + debtsBoxH + 0.6 + 1.4 + boxH + 1.6;
+  const capNoHint = 172 - 80.0 - capBelowH < 2.0; // very full page: the CLOSE button replaces the key hint
+  const capSpare = Math.max(0, (capNoHint ? 179 : 172) - 80.0 - capBelowH);
+  const capTopPad = Math.min(1.4, capSpare * 0.4);
+  const capRowStep = 4.1 + Math.min(1.1, (capSpare - capTopPad) / CAP_ROWS);
+  const capShift = capTopPad + (capRowStep - 4.1) * CAP_ROWS;
+  const repStartY = compactCap ? 80.0 + capShift : 79.2;
+  const storyBoxY = repStartY + repBlockH + boxGap;
+  const missionBoxY = hasStoryMission ? (storyBoxY + storyBoxH + boxGap) : (repStartY + repBlockH + boxGap);
+  const debtsBoxY = missionBoxY + missionBoxH + boxGap;
   const secRuleY = compactCap ? (debtsBoxY + debtsBoxH + 0.6) : 128.5;
   const boxY = secRuleY + 1.4;
-  const boxH = (compactCap && hasStoryMission && hasActiveMission && loanRows.length >= 2) ? 26.2 : 28.8;
-  const closeY = compactCap ? Math.min(172, Math.round(boxY + boxH + 1.6)) : 168;
+  const closeY = compactCap ? Math.min(capNoHint ? 179 : 172, Math.round(boxY + boxH + 1.6)) : 168;
   LOG_CLOSE_RECT.y = closeY;
-  const hintY = closeY + (compactCap ? 17.2 : 13.2);
+  const hintY = closeY + (compactCap ? 16.2 : 15.2);
   const hintFs = compactCap ? 4.2 : 4.5;
   const outerY = compactCap ? 4 : 6;
-  const outerH = Math.min(194, Math.round(hintY + 8.0) - outerY);
+  const outerH = Math.min(194, Math.round(hintY + 10.6) - outerY);
 
   // Ship's Log as an open bound book page with spine shadow, red margin rule, ruled ink lines & date in rubric
   drawRoundedPanel(10, outerY, 300, outerH, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
@@ -80189,7 +80212,7 @@ function drawLogScreen() {
   drawRoundedPanel(newsBtnX, 13.0, newsBtnW, 10.5, 2.0, CPC.PARCHMENT, CPC.AGED_PAPER, logTab === "NEWS" ? CPC.MUTED_GOLD : CPC.SEPIA, 0.8, logTab === "NEWS");
   drawText(ctx, t("LOG_TAB_NEWS"), newsBtnX + 3.2, 15.0, logTab === "NEWS" ? CPC.FADED_RED : CPC.INK_BROWN, null, fTab, logTab === "NEWS");
 
-  drawHeadingRule(24, 26, 274, CPC.SEPIA);
+  drawHeadingRule(24, compactCap ? 25.1 : 26, 274, CPC.SEPIA);
 
   const drawBookRule = (ry) => {
     const rx0 = Math.round(24 * vs) / vs;
@@ -80201,10 +80224,10 @@ function drawLogScreen() {
   if (logTab === "CAPTAIN") {
     // Ruled ledger lines under the captain/ship/plunder log entries
     const entryYs = [];
-    for (let ei = 0; ei < 11; ei++) entryYs.push(26.8 + ei * 4.1);
+    for (let ei = 0; ei < CAP_ROWS; ei++) entryYs.push(26.8 + capTopPad + ei * capRowStep);
     const fEntry = Math.max(3.8, fBody - 0.85);
     const fEntrySkills = Math.max(3.7, fSkills - 0.4);
-    for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + 3.9);
+    for (let i = 0; i < entryYs.length; i++) drawBookRule(entryYs[i] + capRowStep - 0.2);
 
     const rankName = getRankTitle(state.nation, state.rank + 1);
     const pendingStr = state.pendingRank > state.rank ? `  (${t("RANK_PENDING")})` : "";
@@ -80394,16 +80417,16 @@ function drawLogScreen() {
     const plunderNotice = getPlunderStatusNotice();
     drawText(ctx, fitTextEllipsis(ctx, plunderNotice.text, 272, fEntry, true), 25, entryYs[10], plunderNotice.col, null, fEntry, true);
 
-    drawHeadingRule(24, 72.8, 274, CPC.SEPIA);
-    drawText(ctx, t("LOG_REPUTATION"), 25, 73.8, CPC.FADED_RED, null, getHudFontSize(11.4, hs), true);
+    drawHeadingRule(24, 72.8 + capShift, 274, CPC.SEPIA);
+    drawText(ctx, t("LOG_REPUTATION"), 25, 73.8 + capShift, CPC.FADED_RED, null, getHudFontSize(11.4, hs), true);
     if (!useTwoCol) {
-      drawText(ctx, t("LOG_HOSTILE"), 108, 74.0, CPC.FADED_RED, null, fSmall);
+      drawText(ctx, t("LOG_HOSTILE"), 108, 74.0 + capShift, CPC.FADED_RED, null, fSmall);
       const fw = measureTextWidth(ctx, t("LOG_FRIENDLY"), fSmall);
-      drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 74.0, CPC.SEPIA, null, fSmall);
+      drawText(ctx, t("LOG_FRIENDLY"), 232 - fw, 74.0 + capShift, CPC.SEPIA, null, fSmall);
     } else {
       const hostFriend = `${t("LOG_HOSTILE")}  ·  ${t("LOG_FRIENDLY")}`;
       const hfw = measureTextWidth(ctx, hostFriend, fSmall - 0.5);
-      drawText(ctx, hostFriend, 297 - hfw, 74.2, CPC.SEPIA, null, fSmall - 0.5);
+      drawText(ctx, hostFriend, 297 - hfw, 74.2 + capShift, CPC.SEPIA, null, fSmall - 0.5);
     }
 
     const maxScroll = useTwoCol
@@ -80462,7 +80485,7 @@ function drawLogScreen() {
       const rawStoryDesc = t(sm.descKey || "STORY_VENICE_M1_DESC");
       const resStoryDesc = typeof resolveStoryStepText === "function" ? resolveStoryStepText(rawStoryDesc, getActiveStoryChainEntry()) : rawStoryDesc;
       const sMeta = `${resStoryDesc} (${t("STORY_NO_TIME_LIMIT")})`;
-      drawText(ctx, fitTextEllipsis(ctx, sMeta, 260, fSmall - 0.9), 30, storyBoxY + 8.6, CPC.INK_BROWN, null, fSmall - 0.9);
+      drawText(ctx, fitTextEllipsis(ctx, sMeta, 260, fSmall - 0.9), 30, storyBoxY + 7.6, CPC.INK_BROWN, null, fSmall - 0.9);
     }
 
     drawHeadingRule(24, missionBoxY - 1.3, 274, CPC.SEPIA);
@@ -80518,7 +80541,7 @@ function drawLogScreen() {
         }
         let fMeta = fSmall - 0.7;
         while (fMeta > 3.5 && measureTextWidth(ctx, metaLine, fMeta) > mMaxW) fMeta -= 0.1;
-        drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fMeta), 30, missionBoxY + 9.2, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fMeta);
+        drawText(ctx, fitTextEllipsis(ctx, metaLine, mMaxW, fMeta), 30, missionBoxY + 7.4, daysLeft < 0 ? CPC.FADED_RED : CPC.INK_BROWN, null, fMeta);
         drawUiButton(LOG_ABANDON_RECT.x, LOG_ABANDON_RECT.y, LOG_ABANDON_RECT.w, LOG_ABANDON_RECT.h, abLbl, false, fAb, 3.6);
       }
     }
@@ -80533,7 +80556,7 @@ function drawLogScreen() {
       const moUnit = state.lang === "el" ? "μήνα" : "mo";
       for (let i = 0; i < loanRows.length; i++) {
         const ln = loanRows[i];
-        const ry = debtsBoxY + 7.6 + i * 5.8;
+        const ry = debtsBoxY + 6.8 + i * 5.4;
         const lenderLbl = ln.kind === "governor" ? t("LOG_DEBT_LENDER_GOV") : t("LOG_DEBT_LENDER_ML");
         const natLbl = ln.kind === "governor" ? ` (${getLoanNationDisplayName(ln.nationId, ln.factionId)})` : "";
         const pct = Math.round((ln.monthlyRate || 0) * 100);
@@ -80905,7 +80928,7 @@ function drawLogScreen() {
   }
   const fitHint = fitTextEllipsis(ctx, hintStr, 272, hintFs);
   const hintW = measureTextWidth(ctx, fitHint, hintFs);
-  drawText(ctx, fitHint, (VIEW.W - hintW) * 0.5, hintY, CPC.INK_BROWN, null, hintFs);
+  if (!compactCap || !capNoHint) drawText(ctx, fitHint, (VIEW.W - hintW) * 0.5, hintY, CPC.INK_BROWN, null, hintFs);
 }
 
 function drawTavernScreen() {

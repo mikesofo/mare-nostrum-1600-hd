@@ -122,6 +122,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
                 (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
+                (OIL_UI, oilDrawTitle, oilPanelPaper, oilDrawGoodIcon) painted title, panel grain and goods icons, Step O9
    - KEYS       (KEY_TABLE, getKeyTablePageRows, openHelpScreen, closeHelpScreen, drawHelpScreen)
    - UI         (resizeCanvas, presentFrame, presentOverlay, replayGfxText, replayGfxTextTo, traceRoundedRect, getCompassLabel, getHudScale, getHudFontSize, getMinimapRect, getPanelGradient, G10A_PANEL_SLICE_CACHE, G10A_PANEL_BAKE_CACHE, G10A_ICON_CACHE, G10A_BAKE_STATS, g10aGetPanelNineSlice, g10aGetBakedPanel, drawRoundedPanel, drawHudPanel, drawHeadingRule, g10aGetIconSprite, drawUiIcon, drawCoinIcon, drawUiButton, G10A_KIT_STATE, toggleG10aKitSheet, handleG10aKitKey, drawG10aKitSheet, activateMenuButton, getTitleItems, openSpecialtyScreen, openNationScreen, openGenderScreen, confirmGenderSelection, activateNationScreen, activateSpecialty, activateTitleButton, G10B_TITLE_CACHE, G10B_INITIAL_M_CACHE, g10bGetTitleScene, g10bGetIlluminatedMSprite, drawTitleScreen, drawSpecialtyScreen, drawGenderScreen, drawNationScreen, drawNationFlag, drawNationHomeMap, drawWindWidget, formatHudNotice, setNavHudNotice, drawHudNotice, clearG9bChartCaches, releaseG9bChartTileMemory, trimG9bTileCache, g9bGetNativeMottleSheets, g9bIsWorldBboxEdgeSeg, getChartCache, g9bGetDetailTile, g9bDrawOrnatePixelBorder, g9bDrawHeadingPixelShip, getMinimapZoomLevel, getMinimapWorldSize, getNavDisplayPos, syncNavEstPosOnEasy, syncNavMovement, drawNavUncertaintyEllipse, getNavPxPerKm, getNavSightRangePx, findNavSighting, updateNavDeadReckoning, getMinimapViewCenter, stepMinimapZoom, minimapWorldToScreen, minimapToWorld, g9bBuildCoastOnlyChains, g9bGetCoastOverlay, g9bGetMinimapCoastBake, resetChartView, getChartFitScale, chartWorldToScreen, chartScreenToWorld, clampChartView, zoomChartAt, panChartBy, drawMinimapPatrolDebugOverlay, drawChartPatrolDebugOverlay, openChartScreen, closeChartScreen, drawChartScreen, drawMinimap, isNavPositionUncertain, drawHUD, drawGoldFlagFrame, drawPauseOverlay, drawMenuModal, drawOptionsScreen, drawAboutScreen, handleOptionsKey, openOptionsScreen, closeOptionsScreen, openAboutScreen, closeAboutScreen, openAboutLink, drawWrappedText, buildG6HideoutDayScene, finishG6HideoutDayScene, getG6HideoutBannerEntry, drawHideoutCove, G6_BANNER_CACHE, G6_BANNER_CANVASES, G6_BANNER_DAY_SCENES, ensureG6HarbourLuts, getG6HazedStyle, acquireG6BannerCanvas, getG6HarbourPop, G6_SHIP_TYPE_TO_FAMILY, getG6PortShipFlagIndices, getG6FactionShipFamilies, drawG6SideShipU32, G6_SHIP_SPRITE_CACHE, G6_ANIM_SPRITE_CACHE, getG6BakedShipFrames, buildG6PortShipList, getG6GullAndSmokeSprites, makeG6PixelOps, getG6BannerStyleId, drawG6HarbourSky, drawG6HarbourHills, drawG6HarbourFortress, drawG6HarbourHouse, drawG6HarbourLandmark, drawG6HarbourTown, drawG6HarbourQuay, drawG6RiverFarBank, drawG6RiverBridge, drawG6RiverQuayAndDefence, bakeG6HarbourWaveFrame, getG6HarbourBannerEntry, drawG6BannerOverlayLife, drawG6HarbourBanner, G10B_GOOD_ICON_CACHE, G10B_WAX_SEAL_CACHE, g10bGetGoodIconSprite, drawGoodIcon, g10bGetWaxSealSprite, drawPortScreen, drawTavernScreen, drawMarketScreen, drawRelationBar, drawLogScreen, drawPromotionScreen, drawNewsPanelModal, drawEncounterModal, setupMenuShakeKeyListener, drawFeedbackEffects, drawDebugOverlay, isModalScreen, captureModalBackgroundFromScreen, getModalBgKey, buildModalBackground, getPhaseTransitionMaskPattern, drawMapWorldForPhase, drawMapAndHud, drawModalContent, renderModalLayers, renderScene, render, openHallOfFameScreen, drawCareerFinalLeftColumn, drawHallOfFamePanel, drawHallOfFameScreen, ASSAULT_CONFIRM_BTN_RECTS, ASSAULT_STUB_BTN_RECT, drawAssaultConfirmModal, drawAssaultLandingStubModal)
    - MAIN LOOP  (findNearestPortWithinRadius, stepStartupIdlePrebakes, stepMapIdlePrebakes, finishAllPendingPrebakesSync, loop, startMainLoop)
@@ -23152,6 +23153,72 @@ function oilDrawDuelFencer(fencer, cx, feetY, facing, isPlayer, info, fallen, sh
   return true;
 }
 
+// === OIL UI (Step O9) ===
+// Painted title picture, parchment grain over the game's own panels, painted goods icons.
+const OIL_UI = {
+  ICON_SIZE: 5.6,       // goods icon in view units (the Fine icon is 16 px = 4.4)
+  pat: null, patK: 0
+};
+
+// The painted harbour behind the title (plain: without the flag, as the backdrop of the menu pages).
+// False: not ready, the caller draws the Fine title scene.
+function oilDrawTitle(now, plain) {
+  if (!oilCanDraw()) return false;
+  const m = oilMeta("ui/title"), img = oilImage("ui/title");
+  if (!m || !img) return false;
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const k = Math.max(cw / img.width, ch / img.height), w = img.width * k, h = img.height * k;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
+  ctx.restore();
+  if (!plain && m.pole && m.pole[1] > 0) {     // the standard of St Mark on the painted bare pole
+    const prevPh = GFX_ACTIVE_PHASE;
+    GFX_ACTIVE_PHASE = "dusk";
+    try {
+      drawPeriodFlag((m.pole[0] * SCREEN_W - VIEW_OFFSET_X) / VIEW_SCALE + 0.2, m.pole[1] * SCREEN_H / VIEW_SCALE, {
+        nationId: "venice", w: 36, h: 24, wave: (Math.floor(now * 4.2) & 1) + 1, outline: true
+      });
+    } finally {
+      GFX_ACTIVE_PHASE = prevPh;
+    }
+  }
+  return true;
+}
+
+// Fine paper grain over a parchment panel of the game (the panel itself is drawn as in Fine).
+function oilPanelPaper(x, y, w, h, style) {
+  if (!oilCanDraw() || style === "disabled" || style.indexOf("dark") === 0) return;
+  const img = oilImage("ui/parchment");
+  if (!oilMeta("ui/parchment") || !img) return;
+  if (!OIL_UI.pat) OIL_UI.pat = screenCtx.createPattern(img, "repeat");
+  const k = ctx.getTransform().a || 1;
+  if (OIL_UI.patK !== k) { OIL_UI.pat.setTransform(new DOMMatrix([1 / k, 0, 0, 1 / k, 0, 0])); OIL_UI.patK = k; }
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.fillStyle = OIL_UI.pat;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
+// Painted goods icon. False: not ready or unknown good, the caller draws the Fine icon.
+function oilDrawGoodIcon(goodId, cx, cy) {
+  if (!oilCanDraw()) return false;
+  const m = oilMeta("ui/goods"), img = oilImage("ui/goods");
+  if (!m || !img) return false;
+  const i = m.ids.indexOf(goodId);
+  if (i < 0) return false;
+  const d = OIL_UI.ICON_SIZE;
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, (i % m.cols) * m.cell, Math.floor(i / m.cols) * m.cell, m.cell, m.cell, cx - d / 2, cy - d / 2, d, d);
+  ctx.imageSmoothingEnabled = prev;
+  return true;
+}
+
 // Called once at start-up: load the manifest when Oil is the stored mode, and return into the game
 // that was autosaved by reloadIntoGfxMode().
 function oilStartup() {
@@ -45984,7 +46051,7 @@ function drawHelpScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
@@ -46514,7 +46581,7 @@ function drawOptionsScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
@@ -46712,7 +46779,7 @@ function drawAboutScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(10, 8, 300, 184, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
@@ -67073,6 +67140,7 @@ function drawRoundedPanel(x, y, w, h, r, bgTop = CPC.PARCHMENT, bgBot = CPC.AGED
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(baked, xPx / vs, yPx / vs, wPx / vs, hPx / vs);
   ctx.imageSmoothingEnabled = prevSm;
+  if (oilActive()) oilPanelPaper(xPx / vs, yPx / vs, wPx / vs, hPx / vs, style);   // Oil: paper grain
 }
 
 function drawHudPanel(x, y, w, h, r, trimColor, borderScale = 1, goldLeaf = null) {
@@ -73170,6 +73238,8 @@ function drawTitleScreen() {
   const pxV = 1 / vs;
   const now = state.animTime || 0;
 
+  const oilTitle = oilActive() && oilDrawTitle(now);   // Oil: painted harbour instead of the baked scene
+  if (!oilTitle) {
   // 1) Full-bleed Candia Harbour at dusk (baked once per graphics mode + light 2-frame bobbing/shimmer)
   const scene = g10bGetTitleScene(fine);
   const waveIdx = Math.floor(now * 1.25) & 1;
@@ -73193,6 +73263,7 @@ function drawTitleScreen() {
     });
   } finally {
     GFX_ACTIVE_PHASE = prevPh;
+  }
   }
 
   // 2) Illuminated Book Title Cartouche at top-centre ("M" drop-cap + calligraphy + ink vine flourish + subtitle)
@@ -73363,7 +73434,7 @@ function drawExitSavedScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
   const px = 86, py = 72, pw = 148, ph = 60;
   drawRoundedPanel(px, py, pw, ph, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);
@@ -73401,7 +73472,7 @@ function drawStoryScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   const ss = state.storyScreen || { mode: "INTRO", page: 0, returnScreen: "MAP", fameGain: 0 };
@@ -73501,7 +73572,7 @@ function drawSpecialtyScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(14, 10, 292, 180, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
@@ -73609,7 +73680,7 @@ function drawGenderScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(18, 10, 284, 180, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
@@ -73706,7 +73777,7 @@ function drawDifficultyScreen() {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(bgScene.frames[0], 0, 0);
+    if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
     ctx.restore();
   }
 
@@ -73872,7 +73943,7 @@ function drawNationScreen() {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(4, 4, 312, 192, 6, CPC.PARCHMENT, CPC.AGED_PAPER, CPC.SEPIA, 1, true);
@@ -80250,6 +80321,7 @@ function g10bGetGoodIconSprite(goodId, fine) {
 }
 
 function drawGoodIcon(goodId, cx, cy, scaleMult = 1) {
+  if (oilActive() && oilDrawGoodIcon(goodId, cx, cy)) return;   // Oil: painted icon
   const s = gfxScale();
   const fine = s >= 1;
   const spr = g10bGetGoodIconSprite(goodId, fine);
@@ -94531,7 +94603,7 @@ function drawCareerBookShell(fine, bookY = 8, bookH = 184) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bgScene.frames[0], 0, 0);
+  if (!(oilActive() && oilDrawTitle(0, true))) ctx.drawImage(bgScene.frames[0], 0, 0);   // Oil: painted harbour
   ctx.restore();
 
   drawRoundedPanel(10, bookY, 300, bookH, 6, CPC.AGED_PAPER, CPC.PARCHMENT, CPC.SEPIA, 1, true);

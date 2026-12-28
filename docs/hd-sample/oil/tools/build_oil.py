@@ -380,9 +380,83 @@ def duel():
         add_image("duel", "duel/fencer-" + g, im, {"cells": cells, "h0": cells[0][3], "hu": hu}, quality=80)
 
 
+# Step O9. Goods in the order of the two painted sheets (4 x 3 and 3 x 3) and the single provisions picture.
+GOODS_A = ["grain", "wine", "oil", "cheese", "honey", "pitch", "timber", "cotton", "silk", "spices", "cloth", "weapons"]
+GOODS_B = ["herring", "furs", "amber", "tin", "wool", "caviar", "silver", "books", "coffee"]
+TITLE_POLE = (0.142, 0.238)   # top of the bare flagpole on the title painting (fractions of width, height)
+
+
+def figures(path, count, row_counts, min_area=3000):
+    """Cut `count` separate figures out of a transparent sheet; returns RGBA arrays in reading order."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    a = np.array(Image.open(path).convert("RGBA"))
+    a[a[..., 3] < 24] = 0
+    solid = a[..., 3] > 60
+    lab, n = ndimage.label(ndimage.binary_dilation(solid, iterations=6))
+    areas = ndimage.sum(solid, lab, range(1, n + 1))
+    big = [i + 1 for i in np.argsort(areas)[::-1][:count]]
+    if len(big) != count or areas[big[-1] - 1] < min_area:
+        raise SystemExit(f"{path}: expected {count} figures, found {sorted(int(x) for x in areas)[-count - 2:]}")
+    boxes = {}
+    for i in big:
+        ys, xs = np.where((lab == i) & solid)
+        boxes[i] = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
+    order = sorted(big, key=lambda b: (boxes[b][1] + boxes[b][3]) / 2)
+    out = []
+    at = 0
+    for rc in row_counts:
+        for b in sorted(order[at:at + rc], key=lambda b: boxes[b][0]):
+            x0, y0, x1, y1 = boxes[b]
+            part = a[y0:y1, x0:x1].copy()
+            part[lab[y0:y1, x0:x1] != b] = 0
+            out.append(part)
+        at += rc
+    return out
+
+
+def ui():
+    """Step O9: title painting, parchment grain for the panels, goods icons."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    sys.path.insert(0, os.path.join(BASE, "tools"))
+    from seamless import seamless
+    src = os.path.join(BASE, "ui", "title.png")
+    if os.path.exists(src):
+        im = Image.open(src).convert("RGB").resize((1600, 900), Image.LANCZOS)
+        add_image("ui", "ui/title", im, {"w": 1600, "h": 900, "pole": list(TITLE_POLE)}, quality=80)
+    src = os.path.join(BASE, "ui", "parchment.png")
+    if os.path.exists(src):
+        im = Image.open(src).convert("RGB")
+        side = min(im.size)
+        t = seamless(im.crop((0, 0, side, side)).resize((512, 512), Image.LANCZOS))
+        # used with "multiply" over the game's own panel paper: keep the grain and the mottling, centre it near white
+        low = np.stack([ndimage.gaussian_filter(t[..., k], 90, mode="wrap") for k in range(3)], axis=-1)
+        d = np.array([246, 243, 236], np.float32) + (t - low) * 1.25
+        add_image("ui", "ui/parchment", Image.fromarray(np.clip(d, 0, 255).astype(np.uint8)), {"w": 512, "h": 512}, quality=80)
+    pa, pb, pc = (os.path.join(BASE, "ui", f"goods-{k}.png") for k in "abc")
+    if os.path.exists(pa) and os.path.exists(pb):
+        ids = GOODS_A + GOODS_B
+        parts = figures(pa, 12, [4, 4, 4]) + figures(pb, 9, [3, 3, 3])
+        if os.path.exists(pc):
+            ids = ids + ["provisions"]
+            parts += figures(pc, 1, [1])
+        cell, cols = 64, 6
+        atlas = Image.new("RGBA", (cell * cols, cell * ((len(ids) + cols - 1) // cols)), (0, 0, 0, 0))
+        for k, part in enumerate(parts):
+            im = Image.fromarray(part, "RGBA")
+            sc = (cell - 4) / max(im.size)
+            im = im.convert("RGBa").resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))), Image.LANCZOS).convert("RGBA")
+            atlas.alpha_composite(im, ((k % cols) * cell + (cell - im.width) // 2, (k // cols) * cell + (cell - im.height) // 2))
+        add_image("ui", "ui/goods", atlas, {"cell": cell, "cols": cols, "ids": ids}, quality=90)
+
+
 import sys
 ships()
 duel()
+ui()
 battle()
 portraits()
 map_textures()

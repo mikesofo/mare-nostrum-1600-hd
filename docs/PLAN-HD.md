@@ -163,3 +163,4 @@ and written into this table next to the estimate.
 
 | Step | State | MB added (measured) | Commit |
 |---|---|---|---|
+| O0 | done: third choice in Options (EL / EN), reload with autosave, loader with fallback, rules in AGENTS.md. Fine and Retro screenshots (title, map) byte-identical before and after. | 0 (index.html +5 KB) | this commit |

@@ -5,6 +5,8 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 
 ## Hard rules
 - One file: `index.html` (HTML + CSS + JS inline). No external libraries, fonts, CDNs or images.
+  Only exception (Step O0): the optional folder `oil/` next to `index.html` holds the painted pictures
+  of the Oil display mode. The game must start and play without it (Fine and Retro).
 - Must run by double-clicking index.html in Firefox/Chrome on Linux, offline.
 - Game data (ports, goods, factions) lives in clearly marked JS objects near the top of the script,
   so it can be edited without touching game logic.
@@ -109,3 +111,11 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - `openPlunderModal(port, "TAVERN")` opens the `PLUNDER` modal (`state.plunderUi = { portId, choice, returnScreen, errorKey, errorNeed }`; transient, reset on load/new game). It displays quote values from `getAllPlunderQuotes` (total, state share + nation, crew/captain share, per sailor, morale before -> after, feast days, mission at risk) and three choice cards (`mean` / `fair` / `generous`). `←/→`/`A/D`/`W/S` cycle, `Enter`/`Space` confirms (`divideThePlunder`), `Esc` leaves unchanged; mouse hovers/clicks cards and the confirm/leave buttons.
 - Captain's log (CAPTAIN tab) adds three ruled lines: plunder waiting + days since last share-out, morale word from `MORALE_LEVELS` (Enthusiastic/Content/Calm/Restless/Angry) + current reload effect from `getMoraleReloadMultiplier`, and `getPlunderStatusNotice()` (warning, grumbling, or recent desertion; otherwise "calm").
 - Help screen has a `PLUNDER` group (`HELP_GROUP_PLUNDER` / `KEY_TABLE`). Port button rects `PORT_BTN_RECTS_6` / `PORT_BTN_RECTS_7` use wider slots for the leave/ice/winter buttons so `BTN_SAIL_ICE` (`ΑΠΟΠΛΟΥΣ — ΠΑΓΟΙ`) and `BTN_WINTER_PORT` fit in full.
+
+## Oil display mode (Step O0, docs/PLAN-HD.md)
+- Three display modes: Fine, Retro and Oil (`settings.gfxMode` = `"fine" | "retro" | "oil"`, `CONFIG.GFX_MODES`). Fine and Retro must never change: every Oil branch sits behind `oilActive()` / `oilMeta(name)` / `oilImage(name)`, and no Fine / Retro drawing function is edited.
+- Oil = the Fine renderer plus painted pictures where one exists. `oilMeta(name)` returns the manifest entry or `null`; `oilImage(name)` returns the decoded picture or `null` while loading / when missing. On `null` draw exactly as in Fine.
+- Pictures are `oil/<name>.webp`, listed in `oil/manifest.js` (`window.OIL_MANIFEST = { version, files: { name: meta } }`), written by the tools in `docs/hd-sample/oil/tools/`. Never edit them by hand.
+- Never draw an Oil picture into a canvas that is later read with `getImageData` (sprite caches, `pixelizeSprite`): a picture loaded from `file://` taints the canvas. Draw Oil pictures onto the screen only.
+- Entering or leaving Oil reloads the page (`reloadIntoGfxMode`: saves settings, autosaves, reloads; `oilStartup` loads the manifest and returns into the autosave). `Shift+R` toggles Fine / Retro only.
+- Check after every graphics step: `python3 docs/hd-sample/oil/tools/modecheck.py index.html <dir> fine` (and `retro`) must print the same md5 for `title` and `map` as before the step.

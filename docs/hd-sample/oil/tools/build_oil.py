@@ -142,10 +142,59 @@ def map_towns():
     add_image("map", "map/towns", atlas, {"cw": cw, "ch": ch, "rows": rows, "boxes": boxes}, quality=88)
 
 
+def find_pole(a, x_from=0.55, x_to=0.97, y_from=0.10, y_to=0.60):
+    """Bare flagpole of a port scene: the tallest thin dark vertical line against the sky. Returns (x, top y) in px."""
+    import numpy as np
+    from scipy import ndimage
+    g = a[..., :3].astype(np.float32).mean(axis=2)
+    h, w = g.shape
+    local = ndimage.uniform_filter1d(g, 25, axis=1)
+    dark = (local - g) > 22
+    best = (0, 0, 0)
+    for x in range(int(w * x_from), int(w * x_to)):
+        col = dark[int(h * y_from):int(h * y_to), x - 1:x + 2].any(axis=1)
+        run, top = 0, 0
+        for i, v in enumerate(col):
+            if v:
+                if run == 0:
+                    top = i
+                run += 1
+                if run > best[0]:
+                    best = (run, x, top + int(h * y_from))
+            else:
+                run = 0
+    return best[1], best[2]
+
+
+PORT_SCENES = ["northern-small", "northern-large", "venetian-small", "venetian-large", "ottoman-small", "ottoman-large",
+               "iberian-small", "iberian-large", "barbary-small", "barbary-large", "greek-small", "greek-large",
+               "river-north", "river-med", "river-east", "hideout-a", "hideout-b"]
+
+
+def port_scenes():
+    """Step O4: harbour panoramas for the port screen banner (264 x 52 units = 5.08:1)."""
+    import numpy as np
+    from PIL import Image
+    for name in PORT_SCENES:
+        src = os.path.join(BASE, "ports", "port-" + name + ".png")
+        if not os.path.exists(src):
+            continue
+        im = Image.open(src).convert("RGB")
+        a = np.asarray(im)
+        px, py = find_pole(a)
+        bh = round(im.width * 52 / 264)
+        y0 = int(min(max(0, py - bh * 0.07), im.height - bh))
+        if name.startswith("hideout"):                   # no flag there: centre the band on the beach
+            y0 = int(min(max(0, im.height * 0.60 - bh / 2), im.height - bh))
+        band = im.crop((0, y0, im.width, y0 + bh)).resize((1584, 312), Image.LANCZOS)
+        add_image("ports", "ports/" + name, band, {"w": 1584, "h": 312, "pole": [round(px / im.width, 4), round((py - y0) / bh, 4)]}, quality=84)
+
+
 import sys
 ships()
 map_textures()
 map_towns()
+port_scenes()
 with open(os.path.join(OUT, "manifest.js"), "w", encoding="utf-8") as fh:
     fh.write("// Mare Nostrum 1600: list of the painted pictures in this folder (Oil display mode).\n"
              "// Written by docs/hd-sample/oil/tools/build_oil.py. name -> meta; the file is oil/<name>.webp\n"

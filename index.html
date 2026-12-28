@@ -117,7 +117,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - SNEAK ART  (G8C2_TOWN_CACHE_VER, G8C2_TOWN_CACHE, G8C2_SPRITE_CACHE, G8C2_CONE_CLIP_CACHE, G8C2_CONE_VIS, G8C2_BAKE_STATS, G8C2_VIEWER_STATE, G8C2_TOWN_STYLE, resolveG8c2PortCulture, getG8c2PortTierInfo, resolveG8c2LayoutType, portHasG8c2Canals, buildG8c2TownLayout, populateG8c2TownFeatures, g8c2FindTilePath, buildG8c2GuardPatrols, sampleG8c2PatrolLoop, isPointInG8c2FirstCone, spawnG8c2GuardsFromPatrols, finishG8c2OrganicDetailsAndBfs, findG8c2NavigatorPassage, stepG8c2TownBake, getG8c2BakedTown, drawG8c2WallsAndTrees, drawG8c2HousesRange, drawG8c2WallsAndHouses, drawG8c2PropsAndArches, drawG8c2DoorAndSign, G8C2_BAYER_8X8, ensureG8c2NightLuts, bakeG8c2NightLighting, getG8c2LanternFlickerSprite, getG8c2CaptainHeadColors, getG8c2GuardHeadColors, applyG8c2SpriteOutline, makeG8c2SpriteBuilder, getG8c2CaptainSprite, G8C2_GUARD_SPECS, getG8c2GuardSprite, getG8c2SightConeSprite, getG8c2AlertIconSprite, drawG8c2Hud, findNearestPortForG8c2, openG8c2SneakViewer, toggleG8c2SneakViewer, handleG8c2ViewerKey, isG8c2TileWalkable, g8c2ConeBlocksSight, getG8c2ConeVisMask, getG8c2ClippedCone, updateG8c2SneakViewer, getG8c2LightAtPos, computeG8c2GuardMaxTiles, drawG8c2SneakViewer, drawG8c2SceneCore, isPortSneakAlerted, setPortSneakAlert, openSneakScene, triggerSneakDawn, exitSneakSceneToMap, openSneakJail, closeSneakJail, drawSneakJailModal, closeSneakModal, hasG8c2LineOfSight, updateSneakScene, getSneakSailorHireCost, openSneakDoorModal, hireSneakRogues, getSneakSmugglerBuyPrice, getSneakSmugglerSellPrice, tradeSneakSmugglerGood, paySneakBribe, handleSneakModalKey, handleSneakModalClick, drawSneakTavernModal, drawSneakSmugglerModal, drawSneakGovernorModal, drawSneakModal, drawSneakScreen)
    - OIL MODE   (OIL, oilActive, oilProbe, oilMeta, oilImage, oilRelease, reloadIntoGfxMode, oilStartup) third display mode, pictures in CONFIG.OIL_DIR
                 (OIL_SHIP, oilShipCache, oilShipTrack, oilDrawShipOars, oilDrawShipGuns, oilDrawShipFlag, oilDrawShip) painted ships, Step O1
-                (OIL_MAP, oilCanDraw, oilPhaseTint, oilDrawSea, oilMapMasks, oilBuildLandTile, oilDrawLandTile, oilDrawTown) painted map, Step O3
+                (OIL_MAP, oilCanDraw, oilPhaseTint, oilDrawSea, oilMapMasks, oilBuildLandTile, oilEnsureLandTile, oilPrefetchLandTiles, oilDrawLandTile, oilDrawTown) painted map, Step O3
                 (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
@@ -22468,7 +22468,7 @@ const OIL_MAP = {
   SEA_REPEAT: 520, LAND_REPEAT: 430,  // texture repeat in px at zoom 1
   SEA_OVERLAY: 1.0,
   SEA_GRADE: "rgba(6,34,44,0.26)",    // deepens the Fine blues towards the painted teal
-  MAX_TILES: 14,
+  MAX_TILES: 20,                      // painted land tiles kept (view + prefetch ring)
   TINT: { day: [0, 0, 0, 0], dusk: [96, 44, 20, 0.22], night: [6, 14, 40, 0.52], dawn: [70, 60, 90, 0.18] },
   tiles: new Map(), clock: 0, built: 0, pats: {}, tmp: null, masks: null
 };
@@ -22517,6 +22517,8 @@ function oilDrawSea() {
   OIL_MAP.built = 0;
   if (!oilCanDraw()) return;
   const img = oilImage("map/sea");
+  // touch the land textures every frame so the memory cap never forgets them while sailing
+  oilImage("map/land-med"); oilImage("map/land-green"); oilImage("map/rock"); oilImage("map/land-north");
   if (!img) return;
   const z = getMapZoom(), s = gfxScale(), scale = z * VIEW_SCALE * s;
   const repeat = OIL_MAP.SEA_REPEAT * Math.pow(scale / 3.6, 0.6);
@@ -22609,7 +22611,7 @@ function oilBuildLandTile(cache, tx, ty) {
       if (cl.length >= 3) polys.push(cl);
     }
   }
-  if (!polys.length) return null;
+  if (!polys.length) return "EMPTY";            // no land in this tile: nothing to paint
   const off = document.createElement("canvas");
   off.width = S; off.height = S;
   const c = off.getContext("2d");
@@ -22704,23 +22706,61 @@ function oilBuildLandTile(cache, tx, ty) {
 }
 
 // Draws the painted land tile in place of the Fine one. False: not ready, the caller draws the Fine tile.
-function oilDrawLandTile(cache, tx, ty, dx, dy) {
-  if (!oilCanDraw() || !oilMeta("map/land-med")) return false;
-  const key = cache.zoom + "|" + cache.renderScale + "|" + tx + "," + ty;
+// force: build now even past the per-frame budget (a visible tile must never show the Fine land).
+// Returns "EMPTY" for a tile without land (nothing drawn, nothing to fall back to).
+function oilLandKey(cache, tx, ty) { return cache.zoom + "|" + cache.renderScale + "|" + tx + "," + ty; }
+function oilEnsureLandTile(cache, tx, ty, force) {
+  const key = oilLandKey(cache, tx, ty);
   let e = OIL_MAP.tiles.get(key);
-  if (!e) {
-    if (OIL_MAP.built >= 1) return false;
-    const cv = oilBuildLandTile(cache, tx, ty);
-    if (!cv) return false;
-    OIL_MAP.built++;
-    e = { day: cv, tint: null, tintKey: "", used: 0 };
-    OIL_MAP.tiles.set(key, e);
-    if (OIL_MAP.tiles.size > OIL_MAP.MAX_TILES) {
-      let oldKey = null, old = 1e18;
-      OIL_MAP.tiles.forEach((v, k) => { if (v.used < old) { old = v.used; oldKey = k; } });
-      if (oldKey !== null && oldKey !== key) OIL_MAP.tiles.delete(oldKey);
+  if (e) return e;
+  if (!force && OIL_MAP.built >= 1) return null;
+  const cv = oilBuildLandTile(cache, tx, ty);
+  if (!cv) return null;
+  if (cv !== "EMPTY") OIL_MAP.built++;
+  e = { day: cv === "EMPTY" ? null : cv, tint: null, tintKey: "", used: ++OIL_MAP.clock };
+  OIL_MAP.tiles.set(key, e);
+  let real = 0;
+  OIL_MAP.tiles.forEach((v) => { if (v.day) real++; });
+  if (real > OIL_MAP.MAX_TILES) {
+    let oldKey = null, old = 1e18;
+    OIL_MAP.tiles.forEach((v, k) => { if (v.day && v.used < old) { old = v.used; oldKey = k; } });
+    if (oldKey !== null && oldKey !== key) OIL_MAP.tiles.delete(oldKey);
+  }
+  if (OIL_MAP.tiles.size > 400) {                // forget old empty markers too
+    OIL_MAP.tiles.forEach((v, k) => { if (!v.day && OIL_MAP.clock - v.used > 2000) OIL_MAP.tiles.delete(k); });
+  }
+  return e;
+}
+
+// Prefetch (Step R4-4): one tile per frame in a ring around the view, the side the camera moves to first.
+function oilPrefetchLandTiles(cache, tx0, ty0, tx1, ty1, maxX, maxY) {
+  if (!oilCanDraw() || !oilMeta("map/land-med") || OIL_MAP.built >= 1) return;
+  const cx = state.camera.x, cy = state.camera.y;
+  const lx = OIL_MAP.lastCamX, ly = OIL_MAP.lastCamY;
+  OIL_MAP.lastCamX = cx; OIL_MAP.lastCamY = cy;
+  if (lx !== undefined) {
+    const vx = cx - lx, vy = cy - ly;
+    if (Math.abs(vx) + Math.abs(vy) > 1e-6) { OIL_MAP.dirX = vx; OIL_MAP.dirY = vy; }
+  }
+  const dX = OIL_MAP.dirX || 0, dY = OIL_MAP.dirY || 0;
+  const mx = (tx0 + tx1) / 2, my = (ty0 + ty1) / 2;
+  let best = null, bestScore = -1e18;
+  for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(maxY, ty1 + 1); ty++) {
+    for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(maxX, tx1 + 1); tx++) {
+      if (OIL_MAP.tiles.has(oilLandKey(cache, tx, ty))) continue;
+      const ox = tx - mx, oy = ty - my;
+      const score = ox * dX + oy * dY - (Math.abs(ox) + Math.abs(oy)) * 0.001;
+      if (score > bestScore) { bestScore = score; best = [tx, ty]; }
     }
   }
+  if (best) oilEnsureLandTile(cache, best[0], best[1], false);
+}
+
+function oilDrawLandTile(cache, tx, ty, dx, dy, force) {
+  if (!oilCanDraw() || !oilMeta("map/land-med")) return false;
+  const e = oilEnsureLandTile(cache, tx, ty, force);
+  if (!e) return false;
+  if (!e.day) { e.used = ++OIL_MAP.clock; return "EMPTY"; }
   e.used = ++OIL_MAP.clock;
   const t = oilPhaseTint();
   let src = e.day;
@@ -57047,6 +57087,12 @@ function drawCoastlines() {
       let tile = cache.tiles.get(key);
       const dx = baseX + tx * LAND_TILE_PX;
       const dy = baseY + ty * LAND_TILE_PX;
+      // Oil (Step R4-4): the painted tile comes first and is built at once when visible, so the
+      // Fine land never shows; the Fine tile is needed only when no painted tile can be made.
+      if (oilActive() && oilDrawLandTile(cache, tx, ty, dx, dy, !coastSkipColdTileBuild)) {
+        if (tile) tile.used = ++landTileClock;
+        continue;
+      }
       if (tile) {
         tile.used = ++landTileClock;
       } else if (coastSkipColdTileBuild) {
@@ -57086,12 +57132,12 @@ function drawCoastlines() {
         continue;
       }
       if (tile && tile.canvas) {
-        if (oilActive() && oilDrawLandTile(cache, tx, ty, dx, dy)) continue;   // Oil: painted land tile
         ctx.drawImage(tile.canvas, dx, dy, LAND_TILE_PX, LAND_TILE_PX);
       }
     }
   }
   ctx.restore();
+  if (oilActive() && !coastSkipColdTileBuild) oilPrefetchLandTiles(cache, tileX0, tileY0, tileX1, tileY1, maxTileX, maxTileY);
 }
 
 // Helper to draw a chunky rounded rectangle path

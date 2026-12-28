@@ -33,7 +33,8 @@ GUNS = {
         {"at": 0.335, "lat": 0.015, "len": 0.085, "w": 0.017, "z": 0.058}]},
 }
 # game look id -> atlas name
-SHIP_LOOKS = {"galleon": "galleon", "galley": "galley", "brigantine": "brigantine"}
+SHIP_LOOKS = {n: n for n in ("galleon", "galley", "brigantine", "carrack", "hulk", "fluyt", "bertone", "pinnace", "polacca",
+                             "galliot", "bracera", "chaika", "karamursel", "sayka", "buss")}
 
 files = {}
 sizes = {}
@@ -51,6 +52,8 @@ def ships():
     raw = open(os.path.join(SRC_SHIPS, "ships-meta.js"), encoding="utf-8").read()
     meta = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
     for look, atlas in SHIP_LOOKS.items():
+        if atlas not in meta:
+            continue
         m = meta[atlas]
         entry = {"len": m["len"], "cell": m["cell"], "anchors": m["anchors"], "axis": m["axis"], "sailC": m["sailC"],
                  "kGround": meta["kGround"]}

@@ -22249,12 +22249,21 @@ function oilDrawShip(sx, sy, angle, lookId, sailStage, drawScale, windAngle, bOp
   const sail = (sailStage <= 0 || sinkFrac > 0.3) ? 0 : (sailStage === 1 ? 1 : 2);
   const V = OIL_SHIP.VIEWS, step = (Math.PI * 2) / V, kG = m.kGround;
   // The map is top-down and the painted views are oblique: pick the view whose hull points the same way on screen.
+  // The painted headings are not exactly 22.5 degrees apart, so the choice uses the heading measured on each
+  // picture (m.axis) and not the view number.
   const va = Math.atan2(Math.sin(angle) / kG, Math.cos(angle));
-  const want = ((Math.round(va / step) % V) + V) % V;
+  if (!m.heads) {
+    m.heads = [];
+    for (let i = 0; i < V; i++) m.heads.push(Math.atan2(m.axis[i][1] / kG, m.axis[i][0]));
+  }
+  const gap = (i) => {
+    const d = ((va - m.heads[i] + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    return Math.abs(d);
+  };
+  let want = 0;
+  for (let i = 1; i < V; i++) if (gap(i) < gap(want)) want = i;
   if (tr.vi < 0) { tr.vi = tr.pvi = want; tr.st = tr.pst = sail; tr.t = 1; }
-  let off = va - tr.vi * step;
-  off = ((off + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-  if (want !== tr.vi && Math.abs(off) > step / 2 + OIL_SHIP.HYSTERESIS) {
+  if (want !== tr.vi && gap(want) + OIL_SHIP.HYSTERESIS < gap(tr.vi)) {
     tr.pvi = tr.vi; tr.pst = tr.st; tr.vi = want; tr.t = 0; tr.dur = OIL_SHIP.FADE_VIEW;
   }
   if (sail !== tr.st) { tr.pvi = tr.vi; tr.pst = tr.st; tr.st = sail; tr.t = 0; tr.dur = OIL_SHIP.FADE_SAIL; }

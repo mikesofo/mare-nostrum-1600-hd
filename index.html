@@ -117,7 +117,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - SNEAK ART  (G8C2_TOWN_CACHE_VER, G8C2_TOWN_CACHE, G8C2_SPRITE_CACHE, G8C2_CONE_CLIP_CACHE, G8C2_CONE_VIS, G8C2_BAKE_STATS, G8C2_VIEWER_STATE, G8C2_TOWN_STYLE, resolveG8c2PortCulture, getG8c2PortTierInfo, resolveG8c2LayoutType, portHasG8c2Canals, buildG8c2TownLayout, populateG8c2TownFeatures, g8c2FindTilePath, buildG8c2GuardPatrols, sampleG8c2PatrolLoop, isPointInG8c2FirstCone, spawnG8c2GuardsFromPatrols, finishG8c2OrganicDetailsAndBfs, findG8c2NavigatorPassage, stepG8c2TownBake, getG8c2BakedTown, drawG8c2WallsAndTrees, drawG8c2HousesRange, drawG8c2WallsAndHouses, drawG8c2PropsAndArches, drawG8c2DoorAndSign, G8C2_BAYER_8X8, ensureG8c2NightLuts, bakeG8c2NightLighting, getG8c2LanternFlickerSprite, getG8c2CaptainHeadColors, getG8c2GuardHeadColors, applyG8c2SpriteOutline, makeG8c2SpriteBuilder, getG8c2CaptainSprite, G8C2_GUARD_SPECS, getG8c2GuardSprite, getG8c2SightConeSprite, getG8c2AlertIconSprite, drawG8c2Hud, findNearestPortForG8c2, openG8c2SneakViewer, toggleG8c2SneakViewer, handleG8c2ViewerKey, isG8c2TileWalkable, g8c2ConeBlocksSight, getG8c2ConeVisMask, getG8c2ClippedCone, updateG8c2SneakViewer, getG8c2LightAtPos, computeG8c2GuardMaxTiles, drawG8c2SneakViewer, drawG8c2SceneCore, isPortSneakAlerted, setPortSneakAlert, openSneakScene, triggerSneakDawn, exitSneakSceneToMap, openSneakJail, closeSneakJail, drawSneakJailModal, closeSneakModal, hasG8c2LineOfSight, updateSneakScene, getSneakSailorHireCost, openSneakDoorModal, hireSneakRogues, getSneakSmugglerBuyPrice, getSneakSmugglerSellPrice, tradeSneakSmugglerGood, paySneakBribe, handleSneakModalKey, handleSneakModalClick, drawSneakTavernModal, drawSneakSmugglerModal, drawSneakGovernorModal, drawSneakModal, drawSneakScreen)
    - OIL MODE   (OIL, oilActive, oilProbe, oilMeta, oilImage, oilRelease, reloadIntoGfxMode, oilStartup) third display mode, pictures in CONFIG.OIL_DIR
                 (OIL_SHIP, oilShipCache, oilShipTrack, oilDrawShipOars, oilDrawShipGuns, oilDrawShipFlag, oilDrawShip) painted ships, Step O1
-                (OIL_MAP, oilCanDraw, oilPhaseTint, oilDrawSea, oilMapMasks, oilBuildLandTile, oilEnsureLandTile, oilPrefetchLandTiles, oilDrawLandTile, oilDrawTown) painted map, Step O3
+                (OIL_MAP, oilCanDraw, oilPhaseTint, OIL_SEA_DRIFT, oilSeaDrift, oilDrawSea, oilMapMasks, oilBuildLandTile, oilEnsureLandTile, oilPrefetchLandTiles, oilDrawLandTile, oilDrawTown) painted map, Step O3
                 (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
@@ -22513,6 +22513,20 @@ function oilMapFillTexture(g, name, img, repeatPx, originPxX, originPxY, w, h) {
   g.restore();
 }
 
+// Step R4-3: the painted waves drift slowly downwind, faster in a stronger wind, with a slow sideways swell.
+// Only the texture origin moves (same one pattern fill as before, so no extra cost); the texture is seamless.
+const OIL_SEA_DRIFT = { BASE: 0.010, WIND: 0.030, SWELL: 0.006, SWELL_S: 7.5 };   // repeats per second; swell period s
+function oilSeaDrift(repeatPx) {
+  const w = state.wind || {};
+  const ang = Number.isFinite(w.angle) ? w.angle : 0;
+  const str = clampDuel((Number(w.strength) || 0.6) / 1.4, 0, 1);
+  const t = (state.animTime || 0);
+  const v = repeatPx * (OIL_SEA_DRIFT.BASE + OIL_SEA_DRIFT.WIND * str);
+  const along = (t * v) % repeatPx;
+  const side = Math.sin(t * Math.PI * 2 / OIL_SEA_DRIFT.SWELL_S) * repeatPx * OIL_SEA_DRIFT.SWELL;
+  return [Math.cos(ang) * along - Math.sin(ang) * side, Math.sin(ang) * along + Math.cos(ang) * side];
+}
+
 function oilDrawSea() {
   OIL_MAP.built = 0;
   if (!oilCanDraw()) return;
@@ -22532,7 +22546,8 @@ function oilDrawSea() {
   ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = "overlay";
   ctx.globalAlpha = OIL_MAP.SEA_OVERLAY;
-  oilMapFillTexture(ctx, "map/sea", img, repeat, baseX, baseY, cw, ch);
+  const dr = oilSeaDrift(repeat);
+  oilMapFillTexture(ctx, "map/sea", img, repeat, baseX + dr[0], baseY + dr[1], cw, ch);
   ctx.restore();
 }
 
@@ -23043,7 +23058,8 @@ function oilDrawBattleSea(camOffX, camOffY) {
   ctx.fillRect(0, 0, cw, ch);
   ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = "overlay";
-  oilMapFillTexture(ctx, "map/sea", img, 620 * vs / 4, -Math.round(camOffX * vs), -Math.round(camOffY * vs), cw, ch);
+  const rep = 620 * vs / 4, dr = oilSeaDrift(rep);
+  oilMapFillTexture(ctx, "map/sea", img, rep, -Math.round(camOffX * vs) + dr[0], -Math.round(camOffY * vs) + dr[1], cw, ch);
   ctx.restore();
 }
 

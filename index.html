@@ -450,7 +450,8 @@ const CONFIG = {
     galliot_light: 280, fusta: 320, chaika: 340, sayka: 360,
     buss: 420, galiot: 450, pinnace: 560, polacca: 680,
     brigantine: 720, karamursel: 760, galley_start: 780, fluyt: 820,
-    galley: 900, nave: 950, hulk: 1050, bertone: 1100, galleon_small: 1350
+    galley: 900, nave: 950, hulk: 1050, bertone: 1100, galleon_small: 1350,
+    caravel: 600, galleass: 2200, galleon_great: 2400
   },
   DAYS_PER_MONTH: 30,
   SHIP_UPKEEP: { small: 5, medium: 12, large: 25, laidUp: 2 },
@@ -459,7 +460,8 @@ const CONFIG = {
     buss: "small", galiot: "small", pinnace: "small",
     polacca: "medium", brigantine: "medium", karamursel: "medium",
     galley_start: "medium", fluyt: "medium", nave: "medium",
-    bertone: "large", hulk: "large", galley: "large", galleon_small: "large"
+    bertone: "large", hulk: "large", galley: "large", galleon_small: "large",
+    galleass: "large", galleon_great: "large", caravel: "small"
   },
   SHIP_NAME_POOLS: {
     venetian: ["Santa Maria", "San Marco", "Fortuna", "Leon d'Oro", "San Giorgio", "Stella Maris", "Vittoria", "Concordia"],
@@ -929,7 +931,8 @@ const CONFIG = {
   SHIP_SPEED: { galliot_light: 77, pinnace: 75, fusta: 75, chaika: 73, galiot: 71,
                 brigantine: 74, galley: 65, galley_start: 61, polacca: 61,
                 bertone: 55, sayka: 55, galleon_small: 53, fluyt: 50, karamursel: 50,
-                buss: 47, nave: 47, hulk: 43 },
+                buss: 47, nave: 47, hulk: 43,
+                galleass: 52, galleon_great: 50, caravel: 66 },
   SPEED_TO_KNOTS: 0.20,       // world px/sec to displayed ship knots (~7-14 kt)
 
   // Open Atlantic and North Sea: oared ships without a seagoing hull take
@@ -4991,6 +4994,9 @@ const STRINGS = {
       fluyt: "ΦΛΟΥΤΑ",
       hulk: "ΟΛΚΑΔΑ",
       galleon_small: "ΜΙΚΡΗ ΓΑΛΕΟΝΑ",
+      galleass: "ΓΑΛΕΑΤΣΑ",
+      galleon_great: "ΜΕΓΑΛΗ ΓΑΛΕΟΝΑ",
+      caravel: "ΚΑΡΑΒΕΛΑ",
       galliot_light: "ΕΛΑΦΡΙΑ ΓΑΛΙΟΤΑ",
       galley_start: "ΕΛΑΦΡΙΑ ΓΑΛΕΡΑ",
       bertone: "ΜΠΕΡΤΟΝΙ",
@@ -6904,6 +6910,9 @@ const STRINGS = {
       fluyt: "FLUYT",
       hulk: "HULK",
       galleon_small: "SMALL GALLEON",
+      galleass: "GALLEASS",
+      galleon_great: "GREAT GALLEON",
+      caravel: "CARAVEL",
       galliot_light: "LIGHT GALLIOT",
       galley_start: "LIGHT GALLEY",
       bertone: "BERTONE",
@@ -11909,6 +11918,52 @@ const SHIPS = {
     hasOars: false,
     seagoing: true
   },
+  galleass: {
+    id: "galleass",
+    look: "galleass",
+    name: { el: "ΓΑΛΕΑΤΣΑ", en: "GALLEASS" },
+    maxSpeed: CONFIG.SHIP_SPEED.galleass,
+    turnRate: 1.35,
+    maxHull: 170,
+    cannonsPerSide: 7,
+    cannons: 17,
+    maxCrew: 150,
+    cargo: 60,
+    hasOars: true,
+    seagoing: false,
+    bowVolley: [8, 5, 5],
+    broadside: true, // guns on the sides as well as in the bow
+    oarPower: 0.9
+  },
+  galleon_great: {
+    id: "galleon_great",
+    look: "galleon_great",
+    name: { el: "ΜΕΓΑΛΗ ΓΑΛΕΟΝΑ", en: "GREAT GALLEON" },
+    maxSpeed: CONFIG.SHIP_SPEED.galleon_great,
+    turnRate: 1.05,
+    maxHull: 180,
+    cannonsPerSide: 10,
+    cannons: 20,
+    maxCrew: 110,
+    cargo: 130,
+    hasOars: false,
+    seagoing: true
+  },
+  caravel: {
+    id: "caravel",
+    look: "caravel",
+    name: { el: "ΚΑΡΑΒΕΛΑ", en: "CARAVEL" },
+    maxSpeed: CONFIG.SHIP_SPEED.caravel,
+    turnRate: 1.9,
+    maxHull: 75,
+    cannonsPerSide: 3,
+    cannons: 6,
+    maxCrew: 35,
+    cargo: 55,
+    hasOars: false,
+    seagoing: true,
+    closeHaul: 1.2 // lateen rig holds closer to the wind
+  },
   galley: {
     id: "galley",
     look: "galley",
@@ -12103,12 +12158,12 @@ const SHIP_TYPES = SHIPS;
 // Shipyard ship-type lists by nation/faction (docs/GRAPHICS.md Section 3).
 // Barbary corsairs acquire northern bertoni from c. 1606 via Simon Dansa.
 const SHIPYARD_LISTS = {
-  venice: ["galley", "brigantine", "polacca", "bertone", "galleon_small"],
-  spain: ["galley", "galleon_small", "nave"],
+  venice: ["galley", "brigantine", "polacca", "bertone", "galleon_small", "galleass"],
+  spain: ["galley", "caravel", "nave", "galleon_small", "galleon_great"],
   france: ["galley", "polacca", "pinnace"],
-  england: ["bertone", "galleon_small", "pinnace"],
+  england: ["bertone", "galleon_small", "pinnace", "galleon_great"],
   dutch: ["fluyt", "bertone", "pinnace", "buss"],
-  ottoman: ["galley", "galiot", "karamursel", "sayka"],
+  ottoman: ["galley", "galiot", "karamursel", "sayka", "galleass"],
   barbary: ["galley", "galiot", "fusta"],
   barbary_1606: ["galley", "galiot", "fusta", "bertone"],
   genoa: ["galley", "polacca"],
@@ -12546,6 +12601,29 @@ const SAIL_SHIP_LOOKS = {
     ]
   }
 };
+
+// Great galleon: the galleon hull, longer and beamier, with more gunports.
+SAIL_SHIP_LOOKS.galleon_great = (function (g) {
+  const k = 1.18;
+  const grow = (o) => o && Object.assign({}, o, { len: o.len * k });
+  return Object.assign({}, g, {
+    id: "galleon_great", sprSize: 17, wakeSize: 22, gunports: 9,
+    hullLen: g.hullLen * k, beakLen: g.beakLen * k, bowspritLen: g.bowspritLen * k, halfBeam: g.halfBeam * k,
+    forecastle: grow(g.forecastle), sterncastle: Object.assign(grow(g.sterncastle), { steps: 3 }),
+    masts: g.masts.map((m) => Object.assign({}, m, { yard: m.yard * k },
+      m.type === "square" ? { band: m.band * k, belly: m.belly * k } : { wedge: m.wedge * k }))
+  });
+})(SAIL_SHIP_LOOKS.galleon);
+// Lateen caravel: slim hull, no forecastle, three triangular sails.
+SAIL_SHIP_LOOKS.caravel = Object.assign({}, SAIL_SHIP_LOOKS.polacca, {
+  id: "caravel", sprSize: 12, wakeSize: 15, beakLen: 0, bowspritLen: 2.6 * G2A_REF_PX,
+  hullLen: 30.0 * G2A_REF_PX, halfBeam: 4.2 * G2A_REF_PX, forecastle: null, gunports: 2,
+  masts: [
+    { pos: "fore",   type: "lateen", yard: 17.0 * G2A_REF_PX, wedge: 6.4 * G2A_REF_PX },
+    { pos: "main",   type: "lateen", yard: 25.0 * G2A_REF_PX, wedge: 8.8 * G2A_REF_PX },
+    { pos: "mizzen", type: "lateen", yard: 14.0 * G2A_REF_PX, wedge: 5.2 * G2A_REF_PX }
+  ]
+});
 
 function getShipLookDef(lookId) {
   return OARED_SHIP_LOOKS[lookId] || SAIL_SHIP_LOOKS[lookId] || null;
@@ -25062,7 +25140,7 @@ function getNavySeaType(factionId, basePortId) {
 }
 
 function isGalleyShipType(typeId) {
-  return typeId === "galley" || typeId === "galley_start" || typeId === "galiot" || typeId === "fusta" || typeId === "galliot_light";
+  return typeId === "galley" || typeId === "galleass" || typeId === "galley_start" || typeId === "galiot" || typeId === "fusta" || typeId === "galliot_light";
 }
 
 function getGentleAprilT(day = state.day) {
@@ -25148,6 +25226,9 @@ function findOpenSeaSpawnNearPort(port, minPortClear = 18, minRadius = 16, maxRa
 }
 
 function pickPatrolShipType(factionId, basePortId, isMain) {
+  // The big ships are a rare sight.
+  if (factionId === "venice" && !isMain && isCampaignSeason(getWorldMonth()) && Math.random() < 0.08) return "galleass";
+  if (factionId === "spain" && isMain && getNavySeaType(factionId, basePortId) === "sail" && Math.random() < 0.3) return "galleon_great";
   const spec = CONFIG.NAVIES && CONFIG.NAVIES[factionId];
   const seaType = getNavySeaType(factionId, basePortId);
   const inSeason = isCampaignSeason(getWorldMonth());
@@ -29733,11 +29814,15 @@ function chooseRegionalFactionAndType(originPort, opts = {}) {
 }
 
 const MERCHANT_SHIP_TYPES = {
-  nave: true, fluyt: true, hulk: true, buss: true, polacca: true, karamursel: true, sayka: true, bertone: true
+  nave: true, fluyt: true, hulk: true, buss: true, polacca: true, karamursel: true, sayka: true, bertone: true, caravel: true
 };
 
 function resetAiShipAtPort(ai, originPort, destPort, opts = {}) {
-  const { faction, type } = chooseRegionalFactionAndType(originPort, opts);
+  const picked = chooseRegionalFactionAndType(originPort, opts);
+  const faction = picked.faction;
+  let type = picked.type;
+  if (faction === "spain" && (type === "nave" || type === "pinnace") && Math.random() < 0.3) type = "caravel";
+  else if (faction === "spain" && type === "galleon_small" && Math.random() < 0.2) type = "galleon_great";
   const spec = SHIPS[type] || SHIPS.nave;
   const goodKeys = Object.keys(GOODS);
   const cargoGood = (originPort.produces && originPort.produces[0]) || goodKeys[Math.floor(Math.random() * goodKeys.length)];
@@ -37785,6 +37870,11 @@ function getOarHeadwindFactor(angle) {
   return 1 - CONFIG.OAR_HEADWIND_PENALTY * head * gale;
 }
 
+function getCloseHaulFactor(spec, angle) {
+  if (!spec || !spec.closeHaul || !state.wind) return 1;
+  return computeWindEfficiency(angle, state.wind.angle).key === "POS_CLOSE" ? spec.closeHaul : 1;
+}
+
 // Speed factor the oars give on their own (same scale as windFactor * windStrength).
 function getOarDrive(spec, base, angle) {
   if (!spec || !spec.hasOars) return 0;
@@ -37817,13 +37907,14 @@ function isBraveCrew(shipType, factionId, isMerchant) {
   return CONFIG.BRAVE_CREW_FACTIONS.indexOf(factionId) >= 0;
 }
 
+// Ships that can fire only forward.
 function isBowGunShip(type) {
-  return !!(SHIPS[type] && SHIPS[type].bowVolley);
+  return !!(SHIPS[type] && SHIPS[type].bowVolley && !SHIPS[type].broadside);
 }
 
 function getShipGunsLabel(type, total) {
   const sp = SHIPS[type];
-  return sp && sp.bowVolley ? `${sp.bowVolley.length} ${t("GUNS_BOW")}` : String(total);
+  return isBowGunShip(type) ? `${sp.bowVolley.length} ${t("GUNS_BOW")}` : String(total);
 }
 
 function isTargetOnBow(shooter, target, maxRange) {
@@ -37900,7 +37991,7 @@ function fireBroadside(isPlayer, side) {
   if (shooter.reloadTimer > 0) return false;
 
   const checkRange = isFortTarget ? 165 : (isPlayer ? (Number(CONFIG.BATTLE_PLAYER_GUN_RANGE) || 130) : (Number(CONFIG.BATTLE_ENEMY_GUN_RANGE) || 115));
-  const bow = spec.bowVolley || null;
+  const bow = spec.bowVolley && (!spec.broadside || isTargetOnBow(shooter, target, checkRange)) ? spec.bowVolley : null;
   if (bow ? !isTargetOnBow(shooter, target, checkRange) : !isTargetOnBroadside(shooter, target, side, checkRange)) {
     if (isPlayer) {
       b.sideWarningTimer = 1.2;
@@ -39847,7 +39938,8 @@ function getPortShipyardTypes(port) {
     fac = SHIPYARD_FALLBACK_LIST[fac];
   }
   const list = SHIPYARD_LISTS[fac] || SHIPYARD_LISTS.venice || ["brigantine", "galley"];
-  return list.filter((id) => !!SHIP_TYPES[id]);
+  // Galleasses are built only in the two great arsenals.
+  return list.filter((id) => !!SHIP_TYPES[id] && (id !== "galleass" || (p && (p.id === "venezia" || p.id === "constantinople"))));
 }
 
 function getShipyardVisibleFleet(port) {
@@ -51324,7 +51416,7 @@ function updateBattleSimulation(dt) {
   const pTargetSailFrac = sailFractions[b.player.sailLevel];
   const pFillRate = pTargetSailFrac > (b.player.sailFill || 0) ? 1.35 : 2.2;
   b.player.sailFill = (b.player.sailFill || 0) + (pTargetSailFrac - (b.player.sailFill || 0)) * Math.min(1, dt * pFillRate);
-  const pSailDrive = b.player.sailFill * pWind * state.wind.strength;
+  const pSailDrive = b.player.sailFill * pWind * state.wind.strength * getCloseHaulFactor(pSpec, b.player.angle);
   const pOarDrive = b.player.sailLevel > 0 ? getOarDrive(pSpec, 0.26, b.player.angle) * pRowMult : 0;
   updateRowerFatigue(b.player, pOarDrive > pSailDrive, dt);
   const pTargetSpeed = pSpec.maxSpeed * CONFIG.BATTLE_PLAYER_SPEED * Math.max(pOarDrive, pSailDrive);
@@ -51350,7 +51442,7 @@ function updateBattleSimulation(dt) {
 
     let desiredAngle = b.enemy.angle;
     let eHold = false;
-    if (isStronger && eSpec.bowVolley && distToPlayer <= pursuitDist) {
+    if (isStronger && isBowGunShip(b.enemy.type) && distToPlayer <= pursuitDist) {
       // Bow-gun ships keep the prow on the player; they close to board only with the stronger crew.
       const leadT = Math.min(0.8, distToPlayer / 105);
       const aim = Math.atan2(b.player.y + Math.sin(b.player.angle) * b.player.speed * leadT - b.enemy.y,
@@ -51410,7 +51502,7 @@ function updateBattleSimulation(dt) {
 
     const eWind = computeWindEfficiency(b.enemy.angle, state.wind.angle).factor;
     const eSailFrac = sailFractions[b.enemy.sailLevel];
-    const eSailDrive = eSailFrac * eWind * state.wind.strength;
+    const eSailDrive = eSailFrac * eWind * state.wind.strength * getCloseHaulFactor(eSpec, b.enemy.angle);
     const eOarDrive = eHold ? 0 : getOarDrive(eSpec, 0.28, b.enemy.angle) * eRowMult;
     updateRowerFatigue(b.enemy, eOarDrive > eSailDrive, dt);
     const eTargetSpeed = eSpec.maxSpeed * CONFIG.BATTLE_ENEMY_SPEED * Math.max(eOarDrive, eSailDrive);
@@ -51445,7 +51537,7 @@ function updateBattleSimulation(dt) {
 
   if (b.enemy && b.enemy.reloadTimer <= 0) {
     const eGunRange = Number(CONFIG.BATTLE_ENEMY_GUN_RANGE) || 115;
-    if (isBowGunShip(b.enemy.type)) {
+    if (eSpec.bowVolley && (isBowGunShip(b.enemy.type) || isTargetOnBow(b.enemy, b.player, eGunRange))) {
       if (isTargetOnBow(b.enemy, b.player, eGunRange)) fireBroadside(false, 1);
     } else if (isTargetOnBroadside(b.enemy, b.player, -1, eGunRange)) {
       fireBroadside(false, -1);
@@ -52076,7 +52168,7 @@ function updateSimulation(dt) {
     : state.crew < minFightCrew ? 0.45 : 1.0;
   // Oared ships move with whichever pushes harder, the sails or the rowers.
   const oarDrive = oarShare ? getOarDrive(shipSpec, oarShare, state.ship.angle) * getOarMoraleFactor(state.morale) : 0;
-  const drive = Math.max(oarDrive, effectiveWind * state.wind.strength);
+  const drive = Math.max(oarDrive, effectiveWind * state.wind.strength * getCloseHaulFactor(shipSpec, state.ship.angle));
   let targetSpeed = shipSpec.maxSpeed * getFleetSpeedFactor() * state.ship.sailFill * drive * crewSpeedFactor * getCaptainSkillFactor("navigation") * getLatitudeSpeedFactor(state.ship.x, state.ship.y) * currentFactor * getPlayerSpeedPerkFactor(windEff.key, state.ship.x, state.ship.y);
   const shipIce = getSeaIce(state.ship.x, state.ship.y, state.day);
   if (shipIce > 0) {
@@ -61829,6 +61921,8 @@ function drawSailShipSprite(sx, sy, angle, lookId, sailStage, leeSide, penIdx, d
 // === G5a Dedicated Sea Battle Ships (~1.6x G5a -> ~4x map sprite size, cached per kind|heading|scale|phase|damage) ===
 // Fine pixel lengths: pinnace ~60 px, galley/fluyt ~95 px, galleon/carrack ~125 px, galleass ~130 px.
 const G5_BATTLE_ZOOM_BY_LOOK = {
+  galleon_great: 3.60,
+  caravel: 3.30,
   pinnace: 2.58,
   brigantine: 3.25,
   sayka: 3.12,
@@ -61849,6 +61943,8 @@ const G5_BATTLE_ZOOM_BY_LOOK = {
 
 // Battle flag ~1/10 of hull length (e.g. 12x8 on a 125 px galleon, 8x5 on a 60 px pinnace), smaller than stern castle
 const G5_BATTLE_FLAG_BY_LOOK = {
+  galleon_great: [12, 8],
+  caravel: [9, 6],
   pinnace: [8, 5],
   brigantine: [9, 6],
   sayka: [8, 5],
@@ -75586,7 +75682,8 @@ function getG6HarbourPop(port) {
 }
 
 const G6_SHIP_TYPE_TO_FAMILY = {
-  galley: "galley", galley_start: "galley",
+  galley: "galley", galley_start: "galley", galleass: "galley",
+  galleon_great: "round", caravel: "lateen",
   nave: "round", galleon_small: "round", bertone: "round", hulk: "round", pinnace: "round",
   fluyt: "fluyt",
   brigantine: "lateen", polacca: "lateen", galiot: "lateen", fusta: "lateen", galliot_light: "lateen",
@@ -79387,7 +79484,7 @@ function getShipyardLayout() {
     vis,
     buyList,
     fleetBox: { x: 24, y: 36, w: 162, h: 102, listY: 47, rowH: 11.4, maxRows: 7 },
-    buyBox:   { x: 190, y: 36, w: 106, h: 102, listY: 47, rowH: 17.5, maxRows: 5 }
+    buyBox:   { x: 190, y: 36, w: 106, h: 102, listY: 47, rowH: buyList.length > 5 ? 88 / buyList.length : 17.5, maxRows: Math.max(5, buyList.length) }
   };
 }
 
@@ -91140,7 +91237,7 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
     );
   } else {
     // Round ship / Fluyt / Polacca / Karamursel: high castle at stern (+ optional bow forecastle)
-    const hasFore = look === "galleon" || look === "carrack" || look === "bertone" || look === "hulk";
+    const hasFore = look === "galleon_great" || look === "galleon" || look === "carrack" || look === "bertone" || look === "hulk";
     if (hasFore) {
       const fW = look === "carrack" ? 112 : 88;
       const fH = look === "carrack" ? 30 : 22;
@@ -91231,7 +91328,7 @@ function bakeG8bEnemyShipBg(u32, pw, bgH, sc, fine, st) {
     }
 
     // Gunports along the close hull side (open with iron muzzles on warships; closed/fewer on cargo ships!)
-    const gpN = look === "galleon" ? 5 : (look === "carrack" || look === "bertone" ? 4 : (look === "fluyt" || look === "sayka" ? 2 : (look === "buss" ? 0 : 3)));
+    const gpN = look === "galleon_great" ? 6 : look === "caravel" ? 2 : look === "galleon" ? 5 : (look === "carrack" || look === "bertone" ? 4 : (look === "fluyt" || look === "sayka" ? 2 : (look === "buss" ? 0 : 3)));
     const gpOpen = !(look === "fluyt" || look === "karamursel" || look === "sayka");
     const gx0 = hasFore ? 116 : 68, gx1 = look === "fluyt" ? 396 : 384;
     for (let gi = 0; gi < gpN; gi++) {

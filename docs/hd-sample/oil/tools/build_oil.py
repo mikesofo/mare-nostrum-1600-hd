@@ -80,7 +80,72 @@ def ships():
         add("ships", "ships/" + look, os.path.join(SRC_SHIPS, atlas + ".webp"), entry)
 
 
+def add_image(group, name, im, meta, quality=82):
+    dst = os.path.join(OUT, name + ".webp")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    im.save(dst, "WEBP", quality=quality, method=6)
+    files[name] = meta
+    sizes[group] = sizes.get(group, 0) + os.path.getsize(dst)
+
+
+def map_textures():
+    """Step O3: seamless 768 px surface textures of the painted map."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    sys.path.insert(0, os.path.join(BASE, "tools"))
+    from seamless import seamless
+    grade = {"land-med": (0.95, 0.97, 0.92), "land-green": (1.12, 1.12, 1.12), "land-north": (0.86, 0.85, 0.82),
+             "rock": (1.0, 1.0, 1.0)}
+    for name, g in grade.items():
+        t = seamless(Image.open(os.path.join(BASE, "tex", name + ".png"))) * np.array(g, np.float32)
+        im = Image.fromarray(np.clip(t, 0, 255).astype(np.uint8)).resize((768, 768), Image.LANCZOS)
+        add_image("map", "map/" + name, im, {"w": 768, "h": 768})
+    # the sea is used as an overlay on the game's own sea colours: keep only the painted wave relief
+    t = seamless(Image.open(os.path.join(BASE, "tex", "sea.png")))
+    t = np.asarray(Image.fromarray(np.clip(t, 0, 255).astype(np.uint8)).resize((768, 768), Image.LANCZOS)).astype(np.float32)
+    low = np.stack([ndimage.gaussian_filter(t[..., k], 48, mode="wrap") for k in range(3)], axis=-1)
+    d = 128 + (t - low) * 1.9
+    add_image("map", "map/sea", Image.fromarray(np.clip(d, 0, 255).astype(np.uint8)), {"w": 768, "h": 768})
+
+
+def map_towns():
+    """Step O3: town icons (6 cultures x village / town / city) and two hideout camps in one atlas."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    rows = ["northern", "venetian", "ottoman", "iberian", "barbary", "greek", "hideout"]
+    cw, ch = 144, 120
+    atlas = Image.new("RGBA", (cw * 3, ch * len(rows)), (0, 0, 0, 0))
+    boxes = []
+    for r, name in enumerate(rows):
+        im = Image.open(os.path.join(BASE, "map", "town-" + name + ".png")).convert("RGBA")
+        a = np.array(im)
+        a[a[..., 3] < 20] = 0
+        alpha = a[..., 3] > 60
+        lab, n = ndimage.label(ndimage.binary_dilation(alpha, iterations=6))
+        sizes = ndimage.sum(alpha, lab, range(1, n + 1))
+        want = 2 if name == "hideout" else 3
+        keep = sorted([int(i) + 1 for i in np.argsort(sizes)[::-1][:want]], key=lambda k: ndimage.center_of_mass(lab == k)[1])
+        row = []
+        for c, k in enumerate(keep):
+            ys, xs = np.where(lab == k)
+            crop = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy()
+            crop[lab[ys.min():ys.max() + 1, xs.min():xs.max() + 1] != k] = 0
+            ci = Image.fromarray(crop, "RGBA")
+            sc = min((cw - 8) / ci.width, (ch - 8) / ci.height)
+            w, h = max(1, round(ci.width * sc)), max(1, round(ci.height * sc))
+            ci = ci.convert("RGBa").resize((w, h), Image.LANCZOS).convert("RGBA")
+            atlas.alpha_composite(ci, (c * cw + (cw - w) // 2, r * ch + ch - 4 - h))
+            row.append([w, h])
+        boxes.append(row)
+    add_image("map", "map/towns", atlas, {"cw": cw, "ch": ch, "rows": rows, "boxes": boxes}, quality=88)
+
+
+import sys
 ships()
+map_textures()
+map_towns()
 with open(os.path.join(OUT, "manifest.js"), "w", encoding="utf-8") as fh:
     fh.write("// Mare Nostrum 1600: list of the painted pictures in this folder (Oil display mode).\n"
              "// Written by docs/hd-sample/oil/tools/build_oil.py. name -> meta; the file is oil/<name>.webp\n"

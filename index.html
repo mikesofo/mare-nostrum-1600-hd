@@ -117,7 +117,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - SNEAK ART  (G8C2_TOWN_CACHE_VER, G8C2_TOWN_CACHE, G8C2_SPRITE_CACHE, G8C2_CONE_CLIP_CACHE, G8C2_CONE_VIS, G8C2_BAKE_STATS, G8C2_VIEWER_STATE, G8C2_TOWN_STYLE, resolveG8c2PortCulture, getG8c2PortTierInfo, resolveG8c2LayoutType, portHasG8c2Canals, buildG8c2TownLayout, populateG8c2TownFeatures, g8c2FindTilePath, buildG8c2GuardPatrols, sampleG8c2PatrolLoop, isPointInG8c2FirstCone, spawnG8c2GuardsFromPatrols, finishG8c2OrganicDetailsAndBfs, findG8c2NavigatorPassage, stepG8c2TownBake, getG8c2BakedTown, drawG8c2WallsAndTrees, drawG8c2HousesRange, drawG8c2WallsAndHouses, drawG8c2PropsAndArches, drawG8c2DoorAndSign, G8C2_BAYER_8X8, ensureG8c2NightLuts, bakeG8c2NightLighting, getG8c2LanternFlickerSprite, getG8c2CaptainHeadColors, getG8c2GuardHeadColors, applyG8c2SpriteOutline, makeG8c2SpriteBuilder, getG8c2CaptainSprite, G8C2_GUARD_SPECS, getG8c2GuardSprite, getG8c2SightConeSprite, getG8c2AlertIconSprite, drawG8c2Hud, findNearestPortForG8c2, openG8c2SneakViewer, toggleG8c2SneakViewer, handleG8c2ViewerKey, isG8c2TileWalkable, g8c2ConeBlocksSight, getG8c2ConeVisMask, getG8c2ClippedCone, updateG8c2SneakViewer, getG8c2LightAtPos, computeG8c2GuardMaxTiles, drawG8c2SneakViewer, drawG8c2SceneCore, isPortSneakAlerted, setPortSneakAlert, openSneakScene, triggerSneakDawn, exitSneakSceneToMap, openSneakJail, closeSneakJail, drawSneakJailModal, closeSneakModal, hasG8c2LineOfSight, updateSneakScene, getSneakSailorHireCost, openSneakDoorModal, hireSneakRogues, getSneakSmugglerBuyPrice, getSneakSmugglerSellPrice, tradeSneakSmugglerGood, paySneakBribe, handleSneakModalKey, handleSneakModalClick, drawSneakTavernModal, drawSneakSmugglerModal, drawSneakGovernorModal, drawSneakModal, drawSneakScreen)
    - OIL MODE   (OIL, oilActive, oilProbe, oilMeta, oilImage, oilRelease, reloadIntoGfxMode, oilStartup) third display mode, pictures in CONFIG.OIL_DIR
                 (OIL_SHIP, oilShipCache, oilShipTrack, oilDrawShipOars, oilDrawShipGuns, oilDrawShipFlag, oilDrawShip) painted ships, Step O1
-                (OIL_MAP, oilCanDraw, oilPhaseTint, OIL_SEA_DRIFT, oilSeaDrift, oilDrawSea, oilMapMasks, oilBuildLandTile, oilEnsureLandTile, oilPrefetchLandTiles, oilDrawLandTile, oilDrawTown) painted map, Step O3
+                (OIL_MAP, oilCanDraw, oilPhaseTint, OIL_SEA_DRIFT, oilSeaDrift, oilDrawSea, oilMapMasks, oilBuildLandTile, OIL_RIVER, oilDrawRiversInto, OIL_CLOUD, oilDrawCloud, oilEnsureLandTile, oilPrefetchLandTiles, oilDrawLandTile, oilDrawTown) painted map, Step O3
                 (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
@@ -22703,7 +22703,7 @@ function oilBuildLandTile(cache, tx, ty) {
   c.lineWidth = 2.2 / scale;
   c.stroke();
   c.restore();
-  // rivers: the game's own ribbons
+  // rivers: painted ribbons on the game's own river lines (Step R4-5)
   const prevPhase = GFX_ACTIVE_PHASE;
   GFX_ACTIVE_PHASE = "day";
   try {
@@ -22712,12 +22712,181 @@ function oilBuildLandTile(cache, tx, ty) {
     c.rect(x0, y0, ts, ts);
     c.save();
     c.clip();
-    drawRiversInto(c, { x0: mx0, y0: my0, x1: mx1, y1: my1 }, true, scale, active);
+    oilDrawRiversInto(c, { x0: mx0, y0: my0, x1: mx1, y1: my1 }, scale, active);
     c.restore();
   } finally {
     GFX_ACTIVE_PHASE = prevPhase;
   }
   return off;
+}
+
+// Step R4-5: painted rivers on the same lines and with the same widths as drawRiversInto (so the course and the
+// navigation never change): soft dark banks, a sandy rim, teal water with a light streak, widening at the mouth
+// into the shallow-water colour of the coast, no delta arrow.
+const OIL_RIVER = {
+  BANK: "rgba(46,52,22,0.16)", SAND: "rgba(176,154,104,0.50)",
+  WATER: "rgba(54,112,118,0.96)", LIGHT: "rgba(176,214,206,0.30)", MOUTH: [64, 150, 150]
+};
+function oilDrawRiversInto(c, bounds, tileScale, landPolys) {
+  if (!RIVER_LINES.length) return;
+  const pxW = 1 / Math.max(0.5, tileScale);
+  const margin = 24;
+  const visible = [];
+  for (let i = 0; i < RIVER_LINES.length; i++) {
+    const rv = RIVER_LINES[i];
+    if (rv.kind === "channel" && rv.id.startsWith("strait_")) continue;
+    if (rv.kind === "channel" && rv.id === "christiania") continue;
+    if (!riverOverlapsBounds(rv, bounds.x0 - margin, bounds.y0 - margin, bounds.x1 + margin, bounds.y1 + margin)) continue;
+    if (rv.points.length >= 2) visible.push({ rv, idx: i });
+  }
+  if (!visible.length) return;
+  const north = (worldToLonLat((bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2)[1] > 53);
+  const mouthRGB = north ? [84, 128, 140] : OIL_RIVER.MOUTH;
+  c.save();
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  if (landPolys && landPolys.length) {
+    c.beginPath();
+    for (let i = 0; i < landPolys.length; i++) {
+      const pts = landPolys[i].drawPoints || landPolys[i].points;
+      for (let j = 0; j < pts.length; j++) {
+        if (j === 0) c.moveTo(pts[j][0], pts[j][1]);
+        else c.lineTo(pts[j][0], pts[j][1]);
+      }
+      c.closePath();
+    }
+    c.clip();
+  }
+  const items = [];
+  for (let v = 0; v < visible.length; v++) {
+    const { rv, idx } = visible[v];
+    const pts = rv.points, n = pts.length;
+    const isMajor = rv.totalLen > 750 || rv.id === "po" || rv.id === "danube" || rv.id === "rhine" || rv.id === "nile" || rv.id === "nile_damietta";
+    const waterW = Math.max(pxW * 2.0, isMajor ? 1.95 : (rv.totalLen > 240 ? 1.55 : 1.25));
+    const ax = pts[1][0] - pts[0][0], ay = pts[1][1] - pts[0][1];
+    const al = Math.hypot(ax, ay) || 1;
+    const ll = Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]) || 1;
+    const ux = rv.mouthUx !== undefined ? rv.mouthUx : (pts[n - 1][0] - pts[n - 2][0]) / ll;
+    const uy = rv.mouthUy !== undefined ? rv.mouthUy : (pts[n - 1][1] - pts[n - 2][1]) / ll;
+    const mX = rv.mouthX !== undefined ? rv.mouthX : pts[n - 1][0];
+    const mY = rv.mouthY !== undefined ? rv.mouthY : pts[n - 1][1];
+    const trace = () => {                            // the same curve as drawRiversInto
+      c.beginPath();
+      c.moveTo(pts[0][0] - (ax / al) * pxW, pts[0][1] - (ay / al) * pxW);
+      for (let j = 0; j < n - 1; j++) {
+        const p0 = pts[j], p1 = pts[j + 1];
+        const sdx = p1[0] - p0[0], sdy = p1[1] - p0[1];
+        const slen = Math.hypot(sdx, sdy);
+        if (slen > 14) {
+          const mx = (p0[0] + p1[0]) * 0.5, my = (p0[1] + p1[1]) * 0.5;
+          const bend = (((j + idx) & 1) ? 1 : -1) * Math.min(1.8, slen * 0.055);
+          c.quadraticCurveTo(mx - (sdy / slen) * bend, my + (sdx / slen) * bend, p1[0], p1[1]);
+        } else {
+          c.lineTo(p1[0], p1[1]);
+        }
+      }
+      c.lineTo(pts[n - 1][0] + ux * 3, pts[n - 1][1] + uy * 3);
+    };
+    // the mouth opens out over the last stretch: the river's own curve, stroked wider in rings closer to the mouth
+    const funnel = (wMul, style) => {
+      const L = (isMajor ? 8 : 5.5) * waterW;
+      const steps = 7;
+      c.strokeStyle = style;
+      for (let k = 0; k < steps; k++) {
+        const a = (k + 1) / steps;                   // 1/7 .. 1: ring radius shrinks, width grows
+        c.save();
+        c.beginPath();
+        c.arc(mX, mY, L * (1 - a) + waterW * 0.8, 0, Math.PI * 2);
+        c.clip();
+        trace();
+        c.lineWidth = waterW * wMul * (1 + a * a * 1.2);
+        c.stroke();
+        c.restore();
+      }
+    };
+    items.push({ trace, funnel, waterW, mouth: rv.hasDelta || rv.kind === "channel" || rv.mouthX !== undefined, mX, mY });
+  }
+  // passes over all rivers, so crossing rivers join instead of cutting each other's banks
+  for (let k = 0; k < 3; k++) {                      // soft dark banks (three widening strokes)
+    for (const it of items) { it.trace(); c.strokeStyle = OIL_RIVER.BANK; c.lineWidth = it.waterW * (2.2 + k * 0.9); c.stroke(); }
+  }
+  for (const it of items) {
+    it.trace(); c.strokeStyle = OIL_RIVER.SAND; c.lineWidth = it.waterW + pxW * 2.4; c.stroke();
+    if (it.mouth) it.funnel(1.45, OIL_RIVER.SAND);
+  }
+  for (const it of items) {
+    it.trace(); c.strokeStyle = OIL_RIVER.WATER; c.lineWidth = it.waterW; c.stroke();
+    if (it.mouth) {
+      it.funnel(1.0, OIL_RIVER.WATER);
+      const r = it.waterW * 3.2;                     // the river water fades into the shallow sea colour
+      const gr = c.createRadialGradient(it.mX, it.mY, 0, it.mX, it.mY, r);
+      gr.addColorStop(0, "rgba(" + mouthRGB.join(",") + ",0.85)");
+      gr.addColorStop(1, "rgba(" + mouthRGB.join(",") + ",0)");
+      c.fillStyle = gr;
+      c.beginPath(); c.arc(it.mX, it.mY, r, 0, Math.PI * 2); c.fill();
+    }
+  }
+  for (const it of items) { it.trace(); c.strokeStyle = OIL_RIVER.LIGHT; c.lineWidth = it.waterW * 0.32; c.stroke(); }
+  c.restore();
+  // outside the land: no surf line across the mouth, the water runs on into the shallows
+  c.save();
+  for (const it of items) {
+    if (!it.mouth) continue;
+    const r = it.waterW * 2.6;
+    const gr = c.createRadialGradient(it.mX, it.mY, 0, it.mX, it.mY, r);
+    gr.addColorStop(0, "rgba(" + mouthRGB.join(",") + ",0.9)");
+    gr.addColorStop(1, "rgba(" + mouthRGB.join(",") + ",0)");
+    c.fillStyle = gr;
+    c.beginPath(); c.arc(it.mX, it.mY, r, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+// Step R4-5: soft painted map clouds. Same cloud, place, drift and phase colour as the Fine sprite; the pixel
+// sprite is blurred into a soft body with a lit top and a shaded base, and drawn half transparent.
+// Built once per Fine sprite (it holds no Oil picture, so the canvas stays clean).
+const OIL_CLOUD = { cache: new WeakMap(), BLUR: 0.055, ALPHA: 0.78, STORM_ALPHA: 0.86 };
+function oilDrawCloud(spr, dx, dy, vs, storm) {
+  if (!oilCanDraw() || !spr || !spr.width) return false;
+  let soft = OIL_CLOUD.cache.get(spr);
+  if (!soft) {
+    const w = spr.width, h = spr.height;
+    const b = Math.max(2, Math.round(Math.min(w, h) * OIL_CLOUD.BLUR));
+    const pad = b * 3;
+    soft = document.createElement("canvas");
+    soft.width = w + pad * 2; soft.height = h + pad * 2;
+    const g = soft.getContext("2d");
+    const tint = (col) => {                            // the sprite's shape filled with one colour
+      const t = document.createElement("canvas");
+      t.width = w; t.height = h;
+      const tg = t.getContext("2d");
+      tg.drawImage(spr, 0, 0);
+      tg.globalCompositeOperation = "source-in";
+      tg.fillStyle = col;
+      tg.fillRect(0, 0, w, h);
+      return t;
+    };
+    g.filter = "blur(" + b + "px)";
+    g.drawImage(spr, pad, pad);                        // soft body in the sprite's own colours
+    g.globalCompositeOperation = "source-atop";
+    g.filter = "blur(" + Math.round(b * 1.6) + "px)";
+    g.globalAlpha = storm ? 0.18 : 0.42;
+    g.drawImage(tint("rgb(255,250,240)"), pad - b * 0.4, pad - b * 1.4);   // light from above
+    g.globalAlpha = storm ? 0.45 : 0.30;
+    g.drawImage(tint(storm ? "rgb(40,44,58)" : "rgb(110,118,140)"), pad + b * 0.3, pad + b * 1.8);   // shaded base
+    g.globalAlpha = 1;
+    g.filter = "none";
+    g.globalCompositeOperation = "source-over";
+    soft._pad = pad;
+    OIL_CLOUD.cache.set(spr, soft);
+  }
+  const pad = soft._pad;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha *= storm ? OIL_CLOUD.STORM_ALPHA : OIL_CLOUD.ALPHA;
+  ctx.drawImage(soft, dx - pad / vs, dy - pad / vs, soft.width / vs, soft.height / vs);
+  ctx.restore();
+  return true;
 }
 
 // Draws the painted land tile in place of the Fine one. False: not ready, the caller draws the Fine tile.
@@ -60658,6 +60827,7 @@ function drawMapClouds() {
     if (dx + tpl.wView < mv.x || dx > mv.right || dy + tpl.hView < mv.y || dy > mv.bottom) continue;
     const spr = getCloudSprite(c.shape, c.size, c.isStorm, c.stage, fine, phase);
     if (!spr) continue;
+    if (oilActive() && oilDrawCloud(spr, dx, dy, vs, c.isStorm)) continue;   // Oil: soft painted cloud
     ctx.drawImage(spr, Math.round(dx * vs) / vs, Math.round(dy * vs) / vs, spr.width / vs, spr.height / vs);
   }
   ctx.restore();

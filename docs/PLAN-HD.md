@@ -130,13 +130,13 @@ pictures enter `oil/` only after they are approved.
 | **O2b** | Ships: galliot, bracera, chaika, karamursel, sayka, buss. | 2.8 | 10.8 |
 | **O3** | Map: painted sea and land from the game's own map data, coast, rivers and banks, ice, night; town icons, hideout marks and landmarks. | 2.2 | 13.0 |
 | **O4** | Port scenes: 16 pictures chosen by culture, size, river (3) and hideout (1); flag and time of day by code. | 4.8 | 17.8 |
-| **O5** | Portraits A: tavern keeper (man and woman) and governor, two variants; neighbour rule; spouse face. | 1.3 | 19.3 |
-| **O6** | Portraits B: merchant, shipwright, fence, pirate chief, enemy captain, player, spouse, famous captains. | 4.3 | 23.6 |
-| **O7** | Battle: fortress on the shore by culture; effects (smoke, fire, splash strips; sinking by code). | 0.6 | 24.2 |
-| **O8** | Duel and assault backdrops; fencers (pose frames, 6 costume groups). | 3.4 | 27.6 |
-| **O9** | UI textures and goods icons; title screen painting. | 0.9 | 28.5 |
-| **O10** | Landmark harbours, wedding and tavern interior, second hideout cove. | 2.6 | 31.1 |
-| **O11** | Sharper Oil canvas on large screens (draw at the window's resolution instead of 1280 x 720); Debug report `docs/OIL-DEBUG.md`. | 0 | 31.1 |
+| **O5** | Portraits A: tavern keeper (man and woman) and governor, two variants; neighbour rule; spouse face. | 1.3 | 19.1 |
+| **O6** | Portraits B: merchant, shipwright, fence, pirate chief, enemy captain, player, spouse, famous captains. | 4.3 | 23.4 |
+| **O7** | Battle: fortress on the shore by culture; effects (smoke, fire, splash strips; sinking by code). | 0.6 | 24.0 |
+| **O8** | Duel and assault backdrops; fencers (pose frames, 6 costume groups). | 3.4 | 27.4 |
+| **O9** | UI textures and goods icons; title screen painting. | 0.9 | 28.3 |
+| **O10** | Landmark harbours, wedding and tavern interior, second hideout cove. | 2.6 | 30.9 |
+| **O11** | Sharper Oil canvas on large screens (draw at the window's resolution instead of 1280 x 720); Debug report `docs/OIL-DEBUG.md`. | 0 | 30.9 |
 
 Done-check for every step, besides the line above the table: the MB actually added are measured
 and written into this table next to the estimate.
@@ -164,3 +164,4 @@ and written into this table next to the estimate.
 | Step | State | MB added (measured) | Commit |
 |---|---|---|---|
 | O0 | done: third choice in Options (EL / EN), reload with autosave, loader with fallback, rules in AGENTS.md. Fine and Retro screenshots (title, map) byte-identical before and after. | 0 (index.html +5 KB) | this commit |
+| O1 | done: galleon, galley and brigantine painted on the map and in battle (16 views, three sail states with cross-fade, swelling canvas, rowing / resting / shipped oars and bow guns drawn by code, soft outline, shadow, night tint, sinking). The game's own flag sits on the painted mast top (no painted flags, 0 MB). Galley sheets repainted without cannon. Fine and Retro screenshots byte-identical. Tested in Chromium only. | 2.18 (index.html +17 KB) | this commit |

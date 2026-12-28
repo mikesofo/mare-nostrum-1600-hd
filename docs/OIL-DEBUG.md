@@ -7,8 +7,8 @@ All line numbers are in `index.html` at the O11 commit.
 
 | Part | Size |
 |---|---|
-| `oil/` folder, 311 pictures + `manifest.js` (after the three R3-1 ships; 308 and 24.32 MB at O11) | 26.97 MB |
-| of which: ships 11.31, portraits 5.19, duel 3.39, ports 3.22, battle 1.77, map 1.00, interiors 0.79, ui 0.25 | |
+| `oil/` folder, 311 pictures + `manifest.js` (after the three R3-1 ships; 308 and 24.32 MB at O11) | 27.13 MB |
+| of which: ships 11.47, portraits 5.19, duel 3.39, ports 3.22, battle 1.77, map 1.00, interiors 0.79, ui 0.25 | |
 | `index.html` before O0 -> after O11 | 5.21 MB -> 5.29 MB (+72 KB of code) |
 | Plan estimate for `oil/` | 31.0 MB |
 
@@ -39,8 +39,13 @@ continued in Oil beyond the automatic reload, the sneak mission, the storm, sea 
    slow, but that switch was seen working only in the software run.
 2. Line 22516 `oilBuildLandTile`: the land tiles are still built at 1280 x 720 detail, so with the doubled canvas the
    land is smoother but not more detailed. Ships, towns, portraits, harbours, duel and title do gain detail.
-3. Line 22260 `oilDrawShip`: on several looks the painted in-between views are turned only 0-10 degrees from their
-   neighbour, so a turning ship shows about 8-10 distinct views instead of 16.
+3. Line 22260 `oilDrawShip`: on most looks some painted in-between views are turned too little, so a turning ship
+   shows about 8-10 distinct views instead of 16. Views off by 10 degrees or more, measured on the furled sheets
+   (`tools/view_fix.py errors <look>`; number of views / worst error): karamursel 11 / 44, hulk 9 / 30, fluyt 8 / 27,
+   carrack 6 / 18, galleon 6 / 17, sayka 5 / 37, galliot 4 / 31, buss 4 / 25, polacca 4 / 25, pinnace 4 / 22,
+   bertone 3 / 27, chaika 3 / 21, bracera 3 / 19, brigantine 3 / 19; galley 0 / 8. Fixed for galleass, great galleon
+   and caravel (all views within 9 degrees; see "R3-1 ships, fix" in `docs/PLAN-HD.md`). The measure is the long axis
+   of the furled silhouette, good to about 5 degrees; it cannot tell bow from stern, so look at the sheets too.
 4. Line 23106 `oilDuelPose`: one painted pose per action. The height of a thrust or parry (high / mid / low) shows in
    the word label, the sparks and the blade trails, not in the painted arm.
 5. Line 23041 `OIL_DUEL.SPREAD`: the painted fencers stand 1.45 times further apart than the Fine ones. The Fine
@@ -60,6 +65,8 @@ continued in Oil beyond the automatic reload, the sneak mission, the storm, sea 
 - Fine / Retro unchanged: `python3 docs/hd-sample/oil/tools/modecheck.py index.html <dir> fine` (and `retro`).
   Expected: fine title `2007af10be91bcef2d74f076ee8c4272`, map `0067dab29a0adb5d5e9487435ff21f1c`;
   retro title `c1324358b621a3dc6105f7134f521ffb`, map `44c3027c18ec87702e0f2fe79586b5ef`.
+- Ship headings: inside `docs/hd-sample/oil`, `python3 tools/view_fix.py errors <look>` prints the error of the 16 views;
+  `prep`, `patch` and `mirror` repaint or mirror a single view (see the file header).
 - Rebuild the pictures: `python3 docs/hd-sample/oil/tools/build_oil.py` (prints the size of every group and the total).
 - Doubled canvas: `localStorage mn1600_oil_sharp` = `"0"` never, `"1"` automatic (default), `"2"` always.
 - Step back: every step is one commit (`git log --oneline`, O0 ... O11); `git revert <commit>` undoes one step.

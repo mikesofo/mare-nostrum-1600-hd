@@ -3,7 +3,7 @@
 Goal: replace the pixel-art look with smooth HD vector art drawn in code (see
 `docs/hd-sample/hd-sample.html` + `hd-sample.png`: Candia harbour, galleon + galley, open sea,
 Venetian governor portrait). Gameplay, data, STRINGS, saves and sounds stay EXACTLY the same,
-EXCEPT the approved gameplay change GP1 (bow guns for oared ships) at the end of this file.
+EXCEPT the approved gameplay change GP1 (oared ships: bow guns, rowers) at the end of this file.
 Still one `index.html`, offline, no libraries, no image files.
 
 ## Rules that change (replace the old ones in AGENTS.md, DESIGN.md, GRAPHICS.md)
@@ -56,146 +56,219 @@ under 16 ms (average under 8 ms) on the map and in battle, saves from before sti
 gameplay, data or text change (diff check: only drawing functions touched). Step GP1 below is the
 one exception and has its own done-criteria.
 
-## GP1 Gameplay change: bow guns for oared ships (approved 2026-12-28)
+## GP1 Gameplay change: oared ships (bow guns, rowers) (rev. 2, 2026-12-28)
 
-This step overrides "gameplay stays the same". It is the only gameplay change in PLAN-HD.
+This step overrides "gameplay stays the same" and replaces the first GP1 draft (which tried to keep
+the galley as strong as the galleon; that goal is dropped). It is the only gameplay change in PLAN-HD.
 Plan only for now; `index.html` is not changed until the step is run in Code mode.
 
-### Rule
+### Rules
 
-- Oared ships that carry their guns in the bow fire **forward only**. `Q` and `E` both fire the
-  same bow volley and share one reload timer.
+**Guns**
+
+- Oared ships that carry their guns in the bow fire **forward only**. `Q` and `E` both fire the same
+  bow volley and share one reload timer.
 - Sailing ships stay as they are: `Q` = port broadside, `E` = starboard broadside.
-- Enemy oared ships must turn their bow onto the player before they can fire.
-- Fort assault uses the same rule (an oared ship points its bow at the fort to fire).
+- Enemy galleys must turn their bow onto the player before they can fire. Same rule against forts.
 
-### Which ships (proposal, to be confirmed)
+**Balance (historical)**
 
-The rule is keyed on the ship's **look**, with one data flag `bowGuns: true` in `OARED_SHIP_LOOKS`,
-so it is edited in data, not in logic.
+- A galley has clearly less firepower than a galleon: a few guns in the bow, one heavy piece on the
+  centre line.
+- Its advantages are the oars (moves against the wind and in light airs, turns fast) and the large
+  crew when boarding.
 
-| Ship type (`SHIPS`) | Look | Guns per side today | GP1 |
+**Rowers**
+
+- All difficulty levels: crew morale changes speed and turning **under oars** only:
+  80 and above +10%, below 40 -15%, below 25 -25%. Nothing changes under sail.
+- Hard and Hardest only: fatigue. Rowing without pause in a sea battle wears the rowers out; they
+  recover while the ship sails or lies stopped. This also applies to enemy galleys.
+- A small fatigue gauge in the battle HUD; the oars move more slowly when the rowers are tired.
+
+### Which ships
+
+Guns are keyed on the ship's **look** (`bowGuns` data on the oared looks); rower rules are keyed on
+`hasOars`. Both are data, not logic.
+
+| Ship type (`SHIPS`) | Look | Guns | Rower rules |
 |---|---|---|---|
-| `galley` | galley | 7 | bow only |
-| `galley_start` | galley | 5 | bow only |
-| `galiot` | galliot | 4 | bow only |
-| `fusta` | galliot | 3 | bow only |
-| `galliot_light` (Uskok) | bracera | 3 | bow only |
-| `chaika` (and any oared Cossack ship, which is drawn as chaika) | chaika | 3 | bow only |
-| `brigantine` | brigantine (sail look, `hasOars: true`) | 5 | **stays broadside** (open question 1) |
-| all other types (nave/carrack, galleon_small, pinnace, fluyt, hulk, bertone, polacca, karamursel, sayka, buss) | sail looks | 2-5 | unchanged |
+| `galley` | galley | bow only | yes |
+| `galley_start` | galley | bow only | yes |
+| `galiot` | galliot | bow only | yes |
+| `fusta` | galliot | bow only | yes |
+| `galliot_light` (Uskok) | bracera | bow only | yes |
+| `chaika` (and any oared Cossack ship, which is drawn as chaika) | chaika | bow only | yes |
+| `brigantine` | brigantine (sail look, `hasOars: true`, 5 guns per side) | **broadsides** (open question 1) | yes |
+| nave/carrack, galleon_small, pinnace, fluyt, hulk, bertone, polacca, karamursel, sayka, buss | sail looks | broadsides, unchanged | no |
 
-- The `galleass` look exists in `OARED_SHIP_LOOKS` but no ship type uses it today. If it is ever
-  added it should keep broadsides (that was the point of a galleass); not part of GP1.
+The `galleass` look exists but no ship type uses it today; not part of GP1.
 
-### How it works today (read from the code, for reference)
+### How it works today (read from the code)
 
-- `fireBroadside(isPlayer, side)`: balls per volley = `clamp(round(cannonsPerSide * 0.6), 2, 4)`;
-  hull damage per ball = `round(3 + 0.6 * cannonsPerSide)`; crew damage 1 per ball.
-- Arc: target within about 75 degrees of the beam on that side (`isTargetOnBroadside`, dot >= 0.25),
-  so the two broadsides together cover about 300 of 360 degrees. Gun carriages traverse up to
-  0.42 rad toward the target.
-- Range: player check 130, enemy check 115, ball travel 120 (fort: 165 / 145).
-- Reload: player 2.0 s, enemy 2.4 s; one timer per ship, already shared by both sides.
-- Result today: galley 4 balls x 7 = 28 per volley (14.0 damage/s), galleon 2 x 5 = 10 per volley
-  (5.0 damage/s). Both have hull 135. The galley is by far the stronger gun ship today.
+- Broadside (`fireBroadside`): balls = `clamp(round(cannonsPerSide * 0.6), 2, 4)`; hull damage per
+  ball = `round(3 + 0.6 * cannonsPerSide)`; crew damage 1 per ball (55% chance against the enemy).
+- Arc about 75 degrees either way from the beam, so both sides together cover about 300 of 360
+  degrees; carriages traverse 0.42 rad. Range check 130 player / 115 enemy, ball travel 120.
+- Reload 2.0 s player / 2.4 s enemy, one timer per ship. Morale already changes reload
+  (x0.92 at 80+, x1.10 below 40).
+- Oars in battle: a floor on the drive, 0.26 (player, only with sails set) / 0.28 (enemy) of top
+  speed, **multiplied by wind strength** (0.36 to 1.0), so oars are slowest in light airs. Oared
+  ships keep full turn rate with sails furled; others drop to 0.65.
+- Oars on the map (player): floor 0.24.
+- Boarding: touching hulls starts the captain's duel; a crew share above 60% lowers the enemy
+  captain's stamina (down to 65% at a full advantage).
 
-### Proposed numbers (new `CONFIG.BOW_GUNS`, all tunable)
+### Guns: proposed numbers (new `CONFIG.BOW_GUNS` + `bowGuns` per ship type)
 
 | Setting | Broadside (unchanged) | Bow volley (new) |
 |---|---|---|
-| Firing arc | about 75 deg either way from the beam | `ARC_DEG: 20` either way from the bow (40 total) |
+| Firing arc | about 75 deg either way from the beam | `ARC_DEG: 20` either way from the bow |
 | Carriage traverse | 0.42 rad | `TRAVERSE: 0.18` rad (aim with the helm) |
 | Range check, player / enemy | 130 / 115 | `RANGE_MULT: 1.15` -> 150 / 132 |
 | Ball travel | 120 | 138 |
-| Balls per volley | `clamp(round(cps * 0.6), 2, 4)` | `clamp(round(cps * 0.45), 2, 3)` |
-| Hull damage per ball | `round(3 + 0.6 * cps)` | `round((3 + 0.6 * cps) * DAMAGE_MULT)`, `DAMAGE_MULT: 1.25` |
-| Volley spread | 0.055 rad between balls | `SPREAD: 0.035` (tight group) |
-| Reload, player / enemy | 2.0 / 2.4 s | `RELOAD_MULT: 1.5` -> 3.0 / 3.6 s |
+| Hull damage per ball | `round(3 + 0.6 * cps)` | by piece: `HEAVY: 8`, `MEDIUM: 6`, `LIGHT: 3` |
+| Crew damage per ball | 1 | heavy / medium 1, light 2 (swivels sweep the deck) |
+| Reload, player / enemy | 2.0 / 2.4 s | `RELOAD_MULT: 2.0` -> 4.0 / 4.8 s |
 | Fort assault range | 165 / 145 | unchanged |
 
-(`cps` = `cannonsPerSide`, kept as the measure of how heavily a ship is armed.)
+### All ships: today and proposed
 
-Resulting volleys for the player (enemy: same volley, reload 3.6 s):
+Player figures; "damage/s" is with every volley on target (broadside reload 2.0 s, bow 4.0 s).
+Hull, crew, top speed and turn rate are not changed by GP1 for any ship.
 
-| Ship | Today: volley, damage/s | GP1: balls x damage = volley | GP1 damage/s, bow on target |
+| Ship | Hull | Crew | Speed | Turn | Oars | Guns/side | Today: volley, dmg/s | GP1: battery, volley, dmg/s |
+|---|---|---|---|---|---|---|---|---|
+| galley | 135 | 90 | 65 | 1.75 | yes | 7 | 28, 14.0 | bow: 1 heavy + 2 light, 14, 3.5 |
+| galley_start | 110 | 75 | 61 | 1.80 | yes | 5 | 18, 9.0 | bow: 1 heavy + 2 light, 14, 3.5 |
+| galiot | 80 | 55 | 71 | 2.15 | yes | 4 | 10, 5.0 | bow: 1 medium + 2 light, 12, 3.0 |
+| fusta | 65 | 45 | 75 | 2.35 | yes | 3 | 10, 5.0 | bow: 1 medium + 1 light, 9, 2.25 |
+| galliot_light | 60 | 40 | 77 | 2.45 | yes | 3 | 10, 5.0 | bow: 1 medium + 1 light, 9, 2.25 |
+| chaika | 65 | 45 | 73 | 2.35 | yes | 3 | 10, 5.0 | bow: 1 medium + 1 light, 9, 2.25 |
+| brigantine | 100 | 60 | 68 | 2.00 | yes | 5 | 18, 9.0 | unchanged (broadsides) |
+| galleon_small | 135 | 65 | 53 | 1.25 | no | 4 | 10, 5.0 | unchanged |
+| bertone | 125 | 60 | 55 | 1.35 | no | 5 | 18, 9.0 | unchanged |
+| nave (carrack) | 120 | 50 | 47 | 1.35 | no | 4 | 10, 5.0 | unchanged |
+| pinnace | 85 | 55 | 75 | 2.15 | no | 4 | 10, 5.0 | unchanged |
+| fluyt | 115 | 55 | 50 | 1.15 | no | 3 | 10, 5.0 | unchanged |
+| hulk | 130 | 65 | 43 | 1.05 | no | 3 | 10, 5.0 | unchanged |
+| polacca | 95 | 45 | 61 | 1.65 | no | 3 | 10, 5.0 | unchanged |
+| karamursel | 105 | 50 | 50 | 1.45 | no | 3 | 10, 5.0 | unchanged |
+| sayka | 72 | 36 | 55 | 1.85 | no | 2 | 8, 4.0 | unchanged |
+| buss | 75 | 32 | 47 | 1.75 | no | 2 | 8, 4.0 | unchanged |
+
+- Galley against galleon: at best 3.5 against 5.0 damage/s, and only with the bow held on target;
+  the galleon can fire on either side almost all the time. Against a bertone it is 3.5 against 9.0.
+- These figures come from the formulas above. They have not been simulated or play-tested.
+
+### Rowers: proposed numbers (new `CONFIG.ROWERS`)
+
+Applies to every ship with `hasOars`. "Under oars" means the oar floor is what is driving the ship
+(sail drive below the oar floor); a ship sailing on a good wind is not rowing.
+
+| Setting | Today | GP1 |
+|---|---|---|
+| Oar drive in battle, player / enemy | 0.26 / 0.28 of top speed, x wind strength | same floors, `OAR_WIND_INDEPENDENT: true` (no longer x wind strength) |
+| Oar drive on the map (player) | floor 0.24 | unchanged, plus the morale factor |
+| Morale 80+ | no effect | oar speed and oar turn x1.10 |
+| Morale 40-79 | no effect | x1.00 |
+| Morale 25-39 | no effect | x0.85 |
+| Morale below 25 | no effect | x0.75 |
+| Under sail | - | no change at any morale |
+| Enemy ships | - | no morale value exists; factor x1.00 |
+
+Fatigue, sea battles only (`state.battle`, player and enemy):
+
+| Setting | Easy, Normal | Hard | Hardest |
 |---|---|---|---|
-| galley | 28, 14.0 | 3 x 9 = 27 | 9.0 |
-| galley_start | 18, 9.0 | 2 x 8 = 16 | 5.3 |
-| galiot | 10, 5.0 | 2 x 7 = 14 | 4.7 |
-| fusta, galliot_light, chaika | 10, 5.0 | 2 x 6 = 12 | 4.0 |
-| galleon_small (unchanged) | 10, 5.0 | - | 5.0 |
+| Fresh to exhausted, rowing without pause | no fatigue | 90 s | 60 s |
+| Exhausted to fresh while sailing | - | 60 s | 80 s |
+| Exhausted to fresh while stopped (sails furled) | - | 40 s | 55 s |
+| Effect on oar speed and oar turn | - | none until half tired, then falling evenly to x0.60 when exhausted | same |
+| Start of each battle | - | fresh | fresh |
 
-Why the galley should not come out weak against the galleon:
-
-- One bow volley (27) is worth 2.7 galleon broadsides (10), and it outranges the galleon by 15%.
-- If the galley keeps its bow on target about 55% of the time, its average is about 5 damage/s,
-  the same as a galleon firing every broadside. Hull is equal (135).
-- It keeps its other advantages: oars (moves in a calm and against the wind) and turn rate 1.75
-  against 1.25, which is what brings the bow round.
-- Its real new weakness is intended: no fire to the sides or astern, and none while fleeing.
-- These numbers are worked out on paper from the formulas above; they have not been simulated.
-  They must be tuned with `window.debugBattleSim` (see Done when).
+- Morale and fatigue multiply (worst case x0.75 x 0.60 = x0.45 of the oar floor).
+- HUD: a small gauge next to the reload and sail bars (`ROWERS`), three states by colour:
+  fresh / tired (half) / spent. Hidden on ships without oars and on Easy / Normal.
+- Oar animation: stroke rate follows the oar factor; oars lie still when the ship sails or stops.
+- A battle saved mid-fight stores the two fatigue values; older saves load as fresh.
 
 ### Enemy AI
 
 - Sailing enemies: unchanged (PURSUIT / APPROACH / BROADSIDE / FLEE).
-- Oared enemies replace BROADSIDE with `BOW_ATTACK`:
-  - beyond `BATTLE_AI_PURSUIT_DIST`: PURSUIT as today (already steers at the player's lead point);
-  - inside it: keep steering the bow at the lead point, sails 2, and fire when the player is inside
-    the bow arc and range (`isTargetOnBow`);
-  - closer than `BOW_GUNS.AI_WHEEL_DIST: 45`: wheel away about 100 degrees under oars until the
-    distance is above `AI_REATTACK_DIST: 80`, then turn back in for the next volley;
-  - FLEE unchanged; a fleeing galley cannot shoot back.
-- `getBattleShipStrength` and the stronger/weaker decision are not touched.
+- Enemy ships with bow guns replace BROADSIDE with `BOW_ATTACK`: steer the bow at the player's lead
+  point and fire when the player is inside the bow arc and range (`isTargetOnBow`); closer than
+  `AI_WHEEL_DIST: 45` wheel away about 100 degrees, and turn back in beyond `AI_REATTACK_DIST: 80`.
+- Stronger galleys close to board, since that is where their crew counts (the existing strength
+  test `getBattleShipStrength` is not changed).
+- Hard / Hardest: an enemy galley with spent rowers (fatigue above 85%) stops rowing and sails or
+  drifts until it is below 40%, then rows again.
+- FLEE unchanged; a fleeing galley cannot shoot back.
 
-### Text changes (STRINGS.el / STRINGS.en and KEY_TABLE)
+### Text changes (STRINGS.el / STRINGS.en)
 
 | Key | Greek | English |
 |---|---|---|
 | `BATTLE_HINT_BOW` (new) | `A/D: ΤΙΜΟΝΙ, W/S: ΠΑΝΙΑ, Q/E: ΠΛΩΡΙΑ ΚΑΝΟΝΙΑ, ΔΙΑΦΥΓΗ: ΜΑΚΡΙΑ 5δ` | `A/D: STEER, W/S: SAILS, Q/E: BOW GUNS, ESCAPE: DISTANCE 5s` |
 | `BATTLE_HINT_ASSAULT_BOW` (new) | `A/D: ΤΙΜΟΝΙ, W/S: ΠΑΝΙΑ, Q/E: ΠΛΩΡΙΑ ΚΑΝΟΝΙΑ, ΔΙΑΦΥΓΗ: ΑΚΡΗ, ΕΚΤΟΣ ΒΟΛΗΣ 5δ` | `A/D: STEER, W/S: SAILS, Q/E: BOW GUNS, ESCAPE: EDGE, OUT OF RANGE 5s` |
 | `BOW_WARN` (new) | `Ο ΕΧΘΡΟΣ ΔΕΝ ΕΙΝΑΙ ΜΠΡΟΣΤΑ ΣΤΗΝ ΠΛΩΡΗ!` | `ENEMY NOT AHEAD OF THE BOW!` |
+| `BATTLE_ROWERS` (new, gauge label) | `ΚΩΠΗΛΑΤΕΣ` | `ROWERS` |
+| `ROWERS_STATE` (new) | `ΞΕΚΟΥΡΑΣΤΟΙ` / `ΚΟΥΡΑΣΜΕΝΟΙ` / `ΕΞΑΝΤΛΗΜΕΝΟΙ` | `FRESH` / `TIRED` / `SPENT` |
+| `HELP_GROUP_OARS` (new) | `ΚΟΥΠΙΑ & ΚΩΠΗΛΑΤΕΣ` | `OARS & ROWERS` |
 | `BATTLE_HINT`, `BATTLE_HINT_ASSAULT`, `SIDE_WARN` | unchanged, used for sailing ships | unchanged |
 
-Help screen, group `BATTLE` in `KEY_TABLE`:
+Help screen (`KEY_TABLE`), group `BATTLE`:
 
 | Keys | Greek | English |
 |---|---|---|
 | `Q (;)` | `Αριστερή ομοβροντία (ιστιοφόρα)` | `Left broadside (sailing ships)` |
 | `E (ε)` | `Δεξιά ομοβροντία (ιστιοφόρα)` | `Right broadside (sailing ships)` |
-| `Q / E` (new row) | `Πλωριά ομοβροντία (πλοία με κουπιά)` | `Bow volley (oared ships)` |
+| `Q / E` (new row) | `Πλωριά ομοβροντία (πλοία με κουπιά): μόνο προς τα εμπρός` | `Bow volley (oared ships): forward only` |
 
-The battle HUD picks the hint and the warning by the player's ship (`isBowGunShip`).
+Help screen, new group `OARS` (text rows, like the `ICE` and `PLUNDER` groups):
 
-### Code touch list (for Code mode, one small step)
+| Greek | English |
+|---|---|
+| `Τα κουπιά δουλεύουν μόνα τους όταν ο άνεμος δεν φτάνει.` | `The oars work by themselves when the wind is not enough.` |
+| `Ηθικό 80+: κουπί +10%. Κάτω από 40: −15%. Κάτω από 25: −25%.` | `Morale 80+: oars +10%. Below 40: −15%. Below 25: −25%.` |
+| `Στα πανιά το ηθικό δεν αλλάζει την ταχύτητα.` | `Under sail, morale does not change speed.` |
+| `Δύσκολο / Πολύ δύσκολο: το συνεχές κουπί στη ναυμαχία κουράζει τους κωπηλάτες.` | `Hard / Hardest: rowing without pause in battle tires the rowers.` |
+| `Ξεκουράζονται όταν πλέεις με πανιά ή σταματάς.` | `They recover while you sail or lie stopped.` |
 
-- Data: `CONFIG.BOW_GUNS`; `bowGuns: true` on the five oared looks; strings and KEY_TABLE rows above.
-- `isBowGunShip(typeId, factionId, famousId)` and `isTargetOnBow(shooter, target, range)` next to
-  `isTargetOnBroadside`.
-- `fireBroadside`: when the shooter is a bow-gun ship, ignore `side`, use the bow arc, ranges,
-  volley, damage, spread and reload above; muzzle points and smoke at the bow.
-- Battle keys: `Q` and `E` unchanged in code (both already call `fireBroadside`); the bow branch
-  makes them equivalent.
-- Enemy AI: `BOW_ATTACK` mode and the firing check; `window.debugBattleSim` uses the same check.
-- Reload duration set when the battle starts; a battle saved before GP1 keeps its stored
-  `reloadDuration` until that battle ends (no save format change).
-- HD art: the galley sprites show one gun at the bow, and muzzle smoke comes from the bow.
+The battle HUD picks the hint, the warning and the gauge by the player's ship.
+
+### Code touch list (for Code mode; split in three small steps)
+
+1. **GP1-a guns:** `CONFIG.BOW_GUNS`, `bowGuns` data, `isBowGunShip`, `isTargetOnBow`, bow branch in
+   `fireBroadside` (arc, range, pieces, reload, muzzle at the bow), enemy `BOW_ATTACK`, the same
+   check in `window.debugBattleSim`, hint / warning / help strings.
+2. **GP1-b morale under oars:** `CONFIG.ROWERS`, `getOarFactor(morale)`, applied to the oar floor and
+   to turning while under oars, in battle and on the map; `OARS` help group.
+3. **GP1-c fatigue:** fatigue values on `b.player` / `b.enemy`, Hard / Hardest only, enemy rest rule,
+   HUD gauge, oar stroke rate, battle save / restore.
 
 ### Done when
 
 - Player in a galley: `Q` and `E` both fire forward, share the reload, and show `BOW_WARN` when the
-  enemy is outside the arc; in a galleon `Q`/`E` behave exactly as before.
-- Enemy galley turns its bow on the player to fire and never fires sideways or astern.
-- `window.debugBattleSim` (200 battles each way): galley against galleon_small wins between 45% and
-  55%; if not, tune only `CONFIG.BOW_GUNS` and record the final numbers here.
+  enemy is outside the arc; in a galleon `Q` / `E` behave exactly as before.
+- Enemy galleys turn their bow on the player to fire and never fire sideways or astern.
+- `window.debugBattleSim` (200 battles each way) run for galley against galleon_small and the win
+  rates written here. No target rate: the galley is meant to lose a pure gun duel.
+- Under oars the measured speed and turn rate match the morale table at morale 90, 60, 30 and 20;
+  under sail they are identical at all four.
+- Hard and Hardest: time to exhaustion and to recovery match the fatigue table within 5%; Easy and
+  Normal show no gauge and no fatigue; an enemy galley visibly rests.
 - Help screen and battle hint correct in Greek and English; no clipped text at 1280x720.
 - Old saves load; sailing-ship battles give the same results as before (same seed, same outcome).
 
 ### Open questions
 
-1. `brigantine` has oars in the data but a sailing look and 5 guns per side: keep it broadside
+1. `brigantine` has oars in the data but a sailing look and 5 guns per side: keep its broadsides
    (proposed) or make it a bow-gun ship?
-2. Small craft (`fusta`, `galliot_light`, `chaika`): bow only as proposed, or leave them with
-   broadsides because they carry only light pieces?
-3. Optional aid: a faint firing fan ahead of the bow of the player's oared ship. Not in GP1 unless asked.
+2. Boarding: at full crews a galley (90) against a galleon (65) has a 58% crew share, just under the
+   60% where the advantage starts, so the "large crew" edge is small today. Raise galley crews
+   (for example `galley` 90 -> 110, `galley_start` 75 -> 90), lower `DUEL_CREW_EDGE`, or leave it?
+   More crew also means more wages and food.
+3. Oar drive no longer scaled by wind strength (so oars are worth more in light airs): accept, or
+   keep today's behaviour?
+4. Should the morale factor under oars also apply on the map (proposed), or only in battle?

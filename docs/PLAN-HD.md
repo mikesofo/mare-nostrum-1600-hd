@@ -1,7 +1,7 @@
 # PLAN-HD: third display mode "Ελαιογραφία" (Oil painting)
 
-Status (2026-12-28): **plan only, waiting for approval. No step below may change `index.html`
-before it is approved.** This file replaces the earlier PLAN-HD (HD vector art drawn in code,
+Status (2026-12-28): **approved: all steps O0-O11, including the optional O10, one commit per
+step.** Progress is written in the "Progress" table at the end. This file replaces the earlier PLAN-HD (HD vector art drawn in code,
 steps HD0-HD11, and the gameplay step GP1); see "History" at the end.
 
 ## Decisions already taken
@@ -17,7 +17,11 @@ steps HD0-HD11, and the gameplay step GP1); see "History" at the end.
 5. Ships: oblique view on the map and in battle, 16 views, plain sails (the nation shows only on
    the flag), three sail states (set, half, furled), thin soft outline. Flag, oars and bow guns are
    drawn by code on top of the painted hull.
-6. The new rules for oared ships and brave crews (**R1-1**) and the tavern wedding (**R2-1**) were
+6. Faces: **two variants** per culture, role and sex. Neighbouring ports must not show the same
+   face. The spouse has the same face everywhere (tavern, wedding, log).
+7. Ships move: oars row and sails change and swell; galleys carry bow guns.
+8. Fine and Retro stay exactly as they are and open by double-click as before.
+9. The new rules for oared ships and brave crews (**R1-1**) and the tavern wedding (**R2-1**) were
    written in the main repository and merged here. They are not to be written again.
 
 ## What is in the code today (read 2026-12-28, after the merge)
@@ -83,28 +87,34 @@ sheets stay in `docs/`.
 | Flags | one small flag per faction (measured 3.5 KB) | 29 | 0.004 | 0.1 |
 | Map | sea, three kinds of land, rock, ice (measured 1.0 MB together); sand, forest, snow, river (about 0.7); town icons by culture and size, castles, lighthouses, windmills (about 0.5) | about 30 | - | 2.2 |
 | Port scenes | per culture a small town and a large city (12), hideout cove (1), river port for three groups of cultures (3); time of day by code | 16 | 0.30 (measured, 1600 x 900) | 4.8 |
-| Portraits: tavern | **tavern keeper, man (9 cultures) and woman (8 cultures; no Cossack port has one)** | 17 | 0.025 | 0.4 |
-| Portraits: governor | one per culture | 9 | 0.025 | 0.2 |
-| Portraits: others | merchant, shipwright, fence, pirate chief, enemy captain (9 each = 45); player, man and woman (18); spouse, man and woman (18); famous captains (8) | 89 | 0.025 | 2.2 |
+| Portraits: tavern | **tavern keeper, man (9 cultures) and woman (8 cultures; no Cossack port has one)**, two variants each | 34 | 0.025 | 0.9 |
+| Portraits: governor | two per culture | 18 | 0.025 | 0.5 |
+| Portraits: others | merchant, shipwright, fence, pirate chief, enemy captain (9 cultures x 2 variants each = 90); player, man and woman (36); spouse, man and woman (36); famous captains (8, one each) | 170 | 0.025 | 4.3 |
 | Battle | fortress on the shore by culture; damage, smoke and fire by code | 6 | 0.07 | 0.4 |
 | Duel and assault | backdrops: ship deck, town wall and gate by culture, night street | 8 | 0.20 | 1.6 |
+| **Fencers** | painted pose frames (guard, hit, and warning / attack / parry at three heights, about 12 frames) for 6 costume groups (western man, western woman, Ottoman and Barbary, Greek / Maniot / Uskok, Cossack, town guard); the timing and rules of the duel stay | 72 | 0.025 | 1.8 |
+| **Hideouts** | hideout coves, southern and northern (one cove is already counted in the port scenes); the map mark is in the map group | 1 more | 0.30 | 0.3 |
+| **Rivers** | river texture and banks on the map (counted in the map group, about 0.15); river port scenes (the 3 counted in the port scenes, 0.9) | - | - | 0 more |
+| **Effects** | gun smoke, fire and splash as small painted frame strips; sinking is done by code on the painted ship (heel, settle, foam), no pictures | 3 strips | - | 0.2 |
+| **Title screen** | one painting, 1920 x 1080 (measured 0.37 on the Candia sample); lettering by code | 1 | 0.37 | 0.4 |
 | UI | parchment and panel textures, frame pieces, goods icons | - | - | 0.5 |
 | Optional | six landmark harbours (Candia with the Koules, Venice, Constantinople, Malta, Algiers, Amsterdam) 1.8; wedding and tavern interior 0.5 | 8 | - | 2.3 |
-| **Total** | without optional **23.1 MB**, with optional **25.4 MB** | | | |
+| **Total** | **31.0 MB** (optional O10 included) | | | |
 
-- `index.html` is 5.2 MB today, so the whole game would be about **28 to 31 MB**. Fine and Retro
+- `index.html` is 5.2 MB today, so the whole game would be about **36 MB**. Fine and Retro
   players need only the 5.2 MB file.
 - Portrait size: 320 x 384 px, twice the size shown at 720p (measured 22 KB at 288 x 384, 35 KB
   at 384 x 512).
-- One face per culture, role and sex. Today every port has its own generated face; in Oil all
-  taverns of one culture show the same keeper. Two variants each would add 0.4 MB for the tavern
-  keepers and 2.9 MB for all portraits.
-- The spouse married in a tavern (R2-1) uses the tavern keeper's portrait, as in the code today.
+- Two faces per culture, role and sex (decided). A port takes the variant its nearest port of
+  the same culture does not have, so neighbours differ. With two faces a third nearby port
+  can repeat one of them.
+- The spouse's face is fixed when the couple marry and is the same in the tavern, at the wedding
+  and in the log.
 - The talking mouth of the generated portraits has no painted second frame in this plan.
 - Ship atlases at lower quality (WebP 80 instead of 90) would be about 8.4 MB instead of 10.7;
   to be judged by eye in step O1.
-- Kept as in Fine (no pictures planned): duel fencers and their animation, the night town of the
-  sneak, treasure maps, the chart, the minimap, text and HUD.
+- Kept as in Fine (no pictures planned): the night town of the sneak, treasure maps, the chart,
+  the minimap, text and HUD.
 
 ## Steps
 
@@ -115,27 +125,21 @@ pictures enter `oil/` only after they are approved.
 | Step | What | MB this step | MB so far |
 |---|---|---|---|
 | **O0** | The mode itself, no pictures: third choice in Options (EL / EN), storage, autosave + reload, loader for `oil/` with fallback to Fine, check of the 9 pixel read-backs, `AGENTS.md` / `DESIGN.md` rules. Oil looks like Fine. | 0 (code about +0.02) | 0 |
-| **O1** | Ships: galleon, galley, brigantine on the map and in battle (views, sail states, cross-fade, code-drawn oars, guns, wake, shadow), flags of the 29 factions. Other ship types stay Fine. Needs the three ships approved first. | 2.2 | 2.2 |
+| **O1** | Ships: galleon, galley, brigantine on the map and in battle (views, sail states that change and swell, rowing oars, bow guns on the galleys by code, wake, shadow), flags of the 29 factions. Other ship types stay Fine. | 2.2 | 2.2 |
 | **O2a** | Ships: carrack, hulk, fluyt, bertone, pinnace, polacca. | 5.8 | 8.0 |
 | **O2b** | Ships: galliot, bracera, chaika, karamursel, sayka, buss. | 2.8 | 10.8 |
-| **O3** | Map: painted sea and land from the game's own map data, coast, rivers, ice, night; town icons and landmarks. | 2.2 | 13.0 |
-| **O4** | Port scenes: 16 pictures chosen by culture, size, river and hideout; flag and time of day by code. | 4.8 | 17.8 |
-| **O5** | Portraits A: tavern keeper (man and woman) and governor. | 0.6 | 18.4 |
-| **O6** | Portraits B: merchant, shipwright, fence, pirate chief, enemy captain, player, spouse, famous captains. | 2.2 | 20.6 |
-| **O7** | Battle: fortress on the shore by culture. | 0.4 | 21.0 |
-| **O8** | Duel and assault backdrops. | 1.6 | 22.6 |
-| **O9** | UI textures and goods icons. | 0.5 | 23.1 |
-| **O10** | Optional: landmark harbours, wedding and tavern interior. | 2.3 | 25.4 |
-| **O11** | Sharper Oil canvas on large screens (draw at the window's resolution instead of 1280 x 720); Debug report `docs/OIL-DEBUG.md`. | 0 | 25.4 |
+| **O3** | Map: painted sea and land from the game's own map data, coast, rivers and banks, ice, night; town icons, hideout marks and landmarks. | 2.2 | 13.0 |
+| **O4** | Port scenes: 16 pictures chosen by culture, size, river (3) and hideout (1); flag and time of day by code. | 4.8 | 17.8 |
+| **O5** | Portraits A: tavern keeper (man and woman) and governor, two variants; neighbour rule; spouse face. | 1.3 | 19.3 |
+| **O6** | Portraits B: merchant, shipwright, fence, pirate chief, enemy captain, player, spouse, famous captains. | 4.3 | 23.6 |
+| **O7** | Battle: fortress on the shore by culture; effects (smoke, fire, splash strips; sinking by code). | 0.6 | 24.2 |
+| **O8** | Duel and assault backdrops; fencers (pose frames, 6 costume groups). | 3.4 | 27.6 |
+| **O9** | UI textures and goods icons; title screen painting. | 0.9 | 28.5 |
+| **O10** | Landmark harbours, wedding and tavern interior, second hideout cove. | 2.6 | 31.1 |
+| **O11** | Sharper Oil canvas on large screens (draw at the window's resolution instead of 1280 x 720); Debug report `docs/OIL-DEBUG.md`. | 0 | 31.1 |
 
 Done-check for every step, besides the line above the table: the MB actually added are measured
 and written into this table next to the estimate.
-
-## Open choices
-
-1. Faces: one per culture, role and sex (in the table), or two variants (+2.9 MB)?
-2. Ship quality: WebP 90 (10.7 MB) or WebP 80 (about 8.4 MB), after a side-by-side in O1.
-3. The optional step O10: in or out.
 
 ## Samples and tools (not part of the game)
 
@@ -154,3 +158,8 @@ and written into this table next to the estimate.
   implemented in the main repository as **R1-1** and merged here together with **R2-1** (marry
   the tavern keeper) on 2026-12-28. The code is the reference for those rules; the GP1 text is in
   the git history of this file (last version in commit `cc63904`).
+
+## Progress
+
+| Step | State | MB added (measured) | Commit |
+|---|---|---|---|

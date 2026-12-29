@@ -118,7 +118,7 @@ gz:"H4sIAAAAAAAC/+y9a2LbOtK1+zoipmQpPQBSPgMAqAzAu8eSnkfGoDjfb3taR7hXAQUQAEGJ9g67
    - OIL MODE   (OIL, oilActive, oilProbe, oilMeta, oilImage, oilRelease, reloadIntoGfxMode, oilStartup) third display mode, pictures in CONFIG.OIL_DIR
                 (OIL_SHIP, oilShipCache, oilShipTrack, oilDrawShipOars, oilDrawShipGuns, oilDrawShipFlag, oilDrawShip) painted ships, Step O1
                 (OIL_MAP, oilCanDraw, oilPhaseTint, OIL_SEA_DRIFT, oilSeaDrift, oilDrawSea, oilMapMasks, oilBuildLandTile, OIL_RIVER, oilDrawRiversInto, OIL_CLOUD, oilDrawCloud, oilEnsureLandTile, oilPrefetchLandTiles, oilDrawLandTile, oilDrawTown) painted map, Step O3
-                (oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4
+                (oilPortMonument, oilPortSceneName, oilDrawPortScene) painted harbour scenes, Step O4; one monument per port (ports/mon-<id> on top of the generic painting, or a whole scene ports/landmark-<id>), Step R6
                 (OIL_FACE, oilFaceVariant, oilSpousePortraitName, oilPortraitName, oilDrawPortraitAt, oilDrawPortrait) painted portraits, Steps O5-O6
                 (OIL_BATTLE, oilDrawBattleSea, oilDrawBattleFort, oilFxBlit, oilDrawBattleEffect) painted battle, Step O7
                 (OIL_DUEL, oilDuelGroup, oilDuelStage, oilDrawDuelBackdrop, oilDuelPose, OIL_DUEL_ARM, oilDuelArm, oilCapsulePath, oilDrawDuelSplash, oilDrawDuelFencer) painted duel, Step O8
@@ -23010,9 +23010,20 @@ function oilDrawTown(row, col, sx, sy, widthUnits) {
 
 // === OIL PORT SCENES (Step O4) ===
 // One painted harbour panorama in the port screen banner, chosen by culture, size, river and hideout.
+// Step R6: a port with a monument keeps its generic harbour painting (always the one the monument was painted
+// for, meta.on) and gets the monument as a second small picture on top, ports/mon-<port id>.
+function oilPortMonument(p, hideout) {
+  if (hideout) return null;
+  const m = oilMeta("ports/mon-" + p.id);
+  return m && m.on && oilMeta(m.on) ? m : null;
+}
+
 function oilPortSceneName(p, hideout) {
+  // Step O10: a famous harbour has its own picture (Step R6: also a hideout, e.g. the white cove of Sarakiniko)
+  if (oilMeta("ports/landmark-" + p.id)) return "ports/landmark-" + p.id;
   if (hideout) return oilMeta("ports/hideout-b") && (portHash(p.id) & 1) ? "ports/hideout-b" : "ports/hideout-a";
-  if (oilMeta("ports/landmark-" + p.id)) return "ports/landmark-" + p.id;   // Step O10: a famous harbour has its own picture
+  const mon = oilPortMonument(p, hideout);
+  if (mon) return mon.on;
   const culture = getPortCulture(p);
   if (isInlandRiverPort(p)) {
     if (culture === "northern") return "ports/river-north";
@@ -23029,6 +23040,8 @@ function oilDrawPortScene(p, vx, vy, vw, vh, hideout) {
   const name = oilPortSceneName(p, hideout);
   const m = oilMeta(name), img = oilImage(name);
   if (!m || !img) return false;
+  const mon = oilPortMonument(p, hideout), monImg = mon ? oilImage("ports/mon-" + p.id) : null;
+  if (mon && !monImg) return false;
   const pad = 0.75;
   const x = vx + pad, y = vy + pad, w = vw - pad * 2, h = vh - pad * 2;
   ctx.save();
@@ -23038,10 +23051,11 @@ function oilDrawPortScene(p, vx, vy, vw, vh, hideout) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, x, y, w, h);
+  if (mon) ctx.drawImage(monImg, x + mon.x / m.w * w, y + mon.y / m.h * h, mon.w / m.w * w, mon.h / m.h * h);   // Step R6
   const t = oilPhaseTint();
   if (t.css) { ctx.fillStyle = t.css; ctx.fillRect(x, y, w, h); }
   ctx.restore();
-  if (!hideout) {                    // the owner's flag flies from the painted bare pole
+  if (!hideout && m.pole) {          // the owner's flag flies from the painted bare pole
     const prevPh = GFX_ACTIVE_PHASE;
     GFX_ACTIVE_PHASE = getTimeOfDayInfo().phase || "day";
     try {

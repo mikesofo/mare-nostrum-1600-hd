@@ -4,10 +4,15 @@
 Run after tools/build_ships.py. Ships: copies the atlases and adds the code-drawn parts (oars, bow guns)
 to the manifest. Other groups (ports, portraits, map, ...) are added by their own sections below.
 Prints the size of every group and the total.
+
+usage: build_oil.py                    everything
+       build_oil.py --only ports       one group only (ships, duel, ui, battle, portraits, map, ports)
+       build_oil.py --mon-groups A,B   only these groups of tools/monuments.json (Step R6)
 """
 import json
 import os
 import shutil
+import sys
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # docs/hd-sample/oil
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(BASE)))               # repository root
@@ -180,27 +185,110 @@ PORT_SCENES = ["northern-small", "northern-large", "venetian-small", "venetian-l
                "river-north", "river-med", "river-east", "hideout-a", "hideout-b",
                # Step O10: famous harbours, named by the port id of the game
                "landmark-candia", "landmark-venezia", "landmark-constantinople", "landmark-malta", "landmark-algeri",
-               "landmark-amsterdam"]
+               "landmark-amsterdam",
+               # Step R6: whole-scene monuments (the generic painting does not fit the place)
+               "landmark-malvasia", "landmark-sarakiniko", "landmark-vitylo", "landmark-porto_kagio",
+               "landmark-kardamyli", "landmark-scarpanto"]
+# Step R6: the R6 scenes are 16:9 paintings; the banner is the strip that starts at this fraction of the height
+# (the older 3:1 paintings are placed by their flagpole instead). Set after looking at each picture.
+SCENE_BAND_TOP = {"landmark-malvasia": 0.312, "landmark-sarakiniko": 0.365, "landmark-vitylo": 0.36,
+                  "landmark-porto_kagio": 0.395, "landmark-kardamyli": 0.375, "landmark-scarpanto": 0.36}
+SCENE_NO_POLE = {"landmark-sarakiniko"}   # hideout: no flag flies there
 INTERIORS = ["tavern-latin", "tavern-east", "tavern-north", "tavern-hideout", "wedding"]   # Step O10, full-screen backdrops
+
+
+_BANDS = {}
+
+
+def port_band(name, im):
+    """The banner strip of a harbour painting: (y0, height, pole x, pole top y) in picture pixels."""
+    if name not in _BANDS:
+        _BANDS[name] = port_band_find(name, im)
+    return _BANDS[name]
+
+
+def port_band_find(name, im):
+    import numpy as np
+    a = np.asarray(im)
+    px, py = find_pole(a)
+    bh = round(im.width * 52 / 264)
+    y0 = int(min(max(0, py - bh * 0.07), im.height - bh))
+    if name.startswith("hideout"):                   # no flag there: centre the band on the beach
+        y0 = int(min(max(0, im.height * 0.60 - bh / 2), im.height - bh))
+    if name in SCENE_BAND_TOP:
+        y0 = int(min(max(0, im.height * SCENE_BAND_TOP[name]), im.height - bh))
+    return y0, bh, px, py
 
 
 def port_scenes():
     """Step O4: harbour panoramas for the port screen banner (264 x 52 units = 5.08:1)."""
-    import numpy as np
     from PIL import Image
     for name in PORT_SCENES:
         src = os.path.join(BASE, "ports", "port-" + name + ".png")
         if not os.path.exists(src):
             continue
         im = Image.open(src).convert("RGB")
-        a = np.asarray(im)
-        px, py = find_pole(a)
-        bh = round(im.width * 52 / 264)
-        y0 = int(min(max(0, py - bh * 0.07), im.height - bh))
-        if name.startswith("hideout"):                   # no flag there: centre the band on the beach
-            y0 = int(min(max(0, im.height * 0.60 - bh / 2), im.height - bh))
+        y0, bh, px, py = port_band(name, im)
         band = im.crop((0, y0, im.width, y0 + bh)).resize((1584, 312), Image.LANCZOS)
-        add_image("ports", "ports/" + name, band, {"w": 1584, "h": 312, "pole": [round(px / im.width, 4), round((py - y0) / bh, 4)]}, quality=84)
+        meta = {"w": 1584, "h": 312}
+        if name not in SCENE_NO_POLE:
+            meta["pole"] = [round(px / im.width, 4), round((py - y0) / bh, 4)]
+        add_image("ports", "ports/" + name, band, meta, quality=84)
+
+
+def port_monuments():
+    """Step R6: one painted monument per port, as a separate picture drawn on top of the generic harbour painting.
+
+    ports/monuments/<id>.png is the 16:9 window of the generic painting (monuments.py windows) with the monument
+    painted in by the image model; everything else in it is unchanged. What differs from the generic painting is cut
+    out with a soft edge and stored at banner scale as ports/mon-<id> with its place: {w, h, x, y, on}."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    spec = json.load(open(os.path.join(BASE, "tools", "monuments.json"), encoding="utf-8"))
+    # "--mon-groups A,B" leaves the other groups of monuments.json out (used to commit one group at a time)
+    groups = sys.argv[sys.argv.index("--mon-groups") + 1].split(",") if "--mon-groups" in sys.argv else None
+    for m in spec["add"]:
+        gen = os.path.join(BASE, "ports", "monuments", m["id"] + ".png")
+        if not os.path.exists(gen) or (groups and m["group"] not in groups):
+            continue
+        im = Image.open(os.path.join(BASE, "ports", "port-" + m["on"] + ".png")).convert("RGB")
+        W, H = im.size
+        ww = round(H * 16 / 9)
+        x0 = max(0, min(m.get("x0", 0), W - ww))
+        g = Image.open(gen).convert("RGB").resize((ww, H), Image.LANCZOS)
+        a = np.asarray(im.crop((x0, 0, x0 + ww, H))).astype(np.float32)
+        b = np.asarray(g).astype(np.float32)
+        d = np.abs(ndimage.gaussian_filter(a, (3, 3, 0)) - ndimage.gaussian_filter(b, (3, 3, 0))).sum(axis=-1)
+        # the model repaints some pictures very slightly all over: the threshold rides above that floor
+        mask = ndimage.binary_opening(d > m.get("thr", max(38.0, 4 * float(np.median(d)) + 10)), iterations=3)
+        if "box" in m:                                   # hand-set limit [x0, y0, x1, y1] in window pixels
+            lim = np.zeros_like(mask)
+            lim[m["box"][1]:m["box"][3], m["box"][0]:m["box"][2]] = True
+            mask &= lim
+        lab, n = ndimage.label(ndimage.binary_dilation(mask, iterations=12))
+        if n == 0:
+            print("  monument", m["id"], ": nothing changed in the picture")
+            continue
+        sizes_ = ndimage.sum(mask, lab, range(1, n + 1))
+        keep = np.isin(lab, [i + 1 for i, v in enumerate(sizes_) if v >= max(500, m.get("keep", 0.06) * sizes_.max())])
+        mask = ndimage.binary_fill_holes(ndimage.binary_closing(mask & keep, iterations=6))
+        alpha = np.clip(ndimage.gaussian_filter(ndimage.binary_dilation(mask, iterations=5).astype(np.float32), 2.5) * 1.25, 0, 1)
+        y0, bh, _, _ = port_band(m["on"], im)
+        fa = np.zeros((H, W), np.float32)
+        fa[:, x0:x0 + ww] = alpha
+        full = im.copy()
+        full.paste(g, (x0, 0))
+        cut = fa[:y0].sum() + fa[y0 + bh:].sum()
+        band = np.asarray(full.crop((0, y0, W, y0 + bh)).resize((1584, 312), Image.LANCZOS))
+        ba = np.asarray(Image.fromarray((fa[y0:y0 + bh] * 255).astype(np.uint8)).resize((1584, 312), Image.LANCZOS))
+        ys, xs = np.nonzero(ba > 4)
+        bx0, bx1, by0, by1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        patch = np.dstack([band[by0:by1, bx0:bx1], ba[by0:by1, bx0:bx1]])
+        add_image("ports", "ports/mon-" + m["id"], Image.fromarray(patch, "RGBA"),
+                  {"w": int(bx1 - bx0), "h": int(by1 - by0), "x": int(bx0), "y": int(by0), "on": "ports/" + m["on"]}, quality=84)
+        if cut > 0.03 * fa.sum():
+            print("  monument", m["id"], ": %.0f%% of it lies outside the banner strip" % (100 * cut / fa.sum()))
 
 
 PORTRAIT_SHEETS = {            # sheet name suffix -> the four roles/variants: top-left, top-right, bottom-left, bottom-right
@@ -509,20 +597,22 @@ def ui():
         add_image("ui", "ui/goods", atlas, {"cell": cell, "cols": cols, "ids": ids}, quality=90)
 
 
-import sys
-ships()
-duel()
-ui()
-battle()
-portraits()
-map_textures()
-map_towns()
-port_scenes()
+# "--only ports" rebuilds one group and keeps the manifest entries of the others (quick loop while working on one group)
+ONLY = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+if ONLY:
+    raw = open(os.path.join(OUT, "manifest.js"), encoding="utf-8").read()
+    files.update(json.loads(raw[raw.index("{"):raw.rindex("}") + 1])["files"])
+    for k in [k for k in files if k.startswith(ONLY + "/")]:
+        del files[k]
+for group, step in (("ships", ships), ("duel", duel), ("ui", ui), ("battle", battle), ("portraits", portraits),
+                    ("map", map_textures), ("map", map_towns), ("ports", port_scenes), ("ports", port_monuments)):
+    if not ONLY or ONLY == group:
+        step()
 with open(os.path.join(OUT, "manifest.js"), "w", encoding="utf-8") as fh:
     fh.write("// Mare Nostrum 1600: list of the painted pictures in this folder (Oil display mode).\n"
              "// Written by docs/hd-sample/oil/tools/build_oil.py. name -> meta; the file is oil/<name>.webp\n"
              "window.OIL_MANIFEST = " + json.dumps({"version": 1, "files": files}, separators=(",", ":")) + ";\n")
-total = sum(sizes.values()) + os.path.getsize(os.path.join(OUT, "manifest.js"))
+total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) for f in fs)
 for g, b in sizes.items():
     print(f"{g}: {b / 1e6:.2f} MB")
 print(f"total oil/: {total / 1e6:.2f} MB ({len(files)} pictures)")

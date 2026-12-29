@@ -23353,6 +23353,7 @@ const OIL_DUEL = {
   STAGE: { venetian: "latin", iberian: "latin", maltese: "latin", malta: "latin", greek: "latin", ottoman: "east", barbary: "east",
     northern: "north" },
   GALLEY_LOOKS: { galley: 1, galliot: 1, brigantine: 1, bracera: 1, chaika: 1 },
+  LION_FACTION: "venice", // only this enemy's galley shows the winged lion on its stern (Step R4-6)
   cur: null             // the painted stage of this frame, or null (Fine stage and Fine fencers)
 };
 
@@ -23382,7 +23383,14 @@ function oilDuelStage(duel, entry) {
   const gp = "duel/fencer-" + oilDuelGroup(duel.player, true), ge = "duel/fencer-" + oilDuelGroup(duel.enemy, false);
   const ip = oilImage(gp), ie = oilImage(ge);
   if (!m || !img || !oilMeta(gp) || !ip || !oilMeta(ge) || !ie) return null;
-  return { img, m, gp, ge };
+  // Step R4-6: the galley behind the fencers is the enemy ship; the lion of St Mark on its stern is a separate small
+  // picture, drawn for a Venetian enemy only (the stage itself carries a plain scroll ornament).
+  let lion = null, lm = null;
+  if (entry.st.eFac === OIL_DUEL.LION_FACTION && (lm = oilMeta(name + "-lion"))) {
+    lion = oilImage(name + "-lion");
+    if (!lion) return null;
+  }
+  return { img, m, gp, ge, lion, lm };
 }
 
 // part 0: the whole picture; part 1: from the top of the deck rail down (hides a man who fell overboard).
@@ -23396,6 +23404,10 @@ function oilDrawDuelBackdrop(o, ox, oy, pw, ph, dx, dy, part) {
     ctx.drawImage(o.img, 0, r * ih, o.img.width, (1 - r) * ih, x, y + r * h, w, (1 - r) * h);
   } else {
     ctx.drawImage(o.img, x, y, w, h);
+    if (o.lion) {                                   // above the rail, so part 1 never covers it
+      const kx = w / o.m.w, ky = h / o.m.h;
+      ctx.drawImage(o.lion, x + o.lm.x * kx, y + o.lm.y * ky, o.lm.w * kx, o.lm.h * ky);
+    }
   }
   ctx.imageSmoothingEnabled = false;
 }

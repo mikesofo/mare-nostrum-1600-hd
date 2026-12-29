@@ -301,6 +301,10 @@ DUEL_STAGES = {
     "street-latin": {"fl": 0.72}, "street-east": {"fl": 0.76}, "street-north": {"fl": 0.765},
 }
 DUEL_FLOOR_AT = 0.70          # the floor line on the 320 x 200 duel stage (view y 140)
+# Step R4-6. Small pictures drawn on top of a stage in some duels only: stage -> (suffix, painting that still
+# has the detail, [x0, y0, x1, y1] around it in that painting). duel_fix.py took the winged lion of St Mark off
+# the galley's stern (duel/deck-galley.png); the game puts it back for a Venetian enemy.
+DUEL_OVERLAYS = {"deck-galley": ("lion", os.path.join("orig", "deck-galley.png"), [1436, 374, 1570, 460])}
 # Fencer sheets: height in view units of the guard pose (pose 1), hat included. The Fine fencer is about 74.
 DUEL_FENCERS = {"venetian": 76, "iberian": 78, "northern": 78, "maltese": 70, "steppe": 75, "greek": 72, "corsair": 70,
                 "ottoman": 76, "female": 73}
@@ -320,26 +324,50 @@ def duel():
     import numpy as np
     from PIL import Image
     from scipy import ndimage
-    for name, d in DUEL_STAGES.items():
-        src = os.path.join(BASE, "duel", name + ".png")
-        if not os.path.exists(src):
-            continue
-        im = Image.open(src).convert("RGB")
+    ow, oh = 1280, 800
+    th = round(oh * DUEL_FLOOR_AT)
+
+    def stage_picture(im, d):
         W, H = im.size
         fy = round(d["fl"] * H)
         hc = min(W / 1.6, fy / DUEL_FLOOR_AT)                 # height of the stage in picture pixels
         wc = round(hc * 1.6)
         x0 = round((W - wc) * d.get("ax", 0.5))
         top_h = round(hc * DUEL_FLOOR_AT)
-        ow, oh = 1280, 800
         out = Image.new("RGB", (ow, oh))
-        th = round(oh * DUEL_FLOOR_AT)
         out.paste(im.crop((x0, fy - top_h, x0 + wc, fy)).resize((ow, th), Image.LANCZOS), (0, 0))
         out.paste(im.crop((x0, fy, x0 + wc, H)).resize((ow, oh - th), Image.LANCZOS), (0, th))   # the floor is stretched to fill
+        return out, (x0, fy - top_h, wc, top_h, hc)
+
+    for name, d in DUEL_STAGES.items():
+        src = os.path.join(BASE, "duel", name + ".png")
+        if not os.path.exists(src):
+            continue
+        im = Image.open(src).convert("RGB")
+        H = im.size[1]
+        out, (x0, y0, wc, top_h, hc) = stage_picture(im, d)
         meta = {"w": ow, "h": oh}
         if "rail" in d:
-            meta["rail"] = round((d["rail"] * H - (fy - top_h)) / hc, 4)
+            meta["rail"] = round((d["rail"] * H - y0) / hc, 4)
         add_image("duel", "duel/" + name, out, meta, quality=74)
+        ov = DUEL_OVERLAYS.get(name)
+        if ov and os.path.exists(os.path.join(BASE, "duel", ov[1])):
+            # the detail as it sits on the finished stage (above the floor line), soft-edged where it differs from the stage
+            full, _ = stage_picture(Image.open(os.path.join(BASE, "duel", ov[1])).convert("RGB"), d)
+            bx0 = int((ov[2][0] - x0) * ow / wc)
+            by0 = int((ov[2][1] - y0) * th / top_h)
+            bx1 = int(np.ceil((ov[2][2] - x0) * ow / wc))
+            by1 = int(np.ceil((ov[2][3] - y0) * th / top_h))
+            a = np.asarray(full.crop((bx0, by0, bx1, by1))).astype(np.int32)
+            b = np.asarray(out.crop((bx0, by0, bx1, by1))).astype(np.int32)
+            diff = np.abs(a - b).sum(axis=-1) > 10
+            alpha = ndimage.gaussian_filter(ndimage.binary_dilation(diff, iterations=3).astype(np.float32), 1.2)
+            edge = np.zeros_like(alpha)
+            edge[3:-3, 3:-3] = 1
+            alpha = np.clip(alpha * 1.6, 0, 1) * ndimage.gaussian_filter(edge, 1.0)
+            patch = np.dstack([a, np.round(alpha * 255)]).astype(np.uint8)
+            add_image("duel", "duel/" + name + "-" + ov[0], Image.fromarray(patch, "RGBA"),
+                      {"w": bx1 - bx0, "h": by1 - by0, "x": bx0, "y": by0}, quality=82)
     for g, hu in DUEL_FENCERS.items():
         src = os.path.join(BASE, "duel", f"fencer-{g}.png")
         if not os.path.exists(src):

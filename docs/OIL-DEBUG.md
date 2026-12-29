@@ -54,6 +54,9 @@ continued in Oil beyond the automatic reload, the sneak mission, the storm, sea 
    are still the game's pixel drawings on top of the painted fortress.
 7. Fixed (R4-1): the carved lion of St Mark is now only on the Venezia and Candia landmarks; the mosques were painted
    out of the northern-large, venetian-large and greek-large skylines (`tools/port_fix.py`, list in `docs/OIL-PORTS.md`).
+   Fixed (R4-6): the winged lion on the stern of the painted duel galley (`duel/deck-galley`, the enemy ship) was taken
+   off the stage (`tools/duel_fix.py`: plain red panel with two gilded scrolls) and is now the small picture
+   `duel/deck-galley-lion`, drawn on top only when the enemy faction is Venice (`OIL_DUEL.LION_FACTION`).
 8. Line 23257 `oilDrawBackdrop`: the tavern and wedding pages cover most of the painted room; only its edges show.
 9. Line 22834 `oilPortraitName`: the player's painted face no longer changes with specialty or age (two faces per
    culture and gender). No talking animation on any painted portrait.

@@ -45816,7 +45816,7 @@ function activatePortButton(idx) {
   const frozenNow = Boolean(port && isPortFrozen(port, state.day));
   if (hideout) {
     state.portBtnIndex = idx;
-    if (frozenNow && idx === 4) {
+    if (frozenNow && idx === 5) {
       openWinterModal(port.id);
       return;
     }
@@ -45824,6 +45824,7 @@ function activatePortButton(idx) {
     else if (idx === 1) recruitHideoutCrew();
     else if (idx === 2) repairHullAtHideout();
     else if (idx === 3) openTavernScreen();
+    else if (idx === 4) leavePortToMap();
     return;
   }
   const nBtns = getPortButtonRects(false, port).length;
@@ -74745,7 +74746,7 @@ function drawMenuModal() {
   if (state.exitConfirm) drawExitConfirmModal();
 }
 
-// Layout bounds for the 4 hideout port buttons and 5 regular port buttons (Market, Tavern, Shipyard, Governor, Leave)
+// Layout bounds for the 5 hideout port buttons (Fence, Recruit, Repairs, Rumours, Leave) and 5 regular port buttons (Market, Tavern, Shipyard, Governor, Leave)
 const PORT_BTN_RECTS = [
   { x: 24,  y: 158, w: 62, h: 20 },
   { x: 94,  y: 158, w: 62, h: 20 },
@@ -74779,7 +74780,7 @@ const PORT_BTN_RECTS_7 = [
 function getPortButtonRects(hideout, port) {
   const p = port || state.currentPort || state.nearPort;
   const frozen = Boolean(p && isPortFrozen(p, state.day));
-  if (hideout) return frozen ? PORT_BTN_RECTS_5 : PORT_BTN_RECTS;
+  if (hideout) return frozen ? PORT_BTN_RECTS_6 : PORT_BTN_RECTS_5;   // hideouts also have LEAVE
   if (p && p.noGovernor) return frozen ? PORT_BTN_RECTS_6 : PORT_BTN_RECTS_5;
   return frozen ? PORT_BTN_RECTS_7 : PORT_BTN_RECTS_6;
 }
@@ -81197,11 +81198,11 @@ function drawPortScreen() {
     drawText(ctx, nText, nX, slot.y, dossierNotes[ni][1], null, nSize, true);
   }
 
-  // 4. Action Buttons (kit style: 4 in hideouts, 5 in ports without governor, 6 in regular ports; +1 Winter button when frozen)
+  // 4. Action Buttons (kit style: 5 in hideouts, 5 in ports without governor, 6 in regular ports; +1 Winter button when frozen)
   const frozenPort = Boolean(p && isPortFrozen(p, state.day));
   const btnRects = getPortButtonRects(hideout, p);
   const btnLabels = hideout
-    ? [t("BTN_FENCE"), t("BTN_RECRUIT"), t("BTN_REPAIRS"), t("BTN_RUMOURS")]
+    ? [t("BTN_FENCE"), t("BTN_RECRUIT"), t("BTN_REPAIRS"), t("BTN_RUMOURS"), t("BTN_LEAVE")]
     : (noGov
       ? [
         t("BTN_MARKET"),
@@ -81220,13 +81221,13 @@ function drawPortScreen() {
       ]);
   if (frozenPort) btnLabels.push(t("BTN_WINTER_PORT"));
   if (frozenPort) btnLabels[btnRects.length - 2] = t("BTN_SAIL_ICE");
-  const btnFont = frozenPort ? 4.4 : (hideout ? 5.6 : (noGov ? 5.1 : 4.7));
-  const btnMinFont = frozenPort ? 2.5 : (hideout ? 3.8 : 2.9);
+  const btnFont = frozenPort ? 4.4 : ((hideout || noGov) ? 5.1 : 4.7);
+  const btnMinFont = frozenPort ? 2.5 : 2.9;
   const leaveIdx = frozenPort ? (btnRects.length - 2) : (btnRects.length - 1);
   const allowedWhiteIdx = frozenPort ? (btnRects.length - 1) : leaveIdx;
   for (let i = 0; i < btnRects.length; i++) {
     const b = btnRects[i];
-    const disabled = (!hideout && isWhiteFlagPort && i !== allowedWhiteIdx) || (!hideout && frozenPort && i === leaveIdx);
+    const disabled = (!hideout && isWhiteFlagPort && i !== allowedWhiteIdx) || (frozenPort && i === leaveIdx);
     drawUiButton(b.x, b.y, b.w, b.h, btnLabels[i], state.portBtnIndex === i && !disabled, btnFont, btnMinFont, disabled);
   }
   if (!hideout && isWhiteFlagPort) {

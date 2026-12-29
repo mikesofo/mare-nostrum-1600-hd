@@ -188,7 +188,8 @@ PORT_SCENES = ["northern-small", "northern-large", "venetian-small", "venetian-l
                "landmark-amsterdam",
                # Step R6: whole-scene monuments (the generic painting does not fit the place)
                "landmark-malvasia", "landmark-sarakiniko", "landmark-vitylo", "landmark-porto_kagio",
-               "landmark-kardamyli", "landmark-scarpanto"]
+               "landmark-kardamyli", "landmark-scarpanto",
+               "landmark-porto_leone"]   # Piraeus: the generic Ottoman city showed a Hagia Sophia look-alike
 # Step R6: the R6 scenes are 16:9 paintings; the banner is the strip that starts at this fraction of the height
 # (the older 3:1 paintings are placed by their flagpole instead). Set after looking at each picture.
 SCENE_BAND_TOP = {"landmark-malvasia": 0.312, "landmark-sarakiniko": 0.365, "landmark-vitylo": 0.36,

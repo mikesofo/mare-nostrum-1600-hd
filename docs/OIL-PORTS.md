@@ -4,6 +4,10 @@ Which painted harbour each port shows (`oilPortSceneName`). The landmarks are th
 monuments; the generic pictures carry no emblem or monument of another city or country (the owner's flag is drawn by the game).
 Written from the game data on 2026-12-29; 413 ports.
 
+Step R6 (2026-12-29): 72 ports now show their own monument. 66 of them keep the generic picture listed below and get the
+monument as a small picture on top; 6 have a whole scene of their own (Monemvasia, Sarakiniko, Oitylo, Porto Kagio,
+Kardamyli, Karpathos) instead of the generic picture listed below. The list of monuments is in `docs/OIL-MONUMENTS.md`.
+
 ## barbary-large (22)
 
 Άκρα (Ottoman), Αζεμούρ (Morocco), Αλεξάνδρεια (Ottoman), Αμπουκίρ (Ottoman), Αννάμπα (Barbary), Βηρυτός (Ottoman), Γιάφα (Ottoman), Κερύνεια (Ottoman), Λαοδίκεια (Ottoman), Λαράς (Morocco), Μαχντία (Barbary), Μισράτα (Barbary), Μοναστίρ (Barbary), Μπιζέρτα (Barbary), Ροζέτα (Ottoman), Σαλέ (Morocco), Σιδώνα (Ottoman), Σούσα (Barbary), Σφαξ (Barbary), Τετουάν (Morocco), Τζιτζέλ (Barbary), Τύνιδα (Barbary)

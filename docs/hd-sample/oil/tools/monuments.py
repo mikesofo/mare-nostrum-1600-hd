@@ -3,8 +3,8 @@
 
 usage: monuments.py windows     writes ports/monuments/win/<id>.png: the 16:9 window of the generic harbour painting
                                 that the image model is asked to paint the monument into (see monuments.json)
-       monuments.py sheet OUT   writes a contact sheet of every finished banner (generic painting + monument, and
-                                the whole-scene banners), from the pictures in oil/ports/, for checking by eye
+       monuments.py sheet OUT   writes OUT-A.jpg, OUT-B.jpg, OUT-C.jpg: every finished banner as the game shows it (generic
+                                painting + monument, and the whole-scene banners), from oil/ports/, for checking by eye
 
 The edited windows come back as ports/monuments/<id>.png and the whole scenes as ports/port-landmark-<id>.png;
 build_oil.py (port_monuments, port_scenes) turns them into oil/ports/mon-<id>.webp and oil/ports/landmark-<id>.webp.
@@ -38,37 +38,41 @@ def windows():
     print("windows:", len(SPEC["add"]))
 
 
-def sheet(dst, cols=3):
-    """Every banner as the game shows it: generic painting with its monument on top, or the whole-scene banner."""
+def sheet(dst, cols=2):
+    """Every banner as the game shows it: generic painting with its monument on top, or the whole-scene banner.
+    One JPEG per group of monuments.json: <dst>-A.jpg, <dst>-B.jpg, <dst>-C.jpg."""
+    raw = open(os.path.join(OIL, "..", "manifest.js"), encoding="utf-8").read()
+    man = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])["files"]
     items = []
     for m in SPEC["scene"]:
         p = os.path.join(OIL, "landmark-" + m["id"] + ".webp")
         if os.path.exists(p):
-            items.append((m["group"], m["id"], Image.open(p).convert("RGB")))
+            items.append((m, Image.open(p).convert("RGB")))
     for m in SPEC["add"]:
-        p = os.path.join(OIL, "mon-" + m["id"] + ".webp")
-        if not os.path.exists(p):
+        meta = man.get("ports/mon-" + m["id"])
+        if not meta:
             continue
-        man = json.loads(open(os.path.join(OIL, "..", "manifest.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
-        meta = man["files"]["ports/mon-" + m["id"]]
         base = Image.open(os.path.join(OIL, m["on"] + ".webp")).convert("RGBA")
-        base.alpha_composite(Image.open(p).convert("RGBA"), (meta["x"], meta["y"]))
-        items.append((m["group"], m["id"], base.convert("RGB")))
-    items.sort(key=lambda t: t[0])
-    cw, ch, lab = 792, 156, 20
-    rows = (len(items) + cols - 1) // cols
-    out = Image.new("RGB", (cols * (cw + 6) + 6, rows * (ch + lab + 6) + 6), (24, 24, 28))
-    d = ImageDraw.Draw(out)
+        base.alpha_composite(Image.open(os.path.join(OIL, "mon-" + m["id"] + ".webp")).convert("RGBA"), (meta["x"], meta["y"]))
+        items.append((m, base.convert("RGB")))
+    order = [m["id"] for m in SPEC["add"]] + [m["id"] for m in SPEC["scene"]]
     try:
-        font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 14)
+        font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 17)
     except OSError:
         font = ImageFont.load_default()
-    for i, (g, pid, im) in enumerate(items):
-        x, y = 6 + (i % cols) * (cw + 6), 6 + (i // cols) * (ch + lab + 6)
-        d.text((x + 2, y + 2), g + "  " + pid, fill=(240, 230, 200), font=font)
-        out.paste(im.resize((cw, ch), Image.LANCZOS), (x, y + lab))
-    out.save(dst)
-    print("sheet:", len(items), "banners ->", dst)
+    cw, ch, lab = 1188, 234, 26
+    for g in sorted(set(m["group"] for m, _ in items)):
+        part = sorted([t for t in items if t[0]["group"] == g], key=lambda t: order.index(t[0]["id"]))
+        rows = (len(part) + cols - 1) // cols
+        out = Image.new("RGB", (cols * (cw + 8) + 8, rows * (ch + lab + 8) + 8), (24, 24, 28))
+        d = ImageDraw.Draw(out)
+        for i, (m, im) in enumerate(part):
+            x, y = 8 + (i % cols) * (cw + 8), 8 + (i // cols) * (ch + lab + 8)
+            d.text((x + 2, y + 3), g + "  " + m["name"] + "  (" + m["id"] + ")", fill=(240, 230, 200), font=font)
+            out.paste(im.resize((cw, ch), Image.LANCZOS), (x, y + lab))
+        name = dst + "-" + g + ".jpg"
+        out.save(name, quality=88)
+        print("sheet:", len(part), "banners ->", name, out.size)
 
 
 if __name__ == "__main__":

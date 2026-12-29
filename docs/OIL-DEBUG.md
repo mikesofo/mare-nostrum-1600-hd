@@ -7,8 +7,8 @@ All line numbers are in `index.html` at the O11 commit.
 
 | Part | Size |
 |---|---|
-| `oil/` folder, 311 pictures + `manifest.js` (after the three R3-1 ships; 308 and 24.32 MB at O11) | 27.13 MB |
-| of which: ships 11.47, portraits 5.19, duel 3.39, ports 3.22, battle 1.77, map 1.00, interiors 0.79, ui 0.25 | |
+| `oil/` folder, 384 pictures + `manifest.js` (after the R6 monuments; 312 and 27.13 MB before them; 308 and 24.32 MB at O11) | 28.84 MB |
+| of which: ships 11.47, portraits 5.19, ports 4.92 (66 monuments 1.15, 6 whole scenes 0.56), duel 3.39, battle 1.77, map 1.00, interiors 0.79, ui 0.25 | |
 | `index.html` before O0 -> after O11 | 5.21 MB -> 5.29 MB (+72 KB of code) |
 | Plan estimate for `oil/` | 31.0 MB |
 
@@ -57,6 +57,12 @@ continued in Oil beyond the automatic reload, the sneak mission, the storm, sea 
    Fixed (R4-6): the winged lion on the stern of the painted duel galley (`duel/deck-galley`, the enemy ship) was taken
    off the stage (`tools/duel_fix.py`: plain red panel with two gilded scrolls) and is now the small picture
    `duel/deck-galley-lion`, drawn on top only when the enemy faction is Venice (`OIL_DUEL.LION_FACTION`).
+   R6 (monuments): 72 ports have their own monument. 66 are a small picture on top of the generic harbour
+   (`ports/mon-<id>`, `oilPortMonument`); 6 are whole scenes (`ports/landmark-<id>`), one of them the hideout Sarakiniko.
+   Limits: the monuments were painted by an image model from the description in `docs/OIL-MONUMENTS.md`, so details are
+   not survey-accurate (see "Τι βγήκε διαφορετικά" there); a monument is cut out where the edited painting differs from
+   the generic one, so a very faint repaint around it can remain; the whole scenes have no lion bastion, their flag flies
+   from a bare pole whose top is above the banner strip (the flag is drawn at the top edge).
 8. Line 23257 `oilDrawBackdrop`: the tavern and wedding pages cover most of the painted room; only its edges show.
 9. Line 22834 `oilPortraitName`: the player's painted face no longer changes with specialty or age (two faces per
    culture and gender). No talking animation on any painted portrait.

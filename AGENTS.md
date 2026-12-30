@@ -42,7 +42,9 @@ No code, text, graphics or music from Sid Meier's Pirates! or any other game. Id
 - index.html contains big generated blocks: FONTS, MAP DATA and TERRAIN DATA, each between
   `<!-- === NAME ... === -->` and `<!-- === END NAME === -->`. Never read, grep the inside of,
   or edit these blocks. Use window.MAP_DATA / window.TERRAIN_DATA and the helper functions.
-- They are replaced only by the scripts in docs/ (insert-fonts.py, insert-map*.py, insert-terrain.py).
+- They are replaced only by the scripts in docs/ (insert-fonts.py, update-fonts.py, insert-map*.py, insert-terrain.py).
+- FONTS (Step LG1): EB Garamond with Latin, Latin Extended-A (Polish, Turkish) and Greek; rebuilt by
+  `python3 docs/update-fonts.py <dir with the EB Garamond TTFs>`. Cyrillic, Chinese and Arabic are not in it yet.
 
 ## Music audio files (Step 8-3 / 8-4)
 - Roles are defined in `CONFIG.MUSIC_FILE_ROLES` (`title`, culture ids, `battle_european` / `battle_mehter` + `:1..3`, `duel`, `sneak`, `assault`, `promotion`, `treasure`, `defeat`, `wedding`).

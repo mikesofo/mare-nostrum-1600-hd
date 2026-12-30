@@ -77164,9 +77164,15 @@ const G6_BANNER_DAY_SCENES = new Map();
 const G6_BANNER_PORT_MAX = 8;
 
 function evictG6BannerScene(oldSceneKey) {
-  const baseId = oldSceneKey.startsWith("hideout_") ? oldSceneKey.slice(8) : oldSceneKey;
+  // Hideout scene key "hideout_<id>|<mode>" -> cache key "<id>|<mode>|<phase>";
+  // port scene key "<id>|<mode>|<pop>" -> cache key "<id>|<mode>|<phase>|<pop>" (the phase sits before the pop).
+  const hideout = oldSceneKey.startsWith("hideout_");
+  const baseId = hideout ? oldSceneKey.slice(8) : oldSceneKey;
+  const parts = baseId.split("|");
   for (let pi = 0; pi < GFX_PHASE_NAMES.length; pi++) {
-    const pk = baseId + "|" + GFX_PHASE_NAMES[pi];
+    const pk = (hideout || parts.length < 3)
+      ? baseId + "|" + GFX_PHASE_NAMES[pi]
+      : parts[0] + "|" + parts[1] + "|" + GFX_PHASE_NAMES[pi] + "|" + parts.slice(2).join("|");
     G6_BANNER_CACHE.delete(pk);
     const c0 = G6_BANNER_CANVASES.get(pk);
     const c1 = G6_BANNER_CANVASES.get(pk + "|1");

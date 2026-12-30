@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 EMBED = ROOT / "docs" / "fonts-embed.html"
 SRC = pathlib.Path(sys.argv[1])
 FILES = {"normal": "EBGaramond[wght].ttf", "italic": "EBGaramond-Italic[wght].ttf"}
-ADD = set(range(0x0100, 0x0180))
+ADD = set(range(0x0100, 0x0180)) | set(range(0x0400, 0x0460))  # Step LG9: + Cyrillic (Russian)
 START = "<!-- === FONTS"
 END = "<!-- === END FONTS === -->"
 

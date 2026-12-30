@@ -21,6 +21,8 @@ EMBED = ROOT / "docs" / "fonts-embed.html"
 SRC = pathlib.Path(sys.argv[1])
 FILES = {"normal": "EBGaramond[wght].ttf", "italic": "EBGaramond-Italic[wght].ttf"}
 ADD = set(range(0x0100, 0x0180)) | set(range(0x0400, 0x0460))  # Step LG9: + Cyrillic (Russian)
+ADD |= set(range(0x2190, 0x2194)) | {0x25B2, 0x25B6, 0x25BC, 0x25C0}  # Step LG13: arrows used in the key hints
+ALIAS = {0x25C4: 0x25C0, 0x25BA: 0x25B6}  # Step LG13: the font has no ◄ ►, so they reuse ◀ ▶
 START = "<!-- === FONTS"
 END = "<!-- === END FONTS === -->"
 
@@ -40,6 +42,11 @@ for style, name in FILES.items():
     sub = subset.Subsetter(opts)
     sub.populate(unicodes=sorted(wanted & have))
     sub.subset(font)
+    for table in font["cmap"].tables:
+        if table.isUnicode():
+            for new, src in ALIAS.items():
+                if src in table.cmap:
+                    table.cmap[new] = table.cmap[src]
     buf = io.BytesIO()
     font.flavor = "woff"
     font.save(buf)

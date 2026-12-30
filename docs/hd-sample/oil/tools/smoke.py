@@ -77,6 +77,8 @@ with sync_playwright() as pw:
         pg.keyboard.press("Enter"); pg.wait_for_timeout(400)
     pg.wait_for_timeout(1500)
     print("start screen:", pg.evaluate("state.screen"))
+    if os.environ.get("FAKE_LANG"):
+        pg.evaluate("(id) => { STRINGS[id] = Object.setPrototypeOf({ BTN_LEAVE: 'PARTI' }, STRINGS.en); }", os.environ["FAKE_LANG"])
     n = pg.evaluate("PORTS.length")
     print("ports", n, flush=True)
     errs = []

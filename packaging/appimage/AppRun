@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Mare Nostrum 1600 HD - AppImage launcher.
+#   ./Mare_Nostrum_1600_HD-x86_64.AppImage            own window (Chromium/Chrome app mode)
+#   ./Mare_Nostrum_1600_HD-x86_64.AppImage --firefox  opens in Firefox; EXIT in the game stops the server
+#   ./Mare_Nostrum_1600_HD-x86_64.AppImage --browser  opens in the default browser
+# Needs python3 and a browser on the system. Saves: ~/.marenostrum-hd/
+HERE="$(dirname "$(readlink -f "$0")")"
+GAME_DIR="$HERE/usr/share/mare-nostrum-1600-hd"
+SERVER="$HERE/usr/bin/mn1600-server.py"
+DATA_DIR="${MN1600_DATA:-$HOME/.marenostrum-hd}"
+LOGF="$DATA_DIR/launcher.log"
+MODE="app"
+for a in "$@"; do
+  case "$a" in
+    --firefox) MODE="firefox" ;;
+    --browser) MODE="default" ;;
+  esac
+done
+mkdir -p "$DATA_DIR"
+
+msg() {
+  echo "$*"
+  echo "[$(date '+%F %T')] $*" >>"$LOGF"
+  [ -t 1 ] || { command -v notify-send >/dev/null && notify-send "Mare Nostrum 1600" "$*"; }
+}
+
+command -v python3 >/dev/null 2>&1 || { msg "python3 is needed (sudo apt install python3 / pacman -S python)."; exit 1; }
+
+find_chromium() {
+  for b in chromium google-chrome-stable google-chrome chromium-browser brave brave-browser vivaldi-stable microsoft-edge-stable; do
+    command -v "$b" >/dev/null 2>&1 && { command -v "$b"; return 0; }
+  done
+  return 1
+}
+CHROME="$(find_chromium)"
+if [ "$MODE" = "app" ] && [ -z "$CHROME" ]; then MODE="firefox"; fi
+if [ "$MODE" = "firefox" ] && ! command -v firefox >/dev/null 2>&1; then MODE="default"; fi
+
+PORT="$(python3 - <<'PY'
+import socket
+for p in range(8001, 8051):
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", p)); print(p); break
+    except OSError:
+        pass
+    finally:
+        s.close()
+PY
+)"
+[ -n "$PORT" ] || { msg "No free port between 8001 and 8050."; exit 1; }
+URL="http://localhost:$PORT/index.html"
+
+python3 "$SERVER" --dir "$GAME_DIR" --port "$PORT" --data "$DATA_DIR" >>"$LOGF" 2>&1 &
+SERVER_PID=$!
+ping_ok() { python3 -c "import urllib.request,sys;sys.exit(0 if b'\"mn1600\": true' in urllib.request.urlopen('http://127.0.0.1:$PORT/api/ping',timeout=1).read() else 1)" 2>/dev/null; }
+stop_server() {
+  if kill -0 "$SERVER_PID" 2>/dev/null; then
+    python3 -c "import urllib.request;urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:$PORT/api/quit',data=b'{}',method='POST'),timeout=2)" 2>/dev/null
+    sleep 1.2
+    kill "$SERVER_PID" 2>/dev/null
+  fi
+}
+trap stop_server EXIT INT TERM
+
+for _ in $(seq 1 50); do ping_ok && break; sleep 0.1; done
+ping_ok || { msg "The game server did not start (see $LOGF)."; exit 1; }
+
+echo "Mare Nostrum 1600 HD: $URL   (saves: $DATA_DIR)"
+case "$MODE" in
+  app)
+    "$CHROME" --app="$URL" --user-data-dir="$DATA_DIR/chromium-profile" \
+      --no-first-run --no-default-browser-check --window-size=1300,770 \
+      --class=MareNostrum1600 >>"$LOGF" 2>&1
+    ;;
+  firefox)
+    firefox --new-window "$URL" >>"$LOGF" 2>&1 &
+    wait "$SERVER_PID"
+    ;;
+  *)
+    xdg-open "$URL" >/dev/null 2>&1 &
+    wait "$SERVER_PID"
+    ;;
+esac

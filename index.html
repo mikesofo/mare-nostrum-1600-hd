@@ -32768,6 +32768,9 @@ function drawText(ctx, text, x, y, color = CPC.INK_BROWN, outlineColor = null, s
   setFont(ctx, sizePx, italic);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+  // Step LG14: right-to-left languages get the bidi order of the rtl direction; x stays the left edge.
+  const rtl = isRtlLang();
+  if (rtl) { ctx.direction = "rtl"; ctx.textAlign = "left"; }
   if (outlineColor) {
     ctx.strokeStyle = outlineColor;
     ctx.lineWidth = Math.max(1.2, sizePx * 0.24);
@@ -32775,6 +32778,11 @@ function drawText(ctx, text, x, y, color = CPC.INK_BROWN, outlineColor = null, s
   }
   ctx.fillStyle = color;
   ctx.fillText(str, x, y);
+  if (rtl) { ctx.direction = "ltr"; ctx.textAlign = "start"; }
+}
+
+function isRtlLang() {
+  return typeof state !== "undefined" && !!state && typeof getLangInfo === "function" && getLangInfo(state.lang).dir === "rtl";
 }
 
 // Shorten a line with a trailing ellipsis until it fits maxWidth at the given size.
@@ -93844,7 +93852,7 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineCo
   for (let i = 0; i < words.length; i++) {
     const testLine = line ? line + " " + words[i] : words[i];
     if (measureTextWidth(ctx, testLine, fontSize, italic) > maxWidth && line) {
-      drawText(ctx, line, x, cy, color, outlineColor, fontSize, italic);
+      drawText(ctx, line, wrapLineX(ctx, line, x, maxWidth, fontSize, italic), cy, color, outlineColor, fontSize, italic);
       line = words[i];
       cy += lineHeight;
     } else {
@@ -93852,10 +93860,16 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, color, outlineCo
     }
   }
   if (line) {
-    drawText(ctx, line, x, cy, color, outlineColor, fontSize, italic);
+    drawText(ctx, line, wrapLineX(ctx, line, x, maxWidth, fontSize, italic), cy, color, outlineColor, fontSize, italic);
     cy += lineHeight;
   }
   return cy;
+}
+
+// Step LG14: wrapped paragraphs sit on the right edge of their box in a right-to-left language.
+function wrapLineX(ctx, line, x, maxWidth, fontSize, italic) {
+  if (!isRtlLang()) return x;
+  return x + Math.max(0, maxWidth - measureTextWidth(ctx, line, fontSize, italic));
 }
 
 function buildG6HideoutDayScene(hideoutId, pw, ph, sc, fine) {

@@ -37,6 +37,12 @@ and most person and port names are not translated.
 
 ## Play
 
+### Windows and Mac
+
+Download `Mare_Nostrum_1600-*-Windows-Mac.zip` from the [releases page](../../releases), unzip it and double-click
+`Play (Windows).bat` or `Play (Mac).command`. `README.txt` inside explains the security warning you get the first time.
+With Python 3 installed, saves are kept in `.marenostrum-hd` in your home folder.
+
 ### Linux AppImage
 
 Download it from the [releases page](../../releases), then:

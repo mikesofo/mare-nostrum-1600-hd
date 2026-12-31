@@ -11,7 +11,7 @@ rm -rf "$APPDIR"; mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/mare-nostrum-160
 cp "$PK/AppRun" "$APPDIR/AppRun"
 cp "$PK/mn1600-server.py" "$APPDIR/usr/bin/"
 cp "$PK/mare-nostrum-1600.desktop" "$PK/mare-nostrum-1600.png" "$APPDIR/"
-cp "$ROOT/index.html" "$APPDIR/usr/share/mare-nostrum-1600-hd/"
+cp "$ROOT/index.html" "$ROOT/LICENSE" "$ROOT/docs/OFL-EBGaramond.txt" "$APPDIR/usr/share/mare-nostrum-1600-hd/"
 cp -r "$ROOT/oil" "$APPDIR/usr/share/mare-nostrum-1600-hd/"
 cp "$PK/mare-nostrum-1600.png" "$APPDIR/.DirIcon"
 ARCH=x86_64 "$TOOL" --no-appstream "$APPDIR" "$ROOT/dist/Mare_Nostrum_1600_HD-$VER-x86_64.AppImage"

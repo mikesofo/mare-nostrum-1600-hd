@@ -78,6 +78,11 @@ and open <http://localhost:8000/index.html>.
 packaging/appimage/build.sh /path/to/appimagetool-x86_64.AppImage
 ```
 
+## License
+
+[MIT License](LICENSE), © 2026 Michalis Sofopoulos. The embedded EB Garamond font is not covered by it: it stays under the
+[SIL Open Font License 1.1](docs/OFL-EBGaramond.txt).
+
 ## Credits
 
 - Created by Michail Sofopoulos.
